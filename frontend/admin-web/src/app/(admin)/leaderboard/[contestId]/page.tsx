@@ -5,8 +5,9 @@ import { useQuery } from '@tanstack/react-query';
 import { leaderboardApi, contestsApi } from '@/lib/api';
 import { Badge } from '@/components/ui/Badge';
 import { Spinner } from '@/components/ui/Spinner';
+import { Input } from '@/components/ui/Input';
 import Link from 'next/link';
-import { ArrowLeft, Trophy, Lock, Clock, Award, ArrowUpDown, ChevronDown, Check } from 'lucide-react';
+import { ArrowLeft, Trophy, Lock, Clock, Award, ArrowUpDown, ChevronDown, Check, Users } from 'lucide-react';
 
 const SORT_OPTIONS = [
   { value: 'score_desc_time_asc', label: 'Highest Score • Shortest Time (Official)', desc: 'Official evaluation standard' },
@@ -33,6 +34,7 @@ interface LeaderboardEntry {
 export default function LeaderboardPage() {
   const { contestId } = useParams<{ contestId: string }>();
   const [sortFilter, setSortFilter] = useState<'score_desc_time_asc' | 'score_desc_time_desc' | 'time_asc_score_desc' | 'score_asc_time_asc' | 'time_desc_score_asc'>('score_desc_time_asc');
+  const [search, setSearch] = useState('');
   const [isSortOpen, setIsSortOpen] = useState(false);
   const sortDropdownRef = useRef<HTMLDivElement>(null);
 
@@ -112,6 +114,16 @@ export default function LeaderboardPage() {
     return list.map((item, idx) => ({ ...item, displayRank: idx + 1 }));
   }, [rawEntries, sortFilter]);
 
+  const filteredEntries = useMemo(() => {
+    if (!search.trim()) return entries;
+    const q = search.toLowerCase();
+    return entries.filter((e) =>
+      (e.displayName && e.displayName.toLowerCase().includes(q)) ||
+      (e.rollNumber && e.rollNumber.toLowerCase().includes(q)) ||
+      `#${e.displayRank || e.rank}`.includes(q)
+    );
+  }, [entries, search]);
+
   const isFrozen = rawData?.isFrozen || rawData?.frozen;
 
   return (
@@ -129,13 +141,14 @@ export default function LeaderboardPage() {
           <div>
             <div className="flex items-center gap-2">
               <h1 className="text-2xl font-bold text-slate-900 tracking-tight">Real-Time Leaderboard</h1>
+              <Badge color="primary">{entries.length} Contestants</Badge>
               {isFrozen && (
                 <Badge color="yellow" dot>
                   Score Freeze Active
                 </Badge>
               )}
             </div>
-            <p className="text-xs text-slate-500 mt-0.5">{contest?.title || 'Contest'} &bull; Synchronized ranking table</p>
+            <p className="text-xs text-slate-500 mt-0.5">{contest?.title || 'Contest'} &bull; Synchronized ranking table across all candidates</p>
           </div>
         </div>
 
@@ -145,7 +158,7 @@ export default function LeaderboardPage() {
         </div>
       </div>
 
-      {/* Ranking Criteria Callout & Dynamic Sort Filter */}
+      {/* Ranking Criteria Callout, Search & Dynamic Sort Filter */}
       <div className="bg-slate-50 border border-slate-200/90 rounded-2xl p-4 flex flex-col md:flex-row md:items-center justify-between gap-3 text-xs text-slate-600 shadow-2xs">
         <div className="flex items-center gap-2">
           <Award className="w-4 h-4 text-[#3760F8] shrink-0" />
@@ -154,57 +167,67 @@ export default function LeaderboardPage() {
           </span>
         </div>
 
-        {/* Modern Custom Floating Dropdown (No native OS select boxui) */}
-        <div className="relative self-start md:self-auto" ref={sortDropdownRef}>
-          <button
-            type="button"
-            onClick={() => setIsSortOpen((prev) => !prev)}
-            className="flex items-center justify-between gap-3 px-3.5 py-2 rounded-xl text-xs font-semibold bg-white hover:bg-slate-50 border border-slate-300 text-slate-800 shadow-2xs focus:outline-hidden focus:ring-2 focus:ring-[#3760F8]/30 transition-all cursor-pointer min-w-[270px] max-w-[340px]"
-          >
-            <div className="flex items-center gap-2 truncate">
-              <ArrowUpDown className="w-3.5 h-3.5 text-[#3760F8] shrink-0" />
-              <span className="truncate">{SORT_OPTIONS.find((o) => o.value === sortFilter)?.label}</span>
-            </div>
-            <ChevronDown className={`w-3.5 h-3.5 text-slate-400 shrink-0 transition-transform duration-200 ${isSortOpen ? 'rotate-180 text-[#3760F8]' : ''}`} />
-          </button>
+        <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3">
+          <div className="w-full sm:w-64">
+            <Input
+              placeholder="Search rank, name, ID..."
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+            />
+          </div>
 
-          {isSortOpen && (
-            <div className="absolute right-0 top-full mt-1.5 w-80 bg-white rounded-2xl border border-slate-200 shadow-xl overflow-hidden py-1 z-50 animate-in fade-in zoom-in-95 duration-100">
-              <div className="px-3.5 py-1.5 border-b border-slate-100 text-[10px] font-bold text-slate-400 uppercase tracking-wider">
-                Ranking &amp; Tie-Breaker Filter
+          {/* Modern Custom Floating Dropdown */}
+          <div className="relative self-start md:self-auto" ref={sortDropdownRef}>
+            <button
+              type="button"
+              onClick={() => setIsSortOpen((prev) => !prev)}
+              className="flex items-center justify-between gap-3 px-3.5 py-2 rounded-xl text-xs font-semibold bg-white hover:bg-slate-50 border border-slate-300 text-slate-800 shadow-2xs focus:outline-hidden focus:ring-2 focus:ring-[#3760F8]/30 transition-all cursor-pointer min-w-[270px] max-w-[340px]"
+            >
+              <div className="flex items-center gap-2 truncate">
+                <ArrowUpDown className="w-3.5 h-3.5 text-[#3760F8] shrink-0" />
+                <span className="truncate">{SORT_OPTIONS.find((o) => o.value === sortFilter)?.label}</span>
               </div>
-              <div className="py-1">
-                {SORT_OPTIONS.map((opt) => {
-                  const isSelected = sortFilter === opt.value;
-                  return (
-                    <button
-                      key={opt.value}
-                      type="button"
-                      onClick={() => {
-                        setSortFilter(opt.value as any);
-                        setIsSortOpen(false);
-                      }}
-                      className={`w-full text-left px-3.5 py-2.5 text-xs flex items-center justify-between gap-2 transition-colors cursor-pointer ${
-                        isSelected
-                          ? 'bg-[#EEF2FF] text-[#3760F8] font-bold'
-                          : 'text-slate-700 font-medium hover:bg-slate-50'
-                      }`}
-                    >
-                      <div className="flex flex-col">
-                        <span>{opt.label}</span>
-                        <span className="text-[10px] text-slate-400 font-normal">{opt.desc}</span>
-                      </div>
-                      {isSelected && (
-                        <div className="w-5 h-5 rounded-full bg-[#3760F8] text-white flex items-center justify-center shrink-0">
-                          <Check className="w-3 h-3 stroke-[3]" />
+              <ChevronDown className={`w-3.5 h-3.5 text-slate-400 shrink-0 transition-transform duration-200 ${isSortOpen ? 'rotate-180 text-[#3760F8]' : ''}`} />
+            </button>
+
+            {isSortOpen && (
+              <div className="absolute right-0 top-full mt-1.5 w-80 bg-white rounded-2xl border border-slate-200 shadow-xl overflow-hidden py-1 z-50 animate-in fade-in zoom-in-95 duration-100">
+                <div className="px-3.5 py-1.5 border-b border-slate-100 text-[10px] font-bold text-slate-400 uppercase tracking-wider">
+                  Ranking &amp; Tie-Breaker Filter
+                </div>
+                <div className="py-1">
+                  {SORT_OPTIONS.map((opt) => {
+                    const isSelected = sortFilter === opt.value;
+                    return (
+                      <button
+                        key={opt.value}
+                        type="button"
+                        onClick={() => {
+                          setSortFilter(opt.value as any);
+                          setIsSortOpen(false);
+                        }}
+                        className={`w-full text-left px-3.5 py-2.5 text-xs flex items-center justify-between gap-2 transition-colors cursor-pointer ${
+                          isSelected
+                            ? 'bg-[#EEF2FF] text-[#3760F8] font-bold'
+                            : 'text-slate-700 font-medium hover:bg-slate-50'
+                        }`}
+                      >
+                        <div className="flex flex-col">
+                          <span>{opt.label}</span>
+                          <span className="text-[10px] text-slate-400 font-normal">{opt.desc}</span>
                         </div>
-                      )}
-                    </button>
-                  );
-                })}
+                        {isSelected && (
+                          <div className="w-5 h-5 rounded-full bg-[#3760F8] text-white flex items-center justify-center shrink-0">
+                            <Check className="w-3 h-3 stroke-[3]" />
+                          </div>
+                        )}
+                      </button>
+                    );
+                  })}
+                </div>
               </div>
-            </div>
-          )}
+            )}
+          </div>
         </div>
       </div>
 
@@ -214,7 +237,7 @@ export default function LeaderboardPage() {
         <div className="overflow-hidden rounded-2xl border border-slate-200/80 bg-white shadow-xs">
           <div className="overflow-x-auto">
             {(() => {
-              const hasMcq = Boolean((contest as any)?.enableMcq && (entries.some((e) => (e.mcqScore ?? 0) > 0) || (contest as any)?.expectedMcqCount > 0));
+              const hasMcq = Boolean((contest as any)?.enableMcq && (filteredEntries.some((e) => (e.mcqScore ?? 0) > 0) || (contest as any)?.expectedMcqCount > 0));
               const headers = hasMcq
                 ? ['Rank', 'Participant', 'Roll No.', 'MCQ Marks', 'Coding Marks', 'Total Score', 'Time Taken']
                 : ['Rank', 'Participant', 'Roll No.', 'Coding Marks', 'Total Score', 'Time Taken'];
@@ -232,14 +255,14 @@ export default function LeaderboardPage() {
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-100 bg-white">
-                    {entries.length === 0 ? (
+                    {filteredEntries.length === 0 ? (
                       <tr>
                         <td colSpan={colSpan} className="text-center py-16 text-xs text-slate-400">
-                          No candidate submissions recorded on the leaderboard yet.
+                          {search ? 'No candidates matching search criteria.' : 'No candidate submissions recorded on the leaderboard yet.'}
                         </td>
                       </tr>
                     ) : (
-                      entries.map((entry) => (
+                      filteredEntries.map((entry) => (
                         <tr key={entry.participantId} className="hover:bg-slate-50/70 transition-colors">
                           <td className="px-5 py-3.5">
                             <span className={`w-7 h-7 inline-flex items-center justify-center rounded-xl text-xs font-bold ${

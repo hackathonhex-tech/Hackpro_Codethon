@@ -5,7 +5,7 @@ import { SYSTEM_ROLES } from '@codeathon/shared';
 export class LeaderboardController {
   async getByContest(req, res) {
     const isStudent = req.user?.role === SYSTEM_ROLES.STUDENT;
-    const result = await leaderboardService.getLeaderboard(req.params.contestId, isStudent);
+    const result = await leaderboardService.getLeaderboard(req.params.contestId, isStudent, req.query);
     return successResponse(res, result);
   }
 }
