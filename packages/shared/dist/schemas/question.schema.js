@@ -44,8 +44,9 @@ export const codingConfigSchema = z.object({
     testCases: z.array(testCaseSchema).default([]),
 });
 export const createQuestionSchema = z.object({
-    contestId: z.string().min(1),
-    sectionId: z.string().min(1),
+    contestId: z.string().optional().default('global_bank'),
+    sectionId: z.string().optional().default(''),
+    sourceQuestionId: z.string().optional(),
     type: z.enum(['mcq', 'coding']),
     title: z.string().min(2, 'Question title is required'),
     statement: z.string().min(5, 'Problem statement is required'),
@@ -63,4 +64,9 @@ export const bulkImportQuestionsSchema = z.object({
     contestId: z.string().min(1),
     sectionId: z.string().min(1),
     questions: z.array(createQuestionSchema.omit({ contestId: true, sectionId: true })),
+});
+export const assignQuestionsSchema = z.object({
+    contestId: z.string().min(1, 'Target contest ID is required'),
+    sectionId: z.string().optional(),
+    questionIds: z.array(z.string().min(1)).min(1, 'Select at least one question to assign'),
 });

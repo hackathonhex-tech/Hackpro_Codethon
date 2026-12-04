@@ -1,8 +1,187 @@
 import { questionRepository } from './questions.repository.js';
+import { contestRepository } from '../contests/contests.repository.js';
+import { sectionRepository } from '../sections/sections.repository.js';
 import { ApiError } from '../../utils/ApiError.js';
 import { v4 as uuidv4 } from 'uuid';
 
 export class QuestionsService {
+  async getAllQuestions(options = {}) {
+    const allQuestions = await questionRepository.find({});
+    const allContests = await contestRepository.find({});
+    const allSections = await sectionRepository.find({});
+
+    const contestMap = new Map();
+    for (const c of allContests) {
+      contestMap.set(String(c.id || c._id), c);
+    }
+
+    const sectionMap = new Map();
+    for (const s of allSections) {
+      sectionMap.set(String(s.id || s._id), s);
+    }
+
+    let list = allQuestions.map((q) => {
+      const cId = q.contestId ? String(q.contestId) : 'global_bank';
+      const contest = cId !== 'global_bank' ? contestMap.get(cId) : null;
+      const section = q.sectionId ? sectionMap.get(String(q.sectionId)) : null;
+
+      return {
+        ...q,
+        contestId: cId,
+        contestTitle: contest?.title || (cId === 'global_bank' ? 'Global Question Bank' : 'Unknown Contest'),
+        contestBatchCode: contest?.batchCode || null,
+        sectionTitle: section?.title || null,
+      };
+    });
+
+    if (options.contestId && options.contestId !== 'all') {
+      const targetCId = String(options.contestId);
+      if (targetCId === 'global_bank') {
+        list = list.filter((q) => !q.contestId || q.contestId === 'global_bank');
+      } else {
+        list = list.filter((q) => String(q.contestId) === targetCId);
+      }
+    }
+
+    if (options.type && options.type !== 'all') {
+      list = list.filter((q) => q.type === options.type);
+    }
+
+    if (options.search && options.search.trim()) {
+      const qStr = options.search.trim().toLowerCase();
+      list = list.filter(
+        (q) =>
+          (q.title || '').toLowerCase().includes(qStr) ||
+          (q.statement || '').toLowerCase().includes(qStr) ||
+          (q.contestTitle || '').toLowerCase().includes(qStr)
+      );
+    }
+
+    list.sort((a, b) => {
+      const cCmp = String(a.contestTitle || '').localeCompare(String(b.contestTitle || ''));
+      if (cCmp !== 0) return cCmp;
+      return (a.order || 0) - (b.order || 0);
+    });
+
+    return list;
+  }
+
+  async assignQuestionsToContest(contestId, sectionId, questionIds = []) {
+    const contest = await contestRepository.findById(contestId);
+    if (!contest) throw ApiError.notFound('Target contest not found');
+
+    let targetSectionId = sectionId ? String(sectionId).trim() : '';
+    const contestSections = await sectionRepository.findByContest(contestId);
+
+    if (targetSectionId) {
+      const validSec = contestSections.find((s) => String(s.id || s._id) === targetSectionId);
+      if (!validSec) {
+        targetSectionId = '';
+      }
+    }
+
+    if (!targetSectionId) {
+      if (contestSections.length > 0) {
+        targetSectionId = String(contestSections[0].id || contestSections[0]._id);
+      } else {
+        const createdSec = await sectionRepository.create({
+          contestId,
+          title: 'Coding Assessment',
+          description: 'Questions assigned from Question Bank',
+          order: 0,
+          canRevisit: true,
+        });
+        targetSectionId = String(createdSec.id || createdSec._id);
+      }
+    }
+
+    const existingTargetQuestions = await questionRepository.findByContest(contestId);
+    const existingSourceSet = new Set();
+    let maxOrder = 0;
+
+    for (const eq of existingTargetQuestions) {
+      existingSourceSet.add(String(eq.id || eq._id));
+      if (eq.sourceQuestionId) {
+        existingSourceSet.add(String(eq.sourceQuestionId));
+      }
+      if (typeof eq.order === 'number' && eq.order >= maxOrder) {
+        maxOrder = eq.order + 1;
+      }
+    }
+
+    const assignedQuestions = [];
+    let skippedCount = 0;
+
+    for (const rawQId of questionIds) {
+      const qId = String(rawQId).trim();
+      if (!qId) continue;
+
+      const src = await questionRepository.findById(qId);
+      if (!src) {
+        skippedCount++;
+        continue;
+      }
+
+      const rootSourceId = String(src.sourceQuestionId || src.id || src._id);
+      if (existingSourceSet.has(String(src.id || src._id)) || existingSourceSet.has(rootSourceId)) {
+        skippedCount++;
+        continue;
+      }
+
+      let clonedMcqOptions = undefined;
+      if (src.type === 'mcq' && Array.isArray(src.mcqOptions)) {
+        clonedMcqOptions = src.mcqOptions.map((opt) => ({
+          ...opt,
+          id: uuidv4(),
+        }));
+      }
+
+      let clonedCodingConfig = undefined;
+      if (src.type === 'coding' && src.codingConfig) {
+        clonedCodingConfig = {
+          ...src.codingConfig,
+          displayToggles: src.codingConfig.displayToggles ? { ...src.codingConfig.displayToggles } : undefined,
+          allowedLanguages: Array.isArray(src.codingConfig.allowedLanguages)
+            ? [...src.codingConfig.allowedLanguages]
+            : ['python', 'javascript', 'cpp', 'java'],
+          starterCode: src.codingConfig.starterCode ? { ...src.codingConfig.starterCode } : {},
+          testCases: Array.isArray(src.codingConfig.testCases)
+            ? src.codingConfig.testCases.map((tc) => ({
+                ...tc,
+                id: uuidv4(),
+              }))
+            : [],
+        };
+      }
+
+      const created = await questionRepository.create({
+        contestId,
+        sectionId: targetSectionId,
+        sourceQuestionId: rootSourceId,
+        type: src.type,
+        title: src.title,
+        statement: src.statement,
+        marks: src.marks ?? 10,
+        negativeMarks: src.negativeMarks ?? 0,
+        order: maxOrder++,
+        includeInRandomPool: src.includeInRandomPool !== false,
+        ...(src.type === 'mcq' ? { isMultiSelect: Boolean(src.isMultiSelect), mcqOptions: clonedMcqOptions || [] } : {}),
+        ...(src.type === 'coding' && clonedCodingConfig ? { codingConfig: clonedCodingConfig } : {}),
+      });
+
+      existingSourceSet.add(rootSourceId);
+      existingSourceSet.add(String(created.id || created._id));
+      assignedQuestions.push(created);
+    }
+
+    return {
+      assignedCount: assignedQuestions.length,
+      skippedCount,
+      sectionId: targetSectionId,
+      assignedQuestions,
+    };
+  }
+
   async getQuestionsByContest(contestId, isStudent = false) {
     const list = await questionRepository.findByContest(contestId);
     if (!isStudent) return list;

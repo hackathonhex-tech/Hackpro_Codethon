@@ -3,13 +3,36 @@ import { questionsController } from './questions.controller.js';
 import { authMiddleware } from '../../middleware/auth.middleware.js';
 import { requirePermission } from '../../middleware/rbac.middleware.js';
 import { validateBody } from '../../middleware/validate.middleware.js';
-import { createQuestionSchema, updateQuestionSchema, bulkImportQuestionsSchema, PERMISSIONS } from '@codeathon/shared';
+import {
+  createQuestionSchema,
+  updateQuestionSchema,
+  bulkImportQuestionsSchema,
+  assignQuestionsSchema,
+  PERMISSIONS,
+} from '@codeathon/shared';
 import { asyncHandler } from '../../utils/asyncHandler.js';
 import { logAudit } from '../../middleware/audit.middleware.js';
 
 const router = Router();
 
 router.use(authMiddleware);
+
+router.get(
+  '/',
+  requirePermission(PERMISSIONS.QUESTIONS_VIEW),
+  asyncHandler((req, res) => questionsController.getAll(req, res))
+);
+
+router.post(
+  '/assign',
+  requirePermission(PERMISSIONS.QUESTIONS_CREATE),
+  validateBody(assignQuestionsSchema),
+  logAudit('QUESTIONS_ASSIGNED_TO_CONTEST', (req) => ({
+    contestId: req.body.contestId,
+    count: req.body.questionIds?.length || 0,
+  })),
+  asyncHandler((req, res) => questionsController.assignToContest(req, res))
+);
 
 router.get(
   '/contest/:contestId',

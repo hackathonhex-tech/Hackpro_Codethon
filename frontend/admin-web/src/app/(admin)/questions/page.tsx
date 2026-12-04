@@ -1,0 +1,721 @@
+'use client';
+
+import { useState, useMemo, useRef, useEffect, Suspense } from 'react';
+import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
+import { useSearchParams } from 'next/navigation';
+import Link from 'next/link';
+import { questionsApi, contestsApi, sectionsApi } from '@/lib/api';
+import { getErrorMessage } from '@/lib/apiClient';
+import { Button } from '@/components/ui/Button';
+import { Input } from '@/components/ui/Input';
+import { Badge } from '@/components/ui/Badge';
+import { Modal } from '@/components/ui/Modal';
+import { PillTabs } from '@/components/ui/PillTabs';
+import { Spinner } from '@/components/ui/Spinner';
+import {
+  FileQuestion,
+  Code2,
+  CheckSquare,
+  ChevronDown,
+  Check,
+  RefreshCw,
+  ArrowRight,
+  Eye,
+  CheckCircle2,
+  AlertCircle,
+  Layers,
+  SendHorizontal,
+} from 'lucide-react';
+
+interface BankQuestion {
+  id?: string;
+  _id?: string;
+  contestId?: string;
+  contestTitle?: string;
+  contestBatchCode?: string | null;
+  sectionId?: string;
+  sectionTitle?: string | null;
+  sourceQuestionId?: string;
+  type: 'coding' | 'mcq';
+  title: string;
+  statement?: string;
+  marks: number;
+  negativeMarks?: number;
+  mcqOptions?: Array<{ id?: string; text: string; isCorrect: boolean }>;
+  codingConfig?: {
+    inputFormat?: string;
+    outputFormat?: string;
+    constraints?: string;
+    testCases?: Array<{
+      id?: string;
+      input: string;
+      expectedOutput?: string;
+      output?: string;
+      isHidden?: boolean;
+      isSample?: boolean;
+    }>;
+  };
+}
+
+function QuestionBankContent() {
+  const qc = useQueryClient();
+  const searchParams = useSearchParams();
+  const initialSourceContest = searchParams.get('sourceContestId') || 'all';
+
+  const dropdownRef = useRef<HTMLDivElement>(null);
+  const [sourceContestFilter, setSourceContestFilter] = useState<string>(initialSourceContest);
+  const [isDropdownOpen, setIsDropdownOpen] = useState(false);
+  const [typeFilter, setTypeFilter] = useState<'all' | 'coding' | 'mcq'>('all');
+  const [search, setSearch] = useState('');
+  const [selectedIds, setSelectedIds] = useState<string[]>([]);
+
+  // Preview Modal
+  const [previewQuestion, setPreviewQuestion] = useState<BankQuestion | null>(null);
+
+  // Assign Modal
+  const [assignModalOpen, setAssignModalOpen] = useState(false);
+  const [assignIds, setAssignIds] = useState<string[]>([]);
+  const [targetContestId, setTargetContestId] = useState<string>('');
+  const [targetSectionId, setTargetSectionId] = useState<string>('');
+  const [successMsg, setSuccessMsg] = useState<string | null>(null);
+  const [lastAssignedContestId, setLastAssignedContestId] = useState<string | null>(null);
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
+
+  useEffect(() => {
+    const handleClickOutside = (e: MouseEvent) => {
+      if (dropdownRef.current && !dropdownRef.current.contains(e.target as Node)) {
+        setIsDropdownOpen(false);
+      }
+    };
+    document.addEventListener('mousedown', handleClickOutside);
+    return () => document.removeEventListener('mousedown', handleClickOutside);
+  }, []);
+
+  const { data: contestsRaw } = useQuery({
+    queryKey: ['admin-contests-list'],
+    queryFn: () => contestsApi.list(),
+  });
+  const contests: any[] = Array.isArray(contestsRaw)
+    ? contestsRaw
+    : (contestsRaw as any)?.data || [];
+
+  const { data: questionsRaw, isLoading, isFetching, refetch } = useQuery({
+    queryKey: ['question-bank', sourceContestFilter],
+    queryFn: () =>
+      questionsApi.listAll({
+        ...(sourceContestFilter !== 'all' ? { contestId: sourceContestFilter } : {}),
+      }),
+  });
+  const allQuestions: BankQuestion[] = Array.isArray(questionsRaw) ? questionsRaw : [];
+
+  const { data: targetSectionsRaw } = useQuery({
+    queryKey: ['sections', targetContestId],
+    queryFn: () => sectionsApi.getByContest(targetContestId),
+    enabled: Boolean(assignModalOpen && targetContestId),
+  });
+  const targetSections: any[] = Array.isArray(targetSectionsRaw) ? targetSectionsRaw : [];
+
+  useEffect(() => {
+    if (targetSections.length > 0 && !targetSections.some((s) => String(s.id || s._id) === targetSectionId)) {
+      setTargetSectionId(String(targetSections[0].id || targetSections[0]._id));
+    } else if (targetSections.length === 0) {
+      setTargetSectionId('');
+    }
+  }, [targetSections, targetSectionId]);
+
+  const getQId = (q: BankQuestion) => String(q.id || q._id || '');
+
+  const filteredQuestions = useMemo(() => {
+    return allQuestions.filter((q) => {
+      if (typeFilter !== 'all' && q.type !== typeFilter) return false;
+      if (search.trim()) {
+        const s = search.trim().toLowerCase();
+        const match =
+          (q.title || '').toLowerCase().includes(s) ||
+          (q.statement || '').toLowerCase().includes(s) ||
+          (q.contestTitle || '').toLowerCase().includes(s);
+        if (!match) return false;
+      }
+      return true;
+    });
+  }, [allQuestions, typeFilter, search]);
+
+  const codingCount = allQuestions.filter((q) => q.type === 'coding').length;
+  const mcqCount = allQuestions.filter((q) => q.type === 'mcq').length;
+
+  const activeSourceContest = contests.find(
+    (c: any) => String(c.id || c._id) === String(sourceContestFilter)
+  );
+
+  const toggleSelect = (qid: string) => {
+    setSelectedIds((prev) =>
+      prev.includes(qid) ? prev.filter((id) => id !== qid) : [...prev, qid]
+    );
+  };
+
+  const toggleSelectAll = () => {
+    const visibleIds = filteredQuestions.map(getQId).filter(Boolean);
+    const allSelected = visibleIds.length > 0 && visibleIds.every((id) => selectedIds.includes(id));
+    if (allSelected) {
+      setSelectedIds((prev) => prev.filter((id) => !visibleIds.includes(id)));
+    } else {
+      setSelectedIds(Array.from(new Set([...selectedIds, ...visibleIds])));
+    }
+  };
+
+  const openAssignModal = (ids: string[]) => {
+    setErrorMsg(null);
+    setAssignIds(ids);
+    if (!targetContestId && contests.length > 0) {
+      const other = contests.find((c: any) => String(c.id || c._id) !== sourceContestFilter) || contests[0];
+      setTargetContestId(String(other.id || other._id));
+    }
+    setAssignModalOpen(true);
+  };
+
+  const assignMutation = useMutation({
+    mutationFn: () => {
+      setErrorMsg(null);
+      return questionsApi.assignToContest({
+        contestId: targetContestId,
+        ...(targetSectionId ? { sectionId: targetSectionId } : {}),
+        questionIds: assignIds,
+      });
+    },
+    onSuccess: (res: any) => {
+      const assignedCount = res?.assignedCount ?? 0;
+      const skippedCount = res?.skippedCount ?? 0;
+      const targetContest = contests.find((c: any) => String(c.id || c._id) === targetContestId);
+      const contestName = targetContest?.title || 'target contest';
+
+      setSuccessMsg(
+        `Assigned ${assignedCount} question(s) into "${contestName}"` +
+          (skippedCount > 0 ? ` (${skippedCount} already present skipped).` : '.')
+      );
+      setLastAssignedContestId(targetContestId);
+      setAssignModalOpen(false);
+      setSelectedIds([]);
+      qc.invalidateQueries({ queryKey: ['questions', targetContestId] });
+      qc.invalidateQueries({ queryKey: ['sections', targetContestId] });
+      qc.invalidateQueries({ queryKey: ['question-bank'] });
+    },
+    onError: (err: any) => {
+      setErrorMsg(getErrorMessage(err, 'Failed to assign questions to contest'));
+    },
+  });
+
+  const allVisibleSelected =
+    filteredQuestions.length > 0 &&
+    filteredQuestions.every((q) => selectedIds.includes(getQId(q)));
+
+  return (
+    <div className="p-6 sm:p-8 space-y-6 max-w-7xl mx-auto">
+      {/* Header */}
+      <div className="flex flex-col lg:flex-row items-start lg:items-center justify-between gap-4">
+        <div>
+          <div className="flex items-center gap-2.5 flex-wrap">
+            <h1 className="text-2xl font-bold text-slate-900 tracking-tight flex items-center gap-2">
+              <FileQuestion className="w-6 h-6 text-[#3760F8]" />
+              <span>Question Bank</span>
+            </h1>
+            <Badge color="primary">{allQuestions.length} Total Questions</Badge>
+            {activeSourceContest && (
+              <Badge color="neon">Source: {activeSourceContest.title}</Badge>
+            )}
+          </div>
+          <p className="text-xs text-slate-500 mt-1">
+            View all coding challenges and MCQs across contests, filter by source contest, and assign them into any contest.
+          </p>
+        </div>
+
+        <div className="flex items-center gap-2.5 flex-wrap">
+          {selectedIds.length > 0 && (
+            <Button
+              size="sm"
+              onClick={() => openAssignModal(selectedIds)}
+              leftIcon={<SendHorizontal className="w-3.5 h-3.5" />}
+            >
+              Assign Selected to Contest ({selectedIds.length})
+            </Button>
+          )}
+          {filteredQuestions.length > 0 && (
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={toggleSelectAll}
+            >
+              {allVisibleSelected ? 'Deselect All' : `Select All (${filteredQuestions.length})`}
+            </Button>
+          )}
+        </div>
+      </div>
+
+      {/* Success Toast Banner */}
+      {successMsg && (
+        <div className="p-4 rounded-2xl bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs font-semibold flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-2xs">
+          <div className="flex items-center gap-2">
+            <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
+            <span>{successMsg}</span>
+          </div>
+          <div className="flex items-center gap-2">
+            {lastAssignedContestId && (
+              <Link href={`/contests/${lastAssignedContestId}?tab=questions`}>
+                <Button size="sm" variant="outline" className="h-7 text-xs bg-white border-emerald-300 text-emerald-700 hover:bg-emerald-100">
+                  View in Contest &rarr;
+                </Button>
+              </Link>
+            )}
+            <button
+              type="button"
+              onClick={() => setSuccessMsg(null)}
+              className="text-emerald-600 hover:text-emerald-800 text-xs px-2 cursor-pointer"
+            >
+              Dismiss
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* Filter & Source Contest Dropdown Toolbar */}
+      <div className="bg-white p-4 rounded-2xl border border-slate-200/80 shadow-xs space-y-3">
+        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+          <div className="flex flex-col sm:flex-row sm:items-center gap-3 flex-1">
+            <div className="w-full sm:max-w-xs">
+              <Input
+                placeholder="Search by title, statement, contest..."
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+              />
+            </div>
+
+            <PillTabs
+              items={[
+                { id: 'all', label: 'All Types', count: allQuestions.length },
+                { id: 'coding', label: 'Coding', count: codingCount },
+                { id: 'mcq', label: 'MCQ', count: mcqCount },
+              ]}
+              activeId={typeFilter}
+              onChange={(val) => setTypeFilter(val as 'all' | 'coding' | 'mcq')}
+            />
+          </div>
+
+          {/* Sleek Source Contest Dropdown */}
+          <div className="flex items-center gap-2 self-end lg:self-auto" ref={dropdownRef}>
+            <label className="text-xs font-semibold text-slate-500 whitespace-nowrap">Source Contest:</label>
+            <div className="relative">
+              <button
+                type="button"
+                onClick={() => setIsDropdownOpen((prev) => !prev)}
+                className="flex items-center justify-between gap-3 px-3.5 py-2 rounded-full text-xs font-semibold bg-white hover:bg-slate-50 border border-slate-200/90 text-slate-800 shadow-2xs focus:outline-hidden focus:ring-2 focus:ring-[#3760F8]/30 transition-all min-w-[230px] max-w-[340px] cursor-pointer"
+              >
+                <div className="flex items-center gap-2 truncate">
+                  <span className="truncate">
+                    {sourceContestFilter === 'global_bank'
+                      ? 'Global Bank Only'
+                      : activeSourceContest
+                      ? activeSourceContest.title
+                      : 'All Contests'}
+                  </span>
+                  {activeSourceContest?.batchCode && (
+                    <span className="text-[10px] font-mono font-bold bg-[#EEF2FF] text-[#3760F8] px-1.5 py-0.5 rounded-md shrink-0">
+                      {activeSourceContest.batchCode}
+                    </span>
+                  )}
+                </div>
+                <ChevronDown
+                  className={`w-3.5 h-3.5 text-slate-400 shrink-0 transition-transform duration-200 ${
+                    isDropdownOpen ? 'rotate-180 text-[#3760F8]' : ''
+                  }`}
+                />
+              </button>
+
+              {isDropdownOpen && (
+                <div className="absolute right-0 top-full mt-1.5 w-80 bg-white rounded-2xl border border-slate-200 shadow-xl overflow-hidden py-1.5 z-50 animate-in fade-in zoom-in-95 duration-100">
+                  <div className="px-3 py-1.5 border-b border-slate-100 text-[10px] font-bold text-slate-400 uppercase tracking-wider">
+                    Filter By Source Contest
+                  </div>
+                  <div className="max-h-64 overflow-y-auto py-1 divide-y divide-slate-50">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setSourceContestFilter('all');
+                        setSelectedIds([]);
+                        setIsDropdownOpen(false);
+                      }}
+                      className={`w-full text-left px-3.5 py-2.5 text-xs flex items-center justify-between gap-2 hover:bg-slate-50 transition-colors cursor-pointer ${
+                        sourceContestFilter === 'all'
+                          ? 'bg-[#EEF2FF]/80 text-[#3760F8] font-bold'
+                          : 'text-slate-700 font-medium'
+                      }`}
+                    >
+                      <div className="flex flex-col truncate pr-2">
+                        <span className="truncate">All Contests</span>
+                        <span className="text-[10px] font-mono text-slate-400">Show questions from every contest</span>
+                      </div>
+                      {sourceContestFilter === 'all' && (
+                        <div className="w-5 h-5 rounded-full bg-[#3760F8] text-white flex items-center justify-center shrink-0">
+                          <Check className="w-3 h-3 stroke-[3]" />
+                        </div>
+                      )}
+                    </button>
+
+                    {contests.map((c: any) => {
+                      const cid = String(c.id || c._id);
+                      const isSelected = cid === String(sourceContestFilter);
+                      return (
+                        <button
+                          key={cid}
+                          type="button"
+                          onClick={() => {
+                            setSourceContestFilter(cid);
+                            setSelectedIds([]);
+                            setIsDropdownOpen(false);
+                          }}
+                          className={`w-full text-left px-3.5 py-2.5 text-xs flex items-center justify-between gap-2 hover:bg-slate-50 transition-colors cursor-pointer ${
+                            isSelected
+                              ? 'bg-[#EEF2FF]/80 text-[#3760F8] font-bold'
+                              : 'text-slate-700 font-medium'
+                          }`}
+                        >
+                          <div className="flex flex-col truncate pr-2">
+                            <span className="truncate">{c.title}</span>
+                            <span className="text-[10px] font-mono text-slate-400">
+                              Batch: <strong className="text-slate-600">{c.batchCode || 'N/A'}</strong>
+                            </span>
+                          </div>
+                          {isSelected && (
+                            <div className="w-5 h-5 rounded-full bg-[#3760F8] text-white flex items-center justify-center shrink-0">
+                              <Check className="w-3 h-3 stroke-[3]" />
+                            </div>
+                          )}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
+            </div>
+
+            <button
+              type="button"
+              onClick={() => refetch()}
+              disabled={isFetching}
+              className="p-2 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-600 transition cursor-pointer"
+              title="Refresh questions"
+            >
+              <RefreshCw className={`w-4 h-4 ${isFetching ? 'animate-spin' : ''}`} />
+            </button>
+          </div>
+        </div>
+      </div>
+
+      {/* Questions List */}
+      {isLoading ? (
+        <div className="flex justify-center py-20">
+          <Spinner size="lg" />
+        </div>
+      ) : filteredQuestions.length === 0 ? (
+        <div className="bg-white rounded-2xl border border-slate-200/80 p-16 text-center space-y-2 shadow-xs">
+          <FileQuestion className="w-10 h-10 text-slate-300 mx-auto" />
+          <p className="text-sm font-semibold text-slate-700">No questions found</p>
+          <p className="text-xs text-slate-400">
+            {search || sourceContestFilter !== 'all'
+              ? 'Try clearing the search query or switching the source contest filter.'
+              : 'Create questions inside a contest first to populate the Question Bank.'}
+          </p>
+        </div>
+      ) : (
+        <div className="bg-white rounded-2xl border border-slate-200/80 shadow-xs overflow-hidden divide-y divide-slate-100">
+          {filteredQuestions.map((q, idx) => {
+            const qid = getQId(q);
+            const isSelected = selectedIds.includes(qid);
+            const testCasesCount = q.codingConfig?.testCases?.length || 0;
+            const mcqOptionsCount = q.mcqOptions?.length || 0;
+
+            return (
+              <div
+                key={qid || idx}
+                className={`flex flex-col sm:flex-row sm:items-center justify-between gap-4 px-5 py-4 transition-colors ${
+                  isSelected ? 'bg-[#EEF2FF]/60' : 'hover:bg-slate-50/70'
+                }`}
+              >
+                <div className="flex items-start gap-3.5 min-w-0 flex-1">
+                  <input
+                    type="checkbox"
+                    checked={isSelected}
+                    onChange={() => toggleSelect(qid)}
+                    className="w-4 h-4 mt-1 rounded text-[#3760F8] focus:ring-[#3760F8] cursor-pointer shrink-0"
+                  />
+                  <div className="min-w-0 flex-1 space-y-1">
+                    <div className="flex items-center gap-2 flex-wrap">
+                      <span className="text-xs font-bold text-slate-900 tracking-tight">{q.title}</span>
+                      <Badge color={q.type === 'coding' ? 'purple' : 'primary'}>
+                        {q.type === 'coding' ? (
+                          <span className="inline-flex items-center gap-1">
+                            <Code2 className="w-3 h-3" /> Coding
+                          </span>
+                        ) : (
+                          <span className="inline-flex items-center gap-1">
+                            <CheckSquare className="w-3 h-3" /> MCQ
+                          </span>
+                        )}
+                      </Badge>
+                      <span className="text-[11px] font-mono font-bold text-[#3760F8] bg-[#EEF2FF] px-2 py-0.5 rounded-md border border-[#C7D2FE]">
+                        {q.marks} Marks
+                      </span>
+                      {q.contestTitle && (
+                        <span className="text-[11px] font-medium text-slate-600 bg-slate-100 px-2 py-0.5 rounded-md border border-slate-200">
+                          From: {q.contestTitle}
+                        </span>
+                      )}
+                      {q.type === 'coding' && (
+                        <span className="text-[11px] text-slate-400 font-mono">
+                          {testCasesCount} test cases
+                        </span>
+                      )}
+                      {q.type === 'mcq' && (
+                        <span className="text-[11px] text-slate-400 font-mono">
+                          {mcqOptionsCount} options
+                        </span>
+                      )}
+                    </div>
+                    {q.statement && (
+                      <p className="text-xs text-slate-500 line-clamp-2">{q.statement}</p>
+                    )}
+                  </div>
+                </div>
+
+                <div className="flex items-center gap-2 shrink-0 self-end sm:self-center">
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    className="text-xs h-8 px-2.5 text-slate-600"
+                    onClick={() => setPreviewQuestion(q)}
+                    leftIcon={<Eye className="w-3.5 h-3.5" />}
+                  >
+                    Preview
+                  </Button>
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    className="text-xs h-8 px-3"
+                    onClick={() => openAssignModal([qid])}
+                  >
+                    <span>Assign</span>
+                    <ArrowRight className="w-3.5 h-3.5 text-[#3760F8] ml-1" />
+                  </Button>
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      )}
+
+      {/* Assign to Contest Modal */}
+      <Modal
+        open={assignModalOpen}
+        onClose={() => setAssignModalOpen(false)}
+        title={`Assign ${assignIds.length} Question${assignIds.length === 1 ? '' : 's'} to Contest`}
+      >
+        <div className="space-y-4">
+          {errorMsg && (
+            <div className="flex items-center gap-2.5 p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs font-medium">
+              <AlertCircle className="w-4 h-4 shrink-0" />
+              <span>{errorMsg}</span>
+            </div>
+          )}
+
+          <div className="p-3.5 rounded-xl bg-[#EEF2FF]/70 border border-[#C7D2FE] text-xs text-slate-700">
+            Selected questions will be cloned cleanly into the target contest so editing marks or test cases later will not affect the source contest. Already-assigned questions are automatically skipped.
+          </div>
+
+          <div className="space-y-1.5">
+            <label className="block text-xs font-semibold text-slate-700">Target Contest *</label>
+            <select
+              value={targetContestId}
+              onChange={(e) => setTargetContestId(e.target.value)}
+              className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs font-semibold text-slate-800 focus:border-[#3760F8] focus:bg-white focus:outline-hidden"
+            >
+              <option value="">Select target contest...</option>
+              {contests.map((c: any) => {
+                const cid = String(c.id || c._id);
+                return (
+                  <option key={cid} value={cid}>
+                    {c.title} {c.batchCode ? `(${c.batchCode})` : ''}
+                  </option>
+                );
+              })}
+            </select>
+          </div>
+
+          {targetContestId && (
+            <div className="space-y-1.5">
+              <label className="block text-xs font-semibold text-slate-700">Target Section</label>
+              {targetSections.length > 0 ? (
+                <select
+                  value={targetSectionId}
+                  onChange={(e) => setTargetSectionId(e.target.value)}
+                  className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs font-semibold text-slate-800 focus:border-[#3760F8] focus:bg-white focus:outline-hidden"
+                >
+                  {targetSections.map((sec: any) => {
+                    const sid = String(sec.id || sec._id);
+                    return (
+                      <option key={sid} value={sid}>
+                        {sec.title} ({sec.questionCount ?? 0} questions)
+                      </option>
+                    );
+                  })}
+                </select>
+              ) : (
+                <div className="p-3 rounded-xl bg-slate-50 border border-slate-200 text-xs text-slate-500 flex items-center gap-2">
+                  <Layers className="w-4 h-4 text-[#3760F8] shrink-0" />
+                  <span>No sections in this contest yet — a default &ldquo;Coding Assessment&rdquo; section will be created automatically.</span>
+                </div>
+              )}
+            </div>
+          )}
+
+          <div className="flex gap-2.5 justify-end pt-2 border-t border-slate-100">
+            <Button variant="outline" size="sm" onClick={() => setAssignModalOpen(false)}>
+              Cancel
+            </Button>
+            <Button
+              size="sm"
+              disabled={!targetContestId || assignIds.length === 0}
+              loading={assignMutation.isPending}
+              onClick={() => assignMutation.mutate()}
+            >
+              Confirm Assignment
+            </Button>
+          </div>
+        </div>
+      </Modal>
+
+      {/* Preview Question Modal */}
+      <Modal
+        open={!!previewQuestion}
+        onClose={() => setPreviewQuestion(null)}
+        title={previewQuestion?.title || 'Question Preview'}
+        size="lg"
+      >
+        {previewQuestion && (
+          <div className="space-y-4 text-xs">
+            <div className="flex items-center gap-2 flex-wrap">
+              <Badge color={previewQuestion.type === 'coding' ? 'purple' : 'primary'}>
+                {previewQuestion.type.toUpperCase()}
+              </Badge>
+              <Badge color="gray">{previewQuestion.marks} Marks</Badge>
+              {previewQuestion.contestTitle && (
+                <Badge color="neon">Source: {previewQuestion.contestTitle}</Badge>
+              )}
+            </div>
+
+            <div className="space-y-1">
+              <h4 className="font-bold text-slate-800">Problem Statement</h4>
+              <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-200 whitespace-pre-wrap text-slate-700 leading-relaxed max-h-60 overflow-y-auto">
+                {previewQuestion.statement || '—'}
+              </div>
+            </div>
+
+            {previewQuestion.type === 'coding' && previewQuestion.codingConfig && (
+              <div className="space-y-3">
+                {previewQuestion.codingConfig.inputFormat && (
+                  <div>
+                    <h4 className="font-bold text-slate-800 mb-1">Input Format</h4>
+                    <p className="p-2.5 rounded-lg bg-slate-50 border border-slate-200 whitespace-pre-wrap text-slate-600">
+                      {previewQuestion.codingConfig.inputFormat}
+                    </p>
+                  </div>
+                )}
+                {previewQuestion.codingConfig.outputFormat && (
+                  <div>
+                    <h4 className="font-bold text-slate-800 mb-1">Output Format</h4>
+                    <p className="p-2.5 rounded-lg bg-slate-50 border border-slate-200 whitespace-pre-wrap text-slate-600">
+                      {previewQuestion.codingConfig.outputFormat}
+                    </p>
+                  </div>
+                )}
+                <div>
+                  <h4 className="font-bold text-slate-800 mb-1">
+                    Test Cases ({previewQuestion.codingConfig.testCases?.length || 0})
+                  </h4>
+                  <div className="space-y-2 max-h-48 overflow-y-auto">
+                    {(previewQuestion.codingConfig.testCases || []).map((tc, i) => (
+                      <div key={tc.id || i} className="p-2.5 rounded-xl border border-slate-200 bg-white space-y-1 font-mono">
+                        <div className="flex items-center justify-between text-[10px] text-slate-400">
+                          <span>Case #{i + 1}</span>
+                          <span>{tc.isHidden ? 'Hidden' : 'Sample'}</span>
+                        </div>
+                        <div className="grid grid-cols-2 gap-2 text-[11px]">
+                          <div className="bg-slate-50 p-1.5 rounded">
+                            <span className="text-slate-400 block text-[10px]">Input:</span>
+                            <pre className="whitespace-pre-wrap text-slate-700">{tc.input || '—'}</pre>
+                          </div>
+                          <div className="bg-slate-50 p-1.5 rounded">
+                            <span className="text-slate-400 block text-[10px]">Expected:</span>
+                            <pre className="whitespace-pre-wrap text-slate-700">{tc.expectedOutput || tc.output || '—'}</pre>
+                          </div>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              </div>
+            )}
+
+            {previewQuestion.type === 'mcq' && (previewQuestion.mcqOptions?.length || 0) > 0 && (
+              <div className="space-y-1.5">
+                <h4 className="font-bold text-slate-800">Options</h4>
+                <div className="space-y-1.5">
+                  {previewQuestion.mcqOptions?.map((opt, idx) => (
+                    <div
+                      key={opt.id || idx}
+                      className={`p-2.5 rounded-xl border flex items-center justify-between ${
+                        opt.isCorrect
+                          ? 'border-emerald-300 bg-emerald-50 text-emerald-900 font-semibold'
+                          : 'border-slate-200 bg-white text-slate-700'
+                      }`}
+                    >
+                      <span>{opt.text}</span>
+                      {opt.isCorrect && <Badge color="green">Correct</Badge>}
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            <div className="flex justify-end gap-2 pt-2 border-t border-slate-100">
+              <Button variant="outline" size="sm" onClick={() => setPreviewQuestion(null)}>
+                Close
+              </Button>
+              <Button
+                size="sm"
+                onClick={() => {
+                  const id = getQId(previewQuestion);
+                  setPreviewQuestion(null);
+                  if (id) openAssignModal([id]);
+                }}
+              >
+                Assign to Contest
+              </Button>
+            </div>
+          </div>
+        )}
+      </Modal>
+    </div>
+  );
+}
+
+export default function QuestionBankPage() {
+  return (
+    <Suspense
+      fallback={
+        <div className="flex justify-center py-20">
+          <Spinner size="lg" />
+        </div>
+      }
+    >
+      <QuestionBankContent />
+    </Suspense>
+  );
+}

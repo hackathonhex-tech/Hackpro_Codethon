@@ -3,6 +3,21 @@ import { successResponse } from '../../utils/response.js';
 import { SYSTEM_ROLES } from '@codeathon/shared';
 
 export class QuestionsController {
+  async getAll(req, res) {
+    const list = await questionsService.getAllQuestions({
+      contestId: req.query.contestId,
+      type: req.query.type,
+      search: req.query.search,
+    });
+    return successResponse(res, list);
+  }
+
+  async assignToContest(req, res) {
+    const { contestId, sectionId, questionIds } = req.body;
+    const result = await questionsService.assignQuestionsToContest(contestId, sectionId, questionIds);
+    return successResponse(res, result, 201);
+  }
+
   async getByContest(req, res) {
     const isStudent = req.user?.role === SYSTEM_ROLES.STUDENT;
     const list = await questionsService.getQuestionsByContest(req.params.contestId, isStudent);

@@ -145,6 +145,14 @@ export const sectionsApi = {
 };
 
 export const questionsApi = {
+  listAll: async (params?: { contestId?: string; type?: string; search?: string }) => {
+    const res = await apiClient.get('/questions', { params });
+    return res.data.data;
+  },
+  assignToContest: async (data: { contestId: string; sectionId?: string; questionIds: string[] }) => {
+    const res = await apiClient.post('/questions/assign', data);
+    return res.data.data;
+  },
   getByContest: async (contestId: string) => {
     const res = await apiClient.get(`/questions/contest/${contestId}`);
     return res.data.data;

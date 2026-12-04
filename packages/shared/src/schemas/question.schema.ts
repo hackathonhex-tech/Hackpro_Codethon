@@ -50,8 +50,9 @@ export const codingConfigSchema = z.object({
 });
 
 export const createQuestionSchema = z.object({
-  contestId: z.string().min(1),
-  sectionId: z.string().min(1),
+  contestId: z.string().optional().default('global_bank'),
+  sectionId: z.string().optional().default(''),
+  sourceQuestionId: z.string().optional(),
   type: z.enum(['mcq', 'coding']),
   title: z.string().min(2, 'Question title is required'),
   statement: z.string().min(5, 'Problem statement is required'),
@@ -75,6 +76,12 @@ export const bulkImportQuestionsSchema = z.object({
   questions: z.array(createQuestionSchema.omit({ contestId: true, sectionId: true })),
 });
 
+export const assignQuestionsSchema = z.object({
+  contestId: z.string().min(1, 'Target contest ID is required'),
+  sectionId: z.string().optional(),
+  questionIds: z.array(z.string().min(1)).min(1, 'Select at least one question to assign'),
+});
+
 export type SectionInput = z.infer<typeof sectionSchema>;
 export type McqOption = z.infer<typeof mcqOptionSchema>;
 export type TestCase = z.infer<typeof testCaseSchema>;
@@ -82,3 +89,4 @@ export type CodingDisplayToggles = z.infer<typeof codingDisplayTogglesSchema>;
 export type CodingConfig = z.infer<typeof codingConfigSchema>;
 export type CreateQuestionInput = z.infer<typeof createQuestionSchema>;
 export type UpdateQuestionInput = z.infer<typeof updateQuestionSchema>;
+export type AssignQuestionsInput = z.infer<typeof assignQuestionsSchema>;

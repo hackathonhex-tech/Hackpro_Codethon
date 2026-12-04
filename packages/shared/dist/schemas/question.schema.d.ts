@@ -207,8 +207,9 @@ export declare const codingConfigSchema: z.ZodObject<{
     }[] | undefined;
 }>;
 export declare const createQuestionSchema: z.ZodObject<{
-    contestId: z.ZodString;
-    sectionId: z.ZodString;
+    contestId: z.ZodDefault<z.ZodOptional<z.ZodString>>;
+    sectionId: z.ZodDefault<z.ZodOptional<z.ZodString>>;
+    sourceQuestionId: z.ZodOptional<z.ZodString>;
     type: z.ZodEnum<["mcq", "coding"]>;
     title: z.ZodString;
     statement: z.ZodString;
@@ -363,6 +364,7 @@ export declare const createQuestionSchema: z.ZodObject<{
         text: string;
         isCorrect: boolean;
     }[];
+    sourceQuestionId?: string | undefined;
     codingConfig?: {
         inputFormat: string;
         outputFormat: string;
@@ -395,10 +397,11 @@ export declare const createQuestionSchema: z.ZodObject<{
 }, {
     type: "mcq" | "coding";
     title: string;
-    contestId: string;
-    sectionId: string;
     statement: string;
+    contestId?: string | undefined;
     order?: number | undefined;
+    sectionId?: string | undefined;
+    sourceQuestionId?: string | undefined;
     marks?: number | undefined;
     negativeMarks?: number | undefined;
     isMultiSelect?: boolean | undefined;
@@ -438,8 +441,9 @@ export declare const createQuestionSchema: z.ZodObject<{
     } | undefined;
 }>;
 export declare const updateQuestionSchema: z.ZodObject<{
-    contestId: z.ZodOptional<z.ZodString>;
-    sectionId: z.ZodOptional<z.ZodString>;
+    contestId: z.ZodOptional<z.ZodDefault<z.ZodOptional<z.ZodString>>>;
+    sectionId: z.ZodOptional<z.ZodDefault<z.ZodOptional<z.ZodString>>>;
+    sourceQuestionId: z.ZodOptional<z.ZodOptional<z.ZodString>>;
     type: z.ZodOptional<z.ZodEnum<["mcq", "coding"]>>;
     title: z.ZodOptional<z.ZodString>;
     statement: z.ZodOptional<z.ZodString>;
@@ -585,6 +589,7 @@ export declare const updateQuestionSchema: z.ZodObject<{
     contestId?: string | undefined;
     order?: number | undefined;
     sectionId?: string | undefined;
+    sourceQuestionId?: string | undefined;
     statement?: string | undefined;
     marks?: number | undefined;
     negativeMarks?: number | undefined;
@@ -629,6 +634,7 @@ export declare const updateQuestionSchema: z.ZodObject<{
     contestId?: string | undefined;
     order?: number | undefined;
     sectionId?: string | undefined;
+    sourceQuestionId?: string | undefined;
     statement?: string | undefined;
     marks?: number | undefined;
     negativeMarks?: number | undefined;
@@ -672,8 +678,9 @@ export declare const bulkImportQuestionsSchema: z.ZodObject<{
     contestId: z.ZodString;
     sectionId: z.ZodString;
     questions: z.ZodArray<z.ZodObject<Omit<{
-        contestId: z.ZodString;
-        sectionId: z.ZodString;
+        contestId: z.ZodDefault<z.ZodOptional<z.ZodString>>;
+        sectionId: z.ZodDefault<z.ZodOptional<z.ZodString>>;
+        sourceQuestionId: z.ZodOptional<z.ZodString>;
         type: z.ZodEnum<["mcq", "coding"]>;
         title: z.ZodString;
         statement: z.ZodString;
@@ -826,6 +833,7 @@ export declare const bulkImportQuestionsSchema: z.ZodObject<{
             text: string;
             isCorrect: boolean;
         }[];
+        sourceQuestionId?: string | undefined;
         codingConfig?: {
             inputFormat: string;
             outputFormat: string;
@@ -860,6 +868,7 @@ export declare const bulkImportQuestionsSchema: z.ZodObject<{
         title: string;
         statement: string;
         order?: number | undefined;
+        sourceQuestionId?: string | undefined;
         marks?: number | undefined;
         negativeMarks?: number | undefined;
         isMultiSelect?: boolean | undefined;
@@ -914,6 +923,7 @@ export declare const bulkImportQuestionsSchema: z.ZodObject<{
             text: string;
             isCorrect: boolean;
         }[];
+        sourceQuestionId?: string | undefined;
         codingConfig?: {
             inputFormat: string;
             outputFormat: string;
@@ -952,6 +962,7 @@ export declare const bulkImportQuestionsSchema: z.ZodObject<{
         title: string;
         statement: string;
         order?: number | undefined;
+        sourceQuestionId?: string | undefined;
         marks?: number | undefined;
         negativeMarks?: number | undefined;
         isMultiSelect?: boolean | undefined;
@@ -991,6 +1002,19 @@ export declare const bulkImportQuestionsSchema: z.ZodObject<{
         } | undefined;
     }[];
 }>;
+export declare const assignQuestionsSchema: z.ZodObject<{
+    contestId: z.ZodString;
+    sectionId: z.ZodOptional<z.ZodString>;
+    questionIds: z.ZodArray<z.ZodString, "many">;
+}, "strip", z.ZodTypeAny, {
+    contestId: string;
+    questionIds: string[];
+    sectionId?: string | undefined;
+}, {
+    contestId: string;
+    questionIds: string[];
+    sectionId?: string | undefined;
+}>;
 export type SectionInput = z.infer<typeof sectionSchema>;
 export type McqOption = z.infer<typeof mcqOptionSchema>;
 export type TestCase = z.infer<typeof testCaseSchema>;
@@ -998,4 +1022,5 @@ export type CodingDisplayToggles = z.infer<typeof codingDisplayTogglesSchema>;
 export type CodingConfig = z.infer<typeof codingConfigSchema>;
 export type CreateQuestionInput = z.infer<typeof createQuestionSchema>;
 export type UpdateQuestionInput = z.infer<typeof updateQuestionSchema>;
+export type AssignQuestionsInput = z.infer<typeof assignQuestionsSchema>;
 //# sourceMappingURL=question.schema.d.ts.map
