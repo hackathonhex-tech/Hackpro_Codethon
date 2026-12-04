@@ -1827,7 +1827,7 @@ export default function AttemptPage() {
                   <div className="absolute top-1 left-1/2 -translate-x-1/2 w-9 h-1 bg-slate-600/60 rounded-full pointer-events-none" />
 
                   {/* Left: Console Tabs */}
-                  <div className="flex items-center gap-1.5 sm:gap-2 pt-0.5">
+                  <div className="flex items-center gap-1 sm:gap-2 pt-0.5 min-w-0">
                     <button
                       type="button"
                       onClick={(e) => {
@@ -1835,13 +1835,13 @@ export default function AttemptPage() {
                         setActiveConsoleTab('testcases');
                         setIsConsoleCollapsed(false);
                       }}
-                      className={`flex items-center gap-1.5 px-2.5 sm:px-3 py-1 rounded-lg font-bold text-xs transition-all cursor-pointer ${
+                      className={`flex items-center gap-1 sm:gap-1.5 px-2 sm:px-3 py-1 rounded-lg font-bold text-[11px] sm:text-xs whitespace-nowrap shrink-0 transition-all cursor-pointer ${
                         activeConsoleTab === 'testcases' && !isConsoleCollapsed
                           ? 'bg-slate-800 text-white shadow-2xs'
                           : 'text-slate-400 hover:text-slate-200'
                       }`}
                     >
-                      <Terminal className="w-3.5 h-3.5 text-[#3760F8]" />
+                      <Terminal className="w-3.5 h-3.5 text-[#3760F8] shrink-0" />
                       <span>Test Cases</span>
                     </button>
 
@@ -1852,16 +1852,16 @@ export default function AttemptPage() {
                         setActiveConsoleTab('result');
                         setIsConsoleCollapsed(false);
                       }}
-                      className={`flex items-center gap-1.5 px-2.5 sm:px-3 py-1 rounded-lg font-bold text-xs transition-all cursor-pointer ${
+                      className={`flex items-center gap-1 sm:gap-1.5 px-2 sm:px-3 py-1 rounded-lg font-bold text-[11px] sm:text-xs whitespace-nowrap shrink-0 transition-all cursor-pointer ${
                         activeConsoleTab === 'result' && !isConsoleCollapsed
                           ? 'bg-slate-800 text-white shadow-2xs'
                           : 'text-slate-400 hover:text-slate-200'
                       }`}
                     >
-                      <Code2 className="w-3.5 h-3.5 text-blue-400" />
+                      <Code2 className="w-3.5 h-3.5 text-blue-400 shrink-0" />
                       <span>Code Result</span>
                       {(runResult || submitCodeResult) && (
-                        <span className={`w-2 h-2 rounded-full ${
+                        <span className={`w-2 h-2 rounded-full shrink-0 ${
                           (runResult?.overallVerdict === 'PASSED' || submitCodeResult?.verdict === 'PASSED')
                             ? 'bg-emerald-400'
                             : 'bg-rose-400'
@@ -1871,7 +1871,7 @@ export default function AttemptPage() {
                   </div>
 
                   {/* Right: Drawer Size & Slide Down / Up Controls */}
-                  <div className="flex items-center gap-1.5 sm:gap-2 pt-0.5">
+                  <div className="flex items-center gap-1 sm:gap-2 pt-0.5 shrink-0">
                     {!isConsoleCollapsed && (
                       <button
                         type="button"
@@ -1879,7 +1879,7 @@ export default function AttemptPage() {
                           e.stopPropagation();
                           setIsConsoleExpanded((prev) => !prev);
                         }}
-                        className="p-1 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800 transition-colors cursor-pointer"
+                        className="p-1 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800 transition-colors cursor-pointer shrink-0"
                         title={isConsoleExpanded ? 'Switch to compact console height' : 'Expand console height'}
                       >
                         {isConsoleExpanded ? (
@@ -1897,7 +1897,7 @@ export default function AttemptPage() {
                         e.stopPropagation();
                         setIsConsoleCollapsed((prev) => !prev);
                       }}
-                      className={`flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-semibold transition-all cursor-pointer shadow-xs active:scale-95 ${
+                      className={`flex items-center gap-1 px-2 sm:px-2.5 py-1 rounded-lg text-[11px] sm:text-xs font-semibold whitespace-nowrap shrink-0 transition-all cursor-pointer shadow-xs active:scale-95 ${
                         isConsoleCollapsed
                           ? 'bg-blue-950/60 hover:bg-blue-900/60 text-blue-300 hover:text-white border border-blue-500/40'
                           : 'bg-slate-800 hover:bg-slate-700 text-slate-300 hover:text-white border border-slate-700/80'
@@ -1906,9 +1906,9 @@ export default function AttemptPage() {
                     >
                       <span>{isConsoleCollapsed ? 'Slide Up' : 'Slide Down'}</span>
                       {isConsoleCollapsed ? (
-                        <ChevronUp className="w-3.5 h-3.5 text-blue-400" />
+                        <ChevronUp className="w-3.5 h-3.5 text-blue-400 shrink-0" />
                       ) : (
-                        <ChevronDown className="w-3.5 h-3.5 text-slate-400" />
+                        <ChevronDown className="w-3.5 h-3.5 text-slate-400 shrink-0" />
                       )}
                     </button>
                   </div>
@@ -2068,15 +2068,15 @@ export default function AttemptPage() {
                           {!runResult?.error && runResult?.cases && (
                             <div className="flex flex-col">
                               {/* Overall Status Bar */}
-                              <div className="p-3 bg-slate-800/70 border-b border-slate-800 flex items-center justify-between">
-                                <div className="flex items-center gap-2 font-sans">
+                              <div className="p-3 bg-slate-800/70 border-b border-slate-800 flex flex-wrap items-center justify-between gap-2">
+                                <div className="flex flex-wrap items-center gap-2 font-sans">
                                   {runResult.overallVerdict === 'PASSED' ? (
-                                    <span className="flex items-center gap-1.5 text-xs font-bold text-emerald-400 bg-emerald-950/60 px-2.5 py-1 rounded-lg border border-emerald-800">
-                                      <CheckCircle2 className="w-3.5 h-3.5" /> Congratulations!
+                                    <span className="flex items-center gap-1.5 text-xs font-bold text-emerald-400 bg-emerald-950/60 px-2.5 py-1 rounded-lg border border-emerald-800 whitespace-nowrap">
+                                      <CheckCircle2 className="w-3.5 h-3.5 shrink-0" /> Congratulations!
                                     </span>
                                   ) : (
-                                    <span className="flex items-center gap-1.5 text-xs font-bold text-rose-400 bg-rose-950/60 px-2.5 py-1 rounded-lg border border-rose-800">
-                                      <AlertTriangle className="w-3.5 h-3.5" /> Wrong Answer
+                                    <span className="flex items-center gap-1.5 text-xs font-bold text-rose-400 bg-rose-950/60 px-2.5 py-1 rounded-lg border border-rose-800 whitespace-nowrap">
+                                      <AlertTriangle className="w-3.5 h-3.5 shrink-0" /> Wrong Answer
                                     </span>
                                   )}
                                   <span className="text-xs text-slate-300 font-medium">
@@ -2140,21 +2140,21 @@ export default function AttemptPage() {
 
                           {/* Case D: Submit Code Evaluation Result */}
                           {submitCodeResult && (
-                            <div className="p-3.5 space-y-3">
-                              {/* Compact Status Banner */}
-                              <div className={`px-3 py-2 rounded-xl border flex items-center justify-between text-xs font-sans ${
+                            <div className="p-3 sm:p-3.5 space-y-3">
+                              {/* Compact Responsive Status & Score Banner */}
+                              <div className={`p-3 rounded-xl border flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2.5 text-xs font-sans ${
                                 submitCodeResult.verdict === 'PASSED'
                                   ? 'bg-emerald-950/60 border-emerald-800 text-emerald-200'
                                   : 'bg-rose-950/60 border-rose-800 text-rose-200'
                               }`}>
-                                <div className="flex items-center gap-2">
+                                <div className="flex items-start sm:items-center gap-2.5 min-w-0">
                                   {submitCodeResult.verdict === 'PASSED' ? (
-                                    <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
+                                    <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0 mt-0.5 sm:mt-0" />
                                   ) : (
-                                    <AlertTriangle className="w-4 h-4 text-rose-400 shrink-0" />
+                                    <AlertTriangle className="w-4 h-4 text-rose-400 shrink-0 mt-0.5 sm:mt-0" />
                                   )}
-                                  <div className="flex items-center gap-2">
-                                    <span className="font-bold text-xs uppercase tracking-wider">
+                                  <div className="flex flex-col sm:flex-row sm:items-center gap-0.5 sm:gap-2 min-w-0">
+                                    <span className="font-bold text-xs uppercase tracking-wider leading-snug">
                                       {submitCodeResult.verdict === 'PASSED'
                                         ? 'Accepted (Full Score)'
                                         : submitCodeResult.verdict === 'RUNTIME_ERROR'
@@ -2163,13 +2163,16 @@ export default function AttemptPage() {
                                         ? 'Compilation Error'
                                         : 'Wrong Answer / Failed'}
                                     </span>
-                                    <span className="text-[11px] text-slate-300">
+                                    <span className="text-[11px] text-slate-300 whitespace-nowrap">
                                       • {submitCodeResult.passedCases ?? 0} of {submitCodeResult.totalCases ?? 0} test cases passed
                                     </span>
                                   </div>
                                 </div>
-                                <div className="text-right">
-                                  <span className="font-mono font-bold text-xs bg-black/50 px-2.5 py-1 rounded-lg text-[#D3FE4F] border border-slate-700">
+                                <div className="flex items-center justify-between sm:justify-end border-t border-white/10 pt-2 sm:border-t-0 sm:pt-0 shrink-0">
+                                  <span className="text-[11px] font-medium text-slate-300/80 sm:hidden">
+                                    Evaluation Score
+                                  </span>
+                                  <span className="inline-flex items-center whitespace-nowrap font-mono font-bold text-xs bg-black/50 px-3 py-1 rounded-lg text-[#D3FE4F] border border-slate-700/80">
                                     Score: {submitCodeResult.score ?? submitCodeResult.earnedScore ?? 0} / {submitCodeResult.maxScore ?? activeQuestion?.marks ?? 20} pts
                                   </span>
                                 </div>
