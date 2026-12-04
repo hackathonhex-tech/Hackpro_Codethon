@@ -61,6 +61,17 @@ export class AssignmentsService {
         existingParticipantSet.add(sId);
         created.push(item);
       }
+
+      // Ensure participant record includes this contestId in contestIds
+      const p = await participantRepository.findById(sId);
+      if (p) {
+        const existingCIds = Array.isArray(p.contestIds) ? p.contestIds.map(String) : [];
+        if (!existingCIds.includes(String(contestId))) {
+          await participantRepository.update(p.id || sId, {
+            contestIds: [...existingCIds, String(contestId)],
+          }).catch(() => {});
+        }
+      }
     }
 
     for (const tId of teamIds) {

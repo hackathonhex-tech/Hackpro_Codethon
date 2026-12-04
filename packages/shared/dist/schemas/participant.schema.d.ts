@@ -6,6 +6,8 @@ export declare const createParticipantSchema: z.ZodObject<{
     password: z.ZodDefault<z.ZodOptional<z.ZodString>>;
     department: z.ZodDefault<z.ZodOptional<z.ZodString>>;
     yearOrSemester: z.ZodDefault<z.ZodOptional<z.ZodString>>;
+    contestId: z.ZodOptional<z.ZodString>;
+    contestIds: z.ZodOptional<z.ZodArray<z.ZodString, "many">>;
 }, "strip", z.ZodTypeAny, {
     password: string;
     email: string;
@@ -13,13 +15,17 @@ export declare const createParticipantSchema: z.ZodObject<{
     rollNumber: string;
     department: string;
     yearOrSemester: string;
+    contestId?: string | undefined;
+    contestIds?: string[] | undefined;
 }, {
     email: string;
     password?: string | undefined;
     name?: string | undefined;
+    contestId?: string | undefined;
     rollNumber?: string | undefined;
     department?: string | undefined;
     yearOrSemester?: string | undefined;
+    contestIds?: string[] | undefined;
 }>;
 export declare const updateParticipantSchema: z.ZodObject<{
     email: z.ZodOptional<z.ZodString>;
@@ -28,20 +34,26 @@ export declare const updateParticipantSchema: z.ZodObject<{
     password: z.ZodOptional<z.ZodDefault<z.ZodOptional<z.ZodString>>>;
     department: z.ZodOptional<z.ZodDefault<z.ZodOptional<z.ZodString>>>;
     yearOrSemester: z.ZodOptional<z.ZodDefault<z.ZodOptional<z.ZodString>>>;
+    contestId: z.ZodOptional<z.ZodOptional<z.ZodString>>;
+    contestIds: z.ZodOptional<z.ZodOptional<z.ZodArray<z.ZodString, "many">>>;
 }, "strip", z.ZodTypeAny, {
     password?: string | undefined;
     email?: string | undefined;
     name?: string | undefined;
+    contestId?: string | undefined;
     rollNumber?: string | undefined;
     department?: string | undefined;
     yearOrSemester?: string | undefined;
+    contestIds?: string[] | undefined;
 }, {
     password?: string | undefined;
     email?: string | undefined;
     name?: string | undefined;
+    contestId?: string | undefined;
     rollNumber?: string | undefined;
     department?: string | undefined;
     yearOrSemester?: string | undefined;
+    contestIds?: string[] | undefined;
 }>;
 export declare const bulkCreateParticipantsSchema: z.ZodObject<{
     participants: z.ZodArray<z.ZodObject<{
@@ -51,6 +63,8 @@ export declare const bulkCreateParticipantsSchema: z.ZodObject<{
         password: z.ZodDefault<z.ZodOptional<z.ZodString>>;
         department: z.ZodDefault<z.ZodOptional<z.ZodString>>;
         yearOrSemester: z.ZodDefault<z.ZodOptional<z.ZodString>>;
+        contestId: z.ZodOptional<z.ZodString>;
+        contestIds: z.ZodOptional<z.ZodArray<z.ZodString, "many">>;
     }, "strip", z.ZodTypeAny, {
         password: string;
         email: string;
@@ -58,13 +72,17 @@ export declare const bulkCreateParticipantsSchema: z.ZodObject<{
         rollNumber: string;
         department: string;
         yearOrSemester: string;
+        contestId?: string | undefined;
+        contestIds?: string[] | undefined;
     }, {
         email: string;
         password?: string | undefined;
         name?: string | undefined;
+        contestId?: string | undefined;
         rollNumber?: string | undefined;
         department?: string | undefined;
         yearOrSemester?: string | undefined;
+        contestIds?: string[] | undefined;
     }>, "many">;
 }, "strip", z.ZodTypeAny, {
     participants: {
@@ -74,15 +92,19 @@ export declare const bulkCreateParticipantsSchema: z.ZodObject<{
         rollNumber: string;
         department: string;
         yearOrSemester: string;
+        contestId?: string | undefined;
+        contestIds?: string[] | undefined;
     }[];
 }, {
     participants: {
         email: string;
         password?: string | undefined;
         name?: string | undefined;
+        contestId?: string | undefined;
         rollNumber?: string | undefined;
         department?: string | undefined;
         yearOrSemester?: string | undefined;
+        contestIds?: string[] | undefined;
     }[];
 }>;
 export declare const createTeamSchema: z.ZodObject<{

@@ -1,6 +1,7 @@
 'use client';
 import { useState, useMemo } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
+import Link from 'next/link';
 import { assignmentsApi, participantsApi, teamsApi } from '@/lib/api';
 import { getErrorMessage } from '@/lib/apiClient';
 import { Button } from '@/components/ui/Button';
@@ -19,6 +20,7 @@ import {
   Trash2,
   ArrowRight,
   Filter,
+  UploadCloud,
 } from 'lucide-react';
 
 interface Participant {
@@ -90,8 +92,8 @@ export function ContestAssignmentsTab({ contestId }: { contestId: string }) {
   }, [rawAssignments]);
 
   const { data: participantsData, isLoading: pLoading } = useQuery({
-    queryKey: ['participants-all'],
-    queryFn: () => participantsApi.list({ limit: 5000 }),
+    queryKey: ['participants-contest', contestId],
+    queryFn: () => participantsApi.list({ contestId, limit: 5000 }),
   });
   const participants: Participant[] = (participantsData as { data?: Participant[] })?.data || [];
 
@@ -262,36 +264,43 @@ export function ContestAssignmentsTab({ contestId }: { contestId: string }) {
                   <span>Available Individual Candidates</span>
                 </h3>
                 <p className="text-[11px] text-slate-400 mt-0.5">
-                  {unassignedCandidates.length} unassigned candidates
+                  {unassignedCandidates.length} contest candidates ready to assign
                 </p>
               </div>
 
-              {unassignedCandidates.length > 0 && (
-                <div className="flex items-center gap-2">
-                  <Button
-                    size="sm"
-                    variant="ghost"
-                    className="text-xs h-7 px-2"
-                    onClick={selectAllUnassigned}
-                  >
-                    {selectedCandidates.length === unassignedCandidates.length ? 'Deselect All' : 'Select All'}
+              <div className="flex items-center gap-2">
+                <Link href={`/participants?contestId=${contestId}`}>
+                  <Button size="sm" variant="outline" className="text-xs h-7 px-2.5" leftIcon={<UploadCloud className="w-3 h-3" />}>
+                    Add / Import
                   </Button>
-                  <Button
-                    size="sm"
-                    className="text-xs h-7 px-3 bg-[#3760F8] hover:bg-[#254EDB]"
-                    disabled={unassignedCandidates.length === 0 || assignMutation.isPending}
-                    loading={assignMutation.isPending}
-                    onClick={() => {
-                      const targets = selectedCandidates.length > 0 ? selectedCandidates : unassignedCandidates.map(getPId);
-                      assignMutation.mutate({ participantIds: targets, teamIds: [] });
-                    }}
-                  >
-                    {selectedCandidates.length > 0
-                      ? `Assign Selected (${selectedCandidates.length})`
-                      : `Assign All (${unassignedCandidates.length})`}
-                  </Button>
-                </div>
-              )}
+                </Link>
+                {unassignedCandidates.length > 0 && (
+                  <>
+                    <Button
+                      size="sm"
+                      variant="ghost"
+                      className="text-xs h-7 px-2"
+                      onClick={selectAllUnassigned}
+                    >
+                      {selectedCandidates.length === unassignedCandidates.length ? 'Deselect All' : 'Select All'}
+                    </Button>
+                    <Button
+                      size="sm"
+                      className="text-xs h-7 px-3 bg-[#3760F8] hover:bg-[#254EDB]"
+                      disabled={unassignedCandidates.length === 0 || assignMutation.isPending}
+                      loading={assignMutation.isPending}
+                      onClick={() => {
+                        const targets = selectedCandidates.length > 0 ? selectedCandidates : unassignedCandidates.map(getPId);
+                        assignMutation.mutate({ participantIds: targets, teamIds: [] });
+                      }}
+                    >
+                      {selectedCandidates.length > 0
+                        ? `Assign Selected (${selectedCandidates.length})`
+                        : `Assign All (${unassignedCandidates.length})`}
+                    </Button>
+                  </>
+                )}
+              </div>
             </div>
 
             <div className="mb-3">
@@ -304,8 +313,21 @@ export function ContestAssignmentsTab({ contestId }: { contestId: string }) {
 
             <div className="flex-1 overflow-y-auto space-y-2 pr-1">
               {unassignedCandidates.length === 0 ? (
-                <div className="text-center py-16 text-xs text-slate-400">
-                  {candidateSearch ? 'No matching candidates found.' : 'All candidates are already enrolled.'}
+                <div className="text-center py-14 px-4 space-y-3">
+                  <p className="text-xs text-slate-400">
+                    {candidateSearch
+                      ? 'No matching candidates found.'
+                      : participants.length === 0
+                      ? 'No participants have been added or imported for this contest yet.'
+                      : 'All contest candidates are already enrolled.'}
+                  </p>
+                  {!candidateSearch && participants.length === 0 && (
+                    <Link href={`/participants?contestId=${contestId}`}>
+                      <Button size="sm" variant="outline" leftIcon={<UploadCloud className="w-3.5 h-3.5 text-[#3760F8]" />}>
+                        Import Participants for This Contest
+                      </Button>
+                    </Link>
+                  )}
                 </div>
               ) : (
                 unassignedCandidates.map((p) => {

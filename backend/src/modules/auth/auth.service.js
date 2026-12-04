@@ -47,11 +47,21 @@ export class AuthService {
       if (!participant) {
         await participantRepository.create({
           id: user.id,
+          userId: user.id,
           name: formattedName,
           email: emailLower,
           rollNumber: generatedRoll,
           college: `Batch ${matchedBatchContest.batchCode}`,
+          contestIds: [String(matchedBatchContest.id)],
+          createdForContestId: String(matchedBatchContest.id),
         });
+      } else {
+        const existingCIds = Array.isArray(participant.contestIds) ? participant.contestIds.map(String) : [];
+        if (!existingCIds.includes(String(matchedBatchContest.id))) {
+          await participantRepository.update(participant.id, {
+            contestIds: [...existingCIds, String(matchedBatchContest.id)],
+          }).catch(() => {});
+        }
       }
     }
 
@@ -82,6 +92,17 @@ export class AuthService {
           assignedAt: new Date().toISOString(),
         });
       }
+      try {
+        const p = (await participantRepository.findById(user.id)) || (user.email ? await participantRepository.findByEmail(user.email) : null);
+        if (p) {
+          const existingCIds = Array.isArray(p.contestIds) ? p.contestIds.map(String) : [];
+          if (!existingCIds.includes(String(matchedBatchContest.id))) {
+            await participantRepository.update(p.id, {
+              contestIds: [...existingCIds, String(matchedBatchContest.id)],
+            });
+          }
+        }
+      } catch (_) {}
     } else {
       isMatch = await comparePassword(password, user.password);
     }

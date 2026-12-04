@@ -49,7 +49,7 @@ export const contestsApi = {
 };
 
 export const participantsApi = {
-  list: async (params?: { search?: string; page?: number; limit?: number; teamId?: string }) => {
+  list: async (params?: { search?: string; page?: number; limit?: number; teamId?: string; contestId?: string }) => {
     const res = await apiClient.get('/participants', { params });
     return res.data;
   },
@@ -61,23 +61,34 @@ export const participantsApi = {
     const res = await apiClient.post('/participants', data);
     return res.data.data;
   },
-  importCsv: async (csv: string) => {
-    const res = await apiClient.post('/participants/import', { csv }, { timeout: 180000 });
+  importCsv: async (csv: string, contestId?: string) => {
+    const res = await apiClient.post(
+      '/participants/import',
+      { csv, ...(contestId && contestId !== 'all' ? { contestId } : {}) },
+      { timeout: 180000 }
+    );
     return res.data.data;
   },
-  exportCsv: async () => {
-    const res = await apiClient.get('/participants/export', { responseType: 'blob' });
+  exportCsv: async (contestId?: string) => {
+    const res = await apiClient.get('/participants/export', {
+      params: contestId && contestId !== 'all' ? { contestId } : undefined,
+      responseType: 'blob',
+    });
     return res.data;
   },
   update: async (id: string, data: any) => {
     const res = await apiClient.patch(`/participants/${id}`, data);
     return res.data.data;
   },
-  delete: async (id: string) => {
-    await apiClient.delete(`/participants/${id}`);
+  delete: async (id: string, contestId?: string) => {
+    await apiClient.delete(`/participants/${id}`, {
+      params: contestId && contestId !== 'all' ? { contestId } : undefined,
+    });
   },
-  deleteAll: async () => {
-    const res = await apiClient.delete('/participants/all');
+  deleteAll: async (contestId?: string) => {
+    const res = await apiClient.delete('/participants/all', {
+      params: contestId && contestId !== 'all' ? { contestId } : undefined,
+    });
     return res.data.data;
   },
 };

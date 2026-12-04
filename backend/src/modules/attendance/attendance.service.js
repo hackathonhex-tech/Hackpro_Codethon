@@ -160,20 +160,37 @@ export class AttendanceService {
       return entry;
     };
 
-    // Determine whether to populate the roster with all registered candidates (e.g. 630 candidates)
-    // or only assigned candidates. When contest has batchCode (CODE2026), or no explicit assignments exist,
-    // or assignments cover the bulk of participants (>= 500 or >= 70%), include the full candidate pool.
-    const isFullBatchContest =
-      Boolean(contest?.batchCode) ||
-      assignments.length === 0 ||
-      (allParticipants.length > 0 && assignments.length >= Math.min(500, allParticipants.length * 0.7));
+    // Determine the candidate pool for this contest:
+    // 1. If participants are explicitly scoped to this contest (contestIds includes contestId), use them + assigned participants.
+    // 2. Otherwise, for legacy batch contests without contestIds scoping, fall back to unscoped/legacy participants.
+    const cidStr = String(contestId);
+    const contestScopedParticipants = allParticipants.filter(
+      (p) => Array.isArray(p.contestIds) && p.contestIds.map(String).includes(cidStr)
+    );
+    const legacyUnscopedParticipants = allParticipants.filter(
+      (p) => !Array.isArray(p.contestIds) || p.contestIds.length === 0
+    );
 
-    const poolParticipants = isFullBatchContest
-      ? allParticipants
-      : allParticipants.filter((p) => {
-          const pid = String(p.id || p._id || p.userId);
-          return assignedParticipantIds.has(pid);
-        });
+    let poolParticipants;
+    if (contestScopedParticipants.length > 0) {
+      poolParticipants = allParticipants.filter((p) => {
+        const pid = String(p.id || p._id || p.userId);
+        const cIds = Array.isArray(p.contestIds) ? p.contestIds.map(String) : [];
+        return cIds.includes(cidStr) || assignedParticipantIds.has(pid);
+      });
+    } else {
+      const isFullBatchContest =
+        Boolean(contest?.batchCode) ||
+        assignments.length === 0 ||
+        (legacyUnscopedParticipants.length > 0 && assignments.length >= Math.min(500, legacyUnscopedParticipants.length * 0.7));
+
+      poolParticipants = isFullBatchContest
+        ? legacyUnscopedParticipants
+        : allParticipants.filter((p) => {
+            const pid = String(p.id || p._id || p.userId);
+            return assignedParticipantIds.has(pid);
+          });
+    }
 
     // 1. Seed base roster from participants
     for (const p of poolParticipants) {

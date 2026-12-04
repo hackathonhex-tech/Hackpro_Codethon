@@ -9,6 +9,7 @@ export class ParticipantsController {
     const all = await participantsService.getAllParticipants({
       search: req.query.search,
       teamId: req.query.teamId,
+      contestId: req.query.contestId,
     });
     const items = all.slice(skip, skip + limit);
     return res.status(200).json({
@@ -35,14 +36,18 @@ export class ParticipantsController {
 
   async bulkImport(req, res) {
     const csvContent = req.body.csv || req.body;
+    const contestId = req.body.contestId || req.query.contestId || null;
     const result = await participantsService.bulkImportCsv(
-      typeof csvContent === 'string' ? csvContent : JSON.stringify(csvContent)
+      typeof csvContent === 'string' ? csvContent : JSON.stringify(csvContent),
+      contestId
     );
     return successResponse(res, result);
   }
 
   async exportCsv(req, res) {
-    const all = await participantsService.getAllParticipants();
+    const all = await participantsService.getAllParticipants({
+      contestId: req.query.contestId,
+    });
     const formatted = all.map((p, idx) => ({
       'S.No': idx + 1,
       'Superset ID': p.rollNumber || '—',
@@ -62,12 +67,13 @@ export class ParticipantsController {
   }
 
   async delete(req, res) {
-    await participantsService.deleteParticipant(req.params.id);
+    await participantsService.deleteParticipant(req.params.id, req.query.contestId || null);
     return successResponse(res, { message: 'Participant deleted successfully' });
   }
 
   async deleteAll(req, res) {
-    const result = await participantsService.deleteAllParticipants();
+    const contestId = req.query.contestId || req.body?.contestId || null;
+    const result = await participantsService.deleteAllParticipants(contestId);
     return successResponse(res, result);
   }
 }

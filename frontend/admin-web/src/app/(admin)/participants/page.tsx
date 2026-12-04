@@ -1,7 +1,8 @@
 'use client';
-import { useState, useRef } from 'react';
+import { useState, useRef, useEffect, Suspense } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
-import { participantsApi } from '@/lib/api';
+import { useSearchParams } from 'next/navigation';
+import { participantsApi, contestsApi } from '@/lib/api';
 import { getErrorMessage } from '@/lib/apiClient';
 import { Table } from '@/components/ui/Table';
 import { Button } from '@/components/ui/Button';
@@ -10,6 +11,7 @@ import { Modal } from '@/components/ui/Modal';
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
 import { Badge } from '@/components/ui/Badge';
 import { Pagination } from '@/components/ui/Pagination';
+import { Spinner } from '@/components/ui/Spinner';
 import * as XLSX from 'xlsx';
 import Link from 'next/link';
 import {
@@ -17,14 +19,14 @@ import {
   UploadCloud,
   Download,
   Trash2,
-  Search,
-  User,
-  Network,
   AlertCircle,
   FileSpreadsheet,
-  FileText,
   CheckCircle,
   Mail,
+  ChevronDown,
+  Check,
+  RefreshCw,
+  Layers,
 } from 'lucide-react';
 
 interface Participant {
@@ -34,11 +36,21 @@ interface Participant {
   email: string;
   department?: string;
   teamName?: string;
+  contestIds?: string[];
 }
 
-export default function ParticipantsPage() {
+function ParticipantsContent() {
   const qc = useQueryClient();
+  const searchParams = useSearchParams();
+  const initialContestId = searchParams.get('contestId') || 'all';
+
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const contestDropdownRef = useRef<HTMLDivElement>(null);
+
+  const [selectedContestId, setSelectedContestId] = useState<string>(initialContestId);
+  const [modalContestId, setModalContestId] = useState<string>(initialContestId);
+  const [isContestDropdownOpen, setIsContestDropdownOpen] = useState(false);
+
   const [search, setSearch] = useState('');
   const [page, setPage] = useState(1);
   const [limit, setLimit] = useState(10);
@@ -52,9 +64,47 @@ export default function ParticipantsPage() {
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [form, setForm] = useState({ rollNumber: '', name: '', email: '', department: '', password: '' });
 
-  const { data, isLoading } = useQuery({
-    queryKey: ['participants', search, page, limit],
-    queryFn: () => participantsApi.list({ search, page, limit }),
+  // Sync URL query param if navigated from a contest page
+  useEffect(() => {
+    const qContest = searchParams.get('contestId');
+    if (qContest) {
+      setSelectedContestId(qContest);
+      setPage(1);
+    }
+  }, [searchParams]);
+
+  // Close dropdown on click outside
+  useEffect(() => {
+    const handleClickOutside = (e: MouseEvent) => {
+      if (contestDropdownRef.current && !contestDropdownRef.current.contains(e.target as Node)) {
+        setIsContestDropdownOpen(false);
+      }
+    };
+    document.addEventListener('mousedown', handleClickOutside);
+    return () => document.removeEventListener('mousedown', handleClickOutside);
+  }, []);
+
+  // Fetch contests list for dropdown
+  const { data: contestsRaw } = useQuery({
+    queryKey: ['admin-contests-list'],
+    queryFn: () => contestsApi.list(),
+  });
+  const contests: any[] = Array.isArray(contestsRaw)
+    ? contestsRaw
+    : (contestsRaw as any)?.data || [];
+
+  const activeContest = contests.find((c: any) => String(c.id || c._id) === String(selectedContestId)) || null;
+  const modalTargetContest = contests.find((c: any) => String(c.id || c._id) === String(modalContestId)) || null;
+
+  const { data, isLoading, isFetching, refetch } = useQuery({
+    queryKey: ['participants', selectedContestId, search, page, limit],
+    queryFn: () =>
+      participantsApi.list({
+        search,
+        page,
+        limit,
+        ...(selectedContestId && selectedContestId !== 'all' ? { contestId: selectedContestId } : {}),
+      }),
   });
   const participants: Participant[] = (data as { data?: Participant[] })?.data || [];
   const pagination = (data as any)?.pagination;
@@ -66,16 +116,20 @@ export default function ParticipantsPage() {
       if (trimmedPassword && trimmedPassword.length < 6) {
         throw new Error('Password must be at least 6 characters (or leave blank to auto-assign)');
       }
+      const targetCId = modalContestId && modalContestId !== 'all' ? modalContestId : undefined;
       return participantsApi.create({
         rollNumber: form.rollNumber.trim(),
         name: form.name.trim(),
         email: form.email.trim(),
         department: form.department.trim() || 'Computer Science',
         ...(trimmedPassword ? { password: trimmedPassword } : {}),
+        ...(targetCId ? { contestId: targetCId } : {}),
       });
     },
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ['participants'] });
+      qc.invalidateQueries({ queryKey: ['participants-contest'] });
+      qc.invalidateQueries({ queryKey: ['participants-all'] });
       setShowCreate(false);
       setForm({ rollNumber: '', name: '', email: '', department: '', password: '' });
     },
@@ -87,10 +141,13 @@ export default function ParticipantsPage() {
   const importMutation = useMutation({
     mutationFn: async () => {
       setErrorMsg(null);
-      return participantsApi.importCsv(csvText);
+      const targetCId = modalContestId && modalContestId !== 'all' ? modalContestId : undefined;
+      return participantsApi.importCsv(csvText, targetCId);
     },
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ['participants'] });
+      qc.invalidateQueries({ queryKey: ['participants-contest'] });
+      qc.invalidateQueries({ queryKey: ['participants-all'] });
       setShowImport(false);
       setCsvText('');
     },
@@ -100,45 +157,55 @@ export default function ParticipantsPage() {
   });
 
   const deleteMutation = useMutation({
-    mutationFn: (id: string) => participantsApi.delete(id),
+    mutationFn: (id: string) =>
+      participantsApi.delete(id, selectedContestId !== 'all' ? selectedContestId : undefined),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ['participants'] });
+      qc.invalidateQueries({ queryKey: ['participants-contest'] });
+      qc.invalidateQueries({ queryKey: ['participants-all'] });
       setDeleteId(null);
     },
   });
 
   const deleteAllMutation = useMutation({
-    mutationFn: () => participantsApi.deleteAll(),
+    mutationFn: () =>
+      participantsApi.deleteAll(selectedContestId !== 'all' ? selectedContestId : undefined),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ['participants'] });
+      qc.invalidateQueries({ queryKey: ['participants-contest'] });
+      qc.invalidateQueries({ queryKey: ['participants-all'] });
       setShowDeleteAllConfirm(false);
       setPage(1);
     },
     onError: (err: any) => {
-      setErrorMsg(getErrorMessage(err, 'Failed to delete all candidates'));
+      setErrorMsg(getErrorMessage(err, 'Failed to delete candidates'));
       setShowDeleteAllConfirm(false);
     },
   });
 
   const handleExport = async () => {
     try {
-      const blob = await participantsApi.exportCsv();
+      const blob = await participantsApi.exportCsv(selectedContestId !== 'all' ? selectedContestId : undefined);
       const url = URL.createObjectURL(blob as Blob);
       const a = document.createElement('a');
       a.href = url;
-      a.download = 'participants.csv';
+      a.download = activeContest
+        ? `participants-${activeContest.title.toLowerCase().replace(/[^a-z0-9]+/g, '-')}.csv`
+        : 'participants.csv';
       a.click();
     } catch {}
   };
 
   const openCreate = () => {
     setErrorMsg(null);
+    setModalContestId(selectedContestId);
     setForm({ rollNumber: '', name: '', email: '', department: '', password: '' });
     setShowCreate(true);
   };
 
   const openImport = () => {
     setErrorMsg(null);
+    setModalContestId(selectedContestId);
     setCsvText('');
     setUploadedFileName(null);
     setParsedPreview([]);
@@ -189,7 +256,6 @@ export default function ParticipantsPage() {
           const text = evt.target?.result as string;
           setCsvText(text);
 
-          // Parse preview from CSV text
           const lines = text.trim().split('\n').filter(Boolean);
           if (lines.length > 1) {
             const headers = lines[0].split(',').map((h) => h.trim());
@@ -261,7 +327,7 @@ export default function ParticipantsPage() {
           onClick={() => setDeleteId(p._id)}
           leftIcon={<Trash2 className="w-3.5 h-3.5" />}
         >
-          Remove
+          {selectedContestId !== 'all' ? 'Unlink' : 'Remove'}
         </Button>
       ),
     },
@@ -270,13 +336,25 @@ export default function ParticipantsPage() {
   return (
     <div className="p-6 sm:p-8 space-y-6 max-w-7xl mx-auto">
       {/* Header */}
-      <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
+      <div className="flex flex-col lg:flex-row items-start lg:items-center justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-bold text-slate-900 tracking-tight">Candidate Roster</h1>
-          <p className="text-xs text-slate-500 mt-1">Manage student identities, single registration, and bulk CSV ingestion</p>
+          <div className="flex items-center gap-2.5 flex-wrap">
+            <h1 className="text-2xl font-bold text-slate-900 tracking-tight">Candidate Roster</h1>
+            {activeContest ? (
+              <Badge color="primary">{activeContest.title}</Badge>
+            ) : (
+              <Badge color="gray">All Contests (Global Pool)</Badge>
+            )}
+          </div>
+          <p className="text-xs text-slate-500 mt-1">
+            {activeContest
+              ? `Viewing and importing candidates specifically for ${activeContest.title}`
+              : 'Manage student identities across all contests, single registration, and bulk CSV ingestion'}
+          </p>
         </div>
+
         <div className="flex items-center gap-2.5 flex-wrap">
-          <Link href="/invitations">
+          <Link href={selectedContestId !== 'all' ? `/invitations?contestId=${selectedContestId}` : '/invitations'}>
             <Button variant="outline" size="sm" leftIcon={<Mail className="w-3.5 h-3.5 text-[#3760F8]" />}>
               Send Invitations
             </Button>
@@ -298,21 +376,129 @@ export default function ParticipantsPage() {
               onClick={() => setShowDeleteAllConfirm(true)}
               leftIcon={<Trash2 className="w-3.5 h-3.5 text-rose-500" />}
             >
-              Delete All
+              {selectedContestId !== 'all' ? 'Clear Contest' : 'Delete All'}
             </Button>
           )}
         </div>
       </div>
 
-      <div className="max-w-md">
-        <Input
-          placeholder="Filter by Superset ID, name, or email..."
-          value={search}
-          onChange={(e) => {
-            setSearch(e.target.value);
-            setPage(1);
-          }}
-        />
+      {/* Filter & Contest Selector Row */}
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-white p-4 rounded-2xl border border-slate-200/80 shadow-xs">
+        <div className="w-full sm:max-w-md">
+          <Input
+            placeholder="Filter by Superset ID, name, or email..."
+            value={search}
+            onChange={(e) => {
+              setSearch(e.target.value);
+              setPage(1);
+            }}
+          />
+        </div>
+
+        {/* Sleek Contest Selector Dropdown (matches Invitations page) */}
+        <div className="flex items-center gap-2 self-end sm:self-auto" ref={contestDropdownRef}>
+          <label className="text-xs font-semibold text-slate-500 whitespace-nowrap">Contest:</label>
+          <div className="relative">
+            <button
+              type="button"
+              onClick={() => setIsContestDropdownOpen((prev) => !prev)}
+              className="flex items-center justify-between gap-3 px-3.5 py-2 rounded-full text-xs font-semibold bg-white hover:bg-slate-50 border border-slate-200/90 text-slate-800 shadow-2xs focus:outline-hidden focus:ring-2 focus:ring-[#3760F8]/30 transition-all min-w-[230px] max-w-[340px] cursor-pointer"
+            >
+              <div className="flex items-center gap-2 truncate">
+                <span className="truncate">
+                  {activeContest ? activeContest.title : 'All Contests (Global Pool)'}
+                </span>
+                {activeContest?.batchCode && (
+                  <span className="text-[10px] font-mono font-bold bg-[#EEF2FF] text-[#3760F8] px-1.5 py-0.5 rounded-md shrink-0">
+                    {activeContest.batchCode}
+                  </span>
+                )}
+              </div>
+              <ChevronDown
+                className={`w-3.5 h-3.5 text-slate-400 shrink-0 transition-transform duration-200 ${
+                  isContestDropdownOpen ? 'rotate-180 text-[#3760F8]' : ''
+                }`}
+              />
+            </button>
+
+            {isContestDropdownOpen && (
+              <div className="absolute right-0 top-full mt-1.5 w-80 bg-white rounded-2xl border border-slate-200 shadow-xl overflow-hidden py-1.5 z-50 animate-in fade-in zoom-in-95 duration-100">
+                <div className="px-3 py-1.5 border-b border-slate-100 text-[10px] font-bold text-slate-400 uppercase tracking-wider">
+                  Filter &amp; Scope By Contest
+                </div>
+                <div className="max-h-64 overflow-y-auto py-1 divide-y divide-slate-50">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setSelectedContestId('all');
+                      setPage(1);
+                      setIsContestDropdownOpen(false);
+                    }}
+                    className={`w-full text-left px-3.5 py-2.5 text-xs flex items-center justify-between gap-2 hover:bg-slate-50 transition-colors cursor-pointer ${
+                      selectedContestId === 'all'
+                        ? 'bg-[#EEF2FF]/80 text-[#3760F8] font-bold'
+                        : 'text-slate-700 font-medium'
+                    }`}
+                  >
+                    <div className="flex flex-col truncate pr-2">
+                      <span className="truncate">All Contests (Global Pool)</span>
+                      <span className="text-[10px] font-mono text-slate-400">
+                        Includes legacy &amp; multi-contest candidates
+                      </span>
+                    </div>
+                    {selectedContestId === 'all' && (
+                      <div className="w-5 h-5 rounded-full bg-[#3760F8] text-white flex items-center justify-center shrink-0">
+                        <Check className="w-3 h-3 stroke-[3]" />
+                      </div>
+                    )}
+                  </button>
+
+                  {contests.map((c: any) => {
+                    const cid = String(c.id || c._id);
+                    const isSelected = cid === String(selectedContestId);
+                    return (
+                      <button
+                        key={cid}
+                        type="button"
+                        onClick={() => {
+                          setSelectedContestId(cid);
+                          setPage(1);
+                          setIsContestDropdownOpen(false);
+                        }}
+                        className={`w-full text-left px-3.5 py-2.5 text-xs flex items-center justify-between gap-2 hover:bg-slate-50 transition-colors cursor-pointer ${
+                          isSelected
+                            ? 'bg-[#EEF2FF]/80 text-[#3760F8] font-bold'
+                            : 'text-slate-700 font-medium'
+                        }`}
+                      >
+                        <div className="flex flex-col truncate pr-2">
+                          <span className="truncate">{c.title}</span>
+                          <span className="text-[10px] font-mono text-slate-400">
+                            Batch: <strong className="text-slate-600">{c.batchCode || 'N/A'}</strong>
+                          </span>
+                        </div>
+                        {isSelected && (
+                          <div className="w-5 h-5 rounded-full bg-[#3760F8] text-white flex items-center justify-center shrink-0">
+                            <Check className="w-3 h-3 stroke-[3]" />
+                          </div>
+                        )}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+          </div>
+
+          <button
+            onClick={() => refetch()}
+            disabled={isFetching}
+            className="p-2 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-600 transition cursor-pointer"
+            title="Refresh roster"
+          >
+            <RefreshCw className={`w-4 h-4 ${isFetching ? 'animate-spin' : ''}`} />
+          </button>
+        </div>
       </div>
 
       <Table
@@ -320,7 +506,11 @@ export default function ParticipantsPage() {
         data={participants}
         loading={isLoading}
         rowKey={(p) => p._id}
-        emptyMessage="No candidates registered yet. Click 'Add Candidate' or 'Bulk CSV'."
+        emptyMessage={
+          activeContest
+            ? `No candidates added for "${activeContest.title}" yet. Click 'Bulk CSV' or 'Add Candidate' to enroll students for this contest.`
+            : "No candidates registered yet. Click 'Add Candidate' or 'Bulk CSV'."
+        }
       />
 
       {pagination && (
@@ -346,6 +536,31 @@ export default function ParticipantsPage() {
               <span>{errorMsg}</span>
             </div>
           )}
+
+          {/* Target Contest Selector inside Modal */}
+          <div className="space-y-1.5">
+            <label className="block text-xs font-semibold text-slate-700">Target Contest</label>
+            <select
+              value={modalContestId}
+              onChange={(e) => setModalContestId(e.target.value)}
+              className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs font-semibold text-slate-800 focus:border-[#3760F8] focus:bg-white focus:outline-hidden"
+            >
+              <option value="all">Global Pool Only (No specific contest)</option>
+              {contests.map((c: any) => {
+                const cid = String(c.id || c._id);
+                return (
+                  <option key={cid} value={cid}>
+                    {c.title} {c.batchCode ? `(${c.batchCode})` : ''}
+                  </option>
+                );
+              })}
+            </select>
+            <p className="text-[11px] text-slate-400">
+              {modalTargetContest
+                ? `This candidate will appear in "${modalTargetContest.title}" when assigning participants.`
+                : 'Select a contest so this candidate appears specifically inside that contest.'}
+            </p>
+          </div>
 
           <Input
             label="Email Address *"
@@ -402,6 +617,31 @@ export default function ParticipantsPage() {
             </div>
           )}
 
+          {/* Target Contest Banner / Selector */}
+          <div className="p-3.5 rounded-2xl bg-[#EEF2FF]/70 border border-[#C7D2FE] flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div className="flex items-center gap-2 text-xs text-slate-700">
+              <Layers className="w-4 h-4 text-[#3760F8] shrink-0" />
+              <span>
+                <strong>Import Into Contest:</strong>
+              </span>
+            </div>
+            <select
+              value={modalContestId}
+              onChange={(e) => setModalContestId(e.target.value)}
+              className="rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-800 focus:border-[#3760F8] focus:outline-hidden sm:min-w-[260px]"
+            >
+              <option value="all">Global Pool Only (Not linked to a specific contest)</option>
+              {contests.map((c: any) => {
+                const cid = String(c.id || c._id);
+                return (
+                  <option key={cid} value={cid}>
+                    {c.title} {c.batchCode ? `(${c.batchCode})` : ''}
+                  </option>
+                );
+              })}
+            </select>
+          </div>
+
           {/* Action Header & Sample Template Download */}
           <div className="flex items-center justify-between p-3.5 bg-slate-50 border border-slate-200/80 rounded-2xl">
             <div className="text-xs text-slate-600">
@@ -438,7 +678,9 @@ export default function ParticipantsPage() {
             </h4>
             <p className="text-xs text-slate-400 mt-1">
               {uploadedFileName
-                ? 'File ready for verification and batch enrollment'
+                ? modalTargetContest
+                  ? `Ready to import into "${modalTargetContest.title}"`
+                  : 'File ready for verification and batch enrollment'
                 : 'Or drag and drop your spreadsheet here'}
             </p>
           </div>
@@ -519,9 +761,13 @@ export default function ParticipantsPage() {
         onClose={() => setDeleteId(null)}
         onConfirm={() => deleteId && deleteMutation.mutate(deleteId)}
         loading={deleteMutation.isPending}
-        title="Delete Candidate Record"
-        message="Are you sure you want to remove this student? All attendance records, submissions, and contest attempts will be erased."
-        confirmLabel="Delete Candidate"
+        title={activeContest ? `Unlink Candidate from ${activeContest.title}` : 'Delete Candidate Record'}
+        message={
+          activeContest
+            ? `Are you sure you want to remove this candidate from "${activeContest.title}"? If they belong to other contests, those records will be kept.`
+            : 'Are you sure you want to remove this student? All attendance records, submissions, and contest attempts will be erased.'
+        }
+        confirmLabel={activeContest ? 'Remove from Contest' : 'Delete Candidate'}
         danger
       />
 
@@ -531,11 +777,29 @@ export default function ParticipantsPage() {
         onClose={() => setShowDeleteAllConfirm(false)}
         onConfirm={() => deleteAllMutation.mutate()}
         loading={deleteAllMutation.isPending}
-        title="Delete All Candidates"
-        message="Are you sure you want to delete ALL candidates from the roster? This will erase all student accounts, registrations, and attendance records so you can re-import cleanly."
-        confirmLabel="Yes, Delete All"
+        title={activeContest ? `Clear Roster for ${activeContest.title}` : 'Delete All Candidates'}
+        message={
+          activeContest
+            ? `Are you sure you want to clear all candidates from "${activeContest.title}"? Candidates belonging to other contests will NOT be affected.`
+            : 'Are you sure you want to delete ALL candidates from the global roster? This will erase all student accounts, registrations, and attendance records.'
+        }
+        confirmLabel={activeContest ? 'Clear Contest Roster' : 'Yes, Delete All'}
         danger
       />
     </div>
+  );
+}
+
+export default function ParticipantsPage() {
+  return (
+    <Suspense
+      fallback={
+        <div className="flex justify-center py-20">
+          <Spinner size="lg" />
+        </div>
+      }
+    >
+      <ParticipantsContent />
+    </Suspense>
   );
 }

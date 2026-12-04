@@ -6,6 +6,8 @@ export const createParticipantSchema = z.object({
     password: z.string().optional().default('Hackpro@2026'),
     department: z.string().optional().default('General'),
     yearOrSemester: z.string().optional().default('Final Year'),
+    contestId: z.string().optional(),
+    contestIds: z.array(z.string()).optional(),
 });
 export const updateParticipantSchema = createParticipantSchema.partial();
 export const bulkCreateParticipantsSchema = z.object({

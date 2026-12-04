@@ -322,14 +322,23 @@ export class InvitationsService {
       logMap.set(pid, log);
     });
 
-    // If no direct assignments exist, include all participants matching batch code
+    // Identify assigned or contest-scoped participants
     let targetParticipants = allParticipants.filter((p) => {
       const pid = String(p.id || p.userId || p._id);
       return assignedParticipantIds.has(pid);
     });
 
-    if (targetParticipants.length === 0 && contest.batchCode) {
-      targetParticipants = allParticipants;
+    if (targetParticipants.length === 0) {
+      const contestScoped = allParticipants.filter(
+        (p) => Array.isArray(p.contestIds) && p.contestIds.map(String).includes(String(contestId))
+      );
+      if (contestScoped.length > 0) {
+        targetParticipants = contestScoped;
+      } else if (contest.batchCode) {
+        targetParticipants = allParticipants.filter(
+          (p) => !Array.isArray(p.contestIds) || p.contestIds.length === 0
+        );
+      }
     }
 
     const list = targetParticipants.map((p) => {
