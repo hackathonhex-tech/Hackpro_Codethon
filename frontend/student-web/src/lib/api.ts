@@ -58,7 +58,7 @@ export const contestApi = {
 
   startAttempt: async (
     contestId: string,
-    payload?: { rulesAccepted?: boolean; baselineFaceDataUrl?: string; baselineFaceUrl?: string }
+    payload?: { rulesAccepted?: boolean; baselineFaceDataUrl?: string; baselineFaceUrl?: string; mediaVerified?: boolean }
   ) => {
     const res = await apiClient.post(`/student/contests/${contestId}/start`, payload || {});
     return res.data.data;

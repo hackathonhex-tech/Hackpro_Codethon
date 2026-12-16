@@ -684,6 +684,7 @@ export default function AttemptPage() {
     previewVideoRef,
     clearAudioWarning,
     clearVisionWarning,
+    retryMedia,
   } = useProctorMonitor({
     contestId,
     attemptId: resolvedAttemptId,
@@ -700,12 +701,33 @@ export default function AttemptPage() {
         finishMutateRef.current('proctor_violation_limit');
         return;
       }
-      if (payload.severity === 'high' && payload.type !== 'audio_noise') {
+      // Highlight immediately with prominent security warning modal for vision, head-turn, device, multi-face & session violations
+      const shouldShowModal =
+        payload.severity === 'high' ||
+        payload.type === 'looking_away' ||
+        payload.type === 'no_face' ||
+        payload.type === 'camera_blocked' ||
+        payload.type === 'multiple_faces' ||
+        payload.type === 'object_detected' ||
+        payload.type === 'multiple_login';
+      if (shouldShowModal) {
         setLastViolationReason(payload.reason);
         setViolationModal(true);
       }
     },
   });
+
+  const proctorCfg = attempt?.contest?.proctorConfig;
+  const requiresCamGate = Boolean(proctorCfg?.enabled && proctorCfg?.enableWebcam !== false);
+  const requiresMicGate = Boolean(requiresCamGate && proctorCfg?.enableAudioMonitor !== false);
+  const needsMediaGate =
+    requiresCamGate &&
+    proctorStatus.cameraState !== 'idle' &&
+    proctorStatus.cameraState !== 'initializing' &&
+    (proctorStatus.cameraState === 'denied' ||
+      proctorStatus.cameraState === 'unsupported' ||
+      (requiresMicGate && (proctorStatus.micState === 'denied' || proctorStatus.micState === 'muted')));
+  const hasActiveAlert = Boolean(proctorStatus.audioWarning || proctorStatus.visionWarning || sessionConflictWarning);
 
   const hasInitializedAnswersRef = useRef(false);
 
@@ -1301,7 +1323,11 @@ export default function AttemptPage() {
   }
 
   return (
-    <div className="h-screen h-[100dvh] max-h-[100dvh] min-h-[100dvh] flex flex-col bg-slate-100 font-sans select-none overflow-hidden text-slate-900">
+    <div
+      className={`h-screen h-[100dvh] max-h-[100dvh] min-h-[100dvh] flex flex-col bg-slate-100 font-sans select-none overflow-hidden text-slate-900 ${
+        hasActiveAlert ? 'ring-4 ring-inset ring-rose-500 animate-pulse' : ''
+      }`}
+    >
       {/* ===================== AUTO-SUBMIT OVERLAY ===================== */}
       {isAutoSubmitting && (
         <div className="fixed inset-0 z-[60] bg-slate-900/80 backdrop-blur-sm flex items-center justify-center p-4">
@@ -1311,6 +1337,46 @@ export default function AttemptPage() {
             <p className="text-xs text-slate-600 leading-relaxed">
               Automatically saving your responses and submitting your assessment...
             </p>
+          </div>
+        </div>
+      )}
+
+      {/* ===================== MANDATORY CAMERA & MICROPHONE GATE OVERLAY ===================== */}
+      {needsMediaGate && (
+        <div className="fixed inset-0 z-50 bg-slate-950/95 backdrop-blur-md flex items-center justify-center p-4">
+          <div className="bg-white rounded-3xl p-6 sm:p-8 max-w-md w-full text-center shadow-2xl space-y-4 border-2 border-rose-500">
+            <div className="w-16 h-16 bg-rose-100 text-rose-600 rounded-3xl flex items-center justify-center mx-auto shadow-sm">
+              <Camera className="w-8 h-8" />
+            </div>
+            <div>
+              <h2 className="text-xl font-extrabold text-slate-900 tracking-tight">Camera &amp; Microphone Required</h2>
+              <p className="text-xs text-slate-600 leading-relaxed mt-2">
+                Image and Audio proctoring are enabled for this assessment. You must turn ON and allow both your <strong>Webcam</strong> and <strong>Microphone</strong> to start or continue the test.
+              </p>
+            </div>
+            <div className="grid grid-cols-2 gap-2.5 text-xs font-bold">
+              <div className={`px-3 py-2 rounded-xl border ${
+                proctorStatus.cameraState === 'active'
+                  ? 'bg-emerald-50 border-emerald-200 text-emerald-700'
+                  : 'bg-rose-50 border-rose-200 text-rose-700'
+              }`}>
+                Camera: {proctorStatus.cameraState === 'active' ? 'ON' : 'OFF / Denied'}
+              </div>
+              <div className={`px-3 py-2 rounded-xl border ${
+                !requiresMicGate || proctorStatus.micState === 'active'
+                  ? 'bg-emerald-50 border-emerald-200 text-emerald-700'
+                  : 'bg-rose-50 border-rose-200 text-rose-700'
+              }`}>
+                Mic: {!requiresMicGate ? 'Optional' : proctorStatus.micState === 'active' ? 'ON' : 'OFF / Muted'}
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={retryMedia}
+              className="w-full py-3.5 bg-rose-600 hover:bg-rose-700 text-white font-bold text-xs uppercase tracking-wider rounded-xl shadow-lg transition-all active:scale-95 cursor-pointer"
+            >
+              Enable Camera &amp; Microphone to Continue
+            </button>
           </div>
         </div>
       )}
@@ -1481,26 +1547,37 @@ export default function AttemptPage() {
 
       {/* ===================== REAL-TIME AUDIO / VISION / SESSION WARNINGS ===================== */}
       {(proctorStatus.audioWarning || proctorStatus.visionWarning || sessionConflictWarning) && (
-        <div className="bg-amber-50 border-b border-amber-200 px-4 sm:px-6 py-2 flex flex-col sm:flex-row sm:items-center justify-between gap-2 shrink-0 z-20">
-          <div className="flex items-center gap-2.5 text-xs font-semibold text-amber-900">
-            {proctorStatus.audioWarning ? (
-              <Volume2 className="w-4 h-4 text-amber-600 shrink-0 animate-pulse" />
+        <div
+          className={`px-4 sm:px-6 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2 shrink-0 z-30 shadow-md border-b-2 ${
+            proctorStatus.visionWarning || sessionConflictWarning
+              ? 'bg-rose-600 text-white border-rose-800'
+              : 'bg-amber-500 text-slate-950 border-amber-700'
+          }`}
+        >
+          <div className="flex items-center gap-3 text-xs sm:text-sm font-extrabold tracking-tight">
+            {proctorStatus.audioWarning && !proctorStatus.visionWarning && !sessionConflictWarning ? (
+              <Volume2 className="w-5 h-5 shrink-0 animate-bounce" />
             ) : (
-              <AlertTriangle className="w-4 h-4 text-rose-600 shrink-0" />
+              <ShieldAlert className="w-5 h-5 shrink-0 animate-bounce" />
             )}
-            <span>{sessionConflictWarning || proctorStatus.audioWarning || proctorStatus.visionWarning}</span>
+            <span>{sessionConflictWarning || proctorStatus.visionWarning || proctorStatus.audioWarning}</span>
           </div>
-          <button
-            type="button"
-            onClick={() => {
-              clearAudioWarning();
-              clearVisionWarning();
-              setSessionConflictWarning(null);
-            }}
-            className="text-[11px] font-bold text-amber-800 hover:text-amber-950 self-end sm:self-auto cursor-pointer"
-          >
-            Dismiss
-          </button>
+          <div className="flex items-center gap-2 self-end sm:self-auto">
+            <span className="text-[11px] font-mono font-bold px-2 py-0.5 rounded bg-black/20">
+              Strikes: {violationCount} / {attempt?.contest?.proctorConfig?.maxViolations || 5}
+            </span>
+            <button
+              type="button"
+              onClick={() => {
+                clearAudioWarning();
+                clearVisionWarning();
+                setSessionConflictWarning(null);
+              }}
+              className="text-[11px] font-bold px-2.5 py-1 rounded-lg bg-white/20 hover:bg-white/30 cursor-pointer"
+            >
+              Dismiss
+            </button>
+          </div>
         </div>
       )}
 
@@ -2897,23 +2974,28 @@ export default function AttemptPage() {
       <Modal
         open={violationModal}
         onClose={() => setViolationModal(false)}
-        title="Assessment Security Warning"
+        title="STRICT PROCTORING ALERT"
       >
-        <div className="space-y-3.5">
-          <div className="flex items-center gap-3 p-3.5 bg-rose-50 border border-rose-200 rounded-xl text-rose-700 text-xs">
-            <ShieldAlert className="w-5 h-5 shrink-0" />
+        <div className="space-y-4">
+          <div className="flex items-center gap-3.5 p-4 bg-rose-600 border-2 border-rose-700 rounded-2xl text-white shadow-md">
+            <ShieldAlert className="w-7 h-7 shrink-0 animate-pulse" />
             <div>
-              <p className="font-bold">Security Violation Logged</p>
-              <p className="mt-0.5">{lastViolationReason}</p>
+              <p className="font-extrabold text-sm tracking-tight">Proctoring Violation Recorded</p>
+              <p className="mt-1 text-xs font-semibold text-rose-50">{lastViolationReason}</p>
             </div>
           </div>
-          <p className="text-xs text-slate-500">
-            Total violations: <strong className="text-rose-600">{violationCount}</strong> /{' '}
-            {attempt?.contest?.proctorConfig?.maxViolations || 5}. Reaching the limit will trigger automatic disqualification.
+          <div className="p-3 bg-rose-50 border border-rose-200 rounded-xl text-xs text-rose-900 font-semibold flex items-center justify-between">
+            <span>Recorded Violations:</span>
+            <span className="font-mono font-extrabold text-sm text-rose-700">
+              {violationCount} / {attempt?.contest?.proctorConfig?.maxViolations || 5}
+            </span>
+          </div>
+          <p className="text-[11px] text-slate-500">
+            Keep your face centered inside the webcam, maintain silence, and stay inside the exam window. Exceeding the violation limit will automatically submit your test.
           </p>
-          <div className="flex justify-end pt-2">
+          <div className="flex justify-end pt-1">
             <Button size="sm" onClick={() => setViolationModal(false)}>
-              Acknowledge &amp; Return
+              Acknowledge &amp; Return to Test
             </Button>
           </div>
         </div>

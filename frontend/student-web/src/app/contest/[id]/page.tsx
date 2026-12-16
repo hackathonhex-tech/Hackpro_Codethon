@@ -22,6 +22,8 @@ import {
   RotateCcw,
   ShieldCheck,
   X,
+  Mic,
+  MicOff,
 } from 'lucide-react';
 
 function formatDuration(minutes: number) {
@@ -50,6 +52,7 @@ export default function ContestEntryPage() {
   const [capturedFace, setCapturedFace] = useState<string | null>(null);
   const [cameraError, setCameraError] = useState<string | null>(null);
   const [cameraReady, setCameraReady] = useState(false);
+  const [micReady, setMicReady] = useState(false);
 
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const streamRef = useRef<MediaStream | null>(null);
@@ -65,19 +68,65 @@ export default function ContestEntryPage() {
     setCameraReady(false);
   }, []);
 
+  const { data: contestData, isLoading } = useQuery({
+    queryKey: ['contest', id],
+    queryFn: () => contestApi.getContest(id).catch(() => null),
+    retry: false,
+  });
+
+  const requiresAudioVerify = Boolean(
+    (contestData as any)?.proctorConfig?.enabled &&
+      (contestData as any)?.proctorConfig?.enableWebcam !== false &&
+      (contestData as any)?.proctorConfig?.enableAudioMonitor !== false
+  );
+
   const startCameraStream = useCallback(async () => {
     setCameraError(null);
     setCameraReady(false);
+    setMicReady(false);
     stopCameraStream();
     try {
       if (typeof navigator === 'undefined' || !navigator.mediaDevices?.getUserMedia) {
-        setCameraError('Camera access is not supported in this browser or non-HTTPS context.');
+        setCameraError('Camera and microphone access are not supported in this browser or non-HTTPS context.');
         return;
       }
       const stream = await navigator.mediaDevices.getUserMedia({
         video: { facingMode: 'user', width: { ideal: 640 }, height: { ideal: 480 } },
-        audio: false,
+        audio: requiresAudioVerify,
       });
+
+      const videoTrack = stream.getVideoTracks()[0];
+      const audioTrack = stream.getAudioTracks()[0];
+
+      if (!videoTrack || videoTrack.readyState !== 'live') {
+        stream.getTracks().forEach((t) => t.stop());
+        setCameraError('Camera could not be activated. Please turn on your webcam and retry.');
+        return;
+      }
+      if (requiresAudioVerify && (!audioTrack || audioTrack.readyState !== 'live' || audioTrack.muted)) {
+        stream.getTracks().forEach((t) => t.stop());
+        setCameraError('Both Camera and Microphone must be turned ON and unmuted before starting this assessment.');
+        return;
+      }
+
+      if (audioTrack) {
+        setMicReady(true);
+        audioTrack.onmute = () => {
+          setMicReady(false);
+          setCameraError('Microphone was muted. Turn on your microphone to continue.');
+        };
+        audioTrack.onunmute = () => {
+          setMicReady(true);
+          setCameraError(null);
+        };
+        audioTrack.onended = () => {
+          setMicReady(false);
+          setCameraError('Microphone disconnected. Both Camera and Microphone are required.');
+        };
+      } else {
+        setMicReady(!requiresAudioVerify);
+      }
+
       streamRef.current = stream;
       if (videoRef.current) {
         videoRef.current.srcObject = stream;
@@ -87,11 +136,11 @@ export default function ContestEntryPage() {
     } catch (err: any) {
       setCameraError(
         err?.name === 'NotAllowedError'
-          ? 'Camera permission was denied. Please allow camera access in your browser address bar and retry.'
-          : 'Unable to access webcam. Ensure no other app is using the camera and retry.'
+          ? 'Camera and/or Microphone permission was denied. Allow BOTH Camera & Microphone in your browser address bar and retry.'
+          : 'Unable to access Camera and Microphone. Ensure both devices are connected, unmuted, and not used by another app.'
       );
     }
-  }, [stopCameraStream]);
+  }, [requiresAudioVerify, stopCameraStream]);
 
   useEffect(() => {
     if (preStartStep === 'camera' && !capturedFace) {
@@ -135,12 +184,6 @@ export default function ContestEntryPage() {
     }, 1000);
     return () => clearInterval(timer);
   }, []);
-
-  const { data: contestData, isLoading } = useQuery({
-    queryKey: ['contest', id],
-    queryFn: () => contestApi.getContest(id).catch(() => null),
-    retry: false,
-  });
 
   // Real-time WebSocket listener for immediate instant status & duration changes
   useEffect(() => {
@@ -190,11 +233,15 @@ export default function ContestEntryPage() {
 
   const startMutation = useMutation({
     mutationFn: async () => {
+      if (requiresFaceCapture && (!capturedFace || (requiresAudioVerify && !micReady))) {
+        throw new Error('Both Camera and Microphone must be turned ON with face captured before starting.');
+      }
       stopCameraStream();
       startNavigation('Initializing assessment environment...');
       return contestApi.startAttempt(id, {
         rulesAccepted,
         baselineFaceDataUrl: capturedFace || undefined,
+        mediaVerified: requiresFaceCapture ? Boolean(capturedFace && (!requiresAudioVerify || micReady)) : true,
       });
     },
     onSuccess: () => {
@@ -632,15 +679,37 @@ export default function ContestEntryPage() {
               ) : (
                 <>
                   <p className="text-xs text-slate-600 leading-relaxed">
-                    Look straight into your camera with good lighting and capture a clear photo of your face. This reference photo is attached to your assessment verification report.
+                    Look straight into your camera with good lighting and capture a clear photo of your face. Both <strong>Camera</strong> and <strong>Microphone</strong> must remain ON to start and complete this assessment.
                   </p>
+
+                  {/* Live Camera & Microphone Hardware Requirement Indicators */}
+                  <div className="grid grid-cols-2 gap-2.5">
+                    <div className={`px-3 py-2 rounded-xl border text-xs font-bold flex items-center gap-2 ${
+                      cameraReady || capturedFace
+                        ? 'bg-emerald-50 border-emerald-200 text-emerald-800'
+                        : 'bg-rose-50 border-rose-200 text-rose-700'
+                    }`}>
+                      <Camera className="w-4 h-4 shrink-0" />
+                      <span>{cameraReady || capturedFace ? 'Camera: ON' : 'Camera: Required'}</span>
+                    </div>
+                    <div className={`px-3 py-2 rounded-xl border text-xs font-bold flex items-center gap-2 ${
+                      !requiresAudioVerify || micReady
+                        ? 'bg-emerald-50 border-emerald-200 text-emerald-800'
+                        : 'bg-rose-50 border-rose-200 text-rose-700'
+                    }`}>
+                      {!requiresAudioVerify || micReady ? <Mic className="w-4 h-4 shrink-0" /> : <MicOff className="w-4 h-4 shrink-0" />}
+                      <span>
+                        {!requiresAudioVerify ? 'Audio: Optional' : micReady ? 'Microphone: ON' : 'Microphone: Required'}
+                      </span>
+                    </div>
+                  </div>
 
                   {cameraError ? (
                     <div className="bg-rose-50 border border-rose-200 rounded-2xl p-5 text-center space-y-3">
                       <ShieldAlert className="w-8 h-8 text-rose-600 mx-auto" />
                       <p className="text-xs font-semibold text-rose-800">{cameraError}</p>
                       <Button size="sm" variant="outline" onClick={startCameraStream}>
-                        Retry Camera Access
+                        Retry Camera &amp; Mic Access
                       </Button>
                     </div>
                   ) : capturedFace ? (
@@ -678,10 +747,10 @@ export default function ContestEntryPage() {
                       <Button
                         size="md"
                         onClick={handleCaptureFacePhoto}
-                        disabled={!cameraReady}
+                        disabled={!cameraReady || (requiresAudioVerify && !micReady)}
                         leftIcon={<Camera className="w-4 h-4" />}
                       >
-                        {cameraReady ? 'Capture Face Photo' : 'Starting Camera...'}
+                        {cameraReady && (!requiresAudioVerify || micReady) ? 'Capture Face Photo' : 'Allow Camera & Mic First...'}
                       </Button>
                     </div>
                   )}
@@ -745,7 +814,7 @@ export default function ContestEntryPage() {
                   </Button>
                   <Button
                     size="sm"
-                    disabled={!capturedFace || startMutation.isPending}
+                    disabled={!capturedFace || (requiresAudioVerify && !micReady) || startMutation.isPending}
                     loading={startMutation.isPending}
                     onClick={() => startMutation.mutate()}
                     leftIcon={<Play className="w-3.5 h-3.5 fill-white" />}

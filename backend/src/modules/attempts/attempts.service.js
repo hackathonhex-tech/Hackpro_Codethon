@@ -614,6 +614,9 @@ export class AttemptsService {
       });
     }
 
+    const requiresMandatoryMediaProctor =
+      Boolean(contest.proctorConfig?.enabled && contest.proctorConfig?.enableWebcam !== false);
+
     // Check optional baseline face capture & rules acknowledgment (store in Cloudflare R2 if configured, else media_assets)
     let resolvedBaselineFaceUrl = typeof startMeta.baselineFaceUrl === 'string' ? startMeta.baselineFaceUrl : null;
     let resolvedBaselineFaceKey = null;
@@ -681,6 +684,19 @@ export class AttemptsService {
         attempt = await attemptRepository.update(attempt.id, resumeUpdates);
       }
       return attempt;
+    }
+
+    if (
+      requiresMandatoryMediaProctor &&
+      !user.isSuperAdmin &&
+      !resolvedBaselineFaceUrl &&
+      !resolvedBaselineFaceKey &&
+      !startMeta.mediaVerified
+    ) {
+      throw ApiError.badRequest(
+        'Camera & microphone access with face verification is mandatory before starting this proctored assessment.',
+        'PROCTOR_MEDIA_REQUIRED'
+      );
     }
 
     // Server-authoritative start & endsAt calculation
