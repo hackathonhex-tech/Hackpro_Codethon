@@ -1,6 +1,6 @@
 'use client';
 import { useQuery } from '@tanstack/react-query';
-import { proctoringApi } from '@/lib/api';
+import { proctoringApi, resolveMediaUrl } from '@/lib/api';
 import { Spinner } from '@/components/ui/Spinner';
 import { Badge } from '@/components/ui/Badge';
 import { ShieldAlert, AlertTriangle, Eye, RefreshCw, UserCheck } from 'lucide-react';
@@ -18,8 +18,32 @@ interface ProctorEvent {
   createdAt?: string;
   details?: Record<string, any>;
   severity?: 'low' | 'medium' | 'high' | 'critical';
+  evidenceUrl?: string | null;
+  clipUrl?: string | null;
   resolved?: boolean;
 }
+
+const VIOLATION_LABELS: Record<string, string> = {
+  tab_switch: 'Tab Switch Detected',
+  window_blur: 'Window Lost Focus',
+  screen_blur: 'Window Lost Focus',
+  fullscreen_exit: 'Exited Fullscreen Examination',
+  copy: 'Clipboard Copy Prohibited',
+  copy_action: 'Clipboard Copy Prohibited',
+  paste: 'Clipboard Paste Prohibited',
+  paste_action: 'Clipboard Paste Prohibited',
+  context_menu: 'Right-Click Context Menu',
+  devtools_open: 'Developer Tools Detected',
+  no_face: 'No Face Detected',
+  looking_away: 'Looking Away / Head Movement',
+  multiple_faces: 'Multiple Faces Detected',
+  object_detected: 'Prohibited Object / Phone Detected',
+  camera_blocked: 'Camera Blocked / Covered',
+  static_image: 'Static / Frozen Webcam Frame',
+  audio_noise: 'Excessive Background Noise / Speech',
+  audio_mute: 'Microphone Muted / Disconnected',
+  multiple_login: 'Multiple Login Detected',
+};
 
 export function ContestProctoringTab({ contestId }: { contestId: string }) {
   const { data, isLoading, refetch, isFetching } = useQuery({
@@ -32,27 +56,7 @@ export function ContestProctoringTab({ contestId }: { contestId: string }) {
   const events: ProctorEvent[] = rawEvents;
 
   const formatViolationType = (t: string) => {
-    switch (t) {
-      case 'tab_switch':
-        return 'Tab Switch Detected';
-      case 'window_blur':
-      case 'screen_blur':
-        return 'Window / Application Lost Focus';
-      case 'fullscreen_exit':
-        return 'Exited Fullscreen Examination';
-      case 'copy':
-      case 'copy_action':
-        return 'Clipboard Copy Prohibited';
-      case 'paste':
-      case 'paste_action':
-        return 'Clipboard Paste Prohibited';
-      case 'context_menu':
-        return 'Right-Click Context Menu';
-      case 'devtools_open':
-        return 'Developer Tools Detected';
-      default:
-        return t.replace(/_/g, ' ').toUpperCase();
-    }
+    return VIOLATION_LABELS[t] || t.replace(/_/g, ' ').toUpperCase();
   };
 
   return (
@@ -101,7 +105,7 @@ export function ContestProctoringTab({ contestId }: { contestId: string }) {
           <table className="min-w-full divide-y divide-slate-200/80">
             <thead className="bg-slate-50/80">
               <tr>
-                {['Timestamp', 'Candidate', 'Employee ID', 'Violation Type', 'Severity', 'Security Log / Reason'].map((h) => (
+                {['Timestamp', 'Candidate', 'Employee ID', 'Violation Type', 'Severity', 'Evidence', 'Security Log / Reason'].map((h) => (
                   <th key={h} className="px-5 py-3.5 text-left text-[11px] font-semibold text-slate-500 uppercase tracking-wider">
                     {h}
                   </th>
@@ -131,14 +135,41 @@ export function ContestProctoringTab({ contestId }: { contestId: string }) {
                     <td className="px-5 py-3.5 text-xs">
                       <Badge
                         color={
-                          evt.type === 'tab_switch' || evt.type === 'fullscreen_exit'
+                          evt.severity === 'high' || evt.severity === 'critical'
                             ? 'red'
-                            : 'yellow'
+                            : evt.severity === 'low'
+                              ? 'gray'
+                              : 'yellow'
                         }
                         dot
                       >
-                        {evt.severity || (evt.type === 'tab_switch' || evt.type === 'fullscreen_exit' ? 'high' : 'warning')}
+                        {evt.severity || 'medium'}
                       </Badge>
+                    </td>
+                    <td className="px-5 py-3.5 text-xs">
+                      <div className="flex items-center gap-2">
+                        {evt.evidenceUrl ? (
+                          <a href={resolveMediaUrl(evt.evidenceUrl)} target="_blank" rel="noreferrer" title="View screenshot">
+                            <img
+                              src={resolveMediaUrl(evt.evidenceUrl)}
+                              alt="Evidence"
+                              className="w-10 h-7 rounded border border-slate-200 object-cover hover:scale-110 transition-transform"
+                            />
+                          </a>
+                        ) : (
+                          <span className="text-[11px] text-slate-400">—</span>
+                        )}
+                        {evt.clipUrl && (
+                          <a
+                            href={resolveMediaUrl(evt.clipUrl)}
+                            target="_blank"
+                            rel="noreferrer"
+                            className="text-[10px] font-bold text-[#3760F8] hover:underline whitespace-nowrap"
+                          >
+                            Clip
+                          </a>
+                        )}
+                      </div>
                     </td>
                     <td className="px-5 py-3.5 text-xs text-slate-600 max-w-xs truncate">
                       {reasonText || (evt.details && Object.keys(evt.details).length > 0 ? JSON.stringify(evt.details) : 'Integrity check violation recorded')}

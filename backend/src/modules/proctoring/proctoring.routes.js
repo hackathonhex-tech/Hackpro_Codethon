@@ -3,12 +3,26 @@ import { proctoringController } from './proctoring.controller.js';
 import { authMiddleware } from '../../middleware/auth.middleware.js';
 import { requirePermission } from '../../middleware/rbac.middleware.js';
 import { validateBody } from '../../middleware/validate.middleware.js';
-import { logProctorEventSchema, PERMISSIONS } from '@codeathon/shared';
+import { logProctorEventSchema, presignProctorUploadSchema, PERMISSIONS } from '@codeathon/shared';
 import { asyncHandler } from '../../utils/asyncHandler.js';
 
 const router = Router();
 
 router.use(authMiddleware);
+
+// Presigned direct-to-R2 upload URL (or local fallback)
+router.post(
+  '/upload-url',
+  validateBody(presignProctorUploadSchema),
+  asyncHandler((req, res) => proctoringController.getUploadUrl(req, res))
+);
+
+// Signed read URL for private R2 proctoring artifacts
+router.get(
+  '/media-url',
+  requirePermission(PERMISSIONS.PROCTORING_VIEW),
+  asyncHandler((req, res) => proctoringController.getMediaUrl(req, res))
+);
 
 // Student logs violation event
 router.post(
@@ -28,6 +42,18 @@ router.get(
   '/attempt/:attemptId',
   requirePermission(PERMISSIONS.PROCTORING_VIEW),
   asyncHandler((req, res) => proctoringController.getAttemptEvents(req, res))
+);
+
+router.get(
+  '/reports/:contestId',
+  requirePermission(PERMISSIONS.PROCTORING_VIEW),
+  asyncHandler((req, res) => proctoringController.getContestReports(req, res))
+);
+
+router.get(
+  '/report/:contestId/:attemptId',
+  requirePermission(PERMISSIONS.PROCTORING_VIEW),
+  asyncHandler((req, res) => proctoringController.getCandidateReport(req, res))
 );
 
 export default router;

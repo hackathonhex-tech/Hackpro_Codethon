@@ -136,6 +136,16 @@ export class QuestionsService {
         }));
       }
 
+      let clonedFillBlankConfig = undefined;
+      if (src.type === 'fill_blank' && src.fillBlankConfig) {
+        clonedFillBlankConfig = {
+          ...src.fillBlankConfig,
+          acceptedAnswers: Array.isArray(src.fillBlankConfig.acceptedAnswers)
+            ? [...src.fillBlankConfig.acceptedAnswers]
+            : [],
+        };
+      }
+
       let clonedCodingConfig = undefined;
       if (src.type === 'coding' && src.codingConfig) {
         clonedCodingConfig = {
@@ -166,6 +176,7 @@ export class QuestionsService {
         order: maxOrder++,
         includeInRandomPool: src.includeInRandomPool !== false,
         ...(src.type === 'mcq' ? { isMultiSelect: Boolean(src.isMultiSelect), mcqOptions: clonedMcqOptions || [] } : {}),
+        ...(src.type === 'fill_blank' && clonedFillBlankConfig ? { fillBlankConfig: clonedFillBlankConfig } : {}),
         ...(src.type === 'coding' && clonedCodingConfig ? { codingConfig: clonedCodingConfig } : {}),
       });
 
@@ -215,6 +226,25 @@ export class QuestionsService {
           id: opt.id || String(idx),
           text: opt.text || opt.title || '',
         })),
+      };
+    }
+
+    if (q.type === 'fill_blank') {
+      const fcfg = q.fillBlankConfig || {};
+      return {
+        id: q.id,
+        contestId: q.contestId,
+        sectionId: q.sectionId,
+        type: 'fill_blank',
+        title: q.title,
+        statement: q.statement,
+        marks: q.marks,
+        negativeMarks: q.negativeMarks,
+        order: q.order,
+        fillBlankConfig: {
+          promptImageUrl: fcfg.promptImageUrl || '',
+          placeholder: fcfg.placeholder || 'Type the exact expected output or answer...',
+        },
       };
     }
 

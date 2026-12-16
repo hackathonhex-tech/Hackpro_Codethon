@@ -2,6 +2,7 @@ import { z } from 'zod';
 export declare const saveAnswerSchema: z.ZodObject<{
     questionId: z.ZodString;
     selectedOptions: z.ZodOptional<z.ZodArray<z.ZodString, "many">>;
+    textAnswer: z.ZodOptional<z.ZodString>;
     isMarkedForReview: z.ZodDefault<z.ZodOptional<z.ZodBoolean>>;
     draftCode: z.ZodOptional<z.ZodString>;
     language: z.ZodOptional<z.ZodString>;
@@ -9,11 +10,13 @@ export declare const saveAnswerSchema: z.ZodObject<{
     questionId: string;
     isMarkedForReview: boolean;
     selectedOptions?: string[] | undefined;
+    textAnswer?: string | undefined;
     draftCode?: string | undefined;
     language?: string | undefined;
 }, {
     questionId: string;
     selectedOptions?: string[] | undefined;
+    textAnswer?: string | undefined;
     isMarkedForReview?: boolean | undefined;
     draftCode?: string | undefined;
     language?: string | undefined;

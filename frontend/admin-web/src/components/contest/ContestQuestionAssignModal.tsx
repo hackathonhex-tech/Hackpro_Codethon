@@ -30,7 +30,7 @@ export function ContestQuestionAssignModal({
 }: Props) {
   const qc = useQueryClient();
   const [sourceContestId, setSourceContestId] = useState<string>('all');
-  const [typeFilter, setTypeFilter] = useState<'all' | 'coding' | 'mcq'>('all');
+  const [typeFilter, setTypeFilter] = useState<'all' | 'coding' | 'mcq' | 'fill_blank'>('all');
   const [search, setSearch] = useState('');
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [targetSectionId, setTargetSectionId] = useState<string>(defaultSectionId || '');
@@ -182,12 +182,13 @@ export function ContestQuestionAssignModal({
             <label className="block text-[11px] font-semibold text-slate-600 mb-1">Question Type</label>
             <select
               value={typeFilter}
-              onChange={(e) => setTypeFilter(e.target.value as 'all' | 'coding' | 'mcq')}
+              onChange={(e) => setTypeFilter(e.target.value as 'all' | 'coding' | 'mcq' | 'fill_blank')}
               className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs font-semibold text-slate-800 focus:border-[#3760F8] focus:bg-white focus:outline-hidden"
             >
               <option value="all">All Types</option>
-              <option value="coding">Coding Only</option>
               <option value="mcq">MCQ Only</option>
+              <option value="fill_blank">Fill in the Blanks Only</option>
+              <option value="coding">Coding Only</option>
             </select>
           </div>
 
@@ -272,11 +273,13 @@ export function ContestQuestionAssignModal({
                   <div className="min-w-0 flex-1 space-y-1">
                     <div className="flex items-center gap-2 flex-wrap">
                       <span className="text-xs font-bold text-slate-900">{q.title}</span>
-                      <Badge color={q.type === 'coding' ? 'purple' : 'primary'}>
+                      <Badge color={q.type === 'coding' ? 'purple' : q.type === 'fill_blank' ? 'yellow' : 'primary'}>
                         {q.type === 'coding' ? (
                           <span className="inline-flex items-center gap-1">
                             <Code2 className="w-3 h-3" /> Coding
                           </span>
+                        ) : q.type === 'fill_blank' ? (
+                          <span>Fill in the Blanks</span>
                         ) : (
                           <span className="inline-flex items-center gap-1">
                             <CheckSquare className="w-3 h-3" /> MCQ

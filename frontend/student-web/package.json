@@ -13,6 +13,7 @@
     "@codeathon/shared": "*",
     "@codeathon/ui-tokens": "*",
     "@hookform/resolvers": "^3.3.4",
+    "@mediapipe/tasks-vision": "^1.4.0",
     "@tanstack/react-query": "^5.37.1",
     "axios": "^1.6.8",
     "lucide-react": "^0.378.0",

@@ -7,12 +7,34 @@ import { initSocket } from './sockets/index.js';
 import { logger } from './utils/logger.js';
 import { seedSuperAdmin } from '../scripts/seed-super-admin.js';
 import { seedSampleContest } from '../scripts/seed-sample-contest.js';
+import { attemptsService } from './modules/attempts/attempts.service.js';
 
 const app = createApp();
 const server = http.createServer(app);
 
 // Initialize Socket.IO
 initSocket(server);
+
+let expirySweepInterval = null;
+let isSweepingExpiredAttempts = false;
+
+const startExpirySweeper = () => {
+  if (expirySweepInterval) return;
+  expirySweepInterval = setInterval(async () => {
+    if (isSweepingExpiredAttempts) return;
+    isSweepingExpiredAttempts = true;
+    try {
+      await attemptsService.sweepExpiredAttempts();
+    } catch (err) {
+      logger.warn('Attempt expiry sweep error:', { error: err.message });
+    } finally {
+      isSweepingExpiredAttempts = false;
+    }
+  }, 15000);
+  if (expirySweepInterval.unref) {
+    expirySweepInterval.unref();
+  }
+};
 
 const startServer = async () => {
   try {
@@ -23,6 +45,9 @@ const startServer = async () => {
     // Seed Super Admin & sample contest
     await seedSuperAdmin();
     await seedSampleContest();
+
+    // Start background auto-submit sweeper for expired attempts
+    startExpirySweeper();
 
     const PORT = env.PORT || 5000;
     server.listen(PORT, () => {
@@ -39,6 +64,10 @@ const startServer = async () => {
 // Graceful shutdown
 const handleShutdown = (signal) => {
   logger.info(`Received ${signal}. Gracefully shutting down server...`);
+  if (expirySweepInterval) {
+    clearInterval(expirySweepInterval);
+    expirySweepInterval = null;
+  }
   server.close(() => {
     logger.info('HTTP server closed.');
     process.exit(0);

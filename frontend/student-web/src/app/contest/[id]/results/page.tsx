@@ -157,6 +157,7 @@ export default function ResultsPage() {
 
   const totalScore = rawAttempt.finalScore ?? rawAttempt.totalScore ?? rawAttempt.score ?? 0;
   const mcqScore = rawAttempt.mcqScore ?? 0;
+  const fillBlankScore = rawAttempt.fillBlankScore ?? 0;
   const codingScore = rawAttempt.codingScore ?? 0;
   const submittedAt = rawAttempt.submittedAt || rawAttempt.updatedAt;
   const startedAt = rawAttempt.startedAt;
@@ -255,15 +256,24 @@ export default function ResultsPage() {
                 <span>Time Taken to Complete: <strong className="font-mono text-slate-900 ml-1">{formattedAttemptTime}</strong></span>
               </div>
 
-              {/* Dynamic 2-card (Coding Only) or 3-card (MCQ + Coding) Breakdown */}
+              {/* Dynamic Breakdown Cards (MCQ / Fill in the Blanks / Coding / Time) */}
               {(() => {
                 const hasMcq = Boolean(contestInfo?.enableMcq && (mcqScore > 0 || (contestInfo?.expectedMcqCount && contestInfo.expectedMcqCount > 0)));
+                const hasFill = Boolean(contestInfo?.enableFillBlank && (fillBlankScore > 0 || (contestInfo?.expectedFillBlankCount && contestInfo.expectedFillBlankCount > 0)));
+                const colCount = 2 + (hasMcq ? 1 : 0) + (hasFill ? 1 : 0);
+                const gridCols = colCount >= 4 ? 'grid-cols-2 sm:grid-cols-4' : colCount === 3 ? 'grid-cols-3' : 'grid-cols-2';
                 return (
-                  <div className={`grid ${hasMcq ? 'grid-cols-3' : 'grid-cols-2'} gap-3 sm:gap-4 text-left`}>
+                  <div className={`grid ${gridCols} gap-3 sm:gap-4 text-left`}>
                     {hasMcq && (
                       <div className="bg-slate-50 border border-slate-100 rounded-2xl p-4">
                         <span className="text-[11px] font-semibold text-slate-500 uppercase tracking-wider">MCQ Marks</span>
                         <div className="text-xl font-bold text-slate-900 mt-1">{mcqScore}</div>
+                      </div>
+                    )}
+                    {hasFill && (
+                      <div className="bg-slate-50 border border-slate-100 rounded-2xl p-4">
+                        <span className="text-[11px] font-semibold text-slate-500 uppercase tracking-wider">Fill in Marks</span>
+                        <div className="text-xl font-bold text-slate-900 mt-1">{fillBlankScore}</div>
                       </div>
                     )}
                     <div className="bg-slate-50 border border-slate-100 rounded-2xl p-4">

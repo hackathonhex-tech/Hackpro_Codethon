@@ -21,13 +21,22 @@ export class AttemptsController {
 
   async startAttempt(req, res) {
     const contestId = req.params.id;
-    const attempt = await attemptsService.startAttempt(contestId, req.user);
+    const clientSessionId = req.headers['x-exam-session-id'] || req.body?.clientSessionId || '';
+    const attempt = await attemptsService.startAttempt(contestId, req.user, {
+      ...(req.body || {}),
+      clientSessionId: String(clientSessionId || ''),
+    });
     return successResponse(res, attempt);
   }
 
   async getAttemptState(req, res) {
     const contestId = req.params.id;
-    const state = await attemptsService.getAttemptState(contestId, req.user);
+    const clientSessionId = String(req.headers['x-exam-session-id'] || req.query?.clientSessionId || '');
+    const state = await attemptsService.getAttemptState(contestId, req.user, {
+      clientSessionId,
+      ip: req.ip,
+      userAgent: req.headers['user-agent'] || '',
+    });
     return successResponse(res, state);
   }
 

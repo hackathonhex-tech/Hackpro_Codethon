@@ -3,8 +3,9 @@ import { sectionRepository } from '../sections/sections.repository.js';
 import { questionRepository } from '../questions/questions.repository.js';
 import { attemptRepository } from '../attempts/attempts.repository.js';
 import { ApiError } from '../../utils/ApiError.js';
-import { CONTEST_STATUS } from '@codeathon/shared';
+import { ATTEMPT_STATUS, CONTEST_STATUS } from '@codeathon/shared';
 import { getSocketServer } from '../../sockets/index.js';
+import { calculateAttemptTiming } from '../../utils/time.js';
 
 export class ContestsService {
   async getAllContests(query = {}) {
@@ -68,17 +69,74 @@ export class ContestsService {
   }
 
   async createContest(data) {
+    const enableMcq = data.enableMcq === true;
+    const expectedMcqCount = Number(data.expectedMcqCount) || 0;
+    const mcqQuestionsPerParticipant = enableMcq
+      ? Math.max(1, Number(data.mcqQuestionsPerParticipant) || expectedMcqCount || 1)
+      : 0;
+
+    const enableFillBlank = data.enableFillBlank === true;
+    const expectedFillBlankCount = Number(data.expectedFillBlankCount) || 0;
+    const fillBlankQuestionsPerParticipant = enableFillBlank
+      ? Math.max(1, Number(data.fillBlankQuestionsPerParticipant) || expectedFillBlankCount || 1)
+      : 0;
+
+    const enableCoding = data.enableCoding !== false;
+    const expectedCodingCount = enableCoding ? Math.max(1, Number(data.expectedCodingCount) || 2) : 0;
+    const questionsPerParticipant = enableCoding ? Math.max(1, Number(data.questionsPerParticipant) || 2) : 0;
+
     const contest = await contestRepository.create({
       ...data,
-      enableMcq: data.enableMcq === true,
-      expectedMcqCount: Number(data.expectedMcqCount) || 0,
-      expectedCodingCount: Number(data.expectedCodingCount) || 2,
-      questionsPerParticipant: Number(data.questionsPerParticipant) || 2,
+      enableMcq,
+      expectedMcqCount,
+      mcqQuestionsPerParticipant,
+      enableFillBlank,
+      expectedFillBlankCount,
+      fillBlankQuestionsPerParticipant,
+      enableCoding,
+      expectedCodingCount,
+      questionsPerParticipant,
       questionAllocationMethod: data.questionAllocationMethod || 'round_robin',
       randomizeQuestions: data.randomizeQuestions ?? true,
       extensionSeconds: 0,
       createdAt: new Date().toISOString(),
     });
+
+    // Auto-scaffold structured assessment sections in candidate progression order:
+    // 1. MCQ -> 2. Fill in the Blanks -> 3. Coding
+    const cid = contest.id || contest._id;
+    let orderIdx = 0;
+    if (enableMcq) {
+      await sectionRepository.create({
+        contestId: cid,
+        title: 'MCQ Assessment',
+        description: 'Multiple choice questions section',
+        sectionType: 'mcq',
+        order: orderIdx++,
+        canRevisit: true,
+      });
+    }
+    if (enableFillBlank) {
+      await sectionRepository.create({
+        contestId: cid,
+        title: 'Fill in the Blanks',
+        description: 'Output prediction and image-based fill in the blanks section',
+        sectionType: 'fill_blank',
+        order: orderIdx++,
+        canRevisit: true,
+      });
+    }
+    if (enableCoding) {
+      await sectionRepository.create({
+        contestId: cid,
+        title: 'Coding Assessment',
+        description: 'Programming challenges section',
+        sectionType: 'coding',
+        order: orderIdx++,
+        canRevisit: true,
+      });
+    }
+
     return contest;
   }
 
@@ -89,11 +147,47 @@ export class ContestsService {
     const cleanUpdates = { ...updates };
     if ('enableMcq' in updates) cleanUpdates.enableMcq = updates.enableMcq === true;
     if ('expectedMcqCount' in updates) cleanUpdates.expectedMcqCount = Number(updates.expectedMcqCount) || 0;
-    if ('expectedCodingCount' in updates) cleanUpdates.expectedCodingCount = Number(updates.expectedCodingCount) || 2;
-    if ('questionsPerParticipant' in updates) cleanUpdates.questionsPerParticipant = Number(updates.questionsPerParticipant) || 2;
+    if ('mcqQuestionsPerParticipant' in updates) {
+      cleanUpdates.mcqQuestionsPerParticipant = Number(updates.mcqQuestionsPerParticipant) || 0;
+    }
+    if ('enableFillBlank' in updates) cleanUpdates.enableFillBlank = updates.enableFillBlank === true;
+    if ('expectedFillBlankCount' in updates) {
+      cleanUpdates.expectedFillBlankCount = Number(updates.expectedFillBlankCount) || 0;
+    }
+    if ('fillBlankQuestionsPerParticipant' in updates) {
+      cleanUpdates.fillBlankQuestionsPerParticipant = Number(updates.fillBlankQuestionsPerParticipant) || 0;
+    }
+    if ('enableCoding' in updates) cleanUpdates.enableCoding = updates.enableCoding !== false;
+    if ('expectedCodingCount' in updates) cleanUpdates.expectedCodingCount = Number(updates.expectedCodingCount) || 0;
+    if ('questionsPerParticipant' in updates) cleanUpdates.questionsPerParticipant = Number(updates.questionsPerParticipant) || 0;
     if ('questionAllocationMethod' in updates) cleanUpdates.questionAllocationMethod = updates.questionAllocationMethod || 'round_robin';
 
     const updated = await contestRepository.update(id, cleanUpdates);
+
+    const timingChanged =
+      'durationMinutes' in cleanUpdates ||
+      'startTime' in cleanUpdates ||
+      'endTime' in cleanUpdates ||
+      'gracePeriodMinutes' in cleanUpdates ||
+      'activationMode' in cleanUpdates;
+
+    if (timingChanged) {
+      const activeAttempts = await attemptRepository.find({ contestId: id, status: ATTEMPT_STATUS.IN_PROGRESS });
+      const isManual = updated.activationMode === 'manual';
+      for (const att of activeAttempts) {
+        const timing = calculateAttemptTiming(
+          att.startedAt,
+          updated.durationMinutes,
+          updated.endTime,
+          updated.gracePeriodMinutes || 0,
+          att.extensionSeconds || 0,
+          isManual
+        );
+        if (att.endsAt !== timing.endsAt) {
+          await attemptRepository.update(att.id, { endsAt: timing.endsAt });
+        }
+      }
+    }
 
     // Notify connected participants of updated settings/timing
     const io = getSocketServer();
@@ -102,6 +196,13 @@ export class ContestsService {
         contestId: id,
         updates,
       });
+      if (timingChanged) {
+        io.to(`contest:${id}`).emit('timer:sync', {
+          contestId: id,
+          durationMinutes: updated.durationMinutes,
+          reason: 'Contest duration updated',
+        });
+      }
       io.emit('contest:status-changed', {
         contestId: id,
         updates,
@@ -151,10 +252,22 @@ export class ContestsService {
     });
 
     // Also extend active in_progress attempts
-    const activeAttempts = await attemptRepository.find({ contestId: id, status: 'in_progress' });
+    const activeAttempts = await attemptRepository.find({ contestId: id, status: ATTEMPT_STATUS.IN_PROGRESS });
+    const isManual = contest.activationMode === 'manual';
     for (const att of activeAttempts) {
       const attExtension = (att.extensionSeconds || 0) + addedSeconds;
-      await attemptRepository.update(att.id, { extensionSeconds: attExtension });
+      const timing = calculateAttemptTiming(
+        att.startedAt,
+        contest.durationMinutes,
+        contest.endTime,
+        contest.gracePeriodMinutes || 0,
+        attExtension,
+        isManual
+      );
+      await attemptRepository.update(att.id, {
+        extensionSeconds: attExtension,
+        endsAt: timing.endsAt,
+      });
     }
 
     const io = getSocketServer();

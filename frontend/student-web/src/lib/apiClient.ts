@@ -11,11 +11,25 @@ export const apiClient = axios.create({
   timeout: 30000,
 });
 
+export function getExamSessionId(): string {
+  if (typeof window === 'undefined') return '';
+  let sid = sessionStorage.getItem('hackpro_exam_session_id');
+  if (!sid) {
+    sid = `sess_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 10)}`;
+    sessionStorage.setItem('hackpro_exam_session_id', sid);
+  }
+  return sid;
+}
+
 apiClient.interceptors.request.use((config) => {
   if (typeof window !== 'undefined') {
     const token = sessionStorage.getItem('access_token');
     if (token) {
       config.headers['Authorization'] = `Bearer ${token}`;
+    }
+    const sid = getExamSessionId();
+    if (sid) {
+      config.headers['x-exam-session-id'] = sid;
     }
   }
   return config;

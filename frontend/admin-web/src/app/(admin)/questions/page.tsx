@@ -36,7 +36,7 @@ interface BankQuestion {
   sectionId?: string;
   sectionTitle?: string | null;
   sourceQuestionId?: string;
-  type: 'coding' | 'mcq';
+  type: 'coding' | 'mcq' | 'fill_blank';
   title: string;
   statement?: string;
   marks: number;
@@ -65,7 +65,7 @@ function QuestionBankContent() {
   const dropdownRef = useRef<HTMLDivElement>(null);
   const [sourceContestFilter, setSourceContestFilter] = useState<string>(initialSourceContest);
   const [isDropdownOpen, setIsDropdownOpen] = useState(false);
-  const [typeFilter, setTypeFilter] = useState<'all' | 'coding' | 'mcq'>('all');
+  const [typeFilter, setTypeFilter] = useState<'all' | 'coding' | 'mcq' | 'fill_blank'>('all');
   const [search, setSearch] = useState('');
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
 
@@ -142,6 +142,7 @@ function QuestionBankContent() {
 
   const codingCount = allQuestions.filter((q) => q.type === 'coding').length;
   const mcqCount = allQuestions.filter((q) => q.type === 'mcq').length;
+  const fillBlankCount = allQuestions.filter((q) => q.type === 'fill_blank').length;
 
   const activeSourceContest = contests.find(
     (c: any) => String(c.id || c._id) === String(sourceContestFilter)
@@ -291,11 +292,12 @@ function QuestionBankContent() {
             <PillTabs
               items={[
                 { id: 'all', label: 'All Types', count: allQuestions.length },
-                { id: 'coding', label: 'Coding', count: codingCount },
                 { id: 'mcq', label: 'MCQ', count: mcqCount },
+                { id: 'fill_blank', label: 'Fill in the Blanks', count: fillBlankCount },
+                { id: 'coding', label: 'Coding', count: codingCount },
               ]}
               activeId={typeFilter}
-              onChange={(val) => setTypeFilter(val as 'all' | 'coding' | 'mcq')}
+              onChange={(val) => setTypeFilter(val as 'all' | 'coding' | 'mcq' | 'fill_blank')}
             />
           </div>
 
@@ -449,11 +451,13 @@ function QuestionBankContent() {
                   <div className="min-w-0 flex-1 space-y-1">
                     <div className="flex items-center gap-2 flex-wrap">
                       <span className="text-xs font-bold text-slate-900 tracking-tight">{q.title}</span>
-                      <Badge color={q.type === 'coding' ? 'purple' : 'primary'}>
+                      <Badge color={q.type === 'coding' ? 'purple' : q.type === 'fill_blank' ? 'yellow' : 'primary'}>
                         {q.type === 'coding' ? (
                           <span className="inline-flex items-center gap-1">
                             <Code2 className="w-3 h-3" /> Coding
                           </span>
+                        ) : q.type === 'fill_blank' ? (
+                          <span>Fill in the Blanks</span>
                         ) : (
                           <span className="inline-flex items-center gap-1">
                             <CheckSquare className="w-3 h-3" /> MCQ

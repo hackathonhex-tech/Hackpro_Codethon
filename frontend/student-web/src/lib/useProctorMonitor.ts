@@ -1,0 +1,675 @@
+'use client';
+
+import { useEffect, useRef, useState, useCallback } from 'react';
+import { proctorApi } from './api';
+
+export interface ProctorMonitorConfig {
+  enabled?: boolean;
+  enableWebcam?: boolean;
+  enableAudioMonitor?: boolean;
+  recordVideoClips?: boolean;
+  noiseThreshold?: number; // 0..100 normalized RMS threshold, default 32
+}
+
+export interface ProctorMonitorStatus {
+  cameraState: 'idle' | 'initializing' | 'active' | 'denied' | 'unsupported';
+  micState: 'idle' | 'active' | 'muted' | 'denied';
+  aiReady: boolean;
+  audioLevel: number; // 0..100 live meter
+  audioWarning: string | null;
+  visionWarning: string | null;
+  faceCount: number;
+  lastCapturedAt: string | null;
+}
+
+interface UseProctorMonitorParams {
+  contestId: string;
+  attemptId: string;
+  config?: ProctorMonitorConfig;
+  isActiveAttempt: boolean;
+  onViolationLogged?: (payload: {
+    type: string;
+    severity: 'low' | 'medium' | 'high';
+    reason: string;
+    violationCount?: number;
+    maxViolations?: number;
+    autoSubmitted?: boolean;
+  }) => void;
+}
+
+const MEDIAPIPE_WASM_URL =
+  'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@1.4.0/wasm';
+const FACE_MODEL_URL =
+  'https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task';
+const OBJECT_MODEL_URL =
+  'https://storage.googleapis.com/mediapipe-models/object_detector/efficientdet_lite0/float16/1/efficientdet_lite0.tflite';
+
+const PROHIBITED_LABELS = new Set(['cell phone', 'mobile phone', 'laptop', 'book', 'tablet']);
+
+function computeCanvasStats(
+  ctx: CanvasRenderingContext2D,
+  w: number,
+  h: number,
+  prevLuma: Float32Array | null
+): { mean: number; stdDev: number; motionDelta: number; lumaSample: Float32Array } {
+  const img = ctx.getImageData(0, 0, w, h).data;
+  // Subsample stride=4 pixels for ultra-fast CPU statistics (<0.4ms)
+  const step = 4;
+  const sampleCount = Math.floor((w * h) / step);
+  const lumaSample = new Float32Array(sampleCount);
+
+  let sum = 0;
+  let sumSq = 0;
+  let deltaSum = 0;
+  let idx = 0;
+
+  for (let p = 0; p < img.length && idx < sampleCount; p += 4 * step) {
+    const luma = 0.299 * img[p] + 0.587 * img[p + 1] + 0.114 * img[p + 2];
+    lumaSample[idx] = luma;
+    sum += luma;
+    sumSq += luma * luma;
+    if (prevLuma && idx < prevLuma.length) {
+      deltaSum += Math.abs(luma - prevLuma[idx]);
+    }
+    idx++;
+  }
+
+  const n = Math.max(1, idx);
+  const mean = sum / n;
+  const variance = Math.max(0, sumSq / n - mean * mean);
+  const stdDev = Math.sqrt(variance);
+  const motionDelta = prevLuma ? deltaSum / n : 999;
+
+  return { mean, stdDev, motionDelta, lumaSample };
+}
+
+function detectHeadDirectionFromLandmarks(landmarks: Array<{ x: number; y: number; z?: number }>): string | null {
+  if (!landmarks || landmarks.length < 460) return null;
+  const nose = landmarks[1];
+  const leftCheek = landmarks[234];
+  const rightCheek = landmarks[454];
+  const forehead = landmarks[10];
+  const chin = landmarks[152];
+  const leftEye = landmarks[33];
+  const rightEye = landmarks[263];
+
+  if (!nose || !leftCheek || !rightCheek || !forehead || !chin) return null;
+
+  const faceWidth = Math.max(0.05, Math.abs(rightCheek.x - leftCheek.x));
+  const midX = (leftCheek.x + rightCheek.x) / 2;
+  // Note: raw webcam canvas is un-mirrored (camera perspective), so +delta is viewer-right / subject-left
+  const horizRatio = (nose.x - midX) / faceWidth;
+
+  const faceHeight = Math.max(0.05, Math.abs(chin.y - forehead.y));
+  const eyeCenterY = leftEye && rightEye ? (leftEye.y + rightEye.y) / 2 : (forehead.y + chin.y) * 0.42;
+  const expectedNoseY = eyeCenterY + faceHeight * 0.22;
+  const vertRatio = (nose.y - expectedNoseY) / faceHeight;
+
+  if (horizRatio > 0.2) return 'Left';
+  if (horizRatio < -0.2) return 'Right';
+  if (vertRatio < -0.17) return 'Top';
+  if (vertRatio > 0.19) return 'Bottom';
+  return null;
+}
+
+export function useProctorMonitor({
+  contestId,
+  attemptId,
+  config,
+  isActiveAttempt,
+  onViolationLogged,
+}: UseProctorMonitorParams) {
+  const isEnabled = Boolean(config?.enabled && isActiveAttempt && contestId);
+  const webcamEnabled = config?.enableWebcam !== false;
+  const audioEnabled = config?.enableAudioMonitor !== false;
+  const recordClips = config?.recordVideoClips !== false;
+
+  const [status, setStatus] = useState<ProctorMonitorStatus>({
+    cameraState: 'idle',
+    micState: 'idle',
+    aiReady: false,
+    audioLevel: 0,
+    audioWarning: null,
+    visionWarning: null,
+    faceCount: 1,
+    lastCapturedAt: null,
+  });
+
+  const previewVideoRef = useRef<HTMLVideoElement | null>(null);
+  const streamRef = useRef<MediaStream | null>(null);
+  const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const faceLandmarkerRef = useRef<any>(null);
+  const objectDetectorRef = useRef<any>(null);
+  const recorderRef = useRef<MediaRecorder | null>(null);
+  const rollingChunksRef = useRef<Blob[]>([]);
+  const prevLumaRef = useRef<Float32Array | null>(null);
+  const cooldownsRef = useRef<Record<string, number>>({});
+  const streaksRef = useRef({
+    noFace: 0,
+    lookingAway: 0,
+    cameraBlocked: 0,
+    staticImage: 0,
+    audioLoud: 0,
+  });
+  const onViolationRef = useRef(onViolationLogged);
+  onViolationRef.current = onViolationLogged;
+
+  const clearAudioWarning = useCallback(() => {
+    setStatus((s) => ({ ...s, audioWarning: null }));
+  }, []);
+
+  const clearVisionWarning = useCallback(() => {
+    setStatus((s) => ({ ...s, visionWarning: null }));
+  }, []);
+
+  const captureSnapshotBlob = useCallback(async (): Promise<Blob | null> => {
+    const video = previewVideoRef.current;
+    if (!video || !video.videoWidth || !video.videoHeight) return null;
+    if (!canvasRef.current) {
+      canvasRef.current = document.createElement('canvas');
+    }
+    const canvas = canvasRef.current;
+    canvas.width = 320;
+    canvas.height = 240;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return null;
+    ctx.drawImage(video, 0, 0, 320, 240);
+
+    return new Promise<Blob | null>((resolve) => {
+      canvas.toBlob(
+        (blob) => {
+          if (blob) {
+            resolve(blob);
+          } else {
+            canvas.toBlob((jpgBlob) => resolve(jpgBlob), 'image/jpeg', 0.72);
+          }
+        },
+        'image/webp',
+        0.72
+      );
+    });
+  }, []);
+
+  const emitEvidenceEvent = useCallback(
+    async (
+      type: string,
+      severity: 'low' | 'medium' | 'high',
+      reason: string,
+      details: Record<string, any> = {},
+      options: { captureSnapshot?: boolean; captureClip?: boolean; cooldownMs?: number } = {}
+    ) => {
+      const now = Date.now();
+      const cooldownMs = options.cooldownMs ?? 15000;
+      const lastSent = cooldownsRef.current[type] || 0;
+      if (now - lastSent < cooldownMs) return;
+      cooldownsRef.current[type] = now;
+
+      let evidenceKey: string | undefined;
+      let evidenceUrl: string | undefined;
+      let clipKey: string | undefined;
+
+      try {
+        if (options.captureSnapshot !== false) {
+          const snapBlob = await captureSnapshotBlob();
+          if (snapBlob) {
+            const uploaded = await proctorApi.uploadMediaBlob({
+              contestId,
+              attemptId,
+              kind: 'snapshot',
+              blob: snapBlob,
+              contentType: snapBlob.type || 'image/webp',
+              filename: `${type}-${now}.webp`,
+            });
+            evidenceKey = uploaded.key;
+            evidenceUrl = uploaded.url;
+            setStatus((s) => ({ ...s, lastCapturedAt: new Date(now).toISOString() }));
+          }
+        }
+
+        if (options.captureClip && recordClips && rollingChunksRef.current.length > 0) {
+          const clipBlob = new Blob(rollingChunksRef.current.slice(-2), { type: 'video/webm' });
+          if (clipBlob.size > 0 && clipBlob.size <= 5 * 1024 * 1024) {
+            const uploadedClip = await proctorApi.uploadMediaBlob({
+              contestId,
+              attemptId,
+              kind: 'video_clip',
+              blob: clipBlob,
+              contentType: 'video/webm',
+              filename: `${type}-${now}.webm`,
+            });
+            clipKey = uploadedClip.key;
+          }
+        }
+      } catch {
+        // Non-blocking: event logging still proceeds even if evidence upload fails
+      }
+
+      try {
+        const res = await proctorApi.logEvent({
+          contestId,
+          attemptId,
+          type,
+          severity,
+          evidenceKey,
+          evidenceUrl,
+          clipKey,
+          details: { ...details, reason },
+        });
+        onViolationRef.current?.({
+          type,
+          severity,
+          reason,
+          violationCount: res?.violationCount,
+          maxViolations: res?.maxViolations,
+          autoSubmitted: res?.autoSubmitted,
+        });
+      } catch {
+        // Ignore transient network errors
+      }
+    },
+    [attemptId, captureSnapshotBlob, contestId, recordClips]
+  );
+
+  useEffect(() => {
+    if (!isEnabled || !webcamEnabled) {
+      setStatus((s) => ({ ...s, cameraState: 'idle', micState: 'idle' }));
+      return;
+    }
+
+    let cancelled = false;
+    let audioCtx: AudioContext | null = null;
+    let audioTimer: ReturnType<typeof setInterval> | null = null;
+    let visionTimer: ReturnType<typeof setInterval> | null = null;
+    let inferenceBusy = false;
+
+    const cleanup = () => {
+      cancelled = true;
+      if (audioTimer) clearInterval(audioTimer);
+      if (visionTimer) clearInterval(visionTimer);
+      if (recorderRef.current && recorderRef.current.state !== 'inactive') {
+        try {
+          recorderRef.current.stop();
+        } catch {}
+      }
+      recorderRef.current = null;
+      if (audioCtx) {
+        audioCtx.close().catch(() => {});
+        audioCtx = null;
+      }
+      if (streamRef.current) {
+        streamRef.current.getTracks().forEach((t) => t.stop());
+        streamRef.current = null;
+      }
+      if (previewVideoRef.current) {
+        previewVideoRef.current.srcObject = null;
+      }
+      try {
+        faceLandmarkerRef.current?.close?.();
+        objectDetectorRef.current?.close?.();
+      } catch {}
+      faceLandmarkerRef.current = null;
+      objectDetectorRef.current = null;
+    };
+
+    const startProctoring = async () => {
+      if (typeof navigator === 'undefined' || !navigator.mediaDevices?.getUserMedia) {
+        setStatus((s) => ({ ...s, cameraState: 'unsupported', micState: 'denied' }));
+        return;
+      }
+
+      setStatus((s) => ({ ...s, cameraState: 'initializing' }));
+
+      let stream: MediaStream;
+      try {
+        stream = await navigator.mediaDevices.getUserMedia({
+          video: { facingMode: 'user', width: { ideal: 640 }, height: { ideal: 480 }, frameRate: { ideal: 15 } },
+          audio: audioEnabled ? { echoCancellation: true, noiseSuppression: false } : false,
+        });
+      } catch {
+        // Fallback to video-only if mic denied/absent
+        try {
+          stream = await navigator.mediaDevices.getUserMedia({
+            video: { facingMode: 'user', width: { ideal: 640 }, height: { ideal: 480 } },
+            audio: false,
+          });
+        } catch {
+          if (!cancelled) {
+            setStatus((s) => ({ ...s, cameraState: 'denied', micState: 'denied' }));
+          }
+          return;
+        }
+      }
+
+      if (cancelled) {
+        stream.getTracks().forEach((t) => t.stop());
+        return;
+      }
+
+      streamRef.current = stream;
+      if (previewVideoRef.current) {
+        previewVideoRef.current.srcObject = stream;
+        await previewVideoRef.current.play().catch(() => {});
+      }
+
+      const hasAudioTrack = stream.getAudioTracks().length > 0;
+      setStatus((s) => ({
+        ...s,
+        cameraState: 'active',
+        micState: hasAudioTrack ? 'active' : audioEnabled ? 'denied' : 'idle',
+      }));
+
+      // 1. Setup rolling MediaRecorder (5s chunks, keeps latest 10s in RAM)
+      if (recordClips && typeof MediaRecorder !== 'undefined') {
+        try {
+          const mimeType = MediaRecorder.isTypeSupported('video/webm;codecs=vp8,opus')
+            ? 'video/webm;codecs=vp8,opus'
+            : MediaRecorder.isTypeSupported('video/webm')
+              ? 'video/webm'
+              : '';
+          if (mimeType) {
+            const recorder = new MediaRecorder(stream, {
+              mimeType,
+              videoBitsPerSecond: 160000,
+              audioBitsPerSecond: 32000,
+            });
+            recorder.ondataavailable = (ev) => {
+              if (ev.data && ev.data.size > 0) {
+                rollingChunksRef.current.push(ev.data);
+                if (rollingChunksRef.current.length > 3) {
+                  rollingChunksRef.current.shift();
+                }
+              }
+            };
+            recorder.start(5000);
+            recorderRef.current = recorder;
+          }
+        } catch {
+          // Ignore MediaRecorder failures cleanly
+        }
+      }
+
+      // 2. Setup Web Audio API speech/noise monitor
+      if (audioEnabled && hasAudioTrack) {
+        const audioTrack = stream.getAudioTracks()[0];
+        audioTrack.onmute = () => {
+          setStatus((s) => ({ ...s, micState: 'muted', audioWarning: 'Microphone was muted during the exam.' }));
+          emitEvidenceEvent('audio_mute', 'medium', 'Candidate microphone muted during assessment.', {}, { captureSnapshot: true, cooldownMs: 25000 });
+        };
+        audioTrack.onunmute = () => {
+          setStatus((s) => ({ ...s, micState: 'active', audioWarning: null }));
+        };
+        audioTrack.onended = () => {
+          setStatus((s) => ({ ...s, micState: 'denied', audioWarning: 'Microphone disconnected during the exam.' }));
+          emitEvidenceEvent('audio_mute', 'medium', 'Microphone disconnected during assessment.', {}, { captureSnapshot: true, cooldownMs: 25000 });
+        };
+
+        try {
+          const AudioCtx = window.AudioContext || (window as any).webkitAudioContext;
+          if (AudioCtx) {
+            audioCtx = new AudioCtx();
+            const source = audioCtx.createMediaStreamSource(stream);
+            const analyser = audioCtx.createAnalyser();
+            analyser.fftSize = 512;
+            analyser.smoothingTimeConstant = 0.65;
+            source.connect(analyser);
+
+            const bins = new Uint8Array(analyser.frequencyBinCount);
+            const sampleRate = audioCtx.sampleRate || 48000;
+            const binHz = sampleRate / analyser.fftSize;
+            const minBin = Math.max(1, Math.floor(300 / binHz));
+            const maxBin = Math.min(bins.length - 1, Math.ceil(3400 / binHz));
+            const threshold = config?.noiseThreshold ?? 32;
+
+            audioTimer = setInterval(() => {
+              if (cancelled || !audioTrack.enabled || audioTrack.muted) return;
+              analyser.getByteFrequencyData(bins);
+              let sum = 0;
+              let count = 0;
+              for (let i = minBin; i <= maxBin; i++) {
+                sum += bins[i];
+                count++;
+              }
+              const avgByte = count > 0 ? sum / count : 0;
+              const normalizedLevel = Math.min(100, Math.round((avgByte / 160) * 100));
+
+              setStatus((s) => (s.audioLevel === normalizedLevel ? s : { ...s, audioLevel: normalizedLevel }));
+
+              if (normalizedLevel >= threshold) {
+                streaksRef.current.audioLoud += 1;
+                if (streaksRef.current.audioLoud >= 10) {
+                  // ~2.5s sustained loud speech / noise
+                  streaksRef.current.audioLoud = 0;
+                  setStatus((s) => ({
+                    ...s,
+                    audioWarning: 'Too much noise or talking detected. Please maintain silence during the assessment.',
+                  }));
+                  emitEvidenceEvent(
+                    'audio_noise',
+                    'medium',
+                    `High background noise or speech detected (level: ${normalizedLevel}%).`,
+                    { audioLevel: normalizedLevel },
+                    { captureSnapshot: true, cooldownMs: 20000 }
+                  );
+                }
+              } else {
+                streaksRef.current.audioLoud = Math.max(0, streaksRef.current.audioLoud - 1);
+              }
+            }, 250);
+          }
+        } catch {
+          // Ignore Web Audio errors
+        }
+      }
+
+      // 3. Load MediaPipe FaceLandmarker + ObjectDetector lazily
+      try {
+        const vision = await import('@mediapipe/tasks-vision');
+        if (cancelled) return;
+        const fileset = await vision.FilesetResolver.forVisionTasks(MEDIAPIPE_WASM_URL);
+        if (cancelled) return;
+
+        const [faceLandmarker, objectDetector] = await Promise.all([
+          vision.FaceLandmarker.createFromOptions(fileset, {
+            baseOptions: { modelAssetPath: FACE_MODEL_URL, delegate: 'GPU' },
+            runningMode: 'IMAGE',
+            numFaces: 3,
+            minFaceDetectionConfidence: 0.5,
+            minFacePresenceConfidence: 0.5,
+          }).catch(() =>
+            vision.FaceLandmarker.createFromOptions(fileset, {
+              baseOptions: { modelAssetPath: FACE_MODEL_URL, delegate: 'CPU' },
+              runningMode: 'IMAGE',
+              numFaces: 3,
+              minFaceDetectionConfidence: 0.5,
+            })
+          ),
+          vision.ObjectDetector.createFromOptions(fileset, {
+            baseOptions: { modelAssetPath: OBJECT_MODEL_URL, delegate: 'GPU' },
+            runningMode: 'IMAGE',
+            maxResults: 6,
+            scoreThreshold: 0.42,
+          }).catch(() =>
+            vision.ObjectDetector.createFromOptions(fileset, {
+              baseOptions: { modelAssetPath: OBJECT_MODEL_URL, delegate: 'CPU' },
+              runningMode: 'IMAGE',
+              maxResults: 6,
+              scoreThreshold: 0.42,
+            })
+          ),
+        ]);
+
+        if (!cancelled) {
+          faceLandmarkerRef.current = faceLandmarker;
+          objectDetectorRef.current = objectDetector;
+          setStatus((s) => ({ ...s, aiReady: true }));
+        } else {
+          faceLandmarker?.close?.();
+          objectDetector?.close?.();
+        }
+      } catch {
+        // AI WASM unavailable (e.g. strict offline firewall): camera tamper & audio checks still run
+      }
+
+      // 4. Periodic 3.5-second AI Vision & Camera Integrity Loop
+      visionTimer = setInterval(async () => {
+        if (cancelled || inferenceBusy) return;
+        const video = previewVideoRef.current;
+        if (!video || video.readyState < 2 || !video.videoWidth || !video.videoHeight) return;
+
+        inferenceBusy = true;
+        try {
+          if (!canvasRef.current) {
+            canvasRef.current = document.createElement('canvas');
+          }
+          const canvas = canvasRef.current;
+          canvas.width = 320;
+          canvas.height = 240;
+          const ctx = canvas.getContext('2d', { willReadFrequently: true });
+          if (!ctx) return;
+          ctx.drawImage(video, 0, 0, 320, 240);
+
+          // A. Brightness / Camera Blocked / Static Freeze Checks
+          const stats = computeCanvasStats(ctx, 320, 240, prevLumaRef.current);
+          prevLumaRef.current = stats.lumaSample;
+
+          if (stats.mean < 12 || stats.stdDev < 5) {
+            streaksRef.current.cameraBlocked += 1;
+            if (streaksRef.current.cameraBlocked >= 2) {
+              streaksRef.current.cameraBlocked = 0;
+              setStatus((s) => ({ ...s, visionWarning: 'Camera appears covered or black. Please keep your face clearly visible.' }));
+              await emitEvidenceEvent(
+                'camera_blocked',
+                'high',
+                'Webcam lens blocked or dark frame detected.',
+                { meanLuma: Math.round(stats.mean), stdDev: Math.round(stats.stdDev) },
+                { captureSnapshot: true, captureClip: true, cooldownMs: 20000 }
+              );
+            }
+            return;
+          }
+          streaksRef.current.cameraBlocked = 0;
+
+          if (stats.motionDelta < 0.7) {
+            streaksRef.current.staticImage += 1;
+            if (streaksRef.current.staticImage >= 5) {
+              streaksRef.current.staticImage = 0;
+              await emitEvidenceEvent(
+                'static_image',
+                'high',
+                'Webcam feed remained frozen / static photo suspected.',
+                { motionDelta: Number(stats.motionDelta.toFixed(2)) },
+                { captureSnapshot: true, captureClip: true, cooldownMs: 30000 }
+              );
+            }
+          } else {
+            streaksRef.current.staticImage = 0;
+          }
+
+          // B. FaceLandmarker: No Face, Multiple Faces, Looking Away (Left / Right / Top / Bottom)
+          if (faceLandmarkerRef.current) {
+            const faceRes = faceLandmarkerRef.current.detect(canvas);
+            const faceCount = faceRes?.faceLandmarks?.length || 0;
+            setStatus((s) => (s.faceCount === faceCount ? s : { ...s, faceCount }));
+
+            if (faceCount === 0) {
+              streaksRef.current.noFace += 1;
+              streaksRef.current.lookingAway = 0;
+              if (streaksRef.current.noFace >= 2) {
+                streaksRef.current.noFace = 0;
+                setStatus((s) => ({ ...s, visionWarning: 'Face not visible in webcam. Please stay in front of the screen.' }));
+                await emitEvidenceEvent(
+                  'no_face',
+                  'medium',
+                  'Candidate face was not detected in front of the webcam.',
+                  {},
+                  { captureSnapshot: true, cooldownMs: 18000 }
+                );
+              }
+            } else if (faceCount >= 2) {
+              streaksRef.current.noFace = 0;
+              streaksRef.current.lookingAway = 0;
+              setStatus((s) => ({ ...s, visionWarning: `Multiple faces (${faceCount}) detected in camera frame.` }));
+              await emitEvidenceEvent(
+                'multiple_faces',
+                'high',
+                `Multiple faces (${faceCount}) detected in camera frame.`,
+                { faceCount },
+                { captureSnapshot: true, captureClip: true, cooldownMs: 15000 }
+              );
+            } else {
+              streaksRef.current.noFace = 0;
+              const direction = detectHeadDirectionFromLandmarks(faceRes.faceLandmarks[0]);
+              if (direction) {
+                streaksRef.current.lookingAway += 1;
+                if (streaksRef.current.lookingAway >= 2) {
+                  streaksRef.current.lookingAway = 0;
+                  setStatus((s) => ({ ...s, visionWarning: `Looking away (${direction}) detected — please face the screen.` }));
+                  await emitEvidenceEvent(
+                    'looking_away',
+                    'medium',
+                    `Candidate head/gaze moved away (${direction}).`,
+                    { direction },
+                    { captureSnapshot: true, cooldownMs: 15000 }
+                  );
+                }
+              } else {
+                streaksRef.current.lookingAway = 0;
+                setStatus((s) => (s.visionWarning ? { ...s, visionWarning: null } : s));
+              }
+            }
+          }
+
+          // C. ObjectDetector: Phone / Prohibited Devices
+          if (objectDetectorRef.current) {
+            const objRes = objectDetectorRef.current.detect(canvas);
+            const detections = objRes?.detections || [];
+            const personCount = detections.filter(
+              (d: any) => String(d.categories?.[0]?.categoryName || '').toLowerCase() === 'person'
+            ).length;
+
+            const prohibited = detections.find((d: any) => {
+              const label = String(d.categories?.[0]?.categoryName || '').toLowerCase();
+              const score = Number(d.categories?.[0]?.score || 0);
+              return PROHIBITED_LABELS.has(label) && score >= 0.42;
+            });
+
+            if (prohibited) {
+              const label = String(prohibited.categories?.[0]?.categoryName || 'cell phone');
+              const confidence = Number((prohibited.categories?.[0]?.score || 0).toFixed(2));
+              setStatus((s) => ({ ...s, visionWarning: `Prohibited object (${label}) detected in view!` }));
+              await emitEvidenceEvent(
+                'object_detected',
+                'high',
+                `Prohibited device/object detected: ${label} (${Math.round(confidence * 100)}%).`,
+                { objectLabel: label, confidence },
+                { captureSnapshot: true, captureClip: true, cooldownMs: 15000 }
+              );
+            } else if (personCount >= 2 && !faceLandmarkerRef.current) {
+              await emitEvidenceEvent(
+                'multiple_faces',
+                'high',
+                `Multiple people (${personCount}) detected in webcam view.`,
+                { personCount },
+                { captureSnapshot: true, captureClip: true, cooldownMs: 18000 }
+              );
+            }
+          }
+        } catch {
+          // Never interrupt exam on individual vision frame error
+        } finally {
+          inferenceBusy = false;
+        }
+      }, 3500);
+    };
+
+    startProctoring();
+    return cleanup;
+  }, [audioEnabled, config?.noiseThreshold, emitEvidenceEvent, isEnabled, recordClips, webcamEnabled]);
+
+  return {
+    status,
+    previewVideoRef,
+    clearAudioWarning,
+    clearVisionWarning,
+  };
+}

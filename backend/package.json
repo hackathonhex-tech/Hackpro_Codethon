@@ -13,6 +13,8 @@
     "seed:sample": "node scripts/seed-sample-contest.js"
   },
   "dependencies": {
+    "@aws-sdk/client-s3": "^3.1191.0",
+    "@aws-sdk/s3-request-presigner": "^3.1191.0",
     "@codeathon/shared": "*",
     "bcryptjs": "^2.4.3",
     "bullmq": "^5.7.1",

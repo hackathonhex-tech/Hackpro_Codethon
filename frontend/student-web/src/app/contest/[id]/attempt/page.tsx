@@ -3,7 +3,9 @@
 import { useEffect, useRef, useState, useCallback, useMemo } from 'react';
 import { useParams, useRouter } from 'next/navigation';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
-import { contestApi, proctorApi, authApi } from '@/lib/api';
+import { contestApi, proctorApi, authApi, resolveMediaUrl } from '@/lib/api';
+import { getExamSessionId } from '@/lib/apiClient';
+import { useProctorMonitor } from '@/lib/useProctorMonitor';
 import { getSocket } from '@/lib/socket';
 import { isClientRunnable, runCodeInBrowser } from '@/lib/clientRunner';
 import { useAuthStore } from '@/store/authStore';
@@ -41,6 +43,12 @@ import {
   Menu,
   Smartphone,
   WrapText,
+  Image as ImageIcon,
+  ZoomIn,
+  Camera,
+  Mic,
+  MicOff,
+  Volume2,
 } from 'lucide-react';
 
 interface McqOption {
@@ -60,7 +68,7 @@ interface Question {
   _id?: string;
   id?: string;
   sectionId?: string;
-  type: 'mcq' | 'coding';
+  type: 'mcq' | 'fill_blank' | 'coding';
   title: string;
   statement: string;
   marks: number;
@@ -68,6 +76,10 @@ interface Question {
   order?: number;
   isMultiSelect?: boolean;
   mcqOptions?: McqOption[];
+  fillBlankConfig?: {
+    promptImageUrl?: string;
+    placeholder?: string;
+  };
   codingConfig?: {
     inputFormat?: string;
     outputFormat?: string;
@@ -96,6 +108,10 @@ interface ProctorConfig {
   blockCopyPaste?: boolean;
   enforceFullscreen?: boolean;
   blockRightClick?: boolean;
+  enableWebcam?: boolean;
+  enableAudioMonitor?: boolean;
+  detectMultipleLogin?: boolean;
+  recordVideoClips?: boolean;
   maxViolations?: number;
 }
 
@@ -135,6 +151,7 @@ interface AttemptState {
 
 interface AnswerState {
   selectedOptions?: string[];
+  textAnswer?: string;
   code?: string;
   language?: string;
   codesByLanguage?: Record<string, string>;
@@ -208,7 +225,7 @@ export default function AttemptPage() {
   const { id: contestId } = useParams<{ id: string }>();
   const router = useRouter();
   const queryClient = useQueryClient();
-  const { user } = useAuthStore();
+  const { user, accessToken } = useAuthStore();
 
   const { data: meUser } = useQuery({
     queryKey: ['me-attempt'],
@@ -245,6 +262,8 @@ export default function AttemptPage() {
   const [violationModal, setViolationModal] = useState(false);
   const [lastViolationReason, setLastViolationReason] = useState('');
   const [disqualified, setDisqualified] = useState(false);
+  const [sessionConflictWarning, setSessionConflictWarning] = useState<string | null>(null);
+  const [pipMinimized, setPipMinimized] = useState(false);
 
   // Drawer / Modals
   const [showQuestionDrawer, setShowQuestionDrawer] = useState(false);
@@ -252,6 +271,8 @@ export default function AttemptPage() {
   const [showResetConfirm, setShowResetConfirm] = useState(false);
   const [showInstructionsModal, setShowInstructionsModal] = useState(false);
   const [showQuestionPaperModal, setShowQuestionPaperModal] = useState(false);
+  const [zoomedImageUrl, setZoomedImageUrl] = useState<string | null>(null);
+  const fillSaveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [isLangOpen, setIsLangOpen] = useState(false);
   const [editorFontSize, setEditorFontSize] = useState<'sm' | 'base' | 'lg'>('sm');
   const [isConsoleCollapsed, setIsConsoleCollapsed] = useState(false);
@@ -270,11 +291,36 @@ export default function AttemptPage() {
   const [submissionCounts, setSubmissionCounts] = useState<Record<string, number>>({});
 
   const autoSaveRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  const serverClockOffsetRef = useRef<number>(0);
+  const answersRef = useRef<Record<string, AnswerState>>({});
+  const markedForReviewRef = useRef<Set<string>>(new Set());
+
+  useEffect(() => {
+    answersRef.current = answers;
+  }, [answers]);
+
+  useEffect(() => {
+    markedForReviewRef.current = markedForReview;
+  }, [markedForReview]);
 
   // Fetch Attempt State
   const { data: stateData, isLoading } = useQuery({
     queryKey: ['attempt-state', contestId],
-    queryFn: () => contestApi.getAttemptState(contestId),
+    queryFn: async () => {
+      const data = await contestApi.getAttemptState(contestId);
+      if (data?.serverTime) {
+        const serverMs = new Date(data.serverTime).getTime();
+        if (!isNaN(serverMs)) {
+          serverClockOffsetRef.current = serverMs - Date.now();
+        }
+      } else if (typeof data?.remainingSeconds === 'number' && (data?.endsAt || data?.attempt?.endsAt)) {
+        const endMs = new Date(data.endsAt || data.attempt.endsAt).getTime();
+        if (!isNaN(endMs)) {
+          serverClockOffsetRef.current = endMs - data.remainingSeconds * 1000 - Date.now();
+        }
+      }
+      return data;
+    },
     refetchInterval: 60000,
     retry: 2,
   });
@@ -304,16 +350,42 @@ export default function AttemptPage() {
     return [];
   }, [attempt]);
 
-  // Timer Setup (Authoritative Server Wall-Clock Timing)
-  const [remaining, setRemaining] = useState<number>(0);
+  // Timer Setup (Authoritative Server Wall-Clock Timing synced with serverTime)
+  const [remaining, setRemaining] = useState<number | null>(null);
+  const [isAutoSubmitting, setIsAutoSubmitting] = useState(false);
   const expiredRef = useRef(false);
   const isSubmittingRef = useRef(false);
 
+  const flushAllAnswers = useCallback(async () => {
+    const entries = Object.entries(answersRef.current);
+    if (entries.length === 0) return;
+    const saves = entries
+      .filter(([, ans]) => (ans.selectedOptions && ans.selectedOptions.length > 0) || Boolean(ans.textAnswer?.trim()) || Boolean(ans.code))
+      .map(([questionId, ans]) =>
+        contestApi
+          .saveAnswer(contestId, {
+            questionId,
+            selectedOptions: ans.selectedOptions || [],
+            textAnswer: ans.textAnswer || '',
+            draftCode: ans.code || '',
+            language: ans.language || 'python',
+            isMarkedForReview: markedForReviewRef.current.has(questionId),
+          })
+          .catch(() => {})
+      );
+    if (saves.length === 0) return;
+    await Promise.race([
+      Promise.allSettled(saves),
+      new Promise((resolve) => setTimeout(resolve, 2000)),
+    ]);
+  }, [contestId]);
+
   // Finish Attempt Mutation
   const finishMutation = useMutation({
-    mutationFn: () => {
+    mutationFn: async (reason?: string) => {
       isSubmittingRef.current = true;
-      return contestApi.finishAttempt(contestId);
+      await flushAllAnswers();
+      return contestApi.finishAttempt(contestId, reason || 'user_submit');
     },
     onSuccess: () => {
       if (typeof document !== 'undefined' && document.fullscreenElement) {
@@ -323,45 +395,72 @@ export default function AttemptPage() {
         window.location.href = `/contest/${contestId}/results`;
       }
     },
-    onError: () => {
-      if (typeof document !== 'undefined' && document.fullscreenElement) {
-        document.exitFullscreen().catch(() => {});
-      }
-      if (typeof window !== 'undefined') {
-        window.location.href = `/contest/${contestId}/results`;
+    onError: async () => {
+      try {
+        const latest = await contestApi.getAttemptState(contestId);
+        if (latest?.status === 'submitted' || latest?.status === 'graded' || latest?.attempt?.status === 'submitted') {
+          if (typeof document !== 'undefined' && document.fullscreenElement) {
+            document.exitFullscreen().catch(() => {});
+          }
+          if (typeof window !== 'undefined') {
+            window.location.href = `/contest/${contestId}/results`;
+          }
+          return;
+        }
+        // Retry finish once if attempt is still in_progress
+        await contestApi.finishAttempt(contestId, expiredRef.current ? 'time_expired' : 'user_submit');
+        if (typeof document !== 'undefined' && document.fullscreenElement) {
+          document.exitFullscreen().catch(() => {});
+        }
+        if (typeof window !== 'undefined') {
+          window.location.href = `/contest/${contestId}/results`;
+        }
+      } catch {
+        isSubmittingRef.current = false;
+        expiredRef.current = false;
+        setIsAutoSubmitting(false);
       }
     },
   });
 
-  const handleExpire = useCallback(() => {
-    if (!expiredRef.current) {
-      expiredRef.current = true;
-      finishMutation.mutate();
-    }
-  }, [finishMutation]);
+  const finishMutateRef = useRef(finishMutation.mutate);
+  useEffect(() => {
+    finishMutateRef.current = finishMutation.mutate;
+  }, [finishMutation.mutate]);
 
-  // Authoritative remaining seconds calculation based on server endsAt
+  const handleExpire = useCallback((reason: string = 'time_expired') => {
+    if (!expiredRef.current && !isSubmittingRef.current) {
+      expiredRef.current = true;
+      setIsAutoSubmitting(true);
+      finishMutateRef.current(reason);
+    }
+  }, []);
+
+  // Authoritative remaining seconds calculation based on server endsAt & server clock offset
+  const targetEndsAt = attempt?.endsAt || attempt?.attempt?.endsAt;
+  const fallbackRemaining = typeof attempt?.remainingSeconds === 'number' ? attempt.remainingSeconds : 0;
+
   const calculateRemainingSeconds = useCallback(() => {
-    const targetEndsAt = attempt?.endsAt || attempt?.attempt?.endsAt;
     if (!targetEndsAt) {
-      return typeof attempt?.remainingSeconds === 'number' ? attempt.remainingSeconds : 0;
+      return fallbackRemaining;
     }
     const endMs = new Date(targetEndsAt).getTime();
     if (isNaN(endMs)) {
-      return typeof attempt?.remainingSeconds === 'number' ? attempt.remainingSeconds : 0;
+      return fallbackRemaining;
     }
-    const diff = Math.floor((endMs - Date.now()) / 1000);
+    const serverNow = Date.now() + serverClockOffsetRef.current;
+    const diff = Math.floor((endMs - serverNow) / 1000);
     return Math.max(0, diff);
-  }, [attempt?.endsAt, attempt?.attempt?.endsAt, attempt?.remainingSeconds]);
+  }, [targetEndsAt, fallbackRemaining]);
 
-  // Live Wall-Clock Timer: immune to mobile background sleep or clock drift
+  // Live Wall-Clock Timer: immune to mobile background sleep and client clock skew
   useEffect(() => {
     if (!attempt) return;
     const current = calculateRemainingSeconds();
     setRemaining(current);
 
     if (current <= 0 && attempt.status === 'in_progress') {
-      handleExpire();
+      handleExpire('time_expired');
       return;
     }
 
@@ -370,12 +469,14 @@ export default function AttemptPage() {
       setRemaining(rem);
       if (rem <= 0) {
         clearInterval(interval);
-        handleExpire();
+        if (attempt.status === 'in_progress') {
+          handleExpire('time_expired');
+        }
       }
     }, 1000);
 
     return () => clearInterval(interval);
-  }, [attempt, calculateRemainingSeconds, handleExpire]);
+  }, [attempt?.status, targetEndsAt, fallbackRemaining, calculateRemainingSeconds, handleExpire]);
 
   // Window visibility / mobile app resume listener: auto-submit instantly if time ran out while device was asleep
   useEffect(() => {
@@ -384,7 +485,7 @@ export default function AttemptPage() {
         const rem = calculateRemainingSeconds();
         setRemaining(rem);
         if (rem <= 0) {
-          handleExpire();
+          handleExpire('time_expired');
         }
       }
     };
@@ -396,27 +497,73 @@ export default function AttemptPage() {
     };
   }, [attempt?.status, calculateRemainingSeconds, handleExpire]);
 
-  // Real-time listener: if admin turns OFF contest, auto-submit and lock immediately
+  // Real-time listener: connect socket, join contest room, sync timer/settings changes & auto-submit
   useEffect(() => {
     if (!contestId) return;
     const socket = getSocket();
-    const handleStatusChange = (data: any) => {
-      if (data?.contestId === contestId && data?.isTurnedOff) {
-        handleExpire();
+    if (accessToken) {
+      socket.auth = { token: accessToken };
+    }
+    if (!socket.connected) {
+      socket.connect();
+    }
+
+    const realAttemptId = attempt?.id || attempt?._id || (attempt as any)?.attemptId;
+    const joinRooms = () => {
+      socket.emit('join:contest', { contestId });
+      if (realAttemptId) {
+        socket.emit('join:attempt', { attemptId: realAttemptId });
       }
     };
-    socket.on('contest:status-changed', handleStatusChange);
-    return () => {
-      socket.off('contest:status-changed', handleStatusChange);
+    if (socket.connected) {
+      joinRooms();
+    }
+    socket.on('connect', joinRooms);
+
+    const handleStatusChange = (data: any) => {
+      if (data?.contestId === contestId && data?.isTurnedOff) {
+        handleExpire('contest_turned_off');
+      } else if (!data?.contestId || data?.contestId === contestId) {
+        queryClient.invalidateQueries({ queryKey: ['attempt-state', contestId] });
+      }
     };
-  }, [contestId, handleExpire]);
+
+    const handleTimerOrSettingsSync = (data: any) => {
+      if (!data?.contestId || data?.contestId === contestId) {
+        queryClient.invalidateQueries({ queryKey: ['attempt-state', contestId] });
+      }
+    };
+
+    const handleAutoSubmitted = (data: any) => {
+      if (data?.contestId === contestId && (!data?.userId || data.userId === currentUser?.userId || data.userId === currentUser?.id)) {
+        if (typeof document !== 'undefined' && document.fullscreenElement) {
+          document.exitFullscreen().catch(() => {});
+        }
+        if (typeof window !== 'undefined') {
+          window.location.href = `/contest/${contestId}/results`;
+        }
+      }
+    };
+
+    socket.on('contest:status-changed', handleStatusChange);
+    socket.on('contest:settings-changed', handleTimerOrSettingsSync);
+    socket.on('timer:sync', handleTimerOrSettingsSync);
+    socket.on('attempt:auto-submitted', handleAutoSubmitted);
+    return () => {
+      socket.off('connect', joinRooms);
+      socket.off('contest:status-changed', handleStatusChange);
+      socket.off('contest:settings-changed', handleTimerOrSettingsSync);
+      socket.off('timer:sync', handleTimerOrSettingsSync);
+      socket.off('attempt:auto-submitted', handleAutoSubmitted);
+    };
+  }, [contestId, accessToken, attempt?.id, attempt?._id, currentUser?.userId, currentUser?.id, handleExpire, queryClient]);
 
   // Check on mount if contest was turned off by admin
   useEffect(() => {
     if (attempt) {
       const isOff = Boolean((attempt as any)?.isTurnedOff || attempt?.contest?.isTurnedOff);
       if (isOff && attempt.status === 'in_progress') {
-        handleExpire();
+        handleExpire('contest_turned_off');
       }
     }
   }, [attempt, handleExpire]);
@@ -441,7 +588,8 @@ export default function AttemptPage() {
     };
   };
 
-  const timerObj = formatTimer(remaining);
+  const displayRemaining = remaining !== null ? remaining : calculateRemainingSeconds();
+  const timerObj = formatTimer(displayRemaining);
 
   // Active Section & Question Pointers
   const activeSection = sections[activeSectionIdx] || sections[0];
@@ -508,11 +656,56 @@ export default function AttemptPage() {
       }
     };
 
+    const onSessionConflict = (data: any) => {
+      const mySession = getExamSessionId();
+      if (data?.newSessionId && mySession && data.newSessionId !== mySession) {
+        setSessionConflictWarning('Multiple login detected: your account was opened from another browser or device.');
+      }
+    };
+
     socket.on('attempt:revoked', onAttemptRevoked);
+    socket.on('attempt:session-conflict', onSessionConflict);
     return () => {
       socket.off('attempt:revoked', onAttemptRevoked);
+      socket.off('attempt:session-conflict', onSessionConflict);
     };
   }, [contestId, attempt?.id, queryClient]);
+
+  const resolvedAttemptId =
+    (attempt as any)?.attempt?.id ||
+    (attempt as any)?.attempt?._id ||
+    (attempt as any)?.attemptId ||
+    attempt?._id ||
+    attempt?.id ||
+    '';
+
+  const {
+    status: proctorStatus,
+    previewVideoRef,
+    clearAudioWarning,
+    clearVisionWarning,
+  } = useProctorMonitor({
+    contestId,
+    attemptId: resolvedAttemptId,
+    config: attempt?.contest?.proctorConfig,
+    isActiveAttempt:
+      Boolean(attempt?.contest?.proctorConfig?.enabled) &&
+      (attempt?.status === 'in_progress' || (attempt as any)?.attempt?.status === 'in_progress'),
+    onViolationLogged: (payload) => {
+      if (payload.violationCount !== undefined) {
+        setViolationCount(payload.violationCount);
+      }
+      if (payload.autoSubmitted) {
+        setDisqualified(true);
+        finishMutateRef.current('proctor_violation_limit');
+        return;
+      }
+      if (payload.severity === 'high' && payload.type !== 'audio_noise') {
+        setLastViolationReason(payload.reason);
+        setViolationModal(true);
+      }
+    },
+  });
 
   const hasInitializedAnswersRef = useRef(false);
 
@@ -530,6 +723,7 @@ export default function AttemptPage() {
           if (id) {
             initialAnswers[id] = {
               selectedOptions: sa.selectedOptions || [],
+              textAnswer: sa.textAnswer || '',
               code: sa.draftCode || sa.code || '',
               language: sa.language || 'python',
             };
@@ -554,6 +748,15 @@ export default function AttemptPage() {
             .saveAnswer(contestId, {
               questionId,
               selectedOptions: ans.selectedOptions,
+              isMarkedForReview: markedForReview.has(questionId),
+            })
+            .catch(() => {});
+        }
+        if (ans.textAnswer !== undefined && ans.textAnswer.trim().length > 0) {
+          contestApi
+            .saveAnswer(contestId, {
+              questionId,
+              textAnswer: ans.textAnswer,
               isMarkedForReview: markedForReview.has(questionId),
             })
             .catch(() => {});
@@ -606,14 +809,14 @@ export default function AttemptPage() {
 
         if (next >= maxLimit) {
           setDisqualified(true);
-          finishMutation.mutate();
+          finishMutateRef.current('proctoring_disqualified');
         } else {
           setViolationModal(true);
         }
         return next;
       });
     },
-    [contestId, attempt, finishMutation]
+    [contestId, attempt]
   );
 
   // Fullscreen Request Handler
@@ -713,6 +916,7 @@ export default function AttemptPage() {
     const ans = answers[targetQId];
     const isAnswered =
       (ans?.selectedOptions && ans.selectedOptions.length > 0) ||
+      (ans?.textAnswer !== undefined && ans.textAnswer.trim().length > 0) ||
       (ans?.code && ans.code.trim().length > 10);
     const isMarked = markedForReview.has(targetQId);
 
@@ -763,6 +967,31 @@ export default function AttemptPage() {
     });
   };
 
+  const handleFillBlankChange = (val: string) => {
+    if (!qId) return;
+    if (attempt?.status === 'submitted' || attempt?.status === 'graded') {
+      router.replace(`/contest/${contestId}/results`);
+      return;
+    }
+    setAnswers((prev) => ({
+      ...prev,
+      [qId]: {
+        ...prev[qId],
+        textAnswer: val,
+      },
+    }));
+    if (fillSaveTimerRef.current) clearTimeout(fillSaveTimerRef.current);
+    fillSaveTimerRef.current = setTimeout(() => {
+      contestApi
+        .saveAnswer(contestId, {
+          questionId: qId,
+          textAnswer: val,
+          isMarkedForReview: markedForReviewRef.current.has(qId),
+        })
+        .catch(() => {});
+    }, 500);
+  };
+
   // Clear Response
   const handleClearResponse = () => {
     if (!qId) return;
@@ -780,6 +1009,7 @@ export default function AttemptPage() {
       .saveAnswer(contestId, {
         questionId: qId,
         selectedOptions: [],
+        textAnswer: '',
         draftCode: '',
         isMarkedForReview: false,
       })
@@ -1072,6 +1302,19 @@ export default function AttemptPage() {
 
   return (
     <div className="h-screen h-[100dvh] max-h-[100dvh] min-h-[100dvh] flex flex-col bg-slate-100 font-sans select-none overflow-hidden text-slate-900">
+      {/* ===================== AUTO-SUBMIT OVERLAY ===================== */}
+      {isAutoSubmitting && (
+        <div className="fixed inset-0 z-[60] bg-slate-900/80 backdrop-blur-sm flex items-center justify-center p-4">
+          <div className="bg-white rounded-3xl p-6 sm:p-8 max-w-sm w-full text-center shadow-2xl space-y-3 border border-slate-200">
+            <Spinner size="lg" />
+            <h2 className="text-lg font-extrabold text-slate-900">Time Expired</h2>
+            <p className="text-xs text-slate-600 leading-relaxed">
+              Automatically saving your responses and submitting your assessment...
+            </p>
+          </div>
+        </div>
+      )}
+
       {/* ===================== STRICT FULLSCREEN GATE OVERLAY ===================== */}
       {needsFullscreenGate && (
         <div className="fixed inset-0 z-50 bg-slate-900/95 backdrop-blur-md flex items-center justify-center p-4">
@@ -1116,19 +1359,46 @@ export default function AttemptPage() {
 
         {/* Center: High-Contrast Countdown Timer */}
         <div className="flex items-center gap-1.5 sm:gap-2 bg-slate-900 text-white px-2.5 sm:px-4 py-1 sm:py-1.5 rounded-xl shadow-sm border border-slate-800 shrink-0">
-          <Clock className={`w-3 h-3 sm:w-3.5 sm:h-3.5 ${remaining < 300 ? 'text-rose-500 animate-pulse' : 'text-[#D3FE4F]'}`} />
+          <Clock className={`w-3 h-3 sm:w-3.5 sm:h-3.5 ${displayRemaining < 300 ? 'text-rose-500 animate-pulse' : 'text-[#D3FE4F]'}`} />
           <div className="flex items-center font-mono font-bold text-xs sm:text-sm text-[#D3FE4F] tracking-wider">
             <span>{timerObj.hours}</span>:<span>{timerObj.minutes}</span>:
-            <span className={remaining < 300 ? 'text-rose-400 font-black' : ''}>{timerObj.seconds}</span>
+            <span className={displayRemaining < 300 ? 'text-rose-400 font-black' : ''}>{timerObj.seconds}</span>
           </div>
         </div>
 
         {/* Right: Quick Utilities & Submit */}
         <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
           {attempt?.contest?.proctorConfig?.enabled && (
-            <div className="hidden lg:flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-emerald-50 text-emerald-800 border border-emerald-200 text-xs font-semibold">
-              <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
-              <span>Proctoring Active</span>
+            <div className="hidden lg:flex items-center gap-2 px-2.5 py-1 rounded-full bg-emerald-50 text-emerald-800 border border-emerald-200 text-xs font-semibold">
+              <span
+                className={`w-2 h-2 rounded-full ${
+                  proctorStatus.cameraState === 'active'
+                    ? 'bg-emerald-500 animate-pulse'
+                    : proctorStatus.cameraState === 'denied'
+                      ? 'bg-rose-500'
+                      : 'bg-amber-500'
+                }`}
+              />
+              <span>
+                {proctorStatus.cameraState === 'active'
+                  ? 'AI Proctor Live'
+                  : proctorStatus.cameraState === 'denied'
+                    ? 'Camera Denied'
+                    : 'Proctoring Active'}
+              </span>
+              {proctorStatus.micState === 'active' ? (
+                <span className="inline-flex items-center gap-1 pl-1.5 border-l border-emerald-200 text-[10px]">
+                  <Mic className="w-3 h-3 text-emerald-600" />
+                  <span className="w-6 h-1.5 bg-emerald-200 rounded-full overflow-hidden inline-block">
+                    <span
+                      className="block h-full bg-emerald-600 transition-all duration-150"
+                      style={{ width: `${Math.min(100, proctorStatus.audioLevel)}%` }}
+                    />
+                  </span>
+                </span>
+              ) : proctorStatus.micState === 'muted' || proctorStatus.micState === 'denied' ? (
+                <MicOff className="w-3 h-3 text-rose-500" />
+              ) : null}
             </div>
           )}
 
@@ -1160,6 +1430,7 @@ export default function AttemptPage() {
           {sections.map((sec, sIdx) => {
             const isActive = sIdx === activeSectionIdx;
             const isCoding = sec.questions.some((q) => q.type === 'coding');
+            const isFillBlank = !isCoding && sec.questions.some((q) => q.type === 'fill_blank');
             return (
               <button
                 key={sec._id || sec.id || sIdx}
@@ -1175,7 +1446,7 @@ export default function AttemptPage() {
                     : 'bg-slate-50 hover:bg-slate-100 text-slate-700 border-slate-200'
                 }`}
               >
-                {isCoding ? <Code2 className="w-3.5 h-3.5" /> : <CheckSquare className="w-3.5 h-3.5" />}
+                {isCoding ? <Code2 className="w-3.5 h-3.5" /> : isFillBlank ? <ImageIcon className="w-3.5 h-3.5" /> : <CheckSquare className="w-3.5 h-3.5" />}
                 <span className="max-w-[130px] sm:max-w-none truncate">{sec.title}</span>
                 <span className={`text-[10px] px-1.5 py-0.2 rounded-full ${isActive ? 'bg-white/20' : 'bg-slate-200'}`}>
                   {sec.questions?.length || 0}
@@ -1208,6 +1479,31 @@ export default function AttemptPage() {
         )}
       </div>
 
+      {/* ===================== REAL-TIME AUDIO / VISION / SESSION WARNINGS ===================== */}
+      {(proctorStatus.audioWarning || proctorStatus.visionWarning || sessionConflictWarning) && (
+        <div className="bg-amber-50 border-b border-amber-200 px-4 sm:px-6 py-2 flex flex-col sm:flex-row sm:items-center justify-between gap-2 shrink-0 z-20">
+          <div className="flex items-center gap-2.5 text-xs font-semibold text-amber-900">
+            {proctorStatus.audioWarning ? (
+              <Volume2 className="w-4 h-4 text-amber-600 shrink-0 animate-pulse" />
+            ) : (
+              <AlertTriangle className="w-4 h-4 text-rose-600 shrink-0" />
+            )}
+            <span>{sessionConflictWarning || proctorStatus.audioWarning || proctorStatus.visionWarning}</span>
+          </div>
+          <button
+            type="button"
+            onClick={() => {
+              clearAudioWarning();
+              clearVisionWarning();
+              setSessionConflictWarning(null);
+            }}
+            className="text-[11px] font-bold text-amber-800 hover:text-amber-950 self-end sm:self-auto cursor-pointer"
+          >
+            Dismiss
+          </button>
+        </div>
+      )}
+
       {/* ===================== STRUCTURED SPLIT WORKSPACE ===================== */}
       <div className="flex-1 min-h-0 flex flex-col md:flex-row overflow-hidden">
         {/* LEFT PANEL: Question Statement & Specifications */}
@@ -1227,7 +1523,7 @@ export default function AttemptPage() {
                 Question {activeQuestionIdx + 1} of {currentQuestions.length}
               </span>
               <span className="text-xs font-semibold text-[#3760F8] bg-[#EEF2FF] border border-[#C7D2FE] px-2 py-0.5 rounded-lg">
-                {activeQuestion?.type === 'coding' ? 'Coding Problem' : 'MCQ'}
+                {activeQuestion?.type === 'coding' ? 'Coding Problem' : activeQuestion?.type === 'fill_blank' ? 'Fill in the Blanks' : 'MCQ'}
               </span>
             </div>
 
@@ -1257,6 +1553,63 @@ export default function AttemptPage() {
                 <div className="p-4 bg-slate-50/80 rounded-2xl border border-slate-200 text-xs sm:text-sm text-slate-800 leading-relaxed whitespace-pre-wrap">
                   {activeQuestion.statement}
                 </div>
+
+                {/* Output Reference Image for Fill in the Blanks */}
+                {activeQuestion.type === 'fill_blank' && activeQuestion.fillBlankConfig?.promptImageUrl && (
+                  <div className="rounded-2xl border border-slate-200 bg-white p-3 space-y-2 shadow-2xs">
+                    <div className="flex items-center justify-between text-[11px] font-bold text-slate-500 uppercase tracking-wider">
+                      <span className="flex items-center gap-1.5">
+                        <ImageIcon className="w-3.5 h-3.5 text-[#3760F8]" />
+                        Output Reference Image
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => setZoomedImageUrl(resolveMediaUrl(activeQuestion.fillBlankConfig?.promptImageUrl))}
+                        className="inline-flex items-center gap-1 text-[#3760F8] hover:underline cursor-pointer normal-case font-semibold"
+                      >
+                        <ZoomIn className="w-3.5 h-3.5" />
+                        <span>Click to Zoom</span>
+                      </button>
+                    </div>
+                    <div
+                      onClick={() => setZoomedImageUrl(resolveMediaUrl(activeQuestion.fillBlankConfig?.promptImageUrl))}
+                      className="rounded-xl overflow-hidden border border-slate-100 bg-slate-900/5 flex items-center justify-center cursor-zoom-in p-1"
+                    >
+                      <img
+                        src={resolveMediaUrl(activeQuestion.fillBlankConfig.promptImageUrl)}
+                        alt={activeQuestion.title || 'Question output reference'}
+                        className="max-h-72 w-auto rounded-lg object-contain"
+                      />
+                    </div>
+                  </div>
+                )}
+
+                {/* Mobile-Friendly Fill in the Blanks Input */}
+                {activeQuestion.type === 'fill_blank' && (
+                  <div className="md:hidden pt-2 space-y-2.5">
+                    <div className="flex items-center justify-between">
+                      <span className="text-xs font-bold text-slate-700 uppercase tracking-wider">
+                        Your Answer:
+                      </span>
+                      {currentAnswer?.textAnswer && currentAnswer.textAnswer.length > 0 && (
+                        <button
+                          type="button"
+                          onClick={handleClearResponse}
+                          className="text-xs text-rose-600 hover:text-rose-700 font-semibold"
+                        >
+                          Clear Answer
+                        </button>
+                      )}
+                    </div>
+                    <input
+                      type="text"
+                      value={currentAnswer?.textAnswer ?? ''}
+                      onChange={(e) => handleFillBlankChange(e.target.value)}
+                      placeholder={activeQuestion.fillBlankConfig?.placeholder || 'Type the exact expected output or answer...'}
+                      className="select-text w-full px-4 py-3 text-sm font-mono bg-white border-2 border-slate-200 focus:border-[#3760F8] rounded-2xl focus:outline-none shadow-2xs"
+                    />
+                  </div>
+                )}
 
                 {/* Mobile-Friendly MCQ Options: Rendered directly on phones so candidates never need to switch tabs to answer */}
                 {activeQuestion.type === 'mcq' && (
@@ -1493,6 +1846,48 @@ export default function AttemptPage() {
                     </div>
                   );
                 })}
+              </div>
+            </div>
+          ) : activeQuestion?.type === 'fill_blank' ? (
+            /* ================== FILL IN THE BLANKS ANSWER PANEL ================== */
+            <div className="flex-1 flex flex-col min-h-0 overflow-hidden">
+              <div className="bg-slate-50 px-5 py-3 border-b border-slate-200 flex items-center justify-between shrink-0">
+                <span className="text-xs font-bold text-slate-700 uppercase tracking-wider">
+                  Enter Expected Output / Blank Answer
+                </span>
+                {currentAnswer?.textAnswer && currentAnswer.textAnswer.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={handleClearResponse}
+                    className="text-xs text-rose-600 hover:text-rose-700 font-semibold cursor-pointer"
+                  >
+                    Clear Answer
+                  </button>
+                )}
+              </div>
+
+              <div className="flex-1 overflow-y-auto p-6 flex flex-col justify-between gap-6">
+                <div className="space-y-4">
+                  <div className="p-4 rounded-2xl bg-blue-50/70 border border-blue-200/70 text-xs text-blue-900 leading-relaxed">
+                    Inspect the question prompt and output reference image on the left panel carefully, then type your exact expected output or answer in the input box below. Your response is saved automatically.
+                  </div>
+                </div>
+
+                <div className="bg-slate-50 border border-slate-200 rounded-2xl p-4 space-y-2.5">
+                  <label className="text-xs font-bold text-slate-800 block">
+                    Your Answer *
+                  </label>
+                  <input
+                    type="text"
+                    value={currentAnswer?.textAnswer ?? ''}
+                    onChange={(e) => handleFillBlankChange(e.target.value)}
+                    placeholder={activeQuestion.fillBlankConfig?.placeholder || 'Type the exact expected output or answer...'}
+                    className="select-text w-full px-4 py-3 text-sm font-mono bg-white border-2 border-slate-200 focus:border-[#3760F8] rounded-xl focus:outline-none shadow-2xs transition-colors"
+                  />
+                  <p className="text-[11px] text-slate-500">
+                    Tip: Enter the exact output text/value without extra commentary.
+                  </p>
+                </div>
               </div>
             </div>
           ) : (
@@ -2415,7 +2810,7 @@ export default function AttemptPage() {
               className="bg-emerald-600 hover:bg-emerald-700"
               onClick={() => {
                 setShowSubmitConfirm(false);
-                finishMutation.mutate();
+                finishMutation.mutate('user_submit');
               }}
               loading={finishMutation.isPending}
             >
@@ -2435,6 +2830,67 @@ export default function AttemptPage() {
         confirmLabel="Reset Code"
         danger
       />
+
+      {/* ===================== IMAGE ZOOM MODAL ===================== */}
+      {zoomedImageUrl && (
+        <div
+          onClick={() => setZoomedImageUrl(null)}
+          className="fixed inset-0 z-[70] bg-slate-950/90 backdrop-blur-sm flex items-center justify-center p-4"
+        >
+          <button
+            type="button"
+            onClick={() => setZoomedImageUrl(null)}
+            className="absolute top-4 right-4 p-2 rounded-full bg-white/10 hover:bg-white/20 text-white transition-colors"
+            title="Close preview"
+          >
+            <X className="w-5 h-5" />
+          </button>
+          <img
+            src={zoomedImageUrl}
+            alt="Zoomed output preview"
+            onClick={(e) => e.stopPropagation()}
+            className="max-w-full max-h-[88vh] rounded-2xl shadow-2xl object-contain bg-white p-2"
+          />
+        </div>
+      )}
+
+      {/* ===================== LIVE WEBCAM PROCTOR PIP ===================== */}
+      {attempt?.contest?.proctorConfig?.enabled && (
+        <div
+          className={`fixed bottom-16 sm:bottom-4 left-3 z-40 rounded-2xl border border-slate-700/80 bg-slate-900 shadow-2xl overflow-hidden transition-all ${
+            pipMinimized ? 'w-32' : 'w-36 sm:w-44'
+          }`}
+        >
+          <div className="flex items-center justify-between px-2.5 py-1 bg-slate-950/90 text-[10px] font-bold text-slate-200">
+            <span className="inline-flex items-center gap-1.5">
+              <Camera className="w-3 h-3 text-emerald-400" />
+              <span>{proctorStatus.aiReady ? 'AI Eye' : 'Cam'}</span>
+            </span>
+            <button
+              type="button"
+              onClick={() => setPipMinimized((p) => !p)}
+              className="text-slate-400 hover:text-white cursor-pointer"
+              title={pipMinimized ? 'Show video preview' : 'Minimize video preview'}
+            >
+              {pipMinimized ? <ChevronUp className="w-3 h-3" /> : <ChevronDown className="w-3 h-3" />}
+            </button>
+          </div>
+          <div className={pipMinimized ? 'h-0 overflow-hidden' : 'aspect-video bg-slate-950 relative'}>
+            <video
+              ref={previewVideoRef}
+              autoPlay
+              playsInline
+              muted
+              className="w-full h-full object-cover scale-x-[-1]"
+            />
+            {proctorStatus.cameraState === 'denied' && (
+              <div className="absolute inset-0 flex items-center justify-center p-2 text-center text-[10px] font-semibold text-rose-300 bg-slate-950/90">
+                Allow webcam &amp; mic access
+              </div>
+            )}
+          </div>
+        </div>
+      )}
 
       {/* ===================== PROCTORING WARNING MODAL ===================== */}
       <Modal

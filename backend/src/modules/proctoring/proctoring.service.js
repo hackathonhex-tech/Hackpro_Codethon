@@ -1,13 +1,263 @@
+import { v4 as uuidv4 } from 'uuid';
 import { proctorEventRepository } from './proctoring.repository.js';
 import { attemptRepository } from '../attempts/attempts.repository.js';
 import { contestRepository } from '../contests/contests.repository.js';
+import { questionRepository } from '../questions/questions.repository.js';
+import { answerRepository } from '../attempts/answers.repository.js';
+import { submissionRepository } from '../submissions/submissions.repository.js';
+import { participantRepository } from '../participants/participants.repository.js';
+import { userRepository } from '../users/users.repository.js';
 import { attemptsService } from '../attempts/attempts.service.js';
 import { ApiError } from '../../utils/ApiError.js';
 import { PROCTOR_ACTION, ATTEMPT_STATUS } from '@codeathon/shared';
 import { getSocketServer } from '../../sockets/index.js';
+import { isR2Configured, createPresignedUploadUrl, createPresignedReadUrl } from '../../utils/r2Storage.js';
+
+const SEVERITY_BY_TYPE = {
+  multiple_faces: 'high',
+  object_detected: 'high',
+  multiple_login: 'high',
+  camera_blocked: 'high',
+  static_image: 'high',
+  looking_away: 'medium',
+  no_face: 'medium',
+  audio_noise: 'medium',
+  audio_mute: 'medium',
+  tab_switch: 'medium',
+  fullscreen_exit: 'medium',
+  devtools_open: 'medium',
+  window_blur: 'low',
+  copy: 'low',
+  paste: 'low',
+  cut: 'low',
+  context_menu: 'low',
+  text_selection: 'low',
+  print_screen: 'medium',
+};
+
+const EXT_BY_MIME = {
+  'image/webp': 'webp',
+  'image/jpeg': 'jpg',
+  'image/jpg': 'jpg',
+  'image/png': 'png',
+  'video/webm': 'webm',
+};
+
+// Audio noise/mute and low-severity nudges are recorded for the report without auto-submitting on strike limit
+const NON_STRIKE_TYPES = new Set(['audio_noise', 'audio_mute', 'window_blur', 'text_selection']);
+
+const REPORT_PARAMETER_DEFS = [
+  { key: 'window_switch', label: 'Window Switch', types: ['tab_switch', 'window_blur', 'fullscreen_exit', 'devtools_open'] },
+  { key: 'multiple_face', label: 'Multiple Face Detection', types: ['multiple_faces'] },
+  { key: 'multiple_login', label: 'Multiple Login', types: ['multiple_login'] },
+  { key: 'device', label: 'Device / Phone', types: ['object_detected'] },
+  { key: 'audio_activity', label: 'Audio / Noise', types: ['audio_noise', 'audio_mute'] },
+  { key: 'camera_integrity', label: 'Camera Tamper', types: ['camera_blocked', 'static_image'] },
+  { key: 'face_gaze', label: 'Face Recognition', types: ['no_face', 'looking_away'] },
+];
+
+const EVENT_FRIENDLY_LABELS = {
+  tab_switch: 'Window / Tab Switch',
+  window_blur: 'Window Focus Lost',
+  fullscreen_exit: 'Fullscreen Exited',
+  copy: 'Copy Attempted',
+  paste: 'Paste Attempted',
+  cut: 'Cut Attempted',
+  context_menu: 'Right Click',
+  devtools_open: 'DevTools Opened',
+  print_screen: 'Print Screen',
+  text_selection: 'Text Selection',
+  no_face: 'No Face Detected',
+  looking_away: 'Looking Away',
+  multiple_faces: 'Multiple Faces',
+  object_detected: 'Prohibited Object / Device',
+  camera_blocked: 'Camera Blocked',
+  static_image: 'Static Frame Suspected',
+  audio_noise: 'Background Noise / Speech',
+  audio_mute: 'Audio Mute / Disconnected',
+  multiple_login: 'Multiple Login',
+};
+
+function getPerformanceBand(pct) {
+  if (pct >= 85) return 'Outstanding';
+  if (pct >= 70) return 'Good';
+  if (pct >= 55) return 'Average';
+  if (pct >= 40) return 'Marginal';
+  return 'Low';
+}
+
+function summarizeProctoringEvents(signedEvents = []) {
+  const counts = { high: 0, medium: 0, low: 0, total: signedEvents.length };
+  for (const ev of signedEvents) {
+    if (ev.severity === 'high') counts.high += 1;
+    else if (ev.severity === 'low') counts.low += 1;
+    else counts.medium += 1;
+  }
+
+  const parameters = REPORT_PARAMETER_DEFS.map((def) => {
+    const matched = signedEvents.filter((e) => def.types.includes(e.type));
+    let score = 0;
+    let highCount = 0;
+    let mediumCount = 0;
+    let lowCount = 0;
+    for (const m of matched) {
+      if (m.severity === 'high') {
+        score += 1.25;
+        highCount += 1;
+      } else if (m.severity === 'low') {
+        score += 0.15;
+        lowCount += 1;
+      } else {
+        score += 0.45;
+        mediumCount += 1;
+      }
+    }
+    return {
+      key: def.key,
+      label: def.label,
+      score: Number(Math.min(5, score).toFixed(2)),
+      count: matched.length,
+      highCount,
+      mediumCount,
+      lowCount,
+    };
+  });
+
+  const rawScale = counts.high * 1.0 + counts.medium * 0.35 + counts.low * 0.1;
+  const violationScale = Number(Math.min(5, rawScale).toFixed(2));
+  const violationRating = violationScale > 3 ? 'High' : violationScale > 1 ? 'Medium' : 'Low';
+  const violationRatingRange =
+    violationRating === 'Low' ? 'Low (0 - 1)' : violationRating === 'Medium' ? 'Medium (1 - 3)' : 'High (3 - 5)';
+  const violationRatingDescription =
+    violationRating === 'Low'
+      ? 'A low violation rating indicates the candidate attempted the assessment fairly with minimal or no malpractice indicators across window switching, multiple faces, devices, or audio/gaze telemetry.'
+      : violationRating === 'Medium'
+        ? 'A medium violation rating indicates moderate integrity anomalies (such as repeated gaze shifts, window switches, or sustained audio noise). Manual review of captured frames is recommended.'
+        : 'A high violation rating indicates critical integrity risks (such as prohibited devices, multiple faces, camera tampering, or multiple concurrent logins) requiring strict review.';
+
+  const alerts = [];
+  const noFaceOrAway = signedEvents.filter((e) => e.type === 'no_face' || e.type === 'looking_away');
+  const audioNoise = signedEvents.filter((e) => e.type === 'audio_noise');
+  const audioMute = signedEvents.filter((e) => e.type === 'audio_mute');
+  const multiFace = signedEvents.filter((e) => e.type === 'multiple_faces');
+  const devices = signedEvents.filter((e) => e.type === 'object_detected');
+  const multiLogin = signedEvents.filter((e) => e.type === 'multiple_login');
+
+  if (noFaceOrAway.length > 0) {
+    alerts.push(`Candidate's face was not in direct line of sight of the webcam during ${noFaceOrAway.length} captured check(s).`);
+  }
+  if (audioNoise.length > 0) {
+    alerts.push(`Background noise or talking was detected around the candidate during the test (${audioNoise.length} warning(s)).`);
+  }
+  if (audioMute.length > 0) {
+    alerts.push(`Candidate microphone was muted or disconnected during the assessment (${audioMute.length} event(s)).`);
+  }
+  if (multiFace.length > 0) {
+    alerts.push(`Multiple faces were detected in the webcam frame (${multiFace.length} instance(s)).`);
+  }
+  if (devices.length > 0) {
+    alerts.push(`Prohibited device or unauthorized object detected in view (${devices.length} instance(s)).`);
+  }
+  if (multiLogin.length > 0) {
+    alerts.push(`Multiple active browser sessions / logins detected for this candidate (${multiLogin.length} event(s)).`);
+  }
+
+  return {
+    severityCounts: counts,
+    violationScale,
+    violationRating,
+    violationRatingRange,
+    violationRatingDescription,
+    violationWindowCount: signedEvents.length,
+    flaggedMinutes: Number((signedEvents.length * 0.5).toFixed(1)),
+    parameters,
+    alerts,
+  };
+}
+
+function resolveCandidateIdentity(att, usersMap, participantsMap) {
+  const u = usersMap.get(String(att.userId));
+  const p = participantsMap.get(String(att.userId)) || (u?.email ? participantsMap.get(u.email.toLowerCase()) : null);
+  const name = u?.name || p?.name || p?.fullName || att.userName || 'Candidate';
+  const email = u?.email || p?.email || '';
+  const rawRoll = u?.rollNumber || p?.rollNumber || att.userRoll || att.rollNumber || '';
+  const rollNumber = rawRoll ? String(rawRoll).trim().replace(/^EMP/i, '') : '—';
+  return { name, email, rollNumber };
+}
 
 export class ProctoringService {
-  async logEvent(contestId, user, { type, timestamp, details, attemptId }) {
+  async getUploadUrl(user, { contestId, attemptId, kind, contentType }) {
+    const cleanMime = String(contentType || '').split(';')[0].trim().toLowerCase();
+    const ext = EXT_BY_MIME[cleanMime];
+    if (!ext) {
+      throw ApiError.badRequest('Unsupported media contentType for proctoring upload.');
+    }
+
+    let resolvedAttemptId = attemptId;
+    if (!resolvedAttemptId) {
+      const attempt = await attemptRepository.findByContestAndUser(contestId, user.userId);
+      resolvedAttemptId = attempt?.id || `att_${user.userId}`;
+    }
+
+    if (!isR2Configured()) {
+      return {
+        mode: 'local_media',
+        uploadUrl: '/api/v1/media/upload',
+        key: null,
+      };
+    }
+
+    const safeContest = String(contestId).replace(/[^a-zA-Z0-9_-]/g, '');
+    const safeAttempt = String(resolvedAttemptId).replace(/[^a-zA-Z0-9_-]/g, '');
+    const key = `proctoring/${safeContest}/${safeAttempt}/${kind}/${Date.now()}-${uuidv4().slice(0, 8)}.${ext}`;
+    const signed = await createPresignedUploadUrl({ key, contentType: cleanMime, expiresIn: 120 });
+    return {
+      mode: 'r2',
+      ...signed,
+    };
+  }
+
+  async getSignedMediaUrl(key) {
+    if (!key || typeof key !== 'string' || !key.startsWith('proctoring/')) {
+      throw ApiError.badRequest('Invalid proctoring media key.');
+    }
+    if (!isR2Configured()) {
+      return { url: null };
+    }
+    const url = await createPresignedReadUrl({ key, expiresIn: 900 });
+    return { url };
+  }
+
+  async attachSignedMediaUrls(events = []) {
+    if (!Array.isArray(events) || events.length === 0) return [];
+    const r2Ready = isR2Configured();
+    return Promise.all(
+      events.map(async (ev) => {
+        let evidenceUrl = ev.evidenceUrl || null;
+        let clipUrl = ev.clipUrl || null;
+        if (r2Ready) {
+          if (ev.evidenceKey && !evidenceUrl) {
+            try {
+              evidenceUrl = await createPresignedReadUrl({ key: ev.evidenceKey, expiresIn: 900 });
+            } catch (_) {}
+          }
+          if (ev.clipKey && !clipUrl) {
+            try {
+              clipUrl = await createPresignedReadUrl({ key: ev.clipKey, expiresIn: 900 });
+            } catch (_) {}
+          }
+        }
+        return {
+          ...ev,
+          severity: ev.severity || SEVERITY_BY_TYPE[ev.type] || 'medium',
+          evidenceUrl,
+          clipUrl,
+        };
+      })
+    );
+  }
+
+  async logEvent(contestId, user, { type, severity, evidenceKey, evidenceUrl, clipKey, clipUrl, timestamp, details, attemptId }) {
     let attempt = await attemptRepository.findByContestAndUser(contestId, user.userId);
     if (!attempt && (attemptId || details?.attemptId)) {
       attempt = await attemptRepository.findById(attemptId || details?.attemptId);
@@ -27,6 +277,8 @@ export class ProctoringService {
       return { recorded: false, message: 'Proctoring disabled for this contest' };
     }
 
+    const resolvedSeverity = severity || SEVERITY_BY_TYPE[type] || 'medium';
+
     const event = await proctorEventRepository.create({
       contestId,
       attemptId: attempt.id,
@@ -34,19 +286,36 @@ export class ProctoringService {
       userName: user.name,
       userRoll: user.rollNumber,
       type,
+      severity: resolvedSeverity,
+      evidenceKey: evidenceKey || null,
+      evidenceUrl: evidenceUrl || null,
+      clipKey: clipKey || null,
+      clipUrl: clipUrl || null,
       details: details || {},
       createdAt: timestamp || new Date().toISOString(),
     });
 
-    const violationCount = await proctorEventRepository.countByAttempt(attempt.id);
+    const allEvents = await proctorEventRepository.findByAttempt(attempt.id);
+    const violationCount = allEvents.filter((e) => !NON_STRIKE_TYPES.has(e.type)).length;
     const maxViolations = pConfig.maxViolations || 5;
     const action = pConfig.violationAction || PROCTOR_ACTION.WARN_ONLY;
 
     let autoSubmitted = false;
 
-    if (violationCount >= maxViolations && action === PROCTOR_ACTION.AUTO_SUBMIT) {
+    if (
+      !NON_STRIKE_TYPES.has(type) &&
+      violationCount >= maxViolations &&
+      action === PROCTOR_ACTION.AUTO_SUBMIT
+    ) {
       await attemptsService.finishAttempt(contestId, user, 'proctor_violation_limit');
       autoSubmitted = true;
+    }
+
+    let signedEvidenceUrl = evidenceUrl || null;
+    if (!signedEvidenceUrl && evidenceKey && isR2Configured()) {
+      try {
+        signedEvidenceUrl = await createPresignedReadUrl({ key: evidenceKey, expiresIn: 900 });
+      } catch (_) {}
     }
 
     // Emit Socket.IO notification to admin monitor and student
@@ -59,6 +328,11 @@ export class ProctoringService {
         userName: user.name,
         userRoll: user.rollNumber,
         type,
+        severity: resolvedSeverity,
+        evidenceKey: evidenceKey || null,
+        evidenceUrl: signedEvidenceUrl,
+        clipKey: clipKey || null,
+        details: details || {},
         violationCount,
         maxViolations,
         autoSubmitted,
@@ -67,6 +341,7 @@ export class ProctoringService {
 
       io.to(`attempt:${attempt.id}`).emit('proctor:violation', {
         type,
+        severity: resolvedSeverity,
         violationCount,
         maxViolations,
         autoSubmitted,
@@ -75,6 +350,7 @@ export class ProctoringService {
 
     return {
       recorded: true,
+      severity: resolvedSeverity,
       violationCount,
       maxViolations,
       autoSubmitted,
@@ -82,11 +358,332 @@ export class ProctoringService {
   }
 
   async getFeedByContest(contestId) {
-    return proctorEventRepository.findByContest(contestId);
+    const events = await proctorEventRepository.findByContest(contestId);
+    return this.attachSignedMediaUrls(events);
   }
 
   async getEventsByAttempt(attemptId) {
-    return proctorEventRepository.findByAttempt(attemptId);
+    const events = await proctorEventRepository.findByAttempt(attemptId);
+    return this.attachSignedMediaUrls(events);
+  }
+
+  async resolveBaselineFaceUrl(attempt) {
+    if (attempt?.baselineFaceKey && isR2Configured()) {
+      try {
+        return await createPresignedReadUrl({ key: attempt.baselineFaceKey, expiresIn: 900 });
+      } catch (_) {}
+    }
+    return attempt?.baselineFaceUrl || null;
+  }
+
+  async getContestCandidateReports(contestId) {
+    const contest = await contestRepository.findById(contestId);
+    if (!contest) throw ApiError.notFound('Contest not found');
+
+    const [attempts, allEvents, allQuestions, allUsers, allParticipants] = await Promise.all([
+      attemptRepository.find({ contestId }),
+      proctorEventRepository.findByContest(contestId, 5000),
+      questionRepository.findByContest(contestId),
+      userRepository.find({}),
+      participantRepository.find({}),
+    ]);
+
+    const usersMap = new Map();
+    for (const u of allUsers) usersMap.set(String(u.id || u._id), u);
+    const participantsMap = new Map();
+    for (const p of allParticipants) {
+      participantsMap.set(String(p.id || p._id), p);
+      if (p.userId) participantsMap.set(String(p.userId), p);
+      if (p.email) participantsMap.set(p.email.toLowerCase(), p);
+    }
+
+    const fallbackMax = allQuestions.reduce((sum, q) => sum + (Number(q.marks) || 0), 0) || 100;
+
+    const eventsByAttempt = new Map();
+    for (const ev of allEvents) {
+      const aid = String(ev.attemptId || '');
+      if (!eventsByAttempt.has(aid)) eventsByAttempt.set(aid, []);
+      eventsByAttempt.get(aid).push(ev);
+    }
+
+    const rows = await Promise.all(
+      (attempts || []).map(async (att) => {
+        const aid = String(att.id || att._id);
+        const rawAttemptEvents = eventsByAttempt.get(aid) || [];
+        const signedEvents = await this.attachSignedMediaUrls(rawAttemptEvents);
+        const proctorSummary = summarizeProctoringEvents(signedEvents);
+        const identity = resolveCandidateIdentity(att, usersMap, participantsMap);
+
+        const totalScore = Number(att.totalScore ?? att.finalScore ?? 0);
+        const maxScore = Number(att.maxScore ?? att.metrics?.totalMarksPossible ?? fallbackMax) || 100;
+        const overallPct = maxScore > 0 ? Math.min(100, Math.round((totalScore / maxScore) * 100)) : 0;
+        const baselineFaceUrl = await this.resolveBaselineFaceUrl(att);
+        const latestSnapshots = signedEvents
+          .filter((e) => e.evidenceUrl)
+          .slice(0, 4)
+          .map((e) => ({
+            id: e.id || e._id,
+            type: e.type,
+            label: EVENT_FRIENDLY_LABELS[e.type] || e.type,
+            severity: e.severity,
+            url: e.evidenceUrl,
+            createdAt: e.createdAt,
+          }));
+
+        return {
+          attemptId: aid,
+          userId: att.userId,
+          name: identity.name,
+          email: identity.email,
+          rollNumber: identity.rollNumber,
+          status: att.status,
+          startedAt: att.startedAt,
+          submittedAt: att.submittedAt || null,
+          completionTimeSeconds: att.completionTimeSeconds || 0,
+          totalScore,
+          maxScore,
+          overallPct,
+          overallBand: getPerformanceBand(overallPct),
+          mcqScore: Number(att.mcqScore || 0),
+          fillBlankScore: Number(att.fillBlankScore || 0),
+          codingScore: Number(att.codingScore || 0),
+          baselineFaceUrl,
+          violationScale: proctorSummary.violationScale,
+          violationRating: proctorSummary.violationRating,
+          severityCounts: proctorSummary.severityCounts,
+          latestSnapshots,
+        };
+      })
+    );
+
+    rows.sort((a, b) => b.totalScore - a.totalScore || (a.completionTimeSeconds || 0) - (b.completionTimeSeconds || 0));
+    return {
+      contestId,
+      contestTitle: contest.title,
+      totalCandidates: rows.length,
+      reports: rows,
+    };
+  }
+
+  async getCandidateReport(contestId, attemptOrUserId) {
+    const contest = await contestRepository.findById(contestId);
+    if (!contest) throw ApiError.notFound('Contest not found');
+
+    let attempt = await attemptRepository.findById(attemptOrUserId);
+    if (!attempt || String(attempt.contestId) !== String(contestId)) {
+      attempt = await attemptRepository.findByContestAndUser(contestId, attemptOrUserId);
+    }
+    if (!attempt) {
+      throw ApiError.notFound('Candidate attempt not found for this contest');
+    }
+
+    const attemptId = String(attempt.id || attempt._id);
+    const [rawEvents, contestQuestions, answers, submissions, allUsers, allParticipants] = await Promise.all([
+      proctorEventRepository.findByAttempt(attemptId),
+      questionRepository.findByContest(contestId),
+      answerRepository.findByAttempt(attemptId),
+      submissionRepository.findByAttempt(attemptId),
+      userRepository.find({}),
+      participantRepository.find({}),
+    ]);
+
+    const usersMap = new Map();
+    for (const u of allUsers) usersMap.set(String(u.id || u._id), u);
+    const participantsMap = new Map();
+    for (const p of allParticipants) {
+      participantsMap.set(String(p.id || p._id), p);
+      if (p.userId) participantsMap.set(String(p.userId), p);
+      if (p.email) participantsMap.set(p.email.toLowerCase(), p);
+    }
+    const identity = resolveCandidateIdentity(attempt, usersMap, participantsMap);
+
+    // Determine assigned questions
+    let questions = contestQuestions;
+    if (attempt.assignedQuestionIds && attempt.assignedQuestionIds.length > 0) {
+      const assignedSet = new Set(attempt.assignedQuestionIds.map(String));
+      questions = contestQuestions.filter((q) => assignedSet.has(String(q.id || q._id)));
+    } else {
+      questions = contestQuestions.filter((q) => {
+        if (q.type === 'mcq' && contest.enableMcq === false) return false;
+        if (q.type === 'fill_blank' && contest.enableFillBlank === false) return false;
+        if (q.type === 'coding' && contest.enableCoding === false) return false;
+        return true;
+      });
+    }
+
+    const competencies = [];
+
+    // 1. MCQ Competency
+    const mcqQuestions = questions.filter((q) => q.type === 'mcq');
+    if (mcqQuestions.length > 0) {
+      const mcqMax = mcqQuestions.reduce((s, q) => s + (Number(q.marks) || 10), 0);
+      let mcqAttempted = 0;
+      let mcqCorrect = 0;
+      for (const q of mcqQuestions) {
+        const ans = answers.find((a) => String(a.questionId) === String(q.id || q._id));
+        const selected = ans?.selectedOptions || [];
+        if (selected.length > 0) mcqAttempted++;
+        const correctIds = (q.mcqOptions || []).filter((o) => o.isCorrect).map((o) => String(o.id));
+        if (selected.length > 0 && selected.length === correctIds.length && selected.every((id) => correctIds.includes(String(id)))) {
+          mcqCorrect++;
+        }
+      }
+      const mcqScore = Number(attempt.mcqScore || 0);
+      const pct = mcqMax > 0 ? Math.min(100, Math.round((mcqScore / mcqMax) * 100)) : 0;
+      competencies.push({
+        key: 'mcq',
+        label: 'Multiple Choice (MCQ)',
+        description: 'Assesses technical fundamentals, reasoning, and conceptual problem-solving accuracy.',
+        score: mcqScore,
+        maxScore: mcqMax,
+        percentage: pct,
+        band: getPerformanceBand(pct),
+        attempted: mcqAttempted,
+        correct: mcqCorrect,
+        totalQuestions: mcqQuestions.length,
+      });
+    }
+
+    // 2. Fill in the Blanks Competency
+    const fillQuestions = questions.filter((q) => q.type === 'fill_blank');
+    if (fillQuestions.length > 0) {
+      const fillMax = fillQuestions.reduce((s, q) => s + (Number(q.marks) || 10), 0);
+      let fillAttempted = 0;
+      let fillCorrect = 0;
+      for (const q of fillQuestions) {
+        const ans = answers.find((a) => String(a.questionId) === String(q.id || q._id));
+        const txt = String(ans?.textAnswer || '');
+        if (txt.trim().length > 0) fillAttempted++;
+        const cfg = q.fillBlankConfig || {};
+        const trim = cfg.trimWhitespace !== false;
+        const cs = Boolean(cfg.caseSensitive);
+        const norm = (v) => (cs ? (trim ? v.trim() : v) : (trim ? v.trim() : v).toLowerCase());
+        const studentNorm = norm(txt);
+        const accepted = Array.isArray(cfg.acceptedAnswers) ? cfg.acceptedAnswers : [];
+        if (studentNorm && accepted.some((a) => norm(String(a)) === studentNorm)) {
+          fillCorrect++;
+        }
+      }
+      const fillScore = Number(attempt.fillBlankScore || 0);
+      const pct = fillMax > 0 ? Math.min(100, Math.round((fillScore / fillMax) * 100)) : 0;
+      competencies.push({
+        key: 'fill_blank',
+        label: 'Fill in the Blanks',
+        description: 'Evaluates output tracing precision and direct problem comprehension.',
+        score: fillScore,
+        maxScore: fillMax,
+        percentage: pct,
+        band: getPerformanceBand(pct),
+        attempted: fillAttempted,
+        correct: fillCorrect,
+        totalQuestions: fillQuestions.length,
+      });
+    }
+
+    // 3. Per-Program Coding Competencies (Program 1, Program 2, ...)
+    const codingQuestions = questions.filter((q) => q.type === 'coding');
+    codingQuestions.forEach((q, idx) => {
+      const qid = String(q.id || q._id);
+      const qMarks = Number(q.marks) || 10;
+      const qSubs = submissions
+        .filter((s) => String(s.questionId) === qid)
+        .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
+      const latest = qSubs[0];
+      const pct = latest
+        ? Math.min(
+            100,
+            Math.round(
+              latest.percentage !== undefined
+                ? latest.percentage
+                : (latest.totalCases > 0 ? (latest.passedCases / latest.totalCases) * 100 : 0)
+            )
+          )
+        : 0;
+      const earned = Math.round((pct / 100) * qMarks);
+      competencies.push({
+        key: `coding_${qid}`,
+        label: `Program ${idx + 1}`,
+        description: q.title || `Coding Problem ${idx + 1}`,
+        score: earned,
+        maxScore: qMarks,
+        percentage: pct,
+        band: getPerformanceBand(pct),
+        passedCases: latest?.passedCases ?? 0,
+        totalCases: latest?.totalCases ?? (q.codingConfig?.testCases?.length || 0),
+        verdict: latest?.verdict || (latest ? 'SUBMITTED' : 'NOT_ATTEMPTED'),
+        language: latest?.language || null,
+      });
+    });
+
+    const totalScore = Number(attempt.totalScore ?? attempt.finalScore ?? 0);
+    const maxScore =
+      Number(attempt.maxScore ?? attempt.metrics?.totalMarksPossible) ||
+      competencies.reduce((s, c) => s + (c.maxScore || 0), 0) ||
+      100;
+    const overallPct = maxScore > 0 ? Math.min(100, Math.round((totalScore / maxScore) * 100)) : 0;
+    const overallBand = getPerformanceBand(overallPct);
+
+    const signedEvents = await this.attachSignedMediaUrls(rawEvents);
+    const proctorSummary = summarizeProctoringEvents(signedEvents);
+    const baselineFaceUrl = await this.resolveBaselineFaceUrl(attempt);
+
+    // Chronological timeline (oldest -> newest) matching timeline strip order
+    const timeline = signedEvents
+      .slice()
+      .sort((a, b) => new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime())
+      .map((ev) => ({
+        id: ev.id || ev._id,
+        type: ev.type,
+        label: EVENT_FRIENDLY_LABELS[ev.type] || ev.type,
+        severity: ev.severity,
+        timestamp: ev.createdAt,
+        evidenceUrl: ev.evidenceUrl,
+        clipUrl: ev.clipUrl,
+        details: ev.details || {},
+      }));
+
+    return {
+      contest: {
+        id: contest.id || contest._id,
+        title: contest.title,
+        batchCode: contest.batchCode || '',
+        durationMinutes: contest.durationMinutes || 60,
+        enableMcq: Boolean(contest.enableMcq),
+        enableFillBlank: Boolean(contest.enableFillBlank),
+        enableCoding: contest.enableCoding !== false,
+      },
+      candidate: {
+        attemptId,
+        userId: attempt.userId,
+        name: identity.name,
+        email: identity.email,
+        rollNumber: identity.rollNumber,
+        status: attempt.status,
+        startedAt: attempt.startedAt,
+        submittedAt: attempt.submittedAt || null,
+        completionTimeSeconds: attempt.completionTimeSeconds || 0,
+        baselineFaceUrl,
+      },
+      overall: {
+        totalScore,
+        maxScore,
+        percentage: overallPct,
+        band: overallBand,
+        summaryText:
+          overallPct >= 85
+            ? `${identity.name} scored ${overallPct}% (${totalScore}/${maxScore}) with Outstanding proficiency across evaluated competencies.`
+            : overallPct >= 70
+              ? `${identity.name} scored ${overallPct}% (${totalScore}/${maxScore}), demonstrating Good proficiency in core assessment skills.`
+              : overallPct >= 55
+                ? `${identity.name} scored ${overallPct}% (${totalScore}/${maxScore}) with Average overall proficiency and scope for strengthening weaker sections.`
+                : `${identity.name} scored ${overallPct}% (${totalScore}/${maxScore}) (${overallBand} proficiency band).`,
+      },
+      competencies,
+      proctoring: {
+        ...proctorSummary,
+        timeline,
+      },
+    };
   }
 }
 

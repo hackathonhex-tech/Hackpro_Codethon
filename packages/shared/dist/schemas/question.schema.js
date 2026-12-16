@@ -43,19 +43,29 @@ export const codingConfigSchema = z.object({
     starterCode: z.record(z.string()).default({}), // key: languageId -> code
     testCases: z.array(testCaseSchema).default([]),
 });
+export const fillBlankConfigSchema = z.object({
+    promptImageUrl: z.string().optional().default(''),
+    acceptedAnswers: z.array(z.string()).default([]),
+    caseSensitive: z.boolean().default(false),
+    trimWhitespace: z.boolean().default(true),
+    placeholder: z.string().optional().default('Type the exact expected output or answer...'),
+});
 export const createQuestionSchema = z.object({
     contestId: z.string().optional().default('global_bank'),
     sectionId: z.string().optional().default(''),
     sourceQuestionId: z.string().optional(),
-    type: z.enum(['mcq', 'coding']),
+    type: z.enum(['mcq', 'fill_blank', 'coding']),
     title: z.string().min(2, 'Question title is required'),
-    statement: z.string().min(5, 'Problem statement is required'),
+    statement: z.string().min(2, 'Problem statement is required'),
     marks: z.number().min(1, 'Marks must be positive').default(10),
     negativeMarks: z.number().min(0).default(0),
     order: z.number().int().min(0).default(0),
+    includeInRandomPool: z.boolean().optional(),
     // MCQ specific
     isMultiSelect: z.boolean().optional().default(false),
     mcqOptions: z.array(mcqOptionSchema).optional().default([]),
+    // Fill in the Blanks specific
+    fillBlankConfig: fillBlankConfigSchema.optional(),
     // Coding specific
     codingConfig: codingConfigSchema.optional(),
 });

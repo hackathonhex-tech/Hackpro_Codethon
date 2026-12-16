@@ -54,9 +54,27 @@ export const PROCTOR_VIOLATION_TYPE = {
   DEVTOOLS_OPEN: 'devtools_open',
   PRINT_SCREEN: 'print_screen',
   TEXT_SELECTION: 'text_selection',
+  // Phase 2: AI Vision, Audio & Session Integrity
+  NO_FACE: 'no_face',
+  LOOKING_AWAY: 'looking_away',
+  MULTIPLE_FACES: 'multiple_faces',
+  OBJECT_DETECTED: 'object_detected',
+  CAMERA_BLOCKED: 'camera_blocked',
+  STATIC_IMAGE: 'static_image',
+  AUDIO_NOISE: 'audio_noise',
+  AUDIO_MUTE: 'audio_mute',
+  MULTIPLE_LOGIN: 'multiple_login',
 } as const;
 
 export type ProctorViolationType = (typeof PROCTOR_VIOLATION_TYPE)[keyof typeof PROCTOR_VIOLATION_TYPE];
+
+export const PROCTOR_SEVERITY = {
+  LOW: 'low',
+  MEDIUM: 'medium',
+  HIGH: 'high',
+} as const;
+
+export type ProctorSeverity = (typeof PROCTOR_SEVERITY)[keyof typeof PROCTOR_SEVERITY];
 
 export const PROCTOR_ACTION = {
   WARN_ONLY: 'warn',

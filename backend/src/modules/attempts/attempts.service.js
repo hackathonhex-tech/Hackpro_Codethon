@@ -14,6 +14,174 @@ import { calculateAttemptTiming } from '../../utils/time.js';
 import { ApiError } from '../../utils/ApiError.js';
 import { ATTEMPT_STATUS, CONTEST_STATUS, SUBMISSION_VERDICT } from '@codeathon/shared';
 import { getSocketServer } from '../../sockets/index.js';
+import { saveDataUrlMedia } from '../media/media.routes.js';
+import { proctorEventRepository } from '../proctoring/proctoring.repository.js';
+import { isR2Configured, uploadBufferToR2, createPresignedReadUrl } from '../../utils/r2Storage.js';
+
+const QUESTION_TYPE_ORDER = { mcq: 0, fill_blank: 1, coding: 2 };
+
+function filterContestEnabledQuestions(contest, questions = []) {
+  return (questions || []).filter((q) => {
+    if (q.type === 'mcq' && contest?.enableMcq === false) return false;
+    if (q.type === 'fill_blank' && contest?.enableFillBlank === false) return false;
+    if (q.type === 'coding' && contest?.enableCoding === false) return false;
+    return true;
+  });
+}
+
+function sortQuestionsDeterministic(questions = []) {
+  return [...questions].sort((a, b) => {
+    const typeDiff = (QUESTION_TYPE_ORDER[a.type] ?? 9) - (QUESTION_TYPE_ORDER[b.type] ?? 9);
+    if (typeDiff !== 0) return typeDiff;
+    const orderDiff = (a.order ?? 0) - (b.order ?? 0);
+    if (orderDiff !== 0) return orderDiff;
+    return String(a.createdAt || a.id || a._id).localeCompare(String(b.createdAt || b.id || b._id));
+  });
+}
+
+function selectRoundRobinSubset(poolQuestions, limit, candidateIndex) {
+  const poolSize = poolQuestions.length;
+  if (limit <= 0 || poolSize === 0) return [];
+  if (poolSize <= limit) {
+    return poolQuestions.map((q) => q.id || q._id);
+  }
+  const i = Math.max(0, candidateIndex);
+  const M = poolSize;
+  const K = limit;
+  const r = Math.floor(i / M);
+  const p = i % M;
+  const stride = 1 + (r % Math.max(1, M - 1));
+  const chosenIndices = new Set();
+  const selectedIds = [];
+  for (let step = 0; step < K; step++) {
+    let idx = (p + step * stride) % M;
+    while (chosenIndices.has(idx) && chosenIndices.size < M) {
+      idx = (idx + 1) % M;
+    }
+    chosenIndices.add(idx);
+    selectedIds.push(poolQuestions[idx].id || poolQuestions[idx]._id);
+  }
+  return selectedIds;
+}
+
+function shouldAllocatePoolsForContest(contest, questions = []) {
+  const mcqCount = questions.filter((q) => q.type === 'mcq').length;
+  const fillCount = questions.filter((q) => q.type === 'fill_blank').length;
+  const codingCount = questions.filter((q) => q.type === 'coding').length;
+  const mcqLimit = Number(contest.mcqQuestionsPerParticipant) || Number(contest.expectedMcqCount) || 0;
+  const fillLimit = Number(contest.fillBlankQuestionsPerParticipant) || Number(contest.expectedFillBlankCount) || 0;
+  const codingLimit = contest.enableCoding === false ? 0 : (Number(contest.questionsPerParticipant) || 2);
+
+  return (
+    contest.questionAllocationMethod === 'round_robin' ||
+    Boolean(contest.randomizeQuestions) ||
+    (mcqLimit > 0 && mcqCount > mcqLimit) ||
+    (fillLimit > 0 && fillCount > fillLimit) ||
+    codingCount > codingLimit ||
+    contest.enableMcq === false ||
+    contest.enableFillBlank === false ||
+    contest.enableCoding === false
+  );
+}
+
+function sanitizeQuestionForStudent(q) {
+  if (q.type === 'mcq') {
+    const rawOpts = q.mcqOptions || q.options || [];
+    return {
+      id: q.id,
+      sectionId: q.sectionId,
+      type: 'mcq',
+      title: q.title,
+      statement: q.statement,
+      marks: q.marks,
+      negativeMarks: q.negativeMarks,
+      order: q.order,
+      isMultiSelect: q.isMultiSelect,
+      mcqOptions: rawOpts.map((o, idx) => ({ id: o.id || String(idx), text: o.text || o.title || '' })),
+    };
+  }
+  if (q.type === 'fill_blank') {
+    const fcfg = q.fillBlankConfig || {};
+    return {
+      id: q.id,
+      sectionId: q.sectionId,
+      type: 'fill_blank',
+      title: q.title,
+      statement: q.statement,
+      marks: q.marks,
+      negativeMarks: q.negativeMarks,
+      order: q.order,
+      fillBlankConfig: {
+        promptImageUrl: fcfg.promptImageUrl || '',
+        placeholder: fcfg.placeholder || 'Type the exact expected output or answer...',
+      },
+    };
+  }
+  const cfg = q.codingConfig || {};
+  const toggles = cfg.displayToggles || {};
+  const allTestCases = cfg.testCases || [];
+  const sampleTestCases = allTestCases
+    .filter((tc) => tc.isSample)
+    .map((tc) => ({
+      id: tc.id,
+      input: tc.input,
+      expectedOutput: tc.expectedOutput,
+      explanation: tc.explanation,
+    }));
+  const hiddenCount = allTestCases.filter((tc) => tc.isHidden).length;
+
+  return {
+    id: q.id,
+    sectionId: q.sectionId,
+    type: 'coding',
+    title: q.title,
+    statement: toggles.showStatement !== false ? q.statement : '',
+    marks: q.marks,
+    negativeMarks: q.negativeMarks,
+    order: q.order,
+    codingConfig: {
+      inputFormat: toggles.showInputFormat !== false ? cfg.inputFormat : '',
+      outputFormat: toggles.showOutputFormat !== false ? cfg.outputFormat : '',
+      examples: toggles.showExamples !== false ? cfg.examples : '',
+      constraints: toggles.showConstraints !== false ? cfg.constraints : '',
+      timeLimitMs: toggles.showLimits !== false ? cfg.timeLimitMs : 2000,
+      memoryLimitMb: toggles.showLimits !== false ? cfg.memoryLimitMb : 256,
+      displayToggles: toggles,
+      allowedLanguages: cfg.allowedLanguages || ['python', 'javascript', 'cpp', 'java'],
+      starterCode: cfg.starterCode || {},
+      sampleTestCases: toggles.showSampleTestCases !== false ? sampleTestCases : [],
+      hiddenTestCasesCount: toggles.showHiddenTestCasesCount !== false ? hiddenCount : 0,
+    },
+  };
+}
+
+function isFillBlankAnswerCorrect(question, rawTextAnswer) {
+  if (typeof rawTextAnswer !== 'string') return false;
+  const fcfg = question.fillBlankConfig || {};
+  const trim = fcfg.trimWhitespace !== false;
+  const caseSensitive = Boolean(fcfg.caseSensitive);
+  const normalize = (val) => {
+    const s = trim ? String(val || '').trim() : String(val || '');
+    return caseSensitive ? s : s.toLowerCase();
+  };
+  const studentVal = normalize(rawTextAnswer);
+  if (!studentVal) return false;
+  const accepted = Array.isArray(fcfg.acceptedAnswers) ? fcfg.acceptedAnswers : [];
+  return accepted.some((ans) => normalize(ans) === studentVal);
+}
+
+function getSectionRank(sec) {
+  if (sec.sectionType && QUESTION_TYPE_ORDER[sec.sectionType] !== undefined) {
+    return QUESTION_TYPE_ORDER[sec.sectionType];
+  }
+  const qTypes = (sec.questions || []).map((q) => QUESTION_TYPE_ORDER[q.type] ?? 9);
+  if (qTypes.length > 0) return Math.min(...qTypes);
+  const titleLower = String(sec.title || '').toLowerCase();
+  if (titleLower.includes('mcq')) return 0;
+  if (titleLower.includes('fill') || titleLower.includes('blank')) return 1;
+  if (titleLower.includes('coding') || titleLower.includes('program')) return 2;
+  return 9;
+}
 
 function formatDuration(secs) {
   if (secs == null || isNaN(secs) || secs < 0) return '—';
@@ -71,11 +239,13 @@ export class AttemptsService {
         contest.batchCode.trim().toLowerCase() === String(user.batchCode).trim().toLowerCase()
       );
       if (isAssigned || isBatchMatch || user.isSuperAdmin) {
-        const attempt = await attemptRepository.findByContestAndUser(contest.id, user.userId);
-        
+        let attempt = await attemptRepository.findByContestAndUser(contest.id, user.userId);
+        const isManual = contest.activationMode === 'manual';
+
         let attemptStatus = ATTEMPT_STATUS.NOT_STARTED;
-        let remainingSeconds = contest.durationMinutes * 60;
+        let remainingSeconds = (Number(contest.durationMinutes) || 30) * 60;
         let score = null;
+        let computedEndsAt = attempt?.endsAt || null;
 
         if (attempt) {
           attemptStatus = attempt.status;
@@ -86,15 +256,32 @@ export class AttemptsService {
               contest.durationMinutes,
               contest.endTime,
               contest.gracePeriodMinutes || 0,
-              attempt.extensionSeconds || 0
+              attempt.extensionSeconds || 0,
+              isManual
             );
-            remainingSeconds = timing.remainingSeconds;
+            computedEndsAt = timing.endsAt;
+            if (timing.isExpired || contest.isTurnedOff) {
+              try {
+                const finished = await this.finishAttempt(
+                  contest.id,
+                  user,
+                  contest.isTurnedOff ? 'contest_turned_off' : 'time_expired'
+                );
+                attempt = finished || attempt;
+                attemptStatus = ATTEMPT_STATUS.SUBMITTED;
+                score = attempt.finalScore;
+                remainingSeconds = 0;
+              } catch (_) {
+                remainingSeconds = timing.remainingSeconds;
+              }
+            } else {
+              remainingSeconds = timing.remainingSeconds;
+            }
           }
         }
 
         // Compute live/scheduled/ended dynamically adhering strictly to activationMode & isTurnedOff
         const now = Date.now();
-        const isManual = contest.activationMode === 'manual';
         let computedStatus = contest.status;
 
         if (contest.isTurnedOff) {
@@ -140,7 +327,7 @@ export class AttemptsService {
                 id: attempt.id,
                 status: attemptStatus,
                 startedAt: attempt.startedAt,
-                endsAt: attempt.endsAt,
+                endsAt: computedEndsAt || attempt.endsAt,
                 remainingSeconds,
                 finalScore: canShowScore ? score : null,
                 completionTimeSeconds: attempt.completionTimeSeconds,
@@ -184,12 +371,32 @@ export class AttemptsService {
       });
     }
 
-    let questions = await questionRepository.findByContest(contestId);
-    if (contest.enableMcq === false) {
-      questions = questions.filter((q) => q.type !== 'mcq');
-    }
+    let questions = filterContestEnabledQuestions(contest, await questionRepository.findByContest(contestId));
 
-    const attempt = await attemptRepository.findByContestAndUser(contestId, user.userId);
+    const isManual = contest.activationMode === 'manual';
+    let attempt = await attemptRepository.findByContestAndUser(contestId, user.userId);
+    let attemptTiming = null;
+
+    if (attempt && attempt.status === ATTEMPT_STATUS.IN_PROGRESS) {
+      attemptTiming = calculateAttemptTiming(
+        attempt.startedAt,
+        contest.durationMinutes,
+        contest.endTime,
+        contest.gracePeriodMinutes || 0,
+        attempt.extensionSeconds || 0,
+        isManual
+      );
+      if (attemptTiming.isExpired || contest.isTurnedOff) {
+        try {
+          attempt = await this.finishAttempt(
+            contestId,
+            user,
+            contest.isTurnedOff ? 'contest_turned_off' : 'time_expired'
+          );
+          attemptTiming = { ...attemptTiming, remainingSeconds: 0, isExpired: true };
+        } catch (_) {}
+      }
+    }
 
     let totalMarks = 0;
     if (attempt?.assignedQuestionIds && attempt.assignedQuestionIds.length > 0) {
@@ -197,12 +404,20 @@ export class AttemptsService {
       const myQuestions = questions.filter((q) => assignedSet.has(String(q.id)) || assignedSet.has(String(q._id)));
       totalMarks = myQuestions.reduce((sum, q) => sum + (q.marks || 0), 0);
     } else {
-      const codingQ = questions.filter((q) => q.type === 'coding');
+      const codingQ = contest.enableCoding === false ? [] : questions.filter((q) => q.type === 'coding');
       const mcqQ = contest.enableMcq === false ? [] : questions.filter((q) => q.type === 'mcq');
-      const limitCoding = Math.min(contest.questionsPerParticipant || 2, codingQ.length);
+      const fillQ = contest.enableFillBlank === false ? [] : questions.filter((q) => q.type === 'fill_blank');
+      const limitCoding = contest.enableCoding === false ? 0 : Math.min(contest.questionsPerParticipant || 2, codingQ.length);
+      const limitMcq = contest.mcqQuestionsPerParticipant > 0
+        ? Math.min(contest.mcqQuestionsPerParticipant, mcqQ.length)
+        : (contest.expectedMcqCount > 0 ? Math.min(contest.expectedMcqCount, mcqQ.length) : mcqQ.length);
+      const limitFill = contest.fillBlankQuestionsPerParticipant > 0
+        ? Math.min(contest.fillBlankQuestionsPerParticipant, fillQ.length)
+        : (contest.expectedFillBlankCount > 0 ? Math.min(contest.expectedFillBlankCount, fillQ.length) : fillQ.length);
       const codingMarks = codingQ.slice(0, limitCoding).reduce((sum, q) => sum + (q.marks || 50), 0);
-      const mcqMarks = mcqQ.reduce((sum, q) => sum + (q.marks || 10), 0);
-      totalMarks = codingMarks + mcqMarks;
+      const mcqMarks = mcqQ.slice(0, limitMcq).reduce((sum, q) => sum + (q.marks || 10), 0);
+      const fillMarks = fillQ.slice(0, limitFill).reduce((sum, q) => sum + (q.marks || 10), 0);
+      totalMarks = codingMarks + mcqMarks + fillMarks;
     }
 
     const canShowScore =
@@ -211,7 +426,6 @@ export class AttemptsService {
 
     // Dynamic resolution of status matching activation mode
     const now = Date.now();
-    const isManual = contest.activationMode === 'manual';
     let resolvedStatus = contest.status;
 
     if (contest.isTurnedOff) {
@@ -246,6 +460,15 @@ export class AttemptsService {
       isTurnedOff: Boolean(contest.isTurnedOff),
       showTotalPointsEarned: contest.showTotalPointsEarned !== false,
       resultVisibility: contest.resultVisibility || 'immediate',
+      enableMcq: contest.enableMcq === true,
+      enableFillBlank: contest.enableFillBlank === true,
+      enableCoding: contest.enableCoding !== false,
+      expectedMcqCount: contest.expectedMcqCount || 0,
+      mcqQuestionsPerParticipant: contest.mcqQuestionsPerParticipant || contest.expectedMcqCount || 0,
+      expectedFillBlankCount: contest.expectedFillBlankCount || 0,
+      fillBlankQuestionsPerParticipant: contest.fillBlankQuestionsPerParticipant || contest.expectedFillBlankCount || 0,
+      expectedCodingCount: contest.expectedCodingCount || 2,
+      questionsPerParticipant: contest.questionsPerParticipant ?? 2,
       proctorConfig: contest.proctorConfig || {},
       leaderboardConfig: contest.leaderboardConfig || {},
       attempt: attempt
@@ -255,12 +478,14 @@ export class AttemptsService {
             status: attempt.status,
             startedAt: attempt.startedAt,
             submittedAt: attempt.submittedAt || attempt.updatedAt || null,
-            endsAt: attempt.endsAt,
-            remainingSeconds: attempt.remainingSeconds,
+            endsAt: attemptTiming ? attemptTiming.endsAt : attempt.endsAt,
+            remainingSeconds: attemptTiming ? attemptTiming.remainingSeconds : 0,
             completionTimeSeconds: attempt.completionTimeSeconds || 0,
             formattedTimeTaken: formatDuration(attempt.completionTimeSeconds || 0),
             mcqScore: attempt.mcqScore || 0,
+            fillBlankScore: attempt.fillBlankScore || 0,
             codingScore: attempt.codingScore || 0,
+            baselineFaceUrl: attempt.baselineFaceUrl || null,
             totalScore: canShowScore ? (attempt.totalScore ?? attempt.finalScore ?? 0) : null,
             finalScore: canShowScore ? (attempt.finalScore ?? attempt.totalScore ?? 0) : null,
           }
@@ -270,93 +495,68 @@ export class AttemptsService {
 
   async allocateParticipantQuestions(contest, user, preloadedQuestions = null) {
     const contestId = contest.id || contest._id;
-    const allQuestions = preloadedQuestions || (await questionRepository.findByContest(contestId));
-    const isMcqEnabled = contest.enableMcq === true;
-
-    // Filter available coding challenges
-    const codingQuestions = allQuestions.filter(
-      (q) => q.type === 'coding' && q.includeInRandomPool !== false
+    const allQuestions = filterContestEnabledQuestions(
+      contest,
+      preloadedQuestions || (await questionRepository.findByContest(contestId))
     );
-    // Sort deterministically by order, then creation date / id so all candidates see the exact same ordering
-    codingQuestions.sort((a, b) => {
-      const orderDiff = (a.order ?? 0) - (b.order ?? 0);
-      if (orderDiff !== 0) return orderDiff;
-      return String(a.createdAt || a.id || a._id).localeCompare(String(b.createdAt || b.id || b._id));
-    });
 
-    const codingPoolSize = codingQuestions.length;
-    const questionsPerParticipant = Math.max(1, contest.questionsPerParticipant || 2);
-    const limitCoding = Math.min(questionsPerParticipant, codingPoolSize);
+    const mcqPool = sortQuestionsDeterministic(
+      allQuestions.filter((q) => q.type === 'mcq' && q.includeInRandomPool !== false)
+    );
+    const fillPool = sortQuestionsDeterministic(
+      allQuestions.filter((q) => q.type === 'fill_blank' && q.includeInRandomPool !== false)
+    );
+    const codingPool = sortQuestionsDeterministic(
+      allQuestions.filter((q) => q.type === 'coding' && q.includeInRandomPool !== false)
+    );
 
-    let selectedCodingIds = [];
-
-    if (codingPoolSize <= limitCoding || codingPoolSize === 0) {
-      selectedCodingIds = codingQuestions.map((q) => q.id || q._id);
-    } else {
-      // Find candidate's deterministic index among contest assignments or attempts
-      let candidateIndex = -1;
-      try {
-        const assignments = await assignmentRepository.findByContest(contestId);
-        const sorted = (assignments || []).slice().sort((a, b) =>
-          String(a.participantId || a.id).localeCompare(String(b.participantId || b.id))
+    const limitMcq = contest.enableMcq === false
+      ? 0
+      : Math.min(
+          mcqPool.length,
+          Number(contest.mcqQuestionsPerParticipant) || Number(contest.expectedMcqCount) || mcqPool.length
         );
-        candidateIndex = sorted.findIndex((a) => a.participantId === user.userId);
-      } catch (e) {
-        candidateIndex = -1;
-      }
+    const limitFill = contest.enableFillBlank === false
+      ? 0
+      : Math.min(
+          fillPool.length,
+          Number(contest.fillBlankQuestionsPerParticipant) || Number(contest.expectedFillBlankCount) || fillPool.length
+        );
+    const limitCoding = contest.enableCoding === false
+      ? 0
+      : Math.min(codingPool.length, Math.max(1, contest.questionsPerParticipant || 2));
 
-      if (candidateIndex < 0) {
-        try {
-          const attempts = await attemptRepository.findByContest(contestId);
-          const userAttemptIndex = (attempts || []).findIndex((att) => att.userId === user.userId);
-          candidateIndex = userAttemptIndex >= 0 ? userAttemptIndex : (attempts?.length || 0);
-        } catch (e) {
-          candidateIndex = 0;
-        }
-      }
+    // Resolve candidate's deterministic index once for Round Robin pooling across all 3 pools
+    let candidateIndex = -1;
+    try {
+      const assignments = await assignmentRepository.findByContest(contestId);
+      const sorted = (assignments || []).slice().sort((a, b) =>
+        String(a.participantId || a.id).localeCompare(String(b.participantId || b.id))
+      );
+      candidateIndex = sorted.findIndex((a) => a.participantId === user.userId);
+    } catch (_) {
+      candidateIndex = -1;
+    }
 
-      // Mathematical Round Robin with dynamic stride offset across epochs
-      // Distributes all 600+ candidates with equal frequency across questions
-      const i = Math.max(0, candidateIndex);
-      const M = codingPoolSize;
-      const K = limitCoding;
-      const r = Math.floor(i / M);
-      const p = i % M;
-      const stride = 1 + (r % Math.max(1, M - 1));
-
-      const chosenIndices = new Set();
-      for (let step = 0; step < K; step++) {
-        let idx = (p + step * stride) % M;
-        while (chosenIndices.has(idx) && chosenIndices.size < M) {
-          idx = (idx + 1) % M;
-        }
-        chosenIndices.add(idx);
-        selectedCodingIds.push(codingQuestions[idx].id || codingQuestions[idx]._id);
+    if (candidateIndex < 0) {
+      try {
+        const attempts = await attemptRepository.findByContest(contestId);
+        const userAttemptIndex = (attempts || []).findIndex((att) => att.userId === user.userId);
+        candidateIndex = userAttemptIndex >= 0 ? userAttemptIndex : (attempts?.length || 0);
+      } catch (_) {
+        candidateIndex = 0;
       }
     }
 
-    // MCQ Questions allocation: strictly exclude if MCQ is disabled
-    let selectedMcqIds = [];
-    if (isMcqEnabled) {
-      const mcqQuestions = allQuestions.filter((q) => q.type === 'mcq');
-      mcqQuestions.sort((a, b) => {
-        const orderDiff = (a.order ?? 0) - (b.order ?? 0);
-        if (orderDiff !== 0) return orderDiff;
-        return String(a.createdAt || a.id || a._id).localeCompare(String(b.createdAt || b.id || b._id));
-      });
+    const selectedMcqIds = selectRoundRobinSubset(mcqPool, limitMcq, candidateIndex);
+    const selectedFillIds = selectRoundRobinSubset(fillPool, limitFill, candidateIndex);
+    const selectedCodingIds = selectRoundRobinSubset(codingPool, limitCoding, candidateIndex);
 
-      const expectedMcq = Number(contest.expectedMcqCount) || 0;
-      if (expectedMcq > 0 && expectedMcq < mcqQuestions.length) {
-        selectedMcqIds = mcqQuestions.slice(0, expectedMcq).map((q) => q.id || q._id);
-      } else {
-        selectedMcqIds = mcqQuestions.map((q) => q.id || q._id);
-      }
-    }
-
-    return [...selectedCodingIds, ...selectedMcqIds];
+    // Structured progression order: MCQ -> Fill in the Blanks -> Coding
+    return [...selectedMcqIds, ...selectedFillIds, ...selectedCodingIds];
   }
 
-  async startAttempt(contestId, user) {
+  async startAttempt(contestId, user, startMeta = {}) {
     const contest = await contestRepository.findById(contestId);
     if (!contest) throw ApiError.notFound('Contest not found');
 
@@ -414,12 +614,71 @@ export class AttemptsService {
       });
     }
 
+    // Check optional baseline face capture & rules acknowledgment (store in Cloudflare R2 if configured, else media_assets)
+    let resolvedBaselineFaceUrl = typeof startMeta.baselineFaceUrl === 'string' ? startMeta.baselineFaceUrl : null;
+    let resolvedBaselineFaceKey = null;
+    if (!resolvedBaselineFaceUrl && typeof startMeta.baselineFaceDataUrl === 'string' && startMeta.baselineFaceDataUrl.startsWith('data:image/')) {
+      try {
+        const match = startMeta.baselineFaceDataUrl.match(/^data:([^;]+);base64,(.+)$/s);
+        if (match && isR2Configured()) {
+          const mime = match[1].toLowerCase() === 'image/jpg' ? 'image/jpeg' : match[1].toLowerCase();
+          const ext = mime.includes('png') ? 'png' : mime.includes('webp') ? 'webp' : 'jpg';
+          const buffer = Buffer.from(match[2].replace(/\s+/g, ''), 'base64');
+          if (buffer.length > 0 && buffer.length <= 2.5 * 1024 * 1024) {
+            const safeC = String(contestId).replace(/[^a-zA-Z0-9_-]/g, '');
+            const safeU = String(user.userId).replace(/[^a-zA-Z0-9_-]/g, '');
+            const key = `proctoring/${safeC}/${safeU}/baseline-${Date.now()}.${ext}`;
+            await uploadBufferToR2({ key, buffer, contentType: mime });
+            resolvedBaselineFaceKey = key;
+            resolvedBaselineFaceUrl = await createPresignedReadUrl({ key, expiresIn: 900 });
+          }
+        }
+        if (!resolvedBaselineFaceUrl) {
+          const savedFace = await saveDataUrlMedia({
+            dataUrl: startMeta.baselineFaceDataUrl,
+            filename: `face-${user.userId}.jpg`,
+            purpose: 'baseline_face',
+            uploadedBy: user.userId,
+          });
+          resolvedBaselineFaceUrl = savedFace.url;
+        }
+      } catch (_) {}
+    }
+
+    const incomingClientSessionId = typeof startMeta.clientSessionId === 'string' && startMeta.clientSessionId.trim()
+      ? startMeta.clientSessionId.trim()
+      : null;
+
     // Check existing attempt
     let attempt = await attemptRepository.findByContestAndUser(contestId, user.userId);
 
     if (attempt) {
       if (attempt.status === ATTEMPT_STATUS.SUBMITTED) {
         throw ApiError.attemptLocked();
+      }
+      const existingTiming = calculateAttemptTiming(
+        attempt.startedAt,
+        contest.durationMinutes,
+        contest.endTime,
+        contest.gracePeriodMinutes || 0,
+        attempt.extensionSeconds || 0,
+        isManual
+      );
+      if (existingTiming.isExpired) {
+        await this.finishAttempt(contestId, user, 'time_expired');
+        throw ApiError.attemptLocked('Contest time has expired. Your test has been submitted automatically.');
+      }
+      const resumeUpdates = {};
+      if (attempt.endsAt !== existingTiming.endsAt) resumeUpdates.endsAt = existingTiming.endsAt;
+      if (resolvedBaselineFaceUrl && !attempt.baselineFaceUrl) resumeUpdates.baselineFaceUrl = resolvedBaselineFaceUrl;
+      if (resolvedBaselineFaceKey && !attempt.baselineFaceKey) resumeUpdates.baselineFaceKey = resolvedBaselineFaceKey;
+      if (incomingClientSessionId && !attempt.clientSessionId) resumeUpdates.clientSessionId = incomingClientSessionId;
+      if (startMeta.rulesAccepted && !attempt.rulesAccepted) {
+        resumeUpdates.rulesAccepted = true;
+        resumeUpdates.rulesAcceptedAt = new Date().toISOString();
+      }
+      if (Object.keys(resumeUpdates).length > 0) {
+        attempt = await attemptRepository.update(attempt.id, resumeUpdates);
       }
       return attempt;
     }
@@ -436,16 +695,8 @@ export class AttemptsService {
     );
 
     let assignedQuestionIds = undefined;
-    const allQ = await questionRepository.findByContest(contestId);
-    const codingCount = allQ.filter((q) => q.type === 'coding').length;
-    const questionsPerParticipant = contest.questionsPerParticipant || 2;
-    // Always assign questions if pool has more questions than limit, or if round robin / randomize is configured, or MCQ is disabled
-    if (
-      contest.questionAllocationMethod === 'round_robin' ||
-      contest.randomizeQuestions ||
-      codingCount > questionsPerParticipant ||
-      contest.enableMcq === false
-    ) {
+    const allQ = filterContestEnabledQuestions(contest, await questionRepository.findByContest(contestId));
+    if (shouldAllocatePoolsForContest(contest, allQ)) {
       assignedQuestionIds = await this.allocateParticipantQuestions(contest, user, allQ);
     }
 
@@ -460,7 +711,13 @@ export class AttemptsService {
       extensionSeconds: 0,
       finalScore: 0,
       activeSessionId: Math.random().toString(36).substring(7),
+      clientSessionId: incomingClientSessionId,
+      loginCount: 1,
       assignedQuestionIds,
+      rulesAccepted: Boolean(startMeta.rulesAccepted),
+      rulesAcceptedAt: startMeta.rulesAccepted ? startedAt : null,
+      baselineFaceUrl: resolvedBaselineFaceUrl,
+      baselineFaceKey: resolvedBaselineFaceKey,
     });
 
     // Mark attendance Present automatically
@@ -470,6 +727,8 @@ export class AttemptsService {
       await attendanceRepository.update(existingAttendance.id, {
         status: 'present',
         testStartTimestamp: startedAt,
+        ...(resolvedBaselineFaceUrl ? { baselineFaceUrl: resolvedBaselineFaceUrl } : {}),
+        ...(resolvedBaselineFaceKey ? { baselineFaceKey: resolvedBaselineFaceKey } : {}),
       });
     } else {
       await attendanceRepository.create({
@@ -484,25 +743,84 @@ export class AttemptsService {
         testStartTimestamp: startedAt,
         submitTimestamp: null,
         durationMinutes: 0,
+        ...(resolvedBaselineFaceUrl ? { baselineFaceUrl: resolvedBaselineFaceUrl } : {}),
+        ...(resolvedBaselineFaceKey ? { baselineFaceKey: resolvedBaselineFaceKey } : {}),
       });
     }
 
     return attempt;
   }
 
-  async getAttemptState(contestId, user) {
+  async getAttemptState(contestId, user, sessionMeta = {}) {
     const contest = await contestRepository.findById(contestId);
     if (!contest) throw ApiError.notFound('Contest not found');
 
-    const attempt = await attemptRepository.findByContestAndUser(contestId, user.userId);
+    let attempt = await attemptRepository.findByContestAndUser(contestId, user.userId);
     if (!attempt) {
       throw ApiError.badRequest('Attempt not started. Please call start first.');
     }
 
+    // Multiple-login session conflict check during live proctored attempt
+    const incomingSessionId = typeof sessionMeta.clientSessionId === 'string' && sessionMeta.clientSessionId.trim()
+      ? sessionMeta.clientSessionId.trim()
+      : null;
+
+    if (
+      attempt.status === ATTEMPT_STATUS.IN_PROGRESS &&
+      incomingSessionId &&
+      contest.proctorConfig?.enabled &&
+      contest.proctorConfig?.detectMultipleLogin !== false
+    ) {
+      if (attempt.clientSessionId && attempt.clientSessionId !== incomingSessionId) {
+        const nowIso = new Date().toISOString();
+        const nextLoginCount = (attempt.loginCount || 1) + 1;
+        attempt = await attemptRepository.update(attempt.id, {
+          clientSessionId: incomingSessionId,
+          loginCount: nextLoginCount,
+          lastMultipleLoginAt: nowIso,
+        });
+        await proctorEventRepository.create({
+          contestId,
+          attemptId: attempt.id,
+          userId: user.userId,
+          userName: user.name,
+          userRoll: user.rollNumber,
+          type: 'multiple_login',
+          severity: 'high',
+          details: {
+            reason: 'Multiple active browser sessions detected for the same candidate.',
+            loginCount: nextLoginCount,
+            ip: sessionMeta.ip || '',
+            userAgent: sessionMeta.userAgent || '',
+          },
+          createdAt: nowIso,
+        });
+        const io = getSocketServer();
+        if (io) {
+          io.to(`admin:contest:${contestId}`).emit('proctor:violation', {
+            contestId,
+            attemptId: attempt.id,
+            userId: user.userId,
+            userName: user.name,
+            userRoll: user.rollNumber,
+            type: 'multiple_login',
+            severity: 'high',
+            createdAt: nowIso,
+          });
+          io.to(`attempt:${attempt.id}`).emit('attempt:session-conflict', {
+            contestId,
+            attemptId: attempt.id,
+            newSessionId: incomingSessionId,
+          });
+        }
+      } else if (!attempt.clientSessionId) {
+        attempt = await attemptRepository.update(attempt.id, { clientSessionId: incomingSessionId });
+      }
+    }
+
     const isManual = contest.activationMode === 'manual';
     if (contest.isTurnedOff && attempt.status === ATTEMPT_STATUS.IN_PROGRESS) {
-      await this.finishAttempt(contestId, user, 'contest_turned_off');
-      attempt.status = ATTEMPT_STATUS.SUBMITTED;
+      attempt = await this.finishAttempt(contestId, user, 'contest_turned_off');
     }
 
     const timing = calculateAttemptTiming(
@@ -515,25 +833,13 @@ export class AttemptsService {
     );
 
     if (timing.isExpired && attempt.status === ATTEMPT_STATUS.IN_PROGRESS) {
-      await this.finishAttempt(contestId, user, 'time_expired');
-      attempt.status = ATTEMPT_STATUS.SUBMITTED;
+      attempt = await this.finishAttempt(contestId, user, 'time_expired');
     }
 
-    // Fetch questions sanitized for student (strictly adhering to assigned questions & MCQ setting)
-    let questions = await questionRepository.findByContest(contestId);
-    if (contest.enableMcq === false) {
-      questions = questions.filter((q) => q.type !== 'mcq');
-    }
+    // Fetch questions sanitized for student (strictly adhering to assigned questions & section pools)
+    let questions = filterContestEnabledQuestions(contest, await questionRepository.findByContest(contestId));
 
-    const codingCount = questions.filter((q) => q.type === 'coding').length;
-    const questionsPerParticipant = contest.questionsPerParticipant || 2;
-    const shouldAllocate =
-      contest.questionAllocationMethod === 'round_robin' ||
-      contest.randomizeQuestions ||
-      codingCount > questionsPerParticipant ||
-      contest.enableMcq === false;
-
-    if ((!attempt.assignedQuestionIds || !attempt.assignedQuestionIds.length) && shouldAllocate) {
+    if ((!attempt.assignedQuestionIds || !attempt.assignedQuestionIds.length) && shouldAllocatePoolsForContest(contest, questions)) {
       attempt.assignedQuestionIds = await this.allocateParticipantQuestions(contest, user, questions);
       await attemptRepository.update(attempt.id, { assignedQuestionIds: attempt.assignedQuestionIds });
     }
@@ -542,78 +848,50 @@ export class AttemptsService {
       const assignedSet = new Set(attempt.assignedQuestionIds.map(String));
       questions = questions.filter((q) => assignedSet.has(String(q.id)) || assignedSet.has(String(q._id)));
     }
-    const sanitizedQuestions = questions.map((q) => {
-      if (q.type === 'mcq') {
-        const rawOpts = q.mcqOptions || q.options || [];
-        return {
-          id: q.id,
-          sectionId: q.sectionId,
-          type: 'mcq',
-          title: q.title,
-          statement: q.statement,
-          marks: q.marks,
-          negativeMarks: q.negativeMarks,
-          order: q.order,
-          isMultiSelect: q.isMultiSelect,
-          mcqOptions: rawOpts.map((o, idx) => ({ id: o.id || String(idx), text: o.text || o.title || '' })),
-        };
-      }
-      const cfg = q.codingConfig || {};
-      const toggles = cfg.displayToggles || {};
-      const allTestCases = cfg.testCases || [];
-      const sampleTestCases = allTestCases
-        .filter((tc) => tc.isSample)
-        .map((tc) => ({
-          id: tc.id,
-          input: tc.input,
-          expectedOutput: tc.expectedOutput,
-          explanation: tc.explanation,
-        }));
-      const hiddenCount = allTestCases.filter((tc) => tc.isHidden).length;
-
-      return {
-        id: q.id,
-        sectionId: q.sectionId,
-        type: 'coding',
-        title: q.title,
-        statement: toggles.showStatement !== false ? q.statement : '',
-        marks: q.marks,
-        negativeMarks: q.negativeMarks,
-        order: q.order,
-        codingConfig: {
-          inputFormat: toggles.showInputFormat !== false ? cfg.inputFormat : '',
-          outputFormat: toggles.showOutputFormat !== false ? cfg.outputFormat : '',
-          examples: toggles.showExamples !== false ? cfg.examples : '',
-          constraints: toggles.showConstraints !== false ? cfg.constraints : '',
-          timeLimitMs: toggles.showLimits !== false ? cfg.timeLimitMs : 2000,
-          memoryLimitMb: toggles.showLimits !== false ? cfg.memoryLimitMb : 256,
-          displayToggles: toggles,
-          allowedLanguages: cfg.allowedLanguages || ['python', 'javascript', 'cpp', 'java'],
-          starterCode: cfg.starterCode || {},
-          sampleTestCases: toggles.showSampleTestCases !== false ? sampleTestCases : [],
-          hiddenTestCasesCount: toggles.showHiddenTestCasesCount !== false ? hiddenCount : 0,
-        },
-      };
-    });
+    const sanitizedQuestions = sortQuestionsDeterministic(questions).map((q) => sanitizeQuestionForStudent(q));
 
     const sections = await sectionRepository.findByContest(contestId);
-    const sectionList = sections.length > 0
-      ? sections.map((sec) => ({
+    let rawSectionList = [];
+    if (sections.length > 0) {
+      const mapped = sections
+        .map((sec) => ({
           _id: sec.id || sec._id,
           id: sec.id || sec._id,
           title: sec.title,
+          sectionType: sec.sectionType,
           order: sec.order || 0,
           questions: sanitizedQuestions.filter((q) => q.sectionId === (sec.id || sec._id)),
         }))
-      : [
-          {
-            _id: 'default_section',
-            id: 'default_section',
-            title: 'General Assessment',
-            order: 0,
-            questions: sanitizedQuestions,
-          },
-        ];
+        .filter((sec) => sec.questions.length > 0);
+      const placedIds = new Set(mapped.flatMap((s) => s.questions.map((q) => q.id)));
+      const unplaced = sanitizedQuestions.filter((q) => !placedIds.has(q.id));
+      rawSectionList = [...mapped];
+      if (unplaced.length > 0) {
+        rawSectionList.push({
+          _id: 'additional_section',
+          id: 'additional_section',
+          title: 'Additional Questions',
+          order: 99,
+          questions: unplaced,
+        });
+      }
+    } else {
+      rawSectionList = [
+        {
+          _id: 'default_section',
+          id: 'default_section',
+          title: 'General Assessment',
+          order: 0,
+          questions: sanitizedQuestions,
+        },
+      ];
+    }
+
+    const sectionList = rawSectionList.sort((a, b) => {
+      const rankDiff = getSectionRank(a) - getSectionRank(b);
+      if (rankDiff !== 0) return rankDiff;
+      return (a.order || 0) - (b.order || 0);
+    });
 
     const savedAnswers = await answerRepository.findByAttempt(attempt.id);
 
@@ -650,6 +928,10 @@ export class AttemptsService {
         description: contest.description,
         instructions: contest.instructions,
         enableMcq: contest.enableMcq !== false,
+        enableFillBlank: contest.enableFillBlank === true,
+        enableCoding: contest.enableCoding !== false,
+        expectedMcqCount: contest.expectedMcqCount || 0,
+        expectedFillBlankCount: contest.expectedFillBlankCount || 0,
         durationMinutes: contest.durationMinutes || 30,
         proctorConfig: contest.proctorConfig || {},
         showTotalPointsEarned: contest.showTotalPointsEarned !== false,
@@ -672,7 +954,9 @@ export class AttemptsService {
         finalScore: canShowScore ? attempt.finalScore : null,
         totalScore: canShowScore ? (attempt.finalScore ?? attempt.totalScore ?? 0) : null,
         mcqScore: canShowScore ? (attempt.mcqScore ?? 0) : null,
+        fillBlankScore: canShowScore ? (attempt.fillBlankScore ?? 0) : null,
         codingScore: canShowScore ? (attempt.codingScore ?? 0) : null,
+        baselineFaceUrl: attempt.baselineFaceUrl || null,
         submittedAt: attempt.submittedAt,
         completionTimeSeconds: completionSecs,
         formattedTimeTaken: formattedTime,
@@ -688,7 +972,9 @@ export class AttemptsService {
       totalScore: canShowScore ? (attempt.finalScore ?? attempt.totalScore ?? 0) : null,
       finalScore: canShowScore ? attempt.finalScore : null,
       mcqScore: canShowScore ? (attempt.mcqScore ?? 0) : null,
+      fillBlankScore: canShowScore ? (attempt.fillBlankScore ?? 0) : null,
       codingScore: canShowScore ? (attempt.codingScore ?? 0) : null,
+      baselineFaceUrl: attempt.baselineFaceUrl || null,
       submittedAt: attempt.submittedAt,
       startedAt: attempt.startedAt,
       completionTimeSeconds: completionSecs,
@@ -706,7 +992,7 @@ export class AttemptsService {
     };
   }
 
-  async saveAnswer(contestId, user, { questionId, selectedOptions, isMarkedForReview, draftCode, language }) {
+  async saveAnswer(contestId, user, { questionId, selectedOptions, textAnswer, isMarkedForReview, draftCode, language }) {
     const contest = await contestRepository.findById(contestId);
     if (contest?.isTurnedOff) {
       throw ApiError.badRequest('This assessment has been turned off by the administrator.', 'CONTEST_OFF');
@@ -726,6 +1012,7 @@ export class AttemptsService {
 
     const saved = await answerRepository.upsertAnswer(attempt.id, questionId, {
       selectedOptions: selectedOptions || [],
+      textAnswer: typeof textAnswer === 'string' ? textAnswer : '',
       isMarkedForReview: !!isMarkedForReview,
       draftCode: draftCode || '',
       language: language || '',
@@ -1011,10 +1298,7 @@ export class AttemptsService {
     }
 
     const contest = await contestRepository.findById(contestId);
-    let questions = await questionRepository.findByContest(contestId);
-    if (contest?.enableMcq === false) {
-      questions = questions.filter((q) => q.type !== 'mcq');
-    }
+    let questions = filterContestEnabledQuestions(contest, await questionRepository.findByContest(contestId));
     if (attempt.assignedQuestionIds && attempt.assignedQuestionIds.length > 0) {
       const assignedSet = new Set(attempt.assignedQuestionIds.map(String));
       questions = questions.filter((q) => assignedSet.has(String(q.id)) || assignedSet.has(String(q._id)));
@@ -1052,6 +1336,30 @@ export class AttemptsService {
     mcqScore = Math.max(0, mcqScore);
 
     const mcqAccuracy = totalMcq > 0 ? (correctMcq / totalMcq) * 100 : 100;
+
+    // Grade Fill in the Blanks
+    let totalFillBlank = 0;
+    let correctFillBlank = 0;
+    let fillBlankScore = 0;
+    let fillBlankMaxScore = 0;
+
+    const fillBlankQuestions = questions.filter((q) => q.type === 'fill_blank');
+    for (const q of fillBlankQuestions) {
+      const qMarks = Number(q.marks) || 10;
+      fillBlankMaxScore += qMarks;
+      totalFillBlank++;
+      const ans = answers.find((a) => a.questionId === q.id);
+      const rawText = ans?.textAnswer || '';
+      const hasAttempt = rawText.trim().length > 0;
+      if (isFillBlankAnswerCorrect(q, rawText)) {
+        correctFillBlank++;
+        fillBlankScore += qMarks;
+      } else if (hasAttempt && q.negativeMarks) {
+        fillBlankScore -= Number(q.negativeMarks);
+      }
+    }
+    fillBlankScore = Math.max(0, fillBlankScore);
+    const fillBlankAccuracy = totalFillBlank > 0 ? (correctFillBlank / totalFillBlank) * 100 : 100;
 
     // Grade Coding Submissions based on question-wise allocated marks
     const codingQuestions = questions.filter((q) => q.type === 'coding');
@@ -1104,8 +1412,8 @@ export class AttemptsService {
     const submittedAt = new Date(startTimeMs + completionTimeSeconds * 1000).toISOString();
 
     // Calculate total marks and scores obtained across each question
-    const totalMarksPossible = mcqMaxScore + codingMaxScore;
-    const totalScoreEarned = mcqScore + codingScore;
+    const totalMarksPossible = mcqMaxScore + fillBlankMaxScore + codingMaxScore;
+    const totalScoreEarned = mcqScore + fillBlankScore + codingScore;
 
     // Optional rubric breakdown calculation
     const rubricResult = RubricEngine.calculateScore(rubric, {
@@ -1130,11 +1438,13 @@ export class AttemptsService {
       totalScore: totalScoreEarned,
       maxScore: totalMarksPossible,
       mcqScore: Math.max(0, mcqScore),
+      fillBlankScore: Math.max(0, fillBlankScore),
       codingScore,
       completionTimeSeconds,
       scoreBreakdown,
       metrics: {
         mcqAccuracy,
+        fillBlankAccuracy,
         sampleCasesPassedPct,
         hiddenCasesPassedPct,
         passedCases,
@@ -1171,6 +1481,59 @@ export class AttemptsService {
       completionTimeSeconds,
       formattedTimeTaken: formatDuration(completionTimeSeconds),
     };
+  }
+
+  async sweepExpiredAttempts() {
+    const inProgress = await attemptRepository.find({ status: ATTEMPT_STATUS.IN_PROGRESS });
+    if (!inProgress || inProgress.length === 0) return 0;
+
+    const contestCache = new Map();
+    const io = getSocketServer();
+    let submittedCount = 0;
+
+    for (const att of inProgress) {
+      try {
+        let contest = contestCache.get(att.contestId);
+        if (contest === undefined) {
+          contest = await contestRepository.findById(att.contestId);
+          contestCache.set(att.contestId, contest || null);
+        }
+        if (!contest) continue;
+
+        const isManual = contest.activationMode === 'manual';
+        const timing = calculateAttemptTiming(
+          att.startedAt,
+          contest.durationMinutes,
+          contest.endTime,
+          contest.gracePeriodMinutes || 0,
+          att.extensionSeconds || 0,
+          isManual
+        );
+
+        if (timing.isExpired || contest.isTurnedOff) {
+          const reason = contest.isTurnedOff ? 'contest_turned_off' : 'time_expired';
+          await this.finishAttempt(
+            contest.id,
+            { userId: att.userId, name: att.userName, rollNumber: att.userRoll },
+            reason
+          );
+          submittedCount++;
+
+          if (io) {
+            const payload = {
+              contestId: contest.id,
+              attemptId: att.id,
+              userId: att.userId,
+              reason,
+            };
+            io.to(`contest:${contest.id}`).emit('attempt:auto-submitted', payload);
+            io.to(`attempt:${att.id}`).emit('attempt:auto-submitted', payload);
+          }
+        }
+      } catch (_) {}
+    }
+
+    return submittedCount;
   }
 }
 

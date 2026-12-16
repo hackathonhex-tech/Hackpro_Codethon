@@ -44,8 +44,23 @@ export declare const PROCTOR_VIOLATION_TYPE: {
     readonly DEVTOOLS_OPEN: "devtools_open";
     readonly PRINT_SCREEN: "print_screen";
     readonly TEXT_SELECTION: "text_selection";
+    readonly NO_FACE: "no_face";
+    readonly LOOKING_AWAY: "looking_away";
+    readonly MULTIPLE_FACES: "multiple_faces";
+    readonly OBJECT_DETECTED: "object_detected";
+    readonly CAMERA_BLOCKED: "camera_blocked";
+    readonly STATIC_IMAGE: "static_image";
+    readonly AUDIO_NOISE: "audio_noise";
+    readonly AUDIO_MUTE: "audio_mute";
+    readonly MULTIPLE_LOGIN: "multiple_login";
 };
 export type ProctorViolationType = (typeof PROCTOR_VIOLATION_TYPE)[keyof typeof PROCTOR_VIOLATION_TYPE];
+export declare const PROCTOR_SEVERITY: {
+    readonly LOW: "low";
+    readonly MEDIUM: "medium";
+    readonly HIGH: "high";
+};
+export type ProctorSeverity = (typeof PROCTOR_SEVERITY)[keyof typeof PROCTOR_SEVERITY];
 export declare const PROCTOR_ACTION: {
     readonly WARN_ONLY: "warn";
     readonly FLAG: "flag";

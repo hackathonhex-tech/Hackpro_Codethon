@@ -3,6 +3,7 @@ import { z } from 'zod';
 export const saveAnswerSchema = z.object({
   questionId: z.string().min(1),
   selectedOptions: z.array(z.string()).optional(), // for MCQ
+  textAnswer: z.string().optional(), // for Fill in the Blanks
   isMarkedForReview: z.boolean().optional().default(false),
   draftCode: z.string().optional(), // for coding
   language: z.string().optional(),

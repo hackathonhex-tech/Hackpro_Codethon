@@ -8,6 +8,16 @@ export class ProctoringController {
     return successResponse(res, result, 201);
   }
 
+  async getUploadUrl(req, res) {
+    const data = await proctoringService.getUploadUrl(req.user, req.body);
+    return successResponse(res, data);
+  }
+
+  async getMediaUrl(req, res) {
+    const data = await proctoringService.getSignedMediaUrl(req.query.key);
+    return successResponse(res, data);
+  }
+
   async getFeed(req, res) {
     const contestId = req.params.contestId || req.query.contestId;
     const feed = await proctoringService.getFeedByContest(contestId);
@@ -17,6 +27,16 @@ export class ProctoringController {
   async getAttemptEvents(req, res) {
     const events = await proctoringService.getEventsByAttempt(req.params.attemptId);
     return successResponse(res, events);
+  }
+
+  async getContestReports(req, res) {
+    const reports = await proctoringService.getContestCandidateReports(req.params.contestId);
+    return successResponse(res, reports);
+  }
+
+  async getCandidateReport(req, res) {
+    const report = await proctoringService.getCandidateReport(req.params.contestId, req.params.attemptId);
+    return successResponse(res, report);
   }
 }
 

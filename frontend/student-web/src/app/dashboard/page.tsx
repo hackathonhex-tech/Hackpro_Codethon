@@ -146,8 +146,14 @@ export default function DashboardPage() {
       qc.invalidateQueries({ queryKey: ['assigned-contests'] });
     };
     socket.on('contest:status-changed', handleStatusChange);
+    socket.on('contest:settings-changed', handleStatusChange);
+    socket.on('timer:sync', handleStatusChange);
+    socket.on('attempt:auto-submitted', handleStatusChange);
     return () => {
       socket.off('contest:status-changed', handleStatusChange);
+      socket.off('contest:settings-changed', handleStatusChange);
+      socket.off('timer:sync', handleStatusChange);
+      socket.off('attempt:auto-submitted', handleStatusChange);
     };
   }, [qc, accessToken]);
 
@@ -328,7 +334,11 @@ export default function DashboardPage() {
                     <span>ASSESSMENT ACTIVE</span>
                   </div>
                   <h4 className="text-sm font-bold text-white mt-1 truncate">{liveContest.title}</h4>
-                  <p className="text-[11px] text-slate-300 mt-0.5">{liveContest.durationMinutes} Minutes</p>
+                  <p className="text-[11px] text-slate-300 mt-0.5">
+                    {liveContest.attempt?.status === ATTEMPT_STATUS.IN_PROGRESS && typeof liveContest.attempt?.remainingSeconds === 'number'
+                      ? `${liveContest.durationMinutes} Minutes • ${Math.max(1, Math.ceil(liveContest.attempt.remainingSeconds / 60))}m remaining`
+                      : `${liveContest.durationMinutes} Minutes`}
+                  </p>
                 </div>
                 <button
                   onClick={() => handleEnterContest(liveContest)}
@@ -343,7 +353,11 @@ export default function DashboardPage() {
                   ) : (
                     <>
                       <Play className="w-3.5 h-3.5 fill-white" />
-                      <span>Enter Assessment</span>
+                      <span>
+                        {liveContest.attempt?.status === ATTEMPT_STATUS.IN_PROGRESS
+                          ? 'Resume Assessment'
+                          : 'Enter Assessment'}
+                      </span>
                     </>
                   )}
                 </button>

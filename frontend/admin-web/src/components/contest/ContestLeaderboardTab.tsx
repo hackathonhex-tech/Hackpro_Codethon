@@ -6,7 +6,8 @@ import { Badge } from '@/components/ui/Badge';
 import { Spinner } from '@/components/ui/Spinner';
 import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
-import { Trophy, Clock, RefreshCw, Award, ArrowUpDown, ChevronDown, Check, Search, Users } from 'lucide-react';
+import Link from 'next/link';
+import { Trophy, Clock, RefreshCw, Award, ArrowUpDown, ChevronDown, Check, Search, Users, FileBarChart2 } from 'lucide-react';
 
 const SORT_OPTIONS = [
   { value: 'score_desc_time_asc', label: 'Highest Score • Shortest Time (Official)', desc: 'Official evaluation standard' },
@@ -27,6 +28,7 @@ interface LeaderboardEntry {
   totalScore?: number;
   score?: number;
   mcqScore?: number;
+  fillBlankScore?: number;
   codingScore?: number;
   timeTakenMinutes?: number;
   completionTimeSeconds?: number;
@@ -80,6 +82,7 @@ export function ContestLeaderboardTab({ contestId }: { contestId: string }) {
         teamName: e.teamName,
         totalScore: e.totalScore ?? e.score ?? 0,
         mcqScore: e.mcqScore ?? 0,
+        fillBlankScore: e.fillBlankScore ?? 0,
         codingScore: e.codingScore ?? 0,
         completionTimeSeconds: secs,
         formattedTimeTaken: e.formattedTimeTaken || fallbackFormatted,
@@ -247,9 +250,19 @@ export function ContestLeaderboardTab({ contestId }: { contestId: string }) {
           <div className="overflow-x-auto">
             {(() => {
               const hasMcq = Boolean((contestData as any)?.enableMcq && (filteredEntries.some((e) => (e.mcqScore ?? 0) > 0) || (contestData as any)?.expectedMcqCount > 0));
-              const headers = hasMcq
-                ? ['Rank', 'Participant', 'Employee ID', 'Allocation', 'MCQ Marks', 'Coding Marks', 'Total Score', 'Time Taken']
-                : ['Rank', 'Participant', 'Employee ID', 'Allocation', 'Coding Marks', 'Total Score', 'Time Taken'];
+              const hasFill = Boolean((contestData as any)?.enableFillBlank && (filteredEntries.some((e) => (e.fillBlankScore ?? 0) > 0) || (contestData as any)?.expectedFillBlankCount > 0));
+              const headers = [
+                'Rank',
+                'Participant',
+                'Employee ID',
+                'Allocation',
+                ...(hasMcq ? ['MCQ Marks'] : []),
+                ...(hasFill ? ['Fill in Marks'] : []),
+                'Coding Marks',
+                'Total Score',
+                'Time Taken',
+                'Report',
+              ];
               const colSpan = headers.length;
 
               return (
@@ -298,6 +311,9 @@ export function ContestLeaderboardTab({ contestId }: { contestId: string }) {
                           {hasMcq && (
                             <td className="px-5 py-3.5 text-xs font-mono text-slate-700">{entry.mcqScore ?? 0} Marks</td>
                           )}
+                          {hasFill && (
+                            <td className="px-5 py-3.5 text-xs font-mono text-slate-700">{entry.fillBlankScore ?? 0} Marks</td>
+                          )}
                           <td className="px-5 py-3.5 text-xs font-mono text-slate-700">{entry.codingScore ?? 0} Marks</td>
                           <td className="px-5 py-3.5 text-xs font-mono font-extrabold text-[#3760F8]">
                             {entry.totalScore} Marks
@@ -307,6 +323,15 @@ export function ContestLeaderboardTab({ contestId }: { contestId: string }) {
                               <Clock className="w-3 h-3 text-slate-400" />
                               {entry.formattedTimeTaken || '—'}
                             </span>
+                          </td>
+                          <td className="px-5 py-3.5 text-xs">
+                            <Link
+                              href={`/contests/${contestId}?tab=reports&candidate=${entry.participantId}`}
+                              className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-[#EEF2FF] hover:bg-[#E0E7FF] text-[#3760F8] font-bold text-[11px] transition-colors"
+                            >
+                              <FileBarChart2 className="w-3.5 h-3.5" />
+                              <span>Report</span>
+                            </Link>
                           </td>
                         </tr>
                       ))

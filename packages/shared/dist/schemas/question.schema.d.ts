@@ -206,16 +206,36 @@ export declare const codingConfigSchema: z.ZodObject<{
         explanation?: string | undefined;
     }[] | undefined;
 }>;
+export declare const fillBlankConfigSchema: z.ZodObject<{
+    promptImageUrl: z.ZodDefault<z.ZodOptional<z.ZodString>>;
+    acceptedAnswers: z.ZodDefault<z.ZodArray<z.ZodString, "many">>;
+    caseSensitive: z.ZodDefault<z.ZodBoolean>;
+    trimWhitespace: z.ZodDefault<z.ZodBoolean>;
+    placeholder: z.ZodDefault<z.ZodOptional<z.ZodString>>;
+}, "strip", z.ZodTypeAny, {
+    promptImageUrl: string;
+    acceptedAnswers: string[];
+    caseSensitive: boolean;
+    trimWhitespace: boolean;
+    placeholder: string;
+}, {
+    promptImageUrl?: string | undefined;
+    acceptedAnswers?: string[] | undefined;
+    caseSensitive?: boolean | undefined;
+    trimWhitespace?: boolean | undefined;
+    placeholder?: string | undefined;
+}>;
 export declare const createQuestionSchema: z.ZodObject<{
     contestId: z.ZodDefault<z.ZodOptional<z.ZodString>>;
     sectionId: z.ZodDefault<z.ZodOptional<z.ZodString>>;
     sourceQuestionId: z.ZodOptional<z.ZodString>;
-    type: z.ZodEnum<["mcq", "coding"]>;
+    type: z.ZodEnum<["mcq", "fill_blank", "coding"]>;
     title: z.ZodString;
     statement: z.ZodString;
     marks: z.ZodDefault<z.ZodNumber>;
     negativeMarks: z.ZodDefault<z.ZodNumber>;
     order: z.ZodDefault<z.ZodNumber>;
+    includeInRandomPool: z.ZodOptional<z.ZodBoolean>;
     isMultiSelect: z.ZodDefault<z.ZodOptional<z.ZodBoolean>>;
     mcqOptions: z.ZodDefault<z.ZodOptional<z.ZodArray<z.ZodObject<{
         id: z.ZodString;
@@ -230,6 +250,25 @@ export declare const createQuestionSchema: z.ZodObject<{
         text: string;
         isCorrect?: boolean | undefined;
     }>, "many">>>;
+    fillBlankConfig: z.ZodOptional<z.ZodObject<{
+        promptImageUrl: z.ZodDefault<z.ZodOptional<z.ZodString>>;
+        acceptedAnswers: z.ZodDefault<z.ZodArray<z.ZodString, "many">>;
+        caseSensitive: z.ZodDefault<z.ZodBoolean>;
+        trimWhitespace: z.ZodDefault<z.ZodBoolean>;
+        placeholder: z.ZodDefault<z.ZodOptional<z.ZodString>>;
+    }, "strip", z.ZodTypeAny, {
+        promptImageUrl: string;
+        acceptedAnswers: string[];
+        caseSensitive: boolean;
+        trimWhitespace: boolean;
+        placeholder: string;
+    }, {
+        promptImageUrl?: string | undefined;
+        acceptedAnswers?: string[] | undefined;
+        caseSensitive?: boolean | undefined;
+        trimWhitespace?: boolean | undefined;
+        placeholder?: string | undefined;
+    }>>;
     codingConfig: z.ZodOptional<z.ZodObject<{
         inputFormat: z.ZodDefault<z.ZodOptional<z.ZodString>>;
         outputFormat: z.ZodDefault<z.ZodOptional<z.ZodString>>;
@@ -350,7 +389,7 @@ export declare const createQuestionSchema: z.ZodObject<{
         }[] | undefined;
     }>>;
 }, "strip", z.ZodTypeAny, {
-    type: "mcq" | "coding";
+    type: "mcq" | "fill_blank" | "coding";
     title: string;
     contestId: string;
     order: number;
@@ -365,6 +404,14 @@ export declare const createQuestionSchema: z.ZodObject<{
         isCorrect: boolean;
     }[];
     sourceQuestionId?: string | undefined;
+    includeInRandomPool?: boolean | undefined;
+    fillBlankConfig?: {
+        promptImageUrl: string;
+        acceptedAnswers: string[];
+        caseSensitive: boolean;
+        trimWhitespace: boolean;
+        placeholder: string;
+    } | undefined;
     codingConfig?: {
         inputFormat: string;
         outputFormat: string;
@@ -395,7 +442,7 @@ export declare const createQuestionSchema: z.ZodObject<{
         }[];
     } | undefined;
 }, {
-    type: "mcq" | "coding";
+    type: "mcq" | "fill_blank" | "coding";
     title: string;
     statement: string;
     contestId?: string | undefined;
@@ -404,12 +451,20 @@ export declare const createQuestionSchema: z.ZodObject<{
     sourceQuestionId?: string | undefined;
     marks?: number | undefined;
     negativeMarks?: number | undefined;
+    includeInRandomPool?: boolean | undefined;
     isMultiSelect?: boolean | undefined;
     mcqOptions?: {
         id: string;
         text: string;
         isCorrect?: boolean | undefined;
     }[] | undefined;
+    fillBlankConfig?: {
+        promptImageUrl?: string | undefined;
+        acceptedAnswers?: string[] | undefined;
+        caseSensitive?: boolean | undefined;
+        trimWhitespace?: boolean | undefined;
+        placeholder?: string | undefined;
+    } | undefined;
     codingConfig?: {
         inputFormat?: string | undefined;
         outputFormat?: string | undefined;
@@ -444,12 +499,13 @@ export declare const updateQuestionSchema: z.ZodObject<{
     contestId: z.ZodOptional<z.ZodDefault<z.ZodOptional<z.ZodString>>>;
     sectionId: z.ZodOptional<z.ZodDefault<z.ZodOptional<z.ZodString>>>;
     sourceQuestionId: z.ZodOptional<z.ZodOptional<z.ZodString>>;
-    type: z.ZodOptional<z.ZodEnum<["mcq", "coding"]>>;
+    type: z.ZodOptional<z.ZodEnum<["mcq", "fill_blank", "coding"]>>;
     title: z.ZodOptional<z.ZodString>;
     statement: z.ZodOptional<z.ZodString>;
     marks: z.ZodOptional<z.ZodDefault<z.ZodNumber>>;
     negativeMarks: z.ZodOptional<z.ZodDefault<z.ZodNumber>>;
     order: z.ZodOptional<z.ZodDefault<z.ZodNumber>>;
+    includeInRandomPool: z.ZodOptional<z.ZodOptional<z.ZodBoolean>>;
     isMultiSelect: z.ZodOptional<z.ZodDefault<z.ZodOptional<z.ZodBoolean>>>;
     mcqOptions: z.ZodOptional<z.ZodDefault<z.ZodOptional<z.ZodArray<z.ZodObject<{
         id: z.ZodString;
@@ -464,6 +520,25 @@ export declare const updateQuestionSchema: z.ZodObject<{
         text: string;
         isCorrect?: boolean | undefined;
     }>, "many">>>>;
+    fillBlankConfig: z.ZodOptional<z.ZodOptional<z.ZodObject<{
+        promptImageUrl: z.ZodDefault<z.ZodOptional<z.ZodString>>;
+        acceptedAnswers: z.ZodDefault<z.ZodArray<z.ZodString, "many">>;
+        caseSensitive: z.ZodDefault<z.ZodBoolean>;
+        trimWhitespace: z.ZodDefault<z.ZodBoolean>;
+        placeholder: z.ZodDefault<z.ZodOptional<z.ZodString>>;
+    }, "strip", z.ZodTypeAny, {
+        promptImageUrl: string;
+        acceptedAnswers: string[];
+        caseSensitive: boolean;
+        trimWhitespace: boolean;
+        placeholder: string;
+    }, {
+        promptImageUrl?: string | undefined;
+        acceptedAnswers?: string[] | undefined;
+        caseSensitive?: boolean | undefined;
+        trimWhitespace?: boolean | undefined;
+        placeholder?: string | undefined;
+    }>>>;
     codingConfig: z.ZodOptional<z.ZodOptional<z.ZodObject<{
         inputFormat: z.ZodDefault<z.ZodOptional<z.ZodString>>;
         outputFormat: z.ZodDefault<z.ZodOptional<z.ZodString>>;
@@ -584,7 +659,7 @@ export declare const updateQuestionSchema: z.ZodObject<{
         }[] | undefined;
     }>>>;
 }, "strip", z.ZodTypeAny, {
-    type?: "mcq" | "coding" | undefined;
+    type?: "mcq" | "fill_blank" | "coding" | undefined;
     title?: string | undefined;
     contestId?: string | undefined;
     order?: number | undefined;
@@ -593,12 +668,20 @@ export declare const updateQuestionSchema: z.ZodObject<{
     statement?: string | undefined;
     marks?: number | undefined;
     negativeMarks?: number | undefined;
+    includeInRandomPool?: boolean | undefined;
     isMultiSelect?: boolean | undefined;
     mcqOptions?: {
         id: string;
         text: string;
         isCorrect: boolean;
     }[] | undefined;
+    fillBlankConfig?: {
+        promptImageUrl: string;
+        acceptedAnswers: string[];
+        caseSensitive: boolean;
+        trimWhitespace: boolean;
+        placeholder: string;
+    } | undefined;
     codingConfig?: {
         inputFormat: string;
         outputFormat: string;
@@ -629,7 +712,7 @@ export declare const updateQuestionSchema: z.ZodObject<{
         }[];
     } | undefined;
 }, {
-    type?: "mcq" | "coding" | undefined;
+    type?: "mcq" | "fill_blank" | "coding" | undefined;
     title?: string | undefined;
     contestId?: string | undefined;
     order?: number | undefined;
@@ -638,12 +721,20 @@ export declare const updateQuestionSchema: z.ZodObject<{
     statement?: string | undefined;
     marks?: number | undefined;
     negativeMarks?: number | undefined;
+    includeInRandomPool?: boolean | undefined;
     isMultiSelect?: boolean | undefined;
     mcqOptions?: {
         id: string;
         text: string;
         isCorrect?: boolean | undefined;
     }[] | undefined;
+    fillBlankConfig?: {
+        promptImageUrl?: string | undefined;
+        acceptedAnswers?: string[] | undefined;
+        caseSensitive?: boolean | undefined;
+        trimWhitespace?: boolean | undefined;
+        placeholder?: string | undefined;
+    } | undefined;
     codingConfig?: {
         inputFormat?: string | undefined;
         outputFormat?: string | undefined;
@@ -681,12 +772,13 @@ export declare const bulkImportQuestionsSchema: z.ZodObject<{
         contestId: z.ZodDefault<z.ZodOptional<z.ZodString>>;
         sectionId: z.ZodDefault<z.ZodOptional<z.ZodString>>;
         sourceQuestionId: z.ZodOptional<z.ZodString>;
-        type: z.ZodEnum<["mcq", "coding"]>;
+        type: z.ZodEnum<["mcq", "fill_blank", "coding"]>;
         title: z.ZodString;
         statement: z.ZodString;
         marks: z.ZodDefault<z.ZodNumber>;
         negativeMarks: z.ZodDefault<z.ZodNumber>;
         order: z.ZodDefault<z.ZodNumber>;
+        includeInRandomPool: z.ZodOptional<z.ZodBoolean>;
         isMultiSelect: z.ZodDefault<z.ZodOptional<z.ZodBoolean>>;
         mcqOptions: z.ZodDefault<z.ZodOptional<z.ZodArray<z.ZodObject<{
             id: z.ZodString;
@@ -701,6 +793,25 @@ export declare const bulkImportQuestionsSchema: z.ZodObject<{
             text: string;
             isCorrect?: boolean | undefined;
         }>, "many">>>;
+        fillBlankConfig: z.ZodOptional<z.ZodObject<{
+            promptImageUrl: z.ZodDefault<z.ZodOptional<z.ZodString>>;
+            acceptedAnswers: z.ZodDefault<z.ZodArray<z.ZodString, "many">>;
+            caseSensitive: z.ZodDefault<z.ZodBoolean>;
+            trimWhitespace: z.ZodDefault<z.ZodBoolean>;
+            placeholder: z.ZodDefault<z.ZodOptional<z.ZodString>>;
+        }, "strip", z.ZodTypeAny, {
+            promptImageUrl: string;
+            acceptedAnswers: string[];
+            caseSensitive: boolean;
+            trimWhitespace: boolean;
+            placeholder: string;
+        }, {
+            promptImageUrl?: string | undefined;
+            acceptedAnswers?: string[] | undefined;
+            caseSensitive?: boolean | undefined;
+            trimWhitespace?: boolean | undefined;
+            placeholder?: string | undefined;
+        }>>;
         codingConfig: z.ZodOptional<z.ZodObject<{
             inputFormat: z.ZodDefault<z.ZodOptional<z.ZodString>>;
             outputFormat: z.ZodDefault<z.ZodOptional<z.ZodString>>;
@@ -821,7 +932,7 @@ export declare const bulkImportQuestionsSchema: z.ZodObject<{
             }[] | undefined;
         }>>;
     }, "contestId" | "sectionId">, "strip", z.ZodTypeAny, {
-        type: "mcq" | "coding";
+        type: "mcq" | "fill_blank" | "coding";
         title: string;
         order: number;
         statement: string;
@@ -834,6 +945,14 @@ export declare const bulkImportQuestionsSchema: z.ZodObject<{
             isCorrect: boolean;
         }[];
         sourceQuestionId?: string | undefined;
+        includeInRandomPool?: boolean | undefined;
+        fillBlankConfig?: {
+            promptImageUrl: string;
+            acceptedAnswers: string[];
+            caseSensitive: boolean;
+            trimWhitespace: boolean;
+            placeholder: string;
+        } | undefined;
         codingConfig?: {
             inputFormat: string;
             outputFormat: string;
@@ -864,19 +983,27 @@ export declare const bulkImportQuestionsSchema: z.ZodObject<{
             }[];
         } | undefined;
     }, {
-        type: "mcq" | "coding";
+        type: "mcq" | "fill_blank" | "coding";
         title: string;
         statement: string;
         order?: number | undefined;
         sourceQuestionId?: string | undefined;
         marks?: number | undefined;
         negativeMarks?: number | undefined;
+        includeInRandomPool?: boolean | undefined;
         isMultiSelect?: boolean | undefined;
         mcqOptions?: {
             id: string;
             text: string;
             isCorrect?: boolean | undefined;
         }[] | undefined;
+        fillBlankConfig?: {
+            promptImageUrl?: string | undefined;
+            acceptedAnswers?: string[] | undefined;
+            caseSensitive?: boolean | undefined;
+            trimWhitespace?: boolean | undefined;
+            placeholder?: string | undefined;
+        } | undefined;
         codingConfig?: {
             inputFormat?: string | undefined;
             outputFormat?: string | undefined;
@@ -911,7 +1038,7 @@ export declare const bulkImportQuestionsSchema: z.ZodObject<{
     contestId: string;
     sectionId: string;
     questions: {
-        type: "mcq" | "coding";
+        type: "mcq" | "fill_blank" | "coding";
         title: string;
         order: number;
         statement: string;
@@ -924,6 +1051,14 @@ export declare const bulkImportQuestionsSchema: z.ZodObject<{
             isCorrect: boolean;
         }[];
         sourceQuestionId?: string | undefined;
+        includeInRandomPool?: boolean | undefined;
+        fillBlankConfig?: {
+            promptImageUrl: string;
+            acceptedAnswers: string[];
+            caseSensitive: boolean;
+            trimWhitespace: boolean;
+            placeholder: string;
+        } | undefined;
         codingConfig?: {
             inputFormat: string;
             outputFormat: string;
@@ -958,19 +1093,27 @@ export declare const bulkImportQuestionsSchema: z.ZodObject<{
     contestId: string;
     sectionId: string;
     questions: {
-        type: "mcq" | "coding";
+        type: "mcq" | "fill_blank" | "coding";
         title: string;
         statement: string;
         order?: number | undefined;
         sourceQuestionId?: string | undefined;
         marks?: number | undefined;
         negativeMarks?: number | undefined;
+        includeInRandomPool?: boolean | undefined;
         isMultiSelect?: boolean | undefined;
         mcqOptions?: {
             id: string;
             text: string;
             isCorrect?: boolean | undefined;
         }[] | undefined;
+        fillBlankConfig?: {
+            promptImageUrl?: string | undefined;
+            acceptedAnswers?: string[] | undefined;
+            caseSensitive?: boolean | undefined;
+            trimWhitespace?: boolean | undefined;
+            placeholder?: string | undefined;
+        } | undefined;
         codingConfig?: {
             inputFormat?: string | undefined;
             outputFormat?: string | undefined;

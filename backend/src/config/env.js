@@ -44,6 +44,11 @@ const envSchema = z.object({
   AUTH_RATE_LIMIT_MAX: z.coerce.number().int().min(5).default(30),
   EXECUTION_CONCURRENCY: z.coerce.number().int().min(1).max(64).optional(),
   EXECUTION_MAX_QUEUE: z.coerce.number().int().min(10).default(2000),
+  R2_ACCOUNT_ID: z.string().optional().default(''),
+  R2_ENDPOINT: z.string().optional().default(''),
+  R2_ACCESS_KEY_ID: z.string().optional().default(''),
+  R2_SECRET_ACCESS_KEY: z.string().optional().default(''),
+  R2_BUCKET_NAME: z.string().optional().default('hackpro-proctoring'),
 });
 
 const parsed = envSchema.safeParse(process.env);

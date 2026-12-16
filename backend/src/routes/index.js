@@ -18,6 +18,7 @@ import reportsRoutes from '../modules/reports/reports.routes.js';
 import submissionsRoutes from '../modules/submissions/submissions.routes.js';
 import auditRoutes from '../modules/audit/audit.routes.js';
 import invitationsRoutes from '../modules/invitations/invitations.routes.js';
+import mediaRoutes from '../modules/media/media.routes.js';
 
 const router = Router();
 
@@ -40,5 +41,6 @@ router.use('/analytics', analyticsRoutes);
 router.use('/reports', reportsRoutes);
 router.use('/submissions', submissionsRoutes);
 router.use('/audit-logs', auditRoutes);
+router.use('/media', mediaRoutes);
 
 export default router;

@@ -1,5 +1,5 @@
 'use client';
-import { useEffect, useState } from 'react';
+import { useEffect, useState, useRef, useCallback } from 'react';
 import { useParams, useRouter } from 'next/navigation';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { contestApi } from '@/lib/api';
@@ -18,6 +18,10 @@ import {
   Info,
   CheckCircle,
   Play,
+  Camera,
+  RotateCcw,
+  ShieldCheck,
+  X,
 } from 'lucide-react';
 
 function formatDuration(minutes: number) {
@@ -41,6 +45,88 @@ export default function ContestEntryPage() {
   const { startNavigation } = useNavigation();
 
   const [currentNow, setCurrentNow] = useState<number>(Date.now());
+  const [preStartStep, setPreStartStep] = useState<'none' | 'rules' | 'camera'>('none');
+  const [rulesAccepted, setRulesAccepted] = useState(false);
+  const [capturedFace, setCapturedFace] = useState<string | null>(null);
+  const [cameraError, setCameraError] = useState<string | null>(null);
+  const [cameraReady, setCameraReady] = useState(false);
+
+  const videoRef = useRef<HTMLVideoElement | null>(null);
+  const streamRef = useRef<MediaStream | null>(null);
+
+  const stopCameraStream = useCallback(() => {
+    if (streamRef.current) {
+      streamRef.current.getTracks().forEach((track) => track.stop());
+      streamRef.current = null;
+    }
+    if (videoRef.current) {
+      videoRef.current.srcObject = null;
+    }
+    setCameraReady(false);
+  }, []);
+
+  const startCameraStream = useCallback(async () => {
+    setCameraError(null);
+    setCameraReady(false);
+    stopCameraStream();
+    try {
+      if (typeof navigator === 'undefined' || !navigator.mediaDevices?.getUserMedia) {
+        setCameraError('Camera access is not supported in this browser or non-HTTPS context.');
+        return;
+      }
+      const stream = await navigator.mediaDevices.getUserMedia({
+        video: { facingMode: 'user', width: { ideal: 640 }, height: { ideal: 480 } },
+        audio: false,
+      });
+      streamRef.current = stream;
+      if (videoRef.current) {
+        videoRef.current.srcObject = stream;
+        await videoRef.current.play().catch(() => {});
+        setCameraReady(true);
+      }
+    } catch (err: any) {
+      setCameraError(
+        err?.name === 'NotAllowedError'
+          ? 'Camera permission was denied. Please allow camera access in your browser address bar and retry.'
+          : 'Unable to access webcam. Ensure no other app is using the camera and retry.'
+      );
+    }
+  }, [stopCameraStream]);
+
+  useEffect(() => {
+    if (preStartStep === 'camera' && !capturedFace) {
+      startCameraStream();
+    } else if (preStartStep !== 'camera') {
+      stopCameraStream();
+    }
+    return () => {
+      if (preStartStep !== 'camera') {
+        stopCameraStream();
+      }
+    };
+  }, [preStartStep, capturedFace, startCameraStream, stopCameraStream]);
+
+  useEffect(() => {
+    return () => stopCameraStream();
+  }, [stopCameraStream]);
+
+  const handleCaptureFacePhoto = () => {
+    const video = videoRef.current;
+    if (!video || !video.videoWidth || !video.videoHeight) return;
+    const maxW = 400;
+    const scale = Math.min(1, maxW / video.videoWidth);
+    const w = Math.round(video.videoWidth * scale);
+    const h = Math.round(video.videoHeight * scale);
+    const canvas = document.createElement('canvas');
+    canvas.width = w;
+    canvas.height = h;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return;
+    ctx.drawImage(video, 0, 0, w, h);
+    const dataUrl = canvas.toDataURL('image/jpeg', 0.8);
+    setCapturedFace(dataUrl);
+    stopCameraStream();
+  };
 
   // 1-second live ticker for dynamic wall-clock updates
   useEffect(() => {
@@ -56,10 +142,11 @@ export default function ContestEntryPage() {
     retry: false,
   });
 
-  // Real-time WebSocket listener for immediate instant status changes
+  // Real-time WebSocket listener for immediate instant status & duration changes
   useEffect(() => {
     if (!id) return;
     const socket = getSocket();
+    if (!socket.connected) socket.connect();
     socket.emit('join:contest', { contestId: id });
     const handleStatusChange = (data: any) => {
       if (!data || !data.contestId || data.contestId === id) {
@@ -68,8 +155,12 @@ export default function ContestEntryPage() {
       }
     };
     socket.on('contest:status-changed', handleStatusChange);
+    socket.on('contest:settings-changed', handleStatusChange);
+    socket.on('timer:sync', handleStatusChange);
     return () => {
       socket.off('contest:status-changed', handleStatusChange);
+      socket.off('contest:settings-changed', handleStatusChange);
+      socket.off('timer:sync', handleStatusChange);
     };
   }, [id, queryClient]);
 
@@ -98,11 +189,16 @@ export default function ContestEntryPage() {
   }, [contestData, attemptData, id, router, startNavigation]);
 
   const startMutation = useMutation({
-    mutationFn: () => {
+    mutationFn: async () => {
+      stopCameraStream();
       startNavigation('Initializing assessment environment...');
-      return contestApi.startAttempt(id);
+      return contestApi.startAttempt(id, {
+        rulesAccepted,
+        baselineFaceDataUrl: capturedFace || undefined,
+      });
     },
     onSuccess: () => {
+      stopCameraStream();
       startNavigation('Launching test interface...');
       router.push(`/contest/${id}/attempt`);
     },
@@ -119,6 +215,13 @@ export default function ContestEntryPage() {
     durationMinutes?: number;
     totalMarks?: number;
     description?: string;
+    instructions?: string;
+    enableMcq?: boolean;
+    enableFillBlank?: boolean;
+    enableCoding?: boolean;
+    mcqQuestionsPerParticipant?: number;
+    fillBlankQuestionsPerParticipant?: number;
+    questionsPerParticipant?: number;
     activationMode?: 'scheduled' | 'manual';
     isTurnedOff?: boolean;
     computedStatus?: string;
@@ -240,10 +343,10 @@ export default function ContestEntryPage() {
                 <span className="text-xs font-medium">Starts</span>
               </div>
               <div className="text-xs font-semibold text-slate-800">
-                {start ? start.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : '—'}
+                {isManual ? 'Manual Control' : (start ? start.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : '—')}
               </div>
               <div className="text-[10px] text-slate-600">
-                {start ? start.toLocaleDateString() : ''}
+                {isManual ? 'Starts when you click Start' : (start ? start.toLocaleDateString() : '')}
               </div>
             </div>
 
@@ -253,10 +356,10 @@ export default function ContestEntryPage() {
                 <span className="text-xs font-medium">Ends</span>
               </div>
               <div className="text-xs font-semibold text-slate-800">
-                {end ? end.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : '—'}
+                {isManual ? (contest?.durationMinutes ? `${formatDuration(contest.durationMinutes)} timer` : 'Admin Controlled') : (end ? end.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : '—')}
               </div>
               <div className="text-[10px] text-slate-600">
-                {end ? end.toLocaleDateString() : ''}
+                {isManual ? 'Auto-submits on expiry' : (end ? end.toLocaleDateString() : '')}
               </div>
             </div>
           </div>
@@ -340,8 +443,12 @@ export default function ContestEntryPage() {
           {isLive ? (
             <Button
               size="lg"
-              onClick={() => startMutation.mutate()}
-              loading={startMutation.isPending}
+              onClick={() => {
+                setRulesAccepted(false);
+                setCapturedFace(null);
+                setCameraError(null);
+                setPreStartStep('rules');
+              }}
               className="px-10 py-3.5 text-sm font-semibold rounded-2xl shadow-md hover:shadow-xl hover:shadow-[#3760F8]/25"
               leftIcon={<Play className="w-4 h-4 fill-white" />}
             >
@@ -403,6 +510,217 @@ export default function ContestEntryPage() {
           )}
         </div>
       </main>
+
+      {/* Pre-Start Gate Modal: Step 1 (Rules & Regulations) -> Step 2 (Face Image Capture) */}
+      {preStartStep !== 'none' && (
+        <div className="fixed inset-0 z-50 bg-slate-900/75 backdrop-blur-sm flex items-center justify-center p-4">
+          <div className="bg-white rounded-3xl border border-slate-200 max-w-xl w-full shadow-2xl overflow-hidden flex flex-col max-h-[92vh]">
+            <div className="px-6 py-4 border-b border-slate-100 bg-slate-50/80 flex items-center justify-between">
+              <div className="flex items-center gap-2.5">
+                <div className="w-8 h-8 rounded-xl bg-[#EEF2FF] text-[#3760F8] flex items-center justify-center">
+                  {preStartStep === 'rules' ? <ShieldCheck className="w-4 h-4" /> : <Camera className="w-4 h-4" />}
+                </div>
+                <div>
+                  <span className="text-[10px] font-bold uppercase tracking-wider text-[#3760F8] block">
+                    {preStartStep === 'rules' ? 'Step 1 of 2 • Pre-Exam Agreement' : 'Step 2 of 2 • Identity & Face Verification'}
+                  </span>
+                  <h3 className="text-sm font-extrabold text-slate-900">
+                    {preStartStep === 'rules' ? 'Rules & Regulations' : 'Capture Candidate Face Photo'}
+                  </h3>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  stopCameraStream();
+                  setPreStartStep('none');
+                }}
+                className="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-200/60 transition-colors"
+                title="Close"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="p-6 overflow-y-auto space-y-4">
+              {preStartStep === 'rules' ? (
+                <>
+                  <div className="bg-blue-50/70 border border-blue-200/70 rounded-2xl p-4 space-y-2">
+                    <p className="text-xs font-bold text-slate-900">Assessment Sections Progression</p>
+                    <div className="flex items-center gap-2 flex-wrap text-[11px] font-semibold">
+                      {contest.enableMcq && (
+                        <span className="px-2.5 py-1 rounded-lg bg-white border border-purple-200 text-purple-700">
+                          1. MCQ ({contest.mcqQuestionsPerParticipant || 'Pool'})
+                        </span>
+                      )}
+                      {contest.enableFillBlank && (
+                        <span className="px-2.5 py-1 rounded-lg bg-white border border-amber-200 text-amber-800">
+                          {contest.enableMcq ? '2' : '1'}. Fill in the Blanks ({contest.fillBlankQuestionsPerParticipant || 'Pool'})
+                        </span>
+                      )}
+                      {contest.enableCoding !== false && (
+                        <span className="px-2.5 py-1 rounded-lg bg-white border border-blue-200 text-[#3760F8]">
+                          {[contest.enableMcq, contest.enableFillBlank].filter(Boolean).length + 1}. Coding ({contest.questionsPerParticipant ?? 2})
+                        </span>
+                      )}
+                    </div>
+                  </div>
+
+                  {contest.instructions && (
+                    <div className="bg-slate-50 border border-slate-200 rounded-2xl p-4 text-xs text-slate-700 whitespace-pre-wrap leading-relaxed">
+                      <span className="font-bold text-slate-900 block mb-1">Contest Instructions:</span>
+                      {contest.instructions}
+                    </div>
+                  )}
+
+                  <ul className="space-y-2.5 text-xs text-slate-700 leading-relaxed">
+                    <li className="flex items-start gap-2.5">
+                      <CheckCircle className="w-4 h-4 text-emerald-500 shrink-0 mt-0.5" />
+                      <span>Keep your webcam centered on your face and stay in a quiet environment throughout the exam.</span>
+                    </li>
+                    <li className="flex items-start gap-2.5">
+                      <CheckCircle className="w-4 h-4 text-emerald-500 shrink-0 mt-0.5" />
+                      <span>Do not switch tabs, exit fullscreen mode, copy/paste, or use mobile phones or secondary devices.</span>
+                    </li>
+                    <li className="flex items-start gap-2.5">
+                      <CheckCircle className="w-4 h-4 text-emerald-500 shrink-0 mt-0.5" />
+                      <span>Your timer begins right after Face Verification and automatically submits your answers when time expires.</span>
+                    </li>
+                    <li className="flex items-start gap-2.5">
+                      <CheckCircle className="w-4 h-4 text-emerald-500 shrink-0 mt-0.5" />
+                      <span>Only one active browser session per candidate is permitted.</span>
+                    </li>
+                  </ul>
+
+                  <label className="flex items-start gap-3 p-3.5 rounded-2xl border border-slate-200 bg-slate-50/70 cursor-pointer hover:border-[#3760F8]/50 transition-colors">
+                    <input
+                      type="checkbox"
+                      checked={rulesAccepted}
+                      onChange={(e) => setRulesAccepted(e.target.checked)}
+                      className="w-4 h-4 mt-0.5 accent-[#3760F8] rounded cursor-pointer shrink-0"
+                    />
+                    <span className="text-xs font-semibold text-slate-800">
+                      I have read and agree to abide by all Assessment Rules, Proctoring Policies, and Code of Conduct.
+                    </span>
+                  </label>
+                </>
+              ) : (
+                <>
+                  <p className="text-xs text-slate-600 leading-relaxed">
+                    Look straight into your camera with good lighting and capture a clear photo of your face. This reference photo is attached to your assessment verification report.
+                  </p>
+
+                  {cameraError ? (
+                    <div className="bg-rose-50 border border-rose-200 rounded-2xl p-5 text-center space-y-3">
+                      <ShieldAlert className="w-8 h-8 text-rose-600 mx-auto" />
+                      <p className="text-xs font-semibold text-rose-800">{cameraError}</p>
+                      <Button size="sm" variant="outline" onClick={startCameraStream}>
+                        Retry Camera Access
+                      </Button>
+                    </div>
+                  ) : capturedFace ? (
+                    <div className="space-y-3 text-center">
+                      <div className="relative rounded-2xl overflow-hidden border-2 border-emerald-400 bg-slate-900 max-w-sm mx-auto aspect-video flex items-center justify-center">
+                        <img src={capturedFace} alt="Captured candidate face" className="w-full h-full object-cover" />
+                        <span className="absolute bottom-2 right-2 bg-emerald-600 text-white text-[10px] font-bold px-2.5 py-0.5 rounded-full shadow-xs">
+                          Face Captured
+                        </span>
+                      </div>
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        onClick={() => setCapturedFace(null)}
+                        leftIcon={<RotateCcw className="w-3.5 h-3.5" />}
+                      >
+                        Retake Photo
+                      </Button>
+                    </div>
+                  ) : (
+                    <div className="space-y-3 text-center">
+                      <div className="relative rounded-2xl overflow-hidden border-2 border-slate-300 bg-slate-900 max-w-sm mx-auto aspect-video flex items-center justify-center">
+                        <video
+                          ref={videoRef}
+                          autoPlay
+                          playsInline
+                          muted
+                          className="w-full h-full object-cover scale-x-[-1]"
+                        />
+                        {/* Subtle face guide oval */}
+                        <div className="pointer-events-none absolute inset-0 flex items-center justify-center">
+                          <div className="w-32 h-40 rounded-full border-2 border-dashed border-white/75 shadow-[0_0_0_9999px_rgba(15,23,42,0.28)]" />
+                        </div>
+                      </div>
+                      <Button
+                        size="md"
+                        onClick={handleCaptureFacePhoto}
+                        disabled={!cameraReady}
+                        leftIcon={<Camera className="w-4 h-4" />}
+                      >
+                        {cameraReady ? 'Capture Face Photo' : 'Starting Camera...'}
+                      </Button>
+                    </div>
+                  )}
+
+                  {startMutation.isError && (
+                    <div className="flex items-center gap-2 px-4 py-2.5 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs font-medium">
+                      <ShieldAlert className="w-4 h-4 shrink-0 text-rose-600" />
+                      <span>
+                        {(startMutation.error as any)?.response?.data?.error?.message ||
+                          (startMutation.error as any)?.response?.data?.message ||
+                          (startMutation.error as any)?.message ||
+                          'Failed to start assessment.'}
+                      </span>
+                    </div>
+                  )}
+                </>
+              )}
+            </div>
+
+            <div className="px-6 py-4 border-t border-slate-100 bg-slate-50/70 flex items-center justify-between gap-3">
+              {preStartStep === 'rules' ? (
+                <>
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={() => setPreStartStep('none')}
+                  >
+                    Cancel
+                  </Button>
+                  <Button
+                    size="sm"
+                    disabled={!rulesAccepted}
+                    onClick={() => setPreStartStep('camera')}
+                  >
+                    Proceed to Face Capture &rarr;
+                  </Button>
+                </>
+              ) : (
+                <>
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={() => {
+                      stopCameraStream();
+                      setPreStartStep('rules');
+                    }}
+                  >
+                    &larr; Back to Rules
+                  </Button>
+                  <Button
+                    size="sm"
+                    disabled={!capturedFace || startMutation.isPending}
+                    loading={startMutation.isPending}
+                    onClick={() => startMutation.mutate()}
+                    leftIcon={<Play className="w-3.5 h-3.5 fill-white" />}
+                  >
+                    Begin Assessment
+                  </Button>
+                </>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

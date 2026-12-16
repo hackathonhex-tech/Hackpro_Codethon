@@ -239,6 +239,14 @@ export const proctoringApi = {
     const res = await apiClient.get(`/proctor/attempt/${attemptId}`);
     return res.data.data;
   },
+  getContestReports: async (contestId: string) => {
+    const res = await apiClient.get(`/proctor/reports/${contestId}`);
+    return res.data.data;
+  },
+  getCandidateReport: async (contestId: string, attemptOrUserId: string) => {
+    const res = await apiClient.get(`/proctor/report/${contestId}/${attemptOrUserId}`);
+    return res.data.data;
+  },
 };
 
 export const leaderboardApi = {
@@ -334,5 +342,21 @@ export const auditLogsApi = {
   list: async (limit = 100) => {
     const res = await apiClient.get('/audit-logs', { params: { limit } });
     return res.data.data;
+  },
+};
+
+export function resolveMediaUrl(url?: string | null): string {
+  if (!url) return '';
+  if (url.startsWith('http://') || url.startsWith('https://') || url.startsWith('data:')) {
+    return url;
+  }
+  const base = (process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:5000/api/v1').replace(/\/api(\/v1)?\/?$/, '');
+  return `${base}${url.startsWith('/') ? '' : '/'}${url}`;
+}
+
+export const mediaApi = {
+  upload: async (dataUrl: string, filename = 'question-image.png', purpose = 'question_image') => {
+    const res = await apiClient.post('/media/upload', { dataUrl, filename, purpose });
+    return res.data.data as { id: string; url: string; contentType: string; byteLength: number };
   },
 };

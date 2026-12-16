@@ -1,0 +1,273 @@
+'use client';
+
+import { useState, useMemo, useEffect } from 'react';
+import { useSearchParams, useRouter } from 'next/navigation';
+import { useQuery } from '@tanstack/react-query';
+import { proctoringApi, resolveMediaUrl } from '@/lib/api';
+import { Spinner } from '@/components/ui/Spinner';
+import { Input } from '@/components/ui/Input';
+import { Badge } from '@/components/ui/Badge';
+import { Button } from '@/components/ui/Button';
+import { ContestCandidateReportView } from './ContestCandidateReportView';
+import {
+  FileBarChart2,
+  RefreshCw,
+  Eye,
+  ShieldCheck,
+  Clock,
+} from 'lucide-react';
+
+export function ContestReportsTab({ contestId }: { contestId: string }) {
+  const router = useRouter();
+  const searchParams = useSearchParams();
+  const urlCandidate = searchParams.get('candidate') || '';
+
+  const [selectedCandidateId, setSelectedCandidateId] = useState<string>(urlCandidate);
+  const [search, setSearch] = useState('');
+  const [riskFilter, setRiskFilter] = useState<'all' | 'High' | 'Medium' | 'Low'>('all');
+
+  useEffect(() => {
+    setSelectedCandidateId(urlCandidate);
+  }, [urlCandidate]);
+
+  const openReport = (candidateAttemptId: string) => {
+    setSelectedCandidateId(candidateAttemptId);
+    router.replace(`/contests/${contestId}?tab=reports&candidate=${candidateAttemptId}`, { scroll: false });
+  };
+
+  const closeReport = () => {
+    setSelectedCandidateId('');
+    router.replace(`/contests/${contestId}?tab=reports`, { scroll: false });
+  };
+
+  const { data, isLoading, refetch, isFetching } = useQuery({
+    queryKey: ['contest-candidate-reports', contestId],
+    queryFn: () => proctoringApi.getContestReports(contestId),
+  });
+
+  const reports: any[] = useMemo(() => {
+    return Array.isArray((data as any)?.reports) ? (data as any).reports : [];
+  }, [data]);
+
+  const filtered = useMemo(() => {
+    return reports.filter((r) => {
+      if (riskFilter !== 'all' && r.violationRating !== riskFilter) return false;
+      if (search.trim()) {
+        const s = search.trim().toLowerCase();
+        const match =
+          String(r.name || '').toLowerCase().includes(s) ||
+          String(r.rollNumber || '').toLowerCase().includes(s) ||
+          String(r.email || '').toLowerCase().includes(s);
+        if (!match) return false;
+      }
+      return true;
+    });
+  }, [reports, riskFilter, search]);
+
+  if (selectedCandidateId) {
+    return (
+      <ContestCandidateReportView
+        contestId={contestId}
+        attemptId={selectedCandidateId}
+        onBack={closeReport}
+      />
+    );
+  }
+
+  return (
+    <div className="space-y-5">
+      {/* Header Toolbar */}
+      <div className="bg-white p-5 rounded-2xl border border-slate-200/80 shadow-xs flex flex-col md:flex-row md:items-center justify-between gap-4">
+        <div>
+          <h2 className="text-lg font-bold text-slate-900 tracking-tight flex items-center gap-2">
+            <FileBarChart2 className="w-5 h-5 text-[#3760F8]" />
+            <span>Candidate Assessment &amp; AI Proctoring Reports</span>
+          </h2>
+          <p className="text-xs text-slate-500 mt-0.5">
+            Preview High / Medium / Low proctoring flags and captured frames, or open a full downloadable PDF report for any candidate.
+          </p>
+        </div>
+
+        <div className="flex items-center gap-2.5 flex-wrap">
+          <div className="flex items-center bg-slate-100 p-1 rounded-xl border border-slate-200 text-xs font-bold">
+            {(['all', 'High', 'Medium', 'Low'] as const).map((tier) => (
+              <button
+                key={tier}
+                type="button"
+                onClick={() => setRiskFilter(tier)}
+                className={`px-3 py-1 rounded-lg transition-all cursor-pointer ${
+                  riskFilter === tier
+                    ? 'bg-white text-[#3760F8] shadow-2xs'
+                    : 'text-slate-600 hover:text-slate-900'
+                }`}
+              >
+                {tier === 'all' ? `All (${reports.length})` : `${tier} Risk`}
+              </button>
+            ))}
+          </div>
+
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={() => refetch()}
+            leftIcon={<RefreshCw className={`w-3.5 h-3.5 text-slate-500 ${isFetching ? 'animate-spin' : ''}`} />}
+          >
+            Refresh
+          </Button>
+        </div>
+      </div>
+
+      {/* Search Bar */}
+      <div className="max-w-sm">
+        <Input
+          placeholder="Search candidate name, ID, or email..."
+          value={search}
+          onChange={(e) => setSearch(e.target.value)}
+        />
+      </div>
+
+      {isLoading ? (
+        <div className="flex justify-center py-20">
+          <Spinner size="lg" />
+        </div>
+      ) : filtered.length === 0 ? (
+        <div className="bg-white rounded-2xl border border-slate-200/80 p-12 text-center shadow-xs space-y-2">
+          <ShieldCheck className="w-10 h-10 text-emerald-500 mx-auto" />
+          <p className="text-sm font-bold text-slate-800">No Candidate Reports Matching Filter</p>
+          <p className="text-xs text-slate-500">
+            Reports appear here as soon as candidates start or submit their assessment.
+          </p>
+        </div>
+      ) : (
+        <div className="overflow-hidden rounded-2xl border border-slate-200/80 bg-white shadow-xs">
+          <div className="overflow-x-auto">
+            <table className="min-w-full divide-y divide-slate-200/80">
+              <thead className="bg-slate-50/80">
+                <tr>
+                  {[
+                    'Candidate',
+                    'Overall Score',
+                    'Violation Scale',
+                    'High / Med / Low',
+                    'Captured Snapshots Preview',
+                    'Action',
+                  ].map((h) => (
+                    <th key={h} className="px-5 py-3.5 text-left text-[11px] font-semibold text-slate-500 uppercase tracking-wider">
+                      {h}
+                    </th>
+                  ))}
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100 bg-white">
+                {filtered.map((row) => (
+                  <tr key={row.attemptId} className="hover:bg-slate-50/70 transition-colors">
+                    <td className="px-5 py-3.5">
+                      <div className="flex items-center gap-3">
+                        {row.baselineFaceUrl ? (
+                          <img
+                            src={resolveMediaUrl(row.baselineFaceUrl)}
+                            alt={row.name}
+                            className="w-10 h-10 rounded-xl object-cover border border-slate-200 shrink-0"
+                          />
+                        ) : (
+                          <div className="w-10 h-10 rounded-xl bg-[#EEF2FF] text-[#3760F8] font-bold text-xs flex items-center justify-center shrink-0">
+                            {String(row.name || 'C')[0]?.toUpperCase()}
+                          </div>
+                        )}
+                        <div className="min-w-0">
+                          <p className="text-xs font-bold text-slate-900 truncate">{row.name}</p>
+                          <p className="text-[11px] text-slate-500 font-mono">
+                            ID: {row.rollNumber || '—'}
+                          </p>
+                        </div>
+                      </div>
+                    </td>
+
+                    <td className="px-5 py-3.5">
+                      <div className="space-y-0.5">
+                        <span className="text-xs font-extrabold font-mono text-[#3760F8]">
+                          {row.totalScore} / {row.maxScore} ({row.overallPct}%)
+                        </span>
+                        <div className="text-[10px] font-semibold text-slate-500">{row.overallBand}</div>
+                      </div>
+                    </td>
+
+                    <td className="px-5 py-3.5">
+                      <div className="flex items-center gap-2">
+                        <Badge
+                          color={
+                            row.violationRating === 'High'
+                              ? 'red'
+                              : row.violationRating === 'Medium'
+                                ? 'yellow'
+                                : 'green'
+                          }
+                          dot
+                        >
+                          {row.violationRating} ({row.violationScale}/5)
+                        </Badge>
+                      </div>
+                    </td>
+
+                    <td className="px-5 py-3.5">
+                      <div className="flex items-center gap-1.5 text-[10px] font-mono font-bold">
+                        <span className="px-1.5 py-0.5 rounded bg-rose-50 text-rose-700 border border-rose-200">
+                          H:{row.severityCounts?.high ?? 0}
+                        </span>
+                        <span className="px-1.5 py-0.5 rounded bg-amber-50 text-amber-800 border border-amber-200">
+                          M:{row.severityCounts?.medium ?? 0}
+                        </span>
+                        <span className="px-1.5 py-0.5 rounded bg-slate-100 text-slate-600 border border-slate-200">
+                          L:{row.severityCounts?.low ?? 0}
+                        </span>
+                      </div>
+                    </td>
+
+                    <td className="px-5 py-3.5">
+                      {row.latestSnapshots && row.latestSnapshots.length > 0 ? (
+                        <div className="flex items-center gap-1.5">
+                          {row.latestSnapshots.map((snap: any) => (
+                            <button
+                              key={snap.id}
+                              type="button"
+                              onClick={() => openReport(row.attemptId)}
+                              title={`${snap.label} — click to open full report`}
+                              className={`rounded-md overflow-hidden border-2 w-10 h-7 shrink-0 cursor-pointer ${
+                                snap.severity === 'high' ? 'border-rose-500' : 'border-amber-400'
+                              }`}
+                            >
+                              <img
+                                src={resolveMediaUrl(snap.url)}
+                                alt={snap.label}
+                                className="w-full h-full object-cover"
+                              />
+                            </button>
+                          ))}
+                        </div>
+                      ) : (
+                        <span className="text-[11px] text-slate-400 inline-flex items-center gap-1">
+                          <Clock className="w-3 h-3" /> Clean
+                        </span>
+                      )}
+                    </td>
+
+                    <td className="px-5 py-3.5">
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        onClick={() => openReport(row.attemptId)}
+                        leftIcon={<Eye className="w-3.5 h-3.5 text-[#3760F8]" />}
+                      >
+                        View Report
+                      </Button>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}

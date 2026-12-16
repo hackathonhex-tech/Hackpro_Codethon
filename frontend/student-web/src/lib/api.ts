@@ -1,5 +1,14 @@
 import apiClient from './apiClient';
 
+export function resolveMediaUrl(url?: string | null): string {
+  if (!url) return '';
+  if (url.startsWith('http://') || url.startsWith('https://') || url.startsWith('data:')) {
+    return url;
+  }
+  const base = (process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:5000/api/v1').replace(/\/api(\/v1)?\/?$/, '');
+  return `${base}${url.startsWith('/') ? '' : '/'}${url}`;
+}
+
 export const authApi = {
   login: async (identifier: string, password: string) => {
     const res = await apiClient.post('/auth/login', { identifier, password });
@@ -47,8 +56,11 @@ export const contestApi = {
     return res.data.data;
   },
 
-  startAttempt: async (contestId: string) => {
-    const res = await apiClient.post(`/student/contests/${contestId}/start`);
+  startAttempt: async (
+    contestId: string,
+    payload?: { rulesAccepted?: boolean; baselineFaceDataUrl?: string; baselineFaceUrl?: string }
+  ) => {
+    const res = await apiClient.post(`/student/contests/${contestId}/start`, payload || {});
     return res.data.data;
   },
 
@@ -62,6 +74,7 @@ export const contestApi = {
     payload: {
       questionId: string;
       selectedOptions?: string[];
+      textAnswer?: string;
       isMarkedForReview?: boolean;
       draftCode?: string;
       language?: string;
@@ -87,9 +100,9 @@ export const contestApi = {
     return res.data.data;
   },
 
-  finishAttempt: async (contestId: string) => {
+  finishAttempt: async (contestId: string, reason: string = 'user_submit') => {
     const res = await apiClient.post(`/student/contests/${contestId}/finish`, {
-      reason: 'user_submit',
+      reason,
     });
     return res.data.data;
   },
@@ -103,10 +116,78 @@ export const leaderboardApi = {
 };
 
 export const proctorApi = {
+  getUploadUrl: async (payload: {
+    contestId: string;
+    attemptId?: string;
+    kind: 'baseline_face' | 'snapshot' | 'video_clip';
+    contentType: string;
+  }) => {
+    const res = await apiClient.post('/proctor/upload-url', payload);
+    return res.data.data as {
+      mode: 'r2' | 'local_media';
+      uploadUrl: string;
+      key: string | null;
+      bucket?: string;
+    };
+  },
+
+  uploadMediaBlob: async (params: {
+    contestId: string;
+    attemptId?: string;
+    kind: 'baseline_face' | 'snapshot' | 'video_clip';
+    blob: Blob;
+    contentType: string;
+    filename?: string;
+  }): Promise<{ key?: string; url?: string }> => {
+    try {
+      const presigned = await proctorApi.getUploadUrl({
+        contestId: params.contestId,
+        attemptId: params.attemptId,
+        kind: params.kind,
+        contentType: params.contentType,
+      });
+
+      if (presigned.mode === 'r2' && presigned.uploadUrl && presigned.key) {
+        const putRes = await fetch(presigned.uploadUrl, {
+          method: 'PUT',
+          headers: { 'Content-Type': params.contentType },
+          body: params.blob,
+        });
+        if (putRes.ok) {
+          return { key: presigned.key };
+        }
+      }
+    } catch {
+      // Fallback below for image snapshots when direct-to-R2 PUT is unavailable
+    }
+
+    if (params.contentType.startsWith('image/') && params.blob.size <= 2.4 * 1024 * 1024) {
+      const dataUrl = await new Promise<string>((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => resolve(String(reader.result || ''));
+        reader.onerror = () => reject(new Error('Blob read failed'));
+        reader.readAsDataURL(params.blob);
+      });
+      const res = await apiClient.post('/media/upload', {
+        dataUrl,
+        filename: params.filename || 'evidence.webp',
+        purpose: params.kind,
+      });
+      return { url: res.data.data?.url };
+    }
+
+    return {};
+  },
+
   logEvent: async (payload: {
     contestId: string;
-    attemptId: string;
+    attemptId?: string;
     type: string;
+    severity?: 'low' | 'medium' | 'high';
+    evidenceKey?: string;
+    evidenceUrl?: string;
+    clipKey?: string;
+    clipUrl?: string;
     details?: Record<string, any>;
   }) => {
     const res = await apiClient.post('/proctor/events', payload);

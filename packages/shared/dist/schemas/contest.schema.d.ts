@@ -9,6 +9,10 @@ export declare const proctorConfigSchema: z.ZodObject<{
     blockDevTools: z.ZodDefault<z.ZodBoolean>;
     blockPrintScreen: z.ZodDefault<z.ZodBoolean>;
     blockTextSelection: z.ZodDefault<z.ZodBoolean>;
+    enableWebcam: z.ZodOptional<z.ZodBoolean>;
+    enableAudioMonitor: z.ZodOptional<z.ZodBoolean>;
+    detectMultipleLogin: z.ZodOptional<z.ZodBoolean>;
+    recordVideoClips: z.ZodOptional<z.ZodBoolean>;
     maxViolations: z.ZodDefault<z.ZodNumber>;
     violationAction: z.ZodDefault<z.ZodEnum<["warn", "flag", "auto_submit"]>>;
 }, "strip", z.ZodTypeAny, {
@@ -23,6 +27,10 @@ export declare const proctorConfigSchema: z.ZodObject<{
     blockTextSelection: boolean;
     maxViolations: number;
     violationAction: "warn" | "flag" | "auto_submit";
+    enableWebcam?: boolean | undefined;
+    enableAudioMonitor?: boolean | undefined;
+    detectMultipleLogin?: boolean | undefined;
+    recordVideoClips?: boolean | undefined;
 }, {
     enabled?: boolean | undefined;
     detectTabSwitch?: boolean | undefined;
@@ -33,6 +41,10 @@ export declare const proctorConfigSchema: z.ZodObject<{
     blockDevTools?: boolean | undefined;
     blockPrintScreen?: boolean | undefined;
     blockTextSelection?: boolean | undefined;
+    enableWebcam?: boolean | undefined;
+    enableAudioMonitor?: boolean | undefined;
+    detectMultipleLogin?: boolean | undefined;
+    recordVideoClips?: boolean | undefined;
     maxViolations?: number | undefined;
     violationAction?: "warn" | "flag" | "auto_submit" | undefined;
 }>;
@@ -69,7 +81,16 @@ export declare const createContestSchema: z.ZodObject<{
     shuffleQuestions: z.ZodDefault<z.ZodBoolean>;
     shuffleOptions: z.ZodDefault<z.ZodBoolean>;
     randomizeQuestions: z.ZodDefault<z.ZodBoolean>;
+    enableMcq: z.ZodOptional<z.ZodBoolean>;
+    expectedMcqCount: z.ZodOptional<z.ZodNumber>;
+    mcqQuestionsPerParticipant: z.ZodOptional<z.ZodNumber>;
+    enableFillBlank: z.ZodOptional<z.ZodBoolean>;
+    expectedFillBlankCount: z.ZodOptional<z.ZodNumber>;
+    fillBlankQuestionsPerParticipant: z.ZodOptional<z.ZodNumber>;
+    enableCoding: z.ZodOptional<z.ZodBoolean>;
+    expectedCodingCount: z.ZodOptional<z.ZodNumber>;
     questionsPerParticipant: z.ZodOptional<z.ZodNumber>;
+    questionAllocationMethod: z.ZodOptional<z.ZodEnum<["round_robin", "all", "random"]>>;
     resultVisibility: z.ZodDefault<z.ZodEnum<["immediate", "after_contest", "hidden"]>>;
     codeRunCooldownSeconds: z.ZodDefault<z.ZodNumber>;
     maxCodeSubmissions: z.ZodDefault<z.ZodNumber>;
@@ -83,6 +104,10 @@ export declare const createContestSchema: z.ZodObject<{
         blockDevTools: z.ZodDefault<z.ZodBoolean>;
         blockPrintScreen: z.ZodDefault<z.ZodBoolean>;
         blockTextSelection: z.ZodDefault<z.ZodBoolean>;
+        enableWebcam: z.ZodOptional<z.ZodBoolean>;
+        enableAudioMonitor: z.ZodOptional<z.ZodBoolean>;
+        detectMultipleLogin: z.ZodOptional<z.ZodBoolean>;
+        recordVideoClips: z.ZodOptional<z.ZodBoolean>;
         maxViolations: z.ZodDefault<z.ZodNumber>;
         violationAction: z.ZodDefault<z.ZodEnum<["warn", "flag", "auto_submit"]>>;
     }, "strip", z.ZodTypeAny, {
@@ -97,6 +122,10 @@ export declare const createContestSchema: z.ZodObject<{
         blockTextSelection: boolean;
         maxViolations: number;
         violationAction: "warn" | "flag" | "auto_submit";
+        enableWebcam?: boolean | undefined;
+        enableAudioMonitor?: boolean | undefined;
+        detectMultipleLogin?: boolean | undefined;
+        recordVideoClips?: boolean | undefined;
     }, {
         enabled?: boolean | undefined;
         detectTabSwitch?: boolean | undefined;
@@ -107,6 +136,10 @@ export declare const createContestSchema: z.ZodObject<{
         blockDevTools?: boolean | undefined;
         blockPrintScreen?: boolean | undefined;
         blockTextSelection?: boolean | undefined;
+        enableWebcam?: boolean | undefined;
+        enableAudioMonitor?: boolean | undefined;
+        detectMultipleLogin?: boolean | undefined;
+        recordVideoClips?: boolean | undefined;
         maxViolations?: number | undefined;
         violationAction?: "warn" | "flag" | "auto_submit" | undefined;
     }>>;
@@ -157,6 +190,10 @@ export declare const createContestSchema: z.ZodObject<{
         blockTextSelection: boolean;
         maxViolations: number;
         violationAction: "warn" | "flag" | "auto_submit";
+        enableWebcam?: boolean | undefined;
+        enableAudioMonitor?: boolean | undefined;
+        detectMultipleLogin?: boolean | undefined;
+        recordVideoClips?: boolean | undefined;
     };
     leaderboardConfig: {
         enabled: boolean;
@@ -165,7 +202,16 @@ export declare const createContestSchema: z.ZodObject<{
         freezeMinutesBeforeEnd: number;
     };
     rubricId?: string | undefined;
+    enableMcq?: boolean | undefined;
+    expectedMcqCount?: number | undefined;
+    mcqQuestionsPerParticipant?: number | undefined;
+    enableFillBlank?: boolean | undefined;
+    expectedFillBlankCount?: number | undefined;
+    fillBlankQuestionsPerParticipant?: number | undefined;
+    enableCoding?: boolean | undefined;
+    expectedCodingCount?: number | undefined;
     questionsPerParticipant?: number | undefined;
+    questionAllocationMethod?: "round_robin" | "all" | "random" | undefined;
 }, {
     title: string;
     startTime: string;
@@ -183,7 +229,16 @@ export declare const createContestSchema: z.ZodObject<{
     shuffleQuestions?: boolean | undefined;
     shuffleOptions?: boolean | undefined;
     randomizeQuestions?: boolean | undefined;
+    enableMcq?: boolean | undefined;
+    expectedMcqCount?: number | undefined;
+    mcqQuestionsPerParticipant?: number | undefined;
+    enableFillBlank?: boolean | undefined;
+    expectedFillBlankCount?: number | undefined;
+    fillBlankQuestionsPerParticipant?: number | undefined;
+    enableCoding?: boolean | undefined;
+    expectedCodingCount?: number | undefined;
     questionsPerParticipant?: number | undefined;
+    questionAllocationMethod?: "round_robin" | "all" | "random" | undefined;
     resultVisibility?: "immediate" | "after_contest" | "hidden" | undefined;
     codeRunCooldownSeconds?: number | undefined;
     maxCodeSubmissions?: number | undefined;
@@ -197,6 +252,10 @@ export declare const createContestSchema: z.ZodObject<{
         blockDevTools?: boolean | undefined;
         blockPrintScreen?: boolean | undefined;
         blockTextSelection?: boolean | undefined;
+        enableWebcam?: boolean | undefined;
+        enableAudioMonitor?: boolean | undefined;
+        detectMultipleLogin?: boolean | undefined;
+        recordVideoClips?: boolean | undefined;
         maxViolations?: number | undefined;
         violationAction?: "warn" | "flag" | "auto_submit" | undefined;
     } | undefined;
@@ -224,7 +283,16 @@ export declare const updateContestSchema: z.ZodObject<{
     shuffleQuestions: z.ZodOptional<z.ZodDefault<z.ZodBoolean>>;
     shuffleOptions: z.ZodOptional<z.ZodDefault<z.ZodBoolean>>;
     randomizeQuestions: z.ZodOptional<z.ZodDefault<z.ZodBoolean>>;
+    enableMcq: z.ZodOptional<z.ZodOptional<z.ZodBoolean>>;
+    expectedMcqCount: z.ZodOptional<z.ZodOptional<z.ZodNumber>>;
+    mcqQuestionsPerParticipant: z.ZodOptional<z.ZodOptional<z.ZodNumber>>;
+    enableFillBlank: z.ZodOptional<z.ZodOptional<z.ZodBoolean>>;
+    expectedFillBlankCount: z.ZodOptional<z.ZodOptional<z.ZodNumber>>;
+    fillBlankQuestionsPerParticipant: z.ZodOptional<z.ZodOptional<z.ZodNumber>>;
+    enableCoding: z.ZodOptional<z.ZodOptional<z.ZodBoolean>>;
+    expectedCodingCount: z.ZodOptional<z.ZodOptional<z.ZodNumber>>;
     questionsPerParticipant: z.ZodOptional<z.ZodOptional<z.ZodNumber>>;
+    questionAllocationMethod: z.ZodOptional<z.ZodOptional<z.ZodEnum<["round_robin", "all", "random"]>>>;
     resultVisibility: z.ZodOptional<z.ZodDefault<z.ZodEnum<["immediate", "after_contest", "hidden"]>>>;
     codeRunCooldownSeconds: z.ZodOptional<z.ZodDefault<z.ZodNumber>>;
     maxCodeSubmissions: z.ZodOptional<z.ZodDefault<z.ZodNumber>>;
@@ -238,6 +306,10 @@ export declare const updateContestSchema: z.ZodObject<{
         blockDevTools: z.ZodDefault<z.ZodBoolean>;
         blockPrintScreen: z.ZodDefault<z.ZodBoolean>;
         blockTextSelection: z.ZodDefault<z.ZodBoolean>;
+        enableWebcam: z.ZodOptional<z.ZodBoolean>;
+        enableAudioMonitor: z.ZodOptional<z.ZodBoolean>;
+        detectMultipleLogin: z.ZodOptional<z.ZodBoolean>;
+        recordVideoClips: z.ZodOptional<z.ZodBoolean>;
         maxViolations: z.ZodDefault<z.ZodNumber>;
         violationAction: z.ZodDefault<z.ZodEnum<["warn", "flag", "auto_submit"]>>;
     }, "strip", z.ZodTypeAny, {
@@ -252,6 +324,10 @@ export declare const updateContestSchema: z.ZodObject<{
         blockTextSelection: boolean;
         maxViolations: number;
         violationAction: "warn" | "flag" | "auto_submit";
+        enableWebcam?: boolean | undefined;
+        enableAudioMonitor?: boolean | undefined;
+        detectMultipleLogin?: boolean | undefined;
+        recordVideoClips?: boolean | undefined;
     }, {
         enabled?: boolean | undefined;
         detectTabSwitch?: boolean | undefined;
@@ -262,6 +338,10 @@ export declare const updateContestSchema: z.ZodObject<{
         blockDevTools?: boolean | undefined;
         blockPrintScreen?: boolean | undefined;
         blockTextSelection?: boolean | undefined;
+        enableWebcam?: boolean | undefined;
+        enableAudioMonitor?: boolean | undefined;
+        detectMultipleLogin?: boolean | undefined;
+        recordVideoClips?: boolean | undefined;
         maxViolations?: number | undefined;
         violationAction?: "warn" | "flag" | "auto_submit" | undefined;
     }>>>;
@@ -298,7 +378,16 @@ export declare const updateContestSchema: z.ZodObject<{
     shuffleQuestions?: boolean | undefined;
     shuffleOptions?: boolean | undefined;
     randomizeQuestions?: boolean | undefined;
+    enableMcq?: boolean | undefined;
+    expectedMcqCount?: number | undefined;
+    mcqQuestionsPerParticipant?: number | undefined;
+    enableFillBlank?: boolean | undefined;
+    expectedFillBlankCount?: number | undefined;
+    fillBlankQuestionsPerParticipant?: number | undefined;
+    enableCoding?: boolean | undefined;
+    expectedCodingCount?: number | undefined;
     questionsPerParticipant?: number | undefined;
+    questionAllocationMethod?: "round_robin" | "all" | "random" | undefined;
     resultVisibility?: "immediate" | "after_contest" | "hidden" | undefined;
     codeRunCooldownSeconds?: number | undefined;
     maxCodeSubmissions?: number | undefined;
@@ -314,6 +403,10 @@ export declare const updateContestSchema: z.ZodObject<{
         blockTextSelection: boolean;
         maxViolations: number;
         violationAction: "warn" | "flag" | "auto_submit";
+        enableWebcam?: boolean | undefined;
+        enableAudioMonitor?: boolean | undefined;
+        detectMultipleLogin?: boolean | undefined;
+        recordVideoClips?: boolean | undefined;
     } | undefined;
     leaderboardConfig?: {
         enabled: boolean;
@@ -338,7 +431,16 @@ export declare const updateContestSchema: z.ZodObject<{
     shuffleQuestions?: boolean | undefined;
     shuffleOptions?: boolean | undefined;
     randomizeQuestions?: boolean | undefined;
+    enableMcq?: boolean | undefined;
+    expectedMcqCount?: number | undefined;
+    mcqQuestionsPerParticipant?: number | undefined;
+    enableFillBlank?: boolean | undefined;
+    expectedFillBlankCount?: number | undefined;
+    fillBlankQuestionsPerParticipant?: number | undefined;
+    enableCoding?: boolean | undefined;
+    expectedCodingCount?: number | undefined;
     questionsPerParticipant?: number | undefined;
+    questionAllocationMethod?: "round_robin" | "all" | "random" | undefined;
     resultVisibility?: "immediate" | "after_contest" | "hidden" | undefined;
     codeRunCooldownSeconds?: number | undefined;
     maxCodeSubmissions?: number | undefined;
@@ -352,6 +454,10 @@ export declare const updateContestSchema: z.ZodObject<{
         blockDevTools?: boolean | undefined;
         blockPrintScreen?: boolean | undefined;
         blockTextSelection?: boolean | undefined;
+        enableWebcam?: boolean | undefined;
+        enableAudioMonitor?: boolean | undefined;
+        detectMultipleLogin?: boolean | undefined;
+        recordVideoClips?: boolean | undefined;
         maxViolations?: number | undefined;
         violationAction?: "warn" | "flag" | "auto_submit" | undefined;
     } | undefined;

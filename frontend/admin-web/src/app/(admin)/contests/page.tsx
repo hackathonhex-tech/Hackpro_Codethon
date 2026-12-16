@@ -48,6 +48,11 @@ interface Contest {
   instructions?: string;
   enableMcq?: boolean;
   expectedMcqCount?: number;
+  mcqQuestionsPerParticipant?: number;
+  enableFillBlank?: boolean;
+  expectedFillBlankCount?: number;
+  fillBlankQuestionsPerParticipant?: number;
+  enableCoding?: boolean;
   expectedCodingCount?: number;
   questionsPerParticipant?: number;
   questionAllocationMethod?: 'round_robin' | 'all';
@@ -104,7 +109,12 @@ const getDefaultForm = () => {
     description: '',
     instructions: '',
     enableMcq: false,
-    expectedMcqCount: 0,
+    expectedMcqCount: 5,
+    mcqQuestionsPerParticipant: 5,
+    enableFillBlank: false,
+    expectedFillBlankCount: 3,
+    fillBlankQuestionsPerParticipant: 3,
+    enableCoding: true,
     expectedCodingCount: 2,
     questionsPerParticipant: 2,
     questionAllocationMethod: 'round_robin',
@@ -293,16 +303,16 @@ function ContestFormInputs({
         onChange={(e) => setForm((f) => ({ ...f, instructions: e.target.value }))}
       />
 
-      {/* Question Pool & Large-Scale Allocation Settings */}
+      {/* Question Pool & Structured 3-Section Allocation Settings */}
       <div className="border border-slate-200 rounded-2xl p-4 space-y-3.5 bg-slate-50/70">
         <div className="flex items-center justify-between">
           <div>
             <p className="text-xs font-bold text-slate-800 flex items-center gap-1.5">
               <Code2 className="w-4 h-4 text-[#3760F8]" />
-              <span>Question Pool &amp; Participant Allocation</span>
+              <span>Structured Section Pools &amp; Round Robin Allocation</span>
             </p>
             <p className="text-[11px] text-slate-500 mt-0.5">
-              Configure question bank sizes and automatic Round Robin distribution for large batches (up to 600+ candidates).
+              Configure pools in exact exam order: MCQ &rarr; Fill in the Blanks &rarr; Coding. Each section distributes evenly via Round Robin.
             </p>
           </div>
           <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-blue-100 text-[#3760F8] border border-blue-200">
@@ -310,44 +320,8 @@ function ContestFormInputs({
           </span>
         </div>
 
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
-          <div>
-            <label className="text-[11px] font-bold text-slate-700 block mb-1">
-              Number of Coding Questions in Pool *
-            </label>
-            <Input
-              type="number"
-              min="1"
-              max="50"
-              value={String(form.expectedCodingCount ?? 2)}
-              onChange={(e) => setForm((f) => ({ ...f, expectedCodingCount: Math.max(1, Number(e.target.value)) }))}
-              placeholder="e.g. 10"
-            />
-            <p className="text-[10px] text-slate-500 mt-1">
-              Total coding challenges you plan to add in the contest question bank.
-            </p>
-          </div>
-
-          <div>
-            <label className="text-[11px] font-bold text-slate-700 block mb-1">
-              Coding Questions per Candidate *
-            </label>
-            <Input
-              type="number"
-              min="1"
-              max={form.expectedCodingCount || 10}
-              value={String(form.questionsPerParticipant ?? 2)}
-              onChange={(e) => setForm((f) => ({ ...f, questionsPerParticipant: Math.max(1, Number(e.target.value)) }))}
-              placeholder="2"
-            />
-            <p className="text-[10px] text-slate-500 mt-1">
-              Each employee receives exactly this many coding questions via balanced Round Robin.
-            </p>
-          </div>
-        </div>
-
-        {/* MCQ Option Toggle */}
-        <div className="pt-2 border-t border-slate-200/80 space-y-3">
+        {/* Section 1: MCQ Pool */}
+        <div className="bg-white border border-slate-200/90 rounded-xl p-3 space-y-2.5">
           <div className="flex items-center justify-between">
             <label className="flex items-center gap-2.5 cursor-pointer">
               <input
@@ -358,37 +332,140 @@ function ContestFormInputs({
                 onChange={(e) => setForm((f) => ({ ...f, enableMcq: e.target.checked }))}
               />
               <span className="text-xs font-bold text-slate-800">
-                Include Multiple Choice Questions (MCQs)
+                1. Multiple Choice Questions (MCQ Pool)
               </span>
             </label>
             <Badge color={form.enableMcq ? 'blue' : 'gray'}>
-              {form.enableMcq ? 'MCQs Enabled' : 'Coding Only (No MCQs)'}
+              {form.enableMcq ? 'Enabled' : 'Disabled'}
             </Badge>
           </div>
-
-          {form.enableMcq ? (
-            <div className="pl-6 space-y-2">
-              <div className="max-w-xs">
+          {form.enableMcq && (
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pl-6 pt-1">
+              <div>
                 <label className="text-[11px] font-bold text-slate-700 block mb-1">
-                  Number of MCQ Questions
+                  MCQ Questions in Pool
                 </label>
                 <Input
                   type="number"
                   min="1"
-                  max="100"
+                  max="200"
                   value={String(form.expectedMcqCount ?? 5)}
                   onChange={(e) => setForm((f) => ({ ...f, expectedMcqCount: Math.max(1, Number(e.target.value)) }))}
-                  placeholder="e.g. 5"
                 />
               </div>
-              <p className="text-[10px] text-slate-500">
-                MCQs will be included alongside the coding challenges.
-              </p>
+              <div>
+                <label className="text-[11px] font-bold text-slate-700 block mb-1">
+                  MCQs per Candidate
+                </label>
+                <Input
+                  type="number"
+                  min="1"
+                  max={form.expectedMcqCount || 200}
+                  value={String(form.mcqQuestionsPerParticipant ?? form.expectedMcqCount ?? 5)}
+                  onChange={(e) => setForm((f) => ({ ...f, mcqQuestionsPerParticipant: Math.max(1, Number(e.target.value)) }))}
+                />
+              </div>
             </div>
-          ) : (
-            <p className="text-[11px] text-slate-500 pl-6">
-              MCQs are completely disabled. Candidates will only receive coding problems and the admin interface will hide the MCQ creation option.
-            </p>
+          )}
+        </div>
+
+        {/* Section 2: Fill in the Blanks Pool */}
+        <div className="bg-white border border-slate-200/90 rounded-xl p-3 space-y-2.5">
+          <div className="flex items-center justify-between">
+            <label className="flex items-center gap-2.5 cursor-pointer">
+              <input
+                type="checkbox"
+                id={`${idPrefix}_enableFillBlank`}
+                className="w-4 h-4 text-[#3760F8] accent-[#3760F8] rounded cursor-pointer"
+                checked={form.enableFillBlank}
+                onChange={(e) => setForm((f) => ({ ...f, enableFillBlank: e.target.checked }))}
+              />
+              <span className="text-xs font-bold text-slate-800">
+                2. Fill in the Blanks (Image Output Pool)
+              </span>
+            </label>
+            <Badge color={form.enableFillBlank ? 'blue' : 'gray'}>
+              {form.enableFillBlank ? 'Enabled' : 'Disabled'}
+            </Badge>
+          </div>
+          {form.enableFillBlank && (
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pl-6 pt-1">
+              <div>
+                <label className="text-[11px] font-bold text-slate-700 block mb-1">
+                  Fill-in Questions in Pool
+                </label>
+                <Input
+                  type="number"
+                  min="1"
+                  max="200"
+                  value={String(form.expectedFillBlankCount ?? 3)}
+                  onChange={(e) => setForm((f) => ({ ...f, expectedFillBlankCount: Math.max(1, Number(e.target.value)) }))}
+                />
+              </div>
+              <div>
+                <label className="text-[11px] font-bold text-slate-700 block mb-1">
+                  Fill-ins per Candidate
+                </label>
+                <Input
+                  type="number"
+                  min="1"
+                  max={form.expectedFillBlankCount || 200}
+                  value={String(form.fillBlankQuestionsPerParticipant ?? form.expectedFillBlankCount ?? 3)}
+                  onChange={(e) => setForm((f) => ({ ...f, fillBlankQuestionsPerParticipant: Math.max(1, Number(e.target.value)) }))}
+                />
+              </div>
+            </div>
+          )}
+        </div>
+
+        {/* Section 3: Coding Pool */}
+        <div className="bg-white border border-slate-200/90 rounded-xl p-3 space-y-2.5">
+          <div className="flex items-center justify-between">
+            <label className="flex items-center gap-2.5 cursor-pointer">
+              <input
+                type="checkbox"
+                id={`${idPrefix}_enableCoding`}
+                className="w-4 h-4 text-[#3760F8] accent-[#3760F8] rounded cursor-pointer"
+                checked={form.enableCoding}
+                onChange={(e) => setForm((f) => ({ ...f, enableCoding: e.target.checked }))}
+              />
+              <span className="text-xs font-bold text-slate-800">
+                3. Coding Assessment (Compiler Pool)
+              </span>
+            </label>
+            <Badge color={form.enableCoding ? 'blue' : 'gray'}>
+              {form.enableCoding ? 'Enabled' : 'Disabled'}
+            </Badge>
+          </div>
+          {form.enableCoding && (
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pl-6 pt-1">
+              <div>
+                <label className="text-[11px] font-bold text-slate-700 block mb-1">
+                  Coding Questions in Pool *
+                </label>
+                <Input
+                  type="number"
+                  min="1"
+                  max="50"
+                  value={String(form.expectedCodingCount ?? 2)}
+                  onChange={(e) => setForm((f) => ({ ...f, expectedCodingCount: Math.max(1, Number(e.target.value)) }))}
+                  placeholder="e.g. 10"
+                />
+              </div>
+              <div>
+                <label className="text-[11px] font-bold text-slate-700 block mb-1">
+                  Coding Questions per Candidate *
+                </label>
+                <Input
+                  type="number"
+                  min="1"
+                  max={form.expectedCodingCount || 50}
+                  value={String(form.questionsPerParticipant ?? 2)}
+                  onChange={(e) => setForm((f) => ({ ...f, questionsPerParticipant: Math.max(1, Number(e.target.value)) }))}
+                  placeholder="2"
+                />
+              </div>
+            </div>
           )}
         </div>
 
@@ -396,7 +473,12 @@ function ContestFormInputs({
         <div className="p-2.5 bg-blue-50/70 border border-blue-200/60 rounded-xl flex items-center gap-2 text-xs text-blue-900">
           <CheckCircle2 className="w-4 h-4 text-[#3760F8] shrink-0" />
           <span className="text-[11px]">
-            <strong>Round Robin Allocation:</strong> Participants will receive balanced combinations of {form.questionsPerParticipant ?? 2} questions from the pool of {form.expectedCodingCount ?? 2} questions, distributing 600+ candidates evenly.
+            <strong>Round Robin Allocation:</strong> Each candidate gets{' '}
+            {[
+              form.enableMcq ? `${form.mcqQuestionsPerParticipant ?? 5}/${form.expectedMcqCount ?? 5} MCQ` : null,
+              form.enableFillBlank ? `${form.fillBlankQuestionsPerParticipant ?? 3}/${form.expectedFillBlankCount ?? 3} Fill-in` : null,
+              form.enableCoding ? `${form.questionsPerParticipant ?? 2}/${form.expectedCodingCount ?? 2} Coding` : null,
+            ].filter(Boolean).join(' • ') || 'no active sections configured'}.
           </span>
         </div>
       </div>
@@ -636,8 +718,13 @@ export default function ContestsPage() {
         maxCodeSubmissions: Number(form.maxCodeSubmissions) ?? 3,
         enableMcq: form.enableMcq,
         expectedMcqCount: Number(form.expectedMcqCount) || 0,
-        expectedCodingCount: Number(form.expectedCodingCount) || 2,
-        questionsPerParticipant: Number(form.questionsPerParticipant) || 2,
+        mcqQuestionsPerParticipant: Number(form.mcqQuestionsPerParticipant) || 0,
+        enableFillBlank: form.enableFillBlank,
+        expectedFillBlankCount: Number(form.expectedFillBlankCount) || 0,
+        fillBlankQuestionsPerParticipant: Number(form.fillBlankQuestionsPerParticipant) || 0,
+        enableCoding: form.enableCoding,
+        expectedCodingCount: form.enableCoding ? (Number(form.expectedCodingCount) || 2) : 0,
+        questionsPerParticipant: form.enableCoding ? (Number(form.questionsPerParticipant) || 2) : 0,
         questionAllocationMethod: form.questionAllocationMethod || 'round_robin',
       });
     },
@@ -699,8 +786,13 @@ export default function ContestsPage() {
         maxCodeSubmissions: Number(form.maxCodeSubmissions) ?? 3,
         enableMcq: form.enableMcq,
         expectedMcqCount: Number(form.expectedMcqCount) || 0,
-        expectedCodingCount: Number(form.expectedCodingCount) || 2,
-        questionsPerParticipant: Number(form.questionsPerParticipant) || 2,
+        mcqQuestionsPerParticipant: Number(form.mcqQuestionsPerParticipant) || 0,
+        enableFillBlank: form.enableFillBlank,
+        expectedFillBlankCount: Number(form.expectedFillBlankCount) || 0,
+        fillBlankQuestionsPerParticipant: Number(form.fillBlankQuestionsPerParticipant) || 0,
+        enableCoding: form.enableCoding,
+        expectedCodingCount: form.enableCoding ? (Number(form.expectedCodingCount) || 2) : 0,
+        questionsPerParticipant: form.enableCoding ? (Number(form.questionsPerParticipant) || 2) : 0,
         questionAllocationMethod: form.questionAllocationMethod || 'round_robin',
       });
     },
@@ -778,7 +870,12 @@ export default function ContestsPage() {
       codeRunCooldownSeconds: c.codeRunCooldownSeconds ?? 30,
       maxCodeSubmissions: c.maxCodeSubmissions ?? 3,
       enableMcq: Boolean(c.enableMcq),
-      expectedMcqCount: c.expectedMcqCount ?? 0,
+      expectedMcqCount: c.expectedMcqCount ?? 5,
+      mcqQuestionsPerParticipant: (c as any).mcqQuestionsPerParticipant ?? c.expectedMcqCount ?? 5,
+      enableFillBlank: Boolean((c as any).enableFillBlank),
+      expectedFillBlankCount: (c as any).expectedFillBlankCount ?? 3,
+      fillBlankQuestionsPerParticipant: (c as any).fillBlankQuestionsPerParticipant ?? (c as any).expectedFillBlankCount ?? 3,
+      enableCoding: (c as any).enableCoding !== false,
       expectedCodingCount: c.expectedCodingCount ?? 2,
       questionsPerParticipant: c.questionsPerParticipant ?? 2,
       questionAllocationMethod: c.questionAllocationMethod || 'round_robin',
@@ -810,6 +907,11 @@ export default function ContestsPage() {
             {c.enableMcq && (
               <span className="text-[10px] font-semibold text-purple-700 bg-purple-50 border border-purple-200 px-1.5 py-0.5 rounded">
                 +{c.expectedMcqCount || 0} MCQ
+              </span>
+            )}
+            {(c as any).enableFillBlank && (
+              <span className="text-[10px] font-semibold text-amber-700 bg-amber-50 border border-amber-200 px-1.5 py-0.5 rounded">
+                +{(c as any).expectedFillBlankCount || 0} Fill-in
               </span>
             )}
           </div>

@@ -2,7 +2,7 @@
 import { useState } from 'react';
 import { useParams, useRouter, useSearchParams } from 'next/navigation';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
-import { sectionsApi, questionsApi, contestsApi, rubricsApi } from '@/lib/api';
+import { sectionsApi, questionsApi, contestsApi, rubricsApi, mediaApi, resolveMediaUrl } from '@/lib/api';
 import { getErrorMessage } from '@/lib/apiClient';
 import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
@@ -14,6 +14,7 @@ import { Spinner } from '@/components/ui/Spinner';
 import { ContestAttendanceTab } from '@/components/contest/ContestAttendanceTab';
 import { ContestAssignmentsTab } from '@/components/contest/ContestAssignmentsTab';
 import { ContestLeaderboardTab } from '@/components/contest/ContestLeaderboardTab';
+import { ContestReportsTab } from '@/components/contest/ContestReportsTab';
 import { ContestQuestionAssignModal } from '@/components/contest/ContestQuestionAssignModal';
 import Link from 'next/link';
 import {
@@ -36,6 +37,9 @@ import {
   Calendar,
   Mail,
   CheckCircle2,
+  Image as ImageIcon,
+  Upload,
+  FileBarChart2,
 } from 'lucide-react';
 
 interface Section {
@@ -48,12 +52,19 @@ interface Question {
   _id: string;
   title: string;
   statement: string;
-  type: 'mcq' | 'coding';
+  type: 'mcq' | 'fill_blank' | 'coding';
   marks: number;
   negativeMarks?: number;
   sectionId: string;
   isMultiSelect?: boolean;
   mcqOptions?: McqOption[];
+  fillBlankConfig?: {
+    promptImageUrl?: string;
+    acceptedAnswers?: string[];
+    caseSensitive?: boolean;
+    trimWhitespace?: boolean;
+    placeholder?: string;
+  };
   codingConfig?: {
     inputFormat?: string;
     outputFormat?: string;
@@ -111,6 +122,148 @@ const EMPTY_CODING = {
   ],
 };
 
+const EMPTY_FILL_BLANK = {
+  title: '',
+  statement: '',
+  marks: 10,
+  negativeMarks: 0,
+  promptImageUrl: '',
+  acceptedAnswersText: '',
+  caseSensitive: false,
+  placeholder: 'Enter the exact expected output or answer...',
+};
+
+function FillBlankFormFields({
+  form,
+  setForm,
+  uploading,
+  onUploadImage,
+}: {
+  form: typeof EMPTY_FILL_BLANK;
+  setForm: React.Dispatch<React.SetStateAction<typeof EMPTY_FILL_BLANK>>;
+  uploading: boolean;
+  onUploadImage: (file: File) => void;
+}) {
+  return (
+    <div className="space-y-4">
+      <Input
+        label="Question Title *"
+        value={form.title}
+        onChange={(e) => setForm((f) => ({ ...f, title: e.target.value }))}
+        placeholder="e.g. Predict Output - Nested Loop Pattern"
+      />
+
+      <div>
+        <label className="text-xs font-semibold text-slate-700 block mb-1">
+          Question Prompt / Instructions *
+        </label>
+        <textarea
+          rows={3}
+          value={form.statement}
+          onChange={(e) => setForm((f) => ({ ...f, statement: e.target.value }))}
+          placeholder="e.g. Observe the output image below and type the exact value printed on line 2..."
+          className="w-full px-3.5 py-2.5 text-xs bg-white border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-[#3760F8]/20 focus:border-[#3760F8]"
+        />
+      </div>
+
+      {/* Output Image Upload */}
+      <div className="border border-slate-200 rounded-2xl p-3.5 bg-slate-50/70 space-y-3">
+        <div className="flex items-center justify-between gap-2">
+          <div>
+            <p className="text-xs font-bold text-slate-800 flex items-center gap-1.5">
+              <ImageIcon className="w-4 h-4 text-[#3760F8]" />
+              <span>Output / Reference Image</span>
+            </p>
+            <p className="text-[11px] text-slate-500">
+              Upload a screenshot or diagram showing the output/problem (PNG, JPG, WEBP up to 2.5 MB).
+            </p>
+          </div>
+          <label className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#3760F8] hover:bg-[#254EDB] text-white text-xs font-semibold cursor-pointer transition-colors shrink-0">
+            <Upload className="w-3.5 h-3.5" />
+            <span>{uploading ? 'Uploading...' : 'Upload Image'}</span>
+            <input
+              type="file"
+              accept="image/png,image/jpeg,image/webp,image/gif"
+              className="hidden"
+              disabled={uploading}
+              onChange={(e) => {
+                const file = e.target.files?.[0];
+                if (file) onUploadImage(file);
+                e.target.value = '';
+              }}
+            />
+          </label>
+        </div>
+
+        <Input
+          label="Or Image URL"
+          value={form.promptImageUrl}
+          onChange={(e) => setForm((f) => ({ ...f, promptImageUrl: e.target.value }))}
+          placeholder="https://... or uploaded image path"
+        />
+
+        {form.promptImageUrl && (
+          <div className="relative bg-white border border-slate-200 rounded-xl p-2 flex items-center justify-center">
+            <img
+              src={resolveMediaUrl(form.promptImageUrl)}
+              alt="Output preview"
+              className="max-h-56 rounded-lg object-contain"
+            />
+            <button
+              type="button"
+              onClick={() => setForm((f) => ({ ...f, promptImageUrl: '' }))}
+              className="absolute top-2 right-2 p-1 rounded-lg bg-white/90 border border-slate-200 text-slate-600 hover:text-rose-600 shadow-xs"
+              title="Remove image"
+            >
+              <X className="w-3.5 h-3.5" />
+            </button>
+          </div>
+        )}
+      </div>
+
+      <div>
+        <label className="text-xs font-semibold text-slate-700 block mb-1">
+          Accepted Exact Answer(s) * <span className="text-[11px] font-normal text-slate-400">(separate multiple valid answers with a new line or comma)</span>
+        </label>
+        <textarea
+          rows={2}
+          value={form.acceptedAnswersText}
+          onChange={(e) => setForm((f) => ({ ...f, acceptedAnswersText: e.target.value }))}
+          placeholder="e.g. 42&#10;or Hello World, hello world"
+          className="w-full px-3.5 py-2.5 text-xs font-mono bg-white border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-[#3760F8]/20 focus:border-[#3760F8]"
+        />
+      </div>
+
+      <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 items-end">
+        <Input
+          label="Positive Marks"
+          type="number"
+          min="1"
+          value={String(form.marks)}
+          onChange={(e) => setForm((f) => ({ ...f, marks: Math.max(1, Number(e.target.value)) }))}
+        />
+        <Input
+          label="Negative Penalty"
+          type="number"
+          min="0"
+          step="0.25"
+          value={String(form.negativeMarks)}
+          onChange={(e) => setForm((f) => ({ ...f, negativeMarks: Math.max(0, Number(e.target.value)) }))}
+        />
+        <label className="flex items-center gap-2 pb-2.5 cursor-pointer">
+          <input
+            type="checkbox"
+            checked={form.caseSensitive}
+            onChange={(e) => setForm((f) => ({ ...f, caseSensitive: e.target.checked }))}
+            className="w-4 h-4 accent-[#3760F8] rounded cursor-pointer"
+          />
+          <span className="text-xs font-semibold text-slate-700">Case Sensitive</span>
+        </label>
+      </div>
+    </div>
+  );
+}
+
 export default function ContestDetailPage() {
   const { id: contestId } = useParams<{ id: string }>();
   const router = useRouter();
@@ -125,12 +278,15 @@ export default function ContestDetailPage() {
 
   const [addSection, setAddSection] = useState(false);
   const [sectionTitle, setSectionTitle] = useState('');
-  const [addQModal, setAddQModal] = useState<{ sectionId: string; type: 'mcq' | 'coding' } | null>(null);
+  const [addQModal, setAddQModal] = useState<{ sectionId: string; type: 'mcq' | 'fill_blank' | 'coding' } | null>(null);
   const [editQModal, setEditQModal] = useState<Question | null>(null);
   const [mcqForm, setMcqForm] = useState({ ...EMPTY_MCQ });
+  const [fillBlankForm, setFillBlankForm] = useState({ ...EMPTY_FILL_BLANK });
   const [codingForm, setCodingForm] = useState({ ...EMPTY_CODING });
   const [editMcqForm, setEditMcqForm] = useState({ ...EMPTY_MCQ });
+  const [editFillBlankForm, setEditFillBlankForm] = useState({ ...EMPTY_FILL_BLANK });
   const [editCodingForm, setEditCodingForm] = useState({ ...EMPTY_CODING });
+  const [uploadingFillImage, setUploadingFillImage] = useState(false);
   const [deleteQ, setDeleteQ] = useState<string | null>(null);
   const [deleteSec, setDeleteSec] = useState<string | null>(null);
   const [assignBankModal, setAssignBankModal] = useState<{ open: boolean; sectionId?: string }>({ open: false });
@@ -174,7 +330,12 @@ export default function ContestDetailPage() {
     randomizeQuestions: false,
     questionsPerParticipant: 2,
     enableMcq: false,
-    expectedMcqCount: 0,
+    expectedMcqCount: 5,
+    mcqQuestionsPerParticipant: 5,
+    enableFillBlank: false,
+    expectedFillBlankCount: 3,
+    fillBlankQuestionsPerParticipant: 3,
+    enableCoding: true,
     expectedCodingCount: 2,
     questionAllocationMethod: 'round_robin',
   });
@@ -205,9 +366,14 @@ export default function ContestDetailPage() {
       codeRunCooldownSeconds: contest.codeRunCooldownSeconds ?? 30,
       maxCodeSubmissions: contest.maxCodeSubmissions ?? 3,
       randomizeQuestions: Boolean(contest.randomizeQuestions),
-      questionsPerParticipant: contest.questionsPerParticipant || 2,
+      questionsPerParticipant: contest.questionsPerParticipant ?? 2,
       enableMcq: Boolean(contest.enableMcq),
-      expectedMcqCount: contest.expectedMcqCount ?? 0,
+      expectedMcqCount: contest.expectedMcqCount ?? 5,
+      mcqQuestionsPerParticipant: contest.mcqQuestionsPerParticipant ?? contest.expectedMcqCount ?? 5,
+      enableFillBlank: Boolean(contest.enableFillBlank),
+      expectedFillBlankCount: contest.expectedFillBlankCount ?? 3,
+      fillBlankQuestionsPerParticipant: contest.fillBlankQuestionsPerParticipant ?? contest.expectedFillBlankCount ?? 3,
+      enableCoding: contest.enableCoding !== false,
       expectedCodingCount: contest.expectedCodingCount ?? 2,
       questionAllocationMethod: contest.questionAllocationMethod || 'round_robin',
     });
@@ -268,10 +434,15 @@ export default function ContestDetailPage() {
         codeRunCooldownSeconds: Number(editForm.codeRunCooldownSeconds) ?? 30,
         maxCodeSubmissions: Number(editForm.maxCodeSubmissions) ?? 3,
         randomizeQuestions: editForm.randomizeQuestions,
-        questionsPerParticipant: Number(editForm.questionsPerParticipant) || 2,
+        questionsPerParticipant: editForm.enableCoding ? (Number(editForm.questionsPerParticipant) || 2) : 0,
         enableMcq: editForm.enableMcq,
         expectedMcqCount: Number(editForm.expectedMcqCount) || 0,
-        expectedCodingCount: Number(editForm.expectedCodingCount) || 2,
+        mcqQuestionsPerParticipant: Number(editForm.mcqQuestionsPerParticipant) || 0,
+        enableFillBlank: editForm.enableFillBlank,
+        expectedFillBlankCount: Number(editForm.expectedFillBlankCount) || 0,
+        fillBlankQuestionsPerParticipant: Number(editForm.fillBlankQuestionsPerParticipant) || 0,
+        enableCoding: editForm.enableCoding,
+        expectedCodingCount: editForm.enableCoding ? (Number(editForm.expectedCodingCount) || 2) : 0,
         questionAllocationMethod: editForm.questionAllocationMethod || 'round_robin',
       });
     },
@@ -432,9 +603,78 @@ export default function ContestDetailPage() {
     },
   });
 
-  const openAddQ = (sectionId: string, type: 'mcq' | 'coding') => {
+  const parseAcceptedAnswers = (raw: string) =>
+    raw
+      .split(/[\n,]+/)
+      .map((s) => s.trim())
+      .filter((s) => s.length > 0);
+
+  const handleFillBlankImageUpload = async (file: File, isEdit: boolean) => {
+    setErrorMsg(null);
+    setUploadingFillImage(true);
+    try {
+      const dataUrl = await new Promise<string>((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => resolve(String(reader.result || ''));
+        reader.onerror = () => reject(new Error('Failed to read image file'));
+        reader.readAsDataURL(file);
+      });
+      const uploaded = await mediaApi.upload(dataUrl, file.name, 'fill_blank_output');
+      if (isEdit) {
+        setEditFillBlankForm((f) => ({ ...f, promptImageUrl: uploaded.url }));
+      } else {
+        setFillBlankForm((f) => ({ ...f, promptImageUrl: uploaded.url }));
+      }
+    } catch (err: any) {
+      setErrorMsg(getErrorMessage(err, 'Failed to upload image'));
+    } finally {
+      setUploadingFillImage(false);
+    }
+  };
+
+  const createFillBlank = useMutation({
+    mutationFn: async (sectionId: string) => {
+      setErrorMsg(null);
+      const statement = fillBlankForm.statement.trim() || fillBlankForm.title.trim() || 'Inspect the output image and enter the exact answer.';
+      if (statement.length < 2) {
+        throw new Error('Question prompt is required');
+      }
+      const acceptedAnswers = parseAcceptedAnswers(fillBlankForm.acceptedAnswersText);
+      if (acceptedAnswers.length === 0) {
+        throw new Error('Please provide at least one accepted answer');
+      }
+      return questionsApi.create({
+        contestId,
+        sectionId,
+        type: 'fill_blank',
+        title: fillBlankForm.title.trim(),
+        statement,
+        marks: Number(fillBlankForm.marks) || 10,
+        negativeMarks: Number(fillBlankForm.negativeMarks) || 0,
+        order: questions.filter((q) => q.sectionId === sectionId).length,
+        fillBlankConfig: {
+          promptImageUrl: fillBlankForm.promptImageUrl.trim(),
+          acceptedAnswers,
+          caseSensitive: Boolean(fillBlankForm.caseSensitive),
+          trimWhitespace: true,
+          placeholder: fillBlankForm.placeholder || 'Enter the exact expected output or answer...',
+        },
+      });
+    },
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ['questions', contestId] });
+      setAddQModal(null);
+      setFillBlankForm({ ...EMPTY_FILL_BLANK });
+    },
+    onError: (err: any) => {
+      setErrorMsg(getErrorMessage(err, 'Failed to create Fill in the Blanks question'));
+    },
+  });
+
+  const openAddQ = (sectionId: string, type: 'mcq' | 'fill_blank' | 'coding') => {
     setErrorMsg(null);
     if (type === 'mcq') setMcqForm({ ...EMPTY_MCQ });
+    else if (type === 'fill_blank') setFillBlankForm({ ...EMPTY_FILL_BLANK });
     else setCodingForm({ ...EMPTY_CODING });
     setAddQModal({ sectionId, type });
   };
@@ -457,6 +697,18 @@ export default function ContestDetailPage() {
         negativeMarks: Number(q.negativeMarks) || 0,
         isMultiSelect: Boolean(q.isMultiSelect),
         options: opts,
+      });
+    } else if (q.type === 'fill_blank') {
+      const fcfg = q.fillBlankConfig || {};
+      setEditFillBlankForm({
+        title: q.title || '',
+        statement: q.statement || '',
+        marks: Number(q.marks) || 10,
+        negativeMarks: Number(q.negativeMarks) || 0,
+        promptImageUrl: fcfg.promptImageUrl || '',
+        acceptedAnswersText: Array.isArray(fcfg.acceptedAnswers) ? fcfg.acceptedAnswers.join('\n') : '',
+        caseSensitive: Boolean(fcfg.caseSensitive),
+        placeholder: fcfg.placeholder || 'Enter the exact expected output or answer...',
       });
     } else {
       const tcs = (q.codingConfig?.testCases && q.codingConfig.testCases.length > 0)
@@ -517,6 +769,25 @@ export default function ContestDetailPage() {
           isMultiSelect: editMcqForm.isMultiSelect,
           mcqOptions,
         });
+      } else if (editQModal.type === 'fill_blank') {
+        const statement = editFillBlankForm.statement.trim() || editFillBlankForm.title.trim() || 'Inspect the output image and enter the exact answer.';
+        const acceptedAnswers = parseAcceptedAnswers(editFillBlankForm.acceptedAnswersText);
+        if (acceptedAnswers.length === 0) {
+          throw new Error('Please provide at least one accepted answer');
+        }
+        return questionsApi.update(qId, {
+          title: editFillBlankForm.title.trim(),
+          statement,
+          marks: Number(editFillBlankForm.marks) || 10,
+          negativeMarks: Number(editFillBlankForm.negativeMarks) || 0,
+          fillBlankConfig: {
+            promptImageUrl: editFillBlankForm.promptImageUrl.trim(),
+            acceptedAnswers,
+            caseSensitive: Boolean(editFillBlankForm.caseSensitive),
+            trimWhitespace: true,
+            placeholder: editFillBlankForm.placeholder || 'Enter the exact expected output or answer...',
+          },
+        });
       } else {
         const statement = editCodingForm.statement.trim() || editCodingForm.title.trim() || 'Write a program to solve this problem.';
         if (statement.length < 5) {
@@ -566,12 +837,13 @@ export default function ContestDetailPage() {
     { key: 'invitations', label: 'Email Invitations', icon: Mail },
     { key: 'attendance', label: 'Live Attendance', icon: UserCheck },
     { key: 'leaderboard', label: 'Leaderboard', icon: Trophy },
+    { key: 'reports', label: 'Candidate Reports', icon: FileBarChart2 },
   ];
 
   return (
-    <div className="p-6 sm:p-8 space-y-6 max-w-7xl mx-auto">
+    <div className="p-6 sm:p-8 space-y-6 max-w-7xl mx-auto print:p-0 print:max-w-none">
       {/* Top Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 print:hidden">
         <div className="flex items-center gap-3">
           <Link
             href="/contests"
@@ -626,7 +898,7 @@ export default function ContestDetailPage() {
       </div>
 
       {/* Tab Navigation Strip (URL State Preserved) */}
-      <div className="flex items-center gap-2 border-b border-slate-200/80 pb-2 overflow-x-auto">
+      <div className="flex items-center gap-2 border-b border-slate-200/80 pb-2 overflow-x-auto print:hidden">
         {TABS.map((t) => {
           const Icon = t.icon;
           const isActive = activeTab === t.key;
@@ -673,6 +945,8 @@ export default function ContestDetailPage() {
         <ContestAttendanceTab contestId={contestId} />
       ) : activeTab === 'leaderboard' ? (
         <ContestLeaderboardTab contestId={contestId} />
+      ) : activeTab === 'reports' ? (
+        <ContestReportsTab contestId={contestId} />
       ) : (
         /* ================== QUESTIONS & SECTIONS TAB ================== */
         isLoading ? (
@@ -685,39 +959,56 @@ export default function ContestDetailPage() {
             {(() => {
               const codingCount = questions.filter((q) => q.type === 'coding').length;
               const mcqCount = questions.filter((q) => q.type === 'mcq').length;
+              const fillCount = questions.filter((q) => q.type === 'fill_blank').length;
               const expectedCoding = contest?.expectedCodingCount || codingCount || 2;
               const expectedMcq = contest?.expectedMcqCount || mcqCount || 0;
-              const perUser = contest?.questionsPerParticipant || 2;
+              const expectedFill = contest?.expectedFillBlankCount || fillCount || 0;
+              const perUser = contest?.questionsPerParticipant ?? 2;
+              const mcqPerUser = contest?.mcqQuestionsPerParticipant || expectedMcq;
+              const fillPerUser = contest?.fillBlankQuestionsPerParticipant || expectedFill;
               const isMcqEnabled = Boolean(contest?.enableMcq);
+              const isFillEnabled = Boolean(contest?.enableFillBlank);
+              const isCodingEnabled = contest?.enableCoding !== false;
 
               return (
                 <div className="bg-gradient-to-r from-blue-50/90 via-indigo-50/50 to-white p-5 rounded-2xl border border-blue-100 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
                   <div className="space-y-1">
                     <h3 className="text-sm font-bold text-slate-900 tracking-tight flex items-center gap-2">
                       <FileQuestion className="w-4 h-4 text-[#3760F8]" />
-                      <span>Contest Question Bank &amp; Participant Allocation</span>
+                      <span>Structured 3-Section Question Pools &amp; Round Robin Allocation</span>
                     </h3>
                     <p className="text-xs text-slate-500">
-                      Add as many coding challenges as required to build your question bank. Each participant automatically receives {perUser} challenges via balanced Round Robin.
+                      Add questions inside each enabled section pool (MCQ &rarr; Fill in the Blanks &rarr; Coding). Candidates receive balanced Round Robin sets per section.
                     </p>
                     <div className="flex items-center gap-2 pt-1 flex-wrap">
-                      <span className="text-[11px] font-bold text-blue-700 bg-blue-100/70 border border-blue-200 px-2.5 py-0.5 rounded-full flex items-center gap-1.5">
-                        <Code2 className="w-3.5 h-3.5" />
-                        Coding Pool: {codingCount} / {expectedCoding} configured
-                      </span>
                       {isMcqEnabled ? (
                         <span className="text-[11px] font-bold text-purple-700 bg-purple-100/70 border border-purple-200 px-2.5 py-0.5 rounded-full">
-                          MCQ Pool: {mcqCount} / {expectedMcq} configured
+                          1. MCQ Pool: {mcqCount} / {expectedMcq} ({mcqPerUser}/student)
                         </span>
                       ) : (
-                        <span className="text-[11px] font-bold text-slate-600 bg-slate-100 border border-slate-200 px-2.5 py-0.5 rounded-full">
-                          MCQs Disabled (Coding Only)
+                        <span className="text-[11px] font-bold text-slate-500 bg-slate-100 border border-slate-200 px-2.5 py-0.5 rounded-full">
+                          1. MCQ Disabled
                         </span>
                       )}
-                      <span className="text-[11px] font-bold text-emerald-700 bg-emerald-100/70 border border-emerald-200 px-2.5 py-0.5 rounded-full flex items-center gap-1">
-                        <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600" />
-                        Round Robin: {perUser} challenges/student (600+ candidates)
-                      </span>
+                      {isFillEnabled ? (
+                        <span className="text-[11px] font-bold text-amber-800 bg-amber-100/70 border border-amber-200 px-2.5 py-0.5 rounded-full">
+                          2. Fill in the Blanks Pool: {fillCount} / {expectedFill} ({fillPerUser}/student)
+                        </span>
+                      ) : (
+                        <span className="text-[11px] font-bold text-slate-500 bg-slate-100 border border-slate-200 px-2.5 py-0.5 rounded-full">
+                          2. Fill-in Disabled
+                        </span>
+                      )}
+                      {isCodingEnabled ? (
+                        <span className="text-[11px] font-bold text-blue-700 bg-blue-100/70 border border-blue-200 px-2.5 py-0.5 rounded-full flex items-center gap-1.5">
+                          <Code2 className="w-3.5 h-3.5" />
+                          3. Coding Pool: {codingCount} / {expectedCoding} ({perUser}/student)
+                        </span>
+                      ) : (
+                        <span className="text-[11px] font-bold text-slate-500 bg-slate-100 border border-slate-200 px-2.5 py-0.5 rounded-full">
+                          3. Coding Disabled
+                        </span>
+                      )}
                     </div>
                   </div>
                   <div className="flex items-center gap-3 shrink-0 flex-wrap">
@@ -777,14 +1068,26 @@ export default function ContestDetailPage() {
                         Add MCQ
                       </Button>
                     )}
-                    <Button
-                      size="sm"
-                      variant="outline"
-                      onClick={() => openAddQ(section._id, 'coding')}
-                      leftIcon={<Plus className="w-3 h-3 text-[#3760F8]" />}
-                    >
-                      Add Coding
-                    </Button>
+                    {contest?.enableFillBlank && (
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        onClick={() => openAddQ(section._id, 'fill_blank')}
+                        leftIcon={<ImageIcon className="w-3 h-3 text-amber-600" />}
+                      >
+                        Add Fill in the Blanks
+                      </Button>
+                    )}
+                    {contest?.enableCoding !== false && (
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        onClick={() => openAddQ(section._id, 'coding')}
+                        leftIcon={<Plus className="w-3 h-3 text-[#3760F8]" />}
+                      >
+                        Add Coding
+                      </Button>
+                    )}
                     <button
                       onClick={() => setDeleteSec(section._id)}
                       className="p-1.5 text-slate-400 hover:text-rose-600 rounded-lg hover:bg-rose-50 transition-colors"
@@ -813,8 +1116,8 @@ export default function ContestDetailPage() {
                           <p className="text-xs font-semibold text-slate-900 truncate tracking-tight">{q.title}</p>
                           {q.statement && <p className="text-[11px] text-slate-500 line-clamp-1">{q.statement}</p>}
                         </div>
-                        <Badge color={q.type === 'coding' ? 'purple' : 'primary'}>
-                          {q.type === 'coding' ? 'Coding' : 'MCQ'}
+                        <Badge color={q.type === 'coding' ? 'purple' : q.type === 'fill_blank' ? 'yellow' : 'primary'}>
+                          {q.type === 'coding' ? 'Coding' : q.type === 'fill_blank' ? 'Fill in the Blanks' : 'MCQ'}
                         </Badge>
                         <span className="text-xs font-mono font-bold text-[#3760F8] bg-[#EEF2FF] px-2.5 py-0.5 rounded-md border border-[#C7D2FE]">
                           {q.marks} Marks
@@ -1163,11 +1466,55 @@ export default function ContestDetailPage() {
         </div>
       </Modal>
 
+      {/* Add Fill in the Blanks Modal */}
+      <Modal
+        open={!!addQModal && addQModal.type === 'fill_blank'}
+        onClose={() => setAddQModal(null)}
+        title="Add Fill in the Blanks Question (Output Image)"
+        size="lg"
+      >
+        <div className="space-y-4 max-h-[75vh] overflow-y-auto pr-1">
+          {errorMsg && (
+            <div className="flex items-center gap-2.5 p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs font-medium">
+              <AlertCircle className="w-4 h-4 shrink-0" />
+              <span>{errorMsg}</span>
+            </div>
+          )}
+
+          <FillBlankFormFields
+            form={fillBlankForm}
+            setForm={setFillBlankForm}
+            uploading={uploadingFillImage}
+            onUploadImage={(file) => handleFillBlankImageUpload(file, false)}
+          />
+
+          <div className="flex gap-2.5 justify-end pt-3 border-t border-slate-100">
+            <Button variant="outline" size="sm" onClick={() => setAddQModal(null)}>
+              Cancel
+            </Button>
+            <Button
+              size="sm"
+              onClick={() => addQModal && createFillBlank.mutate(addQModal.sectionId)}
+              loading={createFillBlank.isPending || uploadingFillImage}
+              disabled={!fillBlankForm.title.trim() || !fillBlankForm.acceptedAnswersText.trim()}
+            >
+              Add Fill in the Blanks Question
+            </Button>
+          </div>
+        </div>
+      </Modal>
+
       {/* Edit Question & Marks Allocation Modal */}
       <Modal
         open={!!editQModal}
         onClose={() => setEditQModal(null)}
-        title={editQModal?.type === 'coding' ? 'Edit Coding Problem & Marks Allocation' : 'Edit MCQ & Marks Allocation'}
+        title={
+          editQModal?.type === 'coding'
+            ? 'Edit Coding Problem & Marks Allocation'
+            : editQModal?.type === 'fill_blank'
+              ? 'Edit Fill in the Blanks Question'
+              : 'Edit MCQ & Marks Allocation'
+        }
         size={editQModal?.type === 'coding' ? 'xl' : 'lg'}
       >
         {editQModal?.type === 'mcq' ? (
@@ -1301,6 +1648,36 @@ export default function ContestDetailPage() {
                 onClick={() => updateQuestionMutation.mutate()}
                 loading={updateQuestionMutation.isPending}
                 disabled={!editMcqForm.title.trim()}
+              >
+                Save Changes
+              </Button>
+            </div>
+          </div>
+        ) : editQModal?.type === 'fill_blank' ? (
+          <div className="space-y-4 max-h-[75vh] overflow-y-auto pr-1">
+            {errorMsg && (
+              <div className="flex items-center gap-2.5 p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs font-medium">
+                <AlertCircle className="w-4 h-4 shrink-0" />
+                <span>{errorMsg}</span>
+              </div>
+            )}
+
+            <FillBlankFormFields
+              form={editFillBlankForm}
+              setForm={setEditFillBlankForm}
+              uploading={uploadingFillImage}
+              onUploadImage={(file) => handleFillBlankImageUpload(file, true)}
+            />
+
+            <div className="flex gap-2.5 justify-end pt-3 border-t border-slate-100">
+              <Button variant="outline" size="sm" onClick={() => setEditQModal(null)}>
+                Cancel
+              </Button>
+              <Button
+                size="sm"
+                onClick={() => updateQuestionMutation.mutate()}
+                loading={updateQuestionMutation.isPending || uploadingFillImage}
+                disabled={!editFillBlankForm.title.trim() || !editFillBlankForm.acceptedAnswersText.trim()}
               >
                 Save Changes
               </Button>
@@ -1772,16 +2149,16 @@ export default function ContestDetailPage() {
             </div>
           </div>
 
-          {/* Question Pool & Large-Scale Allocation Settings */}
+          {/* Structured 3-Section Question Pools & Round Robin Settings */}
           <div className="border border-slate-200 rounded-2xl p-4 space-y-3.5 bg-slate-50/70">
             <div className="flex items-center justify-between">
               <div>
                 <p className="text-xs font-bold text-slate-800 flex items-center gap-1.5">
                   <Code2 className="w-4 h-4 text-[#3760F8]" />
-                  <span>Question Pool &amp; Participant Allocation</span>
+                  <span>Structured Section Pools &amp; Round Robin Allocation</span>
                 </p>
                 <p className="text-[11px] text-slate-500 mt-0.5">
-                  Configure question bank sizes and automatic Round Robin distribution for large batches (up to 600+ candidates).
+                  Configure pools in exam progression order: MCQ &rarr; Fill in the Blanks &rarr; Coding.
                 </p>
               </div>
               <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-blue-100 text-[#3760F8] border border-blue-200">
@@ -1789,44 +2166,8 @@ export default function ContestDetailPage() {
               </span>
             </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
-              <div>
-                <label className="text-[11px] font-bold text-slate-700 block mb-1">
-                  Number of Coding Questions in Pool *
-                </label>
-                <Input
-                  type="number"
-                  min="1"
-                  max="50"
-                  value={String(editForm.expectedCodingCount ?? 2)}
-                  onChange={(e) => setEditForm((f) => ({ ...f, expectedCodingCount: Math.max(1, Number(e.target.value)) }))}
-                  placeholder="e.g. 10"
-                />
-                <p className="text-[10px] text-slate-500 mt-1">
-                  Total coding challenges you plan to add in the contest question bank.
-                </p>
-              </div>
-
-              <div>
-                <label className="text-[11px] font-bold text-slate-700 block mb-1">
-                  Coding Questions per Candidate *
-                </label>
-                <Input
-                  type="number"
-                  min="1"
-                  max={editForm.expectedCodingCount || 10}
-                  value={String(editForm.questionsPerParticipant ?? 2)}
-                  onChange={(e) => setEditForm((f) => ({ ...f, questionsPerParticipant: Math.max(1, Number(e.target.value)) }))}
-                  placeholder="2"
-                />
-                <p className="text-[10px] text-slate-500 mt-1">
-                  Each employee receives exactly this many coding questions via balanced Round Robin.
-                </p>
-              </div>
-            </div>
-
-            {/* MCQ Option Toggle */}
-            <div className="pt-2 border-t border-slate-200/80 space-y-3">
+            {/* 1. MCQ Pool */}
+            <div className="bg-white border border-slate-200/90 rounded-xl p-3 space-y-2.5">
               <div className="flex items-center justify-between">
                 <label className="flex items-center gap-2.5 cursor-pointer">
                   <input
@@ -1836,47 +2177,122 @@ export default function ContestDetailPage() {
                     checked={editForm.enableMcq}
                     onChange={(e) => setEditForm((f) => ({ ...f, enableMcq: e.target.checked }))}
                   />
-                  <span className="text-xs font-bold text-slate-800">
-                    Include Multiple Choice Questions (MCQs)
-                  </span>
+                  <span className="text-xs font-bold text-slate-800">1. Multiple Choice Questions (MCQ Pool)</span>
                 </label>
                 <Badge color={editForm.enableMcq ? 'blue' : 'gray'}>
-                  {editForm.enableMcq ? 'MCQs Enabled' : 'Coding Only (No MCQs)'}
+                  {editForm.enableMcq ? 'Enabled' : 'Disabled'}
                 </Badge>
               </div>
-
-              {editForm.enableMcq ? (
-                <div className="pl-6 space-y-2">
-                  <div className="max-w-xs">
-                    <label className="text-[11px] font-bold text-slate-700 block mb-1">
-                      Number of MCQ Questions
-                    </label>
+              {editForm.enableMcq && (
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pl-6 pt-1">
+                  <div>
+                    <label className="text-[11px] font-bold text-slate-700 block mb-1">MCQs in Pool</label>
                     <Input
                       type="number"
                       min="1"
-                      max="100"
+                      max="200"
                       value={String(editForm.expectedMcqCount ?? 5)}
                       onChange={(e) => setEditForm((f) => ({ ...f, expectedMcqCount: Math.max(1, Number(e.target.value)) }))}
-                      placeholder="e.g. 5"
                     />
                   </div>
-                  <p className="text-[10px] text-slate-500">
-                    MCQs will be included alongside the coding challenges.
-                  </p>
+                  <div>
+                    <label className="text-[11px] font-bold text-slate-700 block mb-1">MCQs per Candidate</label>
+                    <Input
+                      type="number"
+                      min="1"
+                      max={editForm.expectedMcqCount || 200}
+                      value={String(editForm.mcqQuestionsPerParticipant ?? editForm.expectedMcqCount ?? 5)}
+                      onChange={(e) => setEditForm((f) => ({ ...f, mcqQuestionsPerParticipant: Math.max(1, Number(e.target.value)) }))}
+                    />
+                  </div>
                 </div>
-              ) : (
-                <p className="text-[11px] text-slate-500 pl-6">
-                  MCQs are completely disabled. Candidates will only receive coding problems and the admin interface will hide the MCQ creation option.
-                </p>
               )}
             </div>
 
-            {/* Allocation Info Pill */}
-            <div className="p-2.5 bg-blue-50/70 border border-blue-200/60 rounded-xl flex items-center gap-2 text-xs text-blue-900">
-              <CheckCircle2 className="w-4 h-4 text-[#3760F8] shrink-0" />
-              <span className="text-[11px]">
-                <strong>Round Robin Allocation:</strong> Participants will receive balanced combinations of {editForm.questionsPerParticipant ?? 2} questions from the pool of {editForm.expectedCodingCount ?? 2} questions, distributing 600+ candidates evenly.
-              </span>
+            {/* 2. Fill in the Blanks Pool */}
+            <div className="bg-white border border-slate-200/90 rounded-xl p-3 space-y-2.5">
+              <div className="flex items-center justify-between">
+                <label className="flex items-center gap-2.5 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    id="edit_enableFillBlank"
+                    className="w-4 h-4 text-[#3760F8] accent-[#3760F8] rounded cursor-pointer"
+                    checked={editForm.enableFillBlank}
+                    onChange={(e) => setEditForm((f) => ({ ...f, enableFillBlank: e.target.checked }))}
+                  />
+                  <span className="text-xs font-bold text-slate-800">2. Fill in the Blanks (Image Output Pool)</span>
+                </label>
+                <Badge color={editForm.enableFillBlank ? 'blue' : 'gray'}>
+                  {editForm.enableFillBlank ? 'Enabled' : 'Disabled'}
+                </Badge>
+              </div>
+              {editForm.enableFillBlank && (
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pl-6 pt-1">
+                  <div>
+                    <label className="text-[11px] font-bold text-slate-700 block mb-1">Fill-ins in Pool</label>
+                    <Input
+                      type="number"
+                      min="1"
+                      max="200"
+                      value={String(editForm.expectedFillBlankCount ?? 3)}
+                      onChange={(e) => setEditForm((f) => ({ ...f, expectedFillBlankCount: Math.max(1, Number(e.target.value)) }))}
+                    />
+                  </div>
+                  <div>
+                    <label className="text-[11px] font-bold text-slate-700 block mb-1">Fill-ins per Candidate</label>
+                    <Input
+                      type="number"
+                      min="1"
+                      max={editForm.expectedFillBlankCount || 200}
+                      value={String(editForm.fillBlankQuestionsPerParticipant ?? editForm.expectedFillBlankCount ?? 3)}
+                      onChange={(e) => setEditForm((f) => ({ ...f, fillBlankQuestionsPerParticipant: Math.max(1, Number(e.target.value)) }))}
+                    />
+                  </div>
+                </div>
+              )}
+            </div>
+
+            {/* 3. Coding Pool */}
+            <div className="bg-white border border-slate-200/90 rounded-xl p-3 space-y-2.5">
+              <div className="flex items-center justify-between">
+                <label className="flex items-center gap-2.5 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    id="edit_enableCoding"
+                    className="w-4 h-4 text-[#3760F8] accent-[#3760F8] rounded cursor-pointer"
+                    checked={editForm.enableCoding}
+                    onChange={(e) => setEditForm((f) => ({ ...f, enableCoding: e.target.checked }))}
+                  />
+                  <span className="text-xs font-bold text-slate-800">3. Coding Assessment (Compiler Pool)</span>
+                </label>
+                <Badge color={editForm.enableCoding ? 'blue' : 'gray'}>
+                  {editForm.enableCoding ? 'Enabled' : 'Disabled'}
+                </Badge>
+              </div>
+              {editForm.enableCoding && (
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pl-6 pt-1">
+                  <div>
+                    <label className="text-[11px] font-bold text-slate-700 block mb-1">Coding Questions in Pool *</label>
+                    <Input
+                      type="number"
+                      min="1"
+                      max="50"
+                      value={String(editForm.expectedCodingCount ?? 2)}
+                      onChange={(e) => setEditForm((f) => ({ ...f, expectedCodingCount: Math.max(1, Number(e.target.value)) }))}
+                    />
+                  </div>
+                  <div>
+                    <label className="text-[11px] font-bold text-slate-700 block mb-1">Coding Questions per Candidate *</label>
+                    <Input
+                      type="number"
+                      min="1"
+                      max={editForm.expectedCodingCount || 50}
+                      value={String(editForm.questionsPerParticipant ?? 2)}
+                      onChange={(e) => setEditForm((f) => ({ ...f, questionsPerParticipant: Math.max(1, Number(e.target.value)) }))}
+                    />
+                  </div>
+                </div>
+              )}
             </div>
           </div>
 
