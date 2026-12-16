@@ -232,9 +232,14 @@ export default function ContestEntryPage() {
       blockCopyPaste?: boolean;
       enforceFullscreen?: boolean;
       blockRightClick?: boolean;
+      enableWebcam?: boolean;
+      enableAudioMonitor?: boolean;
+      detectMultipleLogin?: boolean;
       maxViolations?: number;
     };
   };
+
+  const requiresFaceCapture = Boolean(contest.proctorConfig?.enabled && contest.proctorConfig?.enableWebcam !== false);
 
   const isManual = contest.activationMode === 'manual';
   const isTurnedOff = Boolean(contest.isTurnedOff);
@@ -429,6 +434,18 @@ export default function ContestEntryPage() {
                   <span>Context menu (right-click) is disabled.</span>
                 </div>
               )}
+              {contest.proctorConfig.enableWebcam !== false && (
+                <div className="bg-white/80 border border-amber-200/60 rounded-xl px-3 py-2 flex items-center gap-2">
+                  <span className="w-2 h-2 rounded-full bg-amber-500" />
+                  <span>AI webcam face &amp; object monitoring active.</span>
+                </div>
+              )}
+              {contest.proctorConfig.enableAudioMonitor !== false && (
+                <div className="bg-white/80 border border-amber-200/60 rounded-xl px-3 py-2 flex items-center gap-2">
+                  <span className="w-2 h-2 rounded-full bg-amber-500" />
+                  <span>Background noise &amp; audio monitor active.</span>
+                </div>
+              )}
             </div>
             {contest.proctorConfig.maxViolations && (
               <p className="text-[11px] text-amber-800 pt-1">
@@ -522,7 +539,9 @@ export default function ContestEntryPage() {
                 </div>
                 <div>
                   <span className="text-[10px] font-bold uppercase tracking-wider text-[#3760F8] block">
-                    {preStartStep === 'rules' ? 'Step 1 of 2 • Pre-Exam Agreement' : 'Step 2 of 2 • Identity & Face Verification'}
+                    {preStartStep === 'rules'
+                      ? (requiresFaceCapture ? 'Step 1 of 2 • Pre-Exam Agreement' : 'Pre-Exam Agreement')
+                      : 'Step 2 of 2 • Identity & Face Verification'}
                   </span>
                   <h3 className="text-sm font-extrabold text-slate-900">
                     {preStartStep === 'rules' ? 'Rules & Regulations' : 'Capture Candidate Face Photo'}
@@ -574,17 +593,23 @@ export default function ContestEntryPage() {
                   )}
 
                   <ul className="space-y-2.5 text-xs text-slate-700 leading-relaxed">
+                    {requiresFaceCapture && (
+                      <li className="flex items-start gap-2.5">
+                        <CheckCircle className="w-4 h-4 text-emerald-500 shrink-0 mt-0.5" />
+                        <span>Keep your webcam centered on your face and your environment quiet throughout the exam.</span>
+                      </li>
+                    )}
                     <li className="flex items-start gap-2.5">
                       <CheckCircle className="w-4 h-4 text-emerald-500 shrink-0 mt-0.5" />
-                      <span>Keep your webcam centered on your face and stay in a quiet environment throughout the exam.</span>
+                      <span>Do not switch tabs, exit fullscreen mode, copy/paste, or use prohibited secondary devices.</span>
                     </li>
                     <li className="flex items-start gap-2.5">
                       <CheckCircle className="w-4 h-4 text-emerald-500 shrink-0 mt-0.5" />
-                      <span>Do not switch tabs, exit fullscreen mode, copy/paste, or use mobile phones or secondary devices.</span>
-                    </li>
-                    <li className="flex items-start gap-2.5">
-                      <CheckCircle className="w-4 h-4 text-emerald-500 shrink-0 mt-0.5" />
-                      <span>Your timer begins right after Face Verification and automatically submits your answers when time expires.</span>
+                      <span>
+                        {requiresFaceCapture
+                          ? 'Your timer begins right after Face Verification and automatically submits your answers when time expires.'
+                          : 'Your timer begins right after starting and automatically submits your answers when time expires.'}
+                      </span>
                     </li>
                     <li className="flex items-start gap-2.5">
                       <CheckCircle className="w-4 h-4 text-emerald-500 shrink-0 mt-0.5" />
@@ -686,13 +711,25 @@ export default function ContestEntryPage() {
                   >
                     Cancel
                   </Button>
-                  <Button
-                    size="sm"
-                    disabled={!rulesAccepted}
-                    onClick={() => setPreStartStep('camera')}
-                  >
-                    Proceed to Face Capture &rarr;
-                  </Button>
+                  {requiresFaceCapture ? (
+                    <Button
+                      size="sm"
+                      disabled={!rulesAccepted}
+                      onClick={() => setPreStartStep('camera')}
+                    >
+                      Proceed to Face Capture &rarr;
+                    </Button>
+                  ) : (
+                    <Button
+                      size="sm"
+                      disabled={!rulesAccepted || startMutation.isPending}
+                      loading={startMutation.isPending}
+                      onClick={() => startMutation.mutate()}
+                      leftIcon={<Play className="w-3.5 h-3.5 fill-white" />}
+                    >
+                      Begin Assessment
+                    </Button>
+                  )}
                 </>
               ) : (
                 <>

@@ -27,9 +27,12 @@ apiClient.interceptors.request.use((config) => {
     if (token) {
       config.headers['Authorization'] = `Bearer ${token}`;
     }
-    const sid = getExamSessionId();
-    if (sid) {
-      config.headers['x-exam-session-id'] = sid;
+    const url = String(config.url || '');
+    if (url.includes('/student/') || url.includes('/proctor/')) {
+      const sid = getExamSessionId();
+      if (sid) {
+        config.headers['x-exam-session-id'] = sid;
+      }
     }
   }
   return config;

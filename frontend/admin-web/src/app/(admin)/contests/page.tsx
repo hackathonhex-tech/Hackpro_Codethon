@@ -62,6 +62,10 @@ interface Contest {
     blockCopyPaste?: boolean;
     enforceFullscreen?: boolean;
     blockRightClick?: boolean;
+    enableWebcam?: boolean;
+    enableAudioMonitor?: boolean;
+    detectMultipleLogin?: boolean;
+    recordVideoClips?: boolean;
     maxViolations?: number;
   };
   leaderboardConfig?: {
@@ -123,6 +127,10 @@ const getDefaultForm = () => {
     blockCopyPaste: true,
     enforceFullscreen: true,
     blockRightClick: true,
+    enableWebcam: true,
+    enableAudioMonitor: true,
+    detectMultipleLogin: true,
+    recordVideoClips: true,
     maxViolations: 5,
     leaderboardEnabled: true,
     leaderboardAnonymous: false,
@@ -499,7 +507,7 @@ function ContestFormInputs({
         </div>
 
         {form.proctorEnabled && (
-          <div className="ml-6 space-y-2.5 text-xs text-slate-700 pt-1">
+          <div className="ml-6 space-y-3 text-xs text-slate-700 pt-1">
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
               <label className="flex items-center gap-2 cursor-pointer">
                 <input
@@ -539,7 +547,63 @@ function ContestFormInputs({
               </label>
             </div>
 
-            <div className="pt-2 max-w-xs">
+            {/* AI Image, Webcam & Audio Proctoring Controls */}
+            <div className="p-3 rounded-xl bg-white border border-slate-200/90 space-y-2.5">
+              <div className="flex items-center justify-between gap-2">
+                <label className="flex items-center gap-2 cursor-pointer font-bold text-slate-800">
+                  <input
+                    type="checkbox"
+                    id={`${idPrefix}_enableWebcam`}
+                    className="w-4 h-4 accent-[#3760F8] rounded cursor-pointer"
+                    checked={form.enableWebcam}
+                    onChange={(e) => setForm((f) => ({ ...f, enableWebcam: e.target.checked }))}
+                  />
+                  <span>Enable AI Image &amp; Webcam Proctoring</span>
+                </label>
+                <Badge color={form.enableWebcam ? 'green' : 'gray'}>
+                  {form.enableWebcam ? 'Image Proctor ON' : 'Image Proctor OFF'}
+                </Badge>
+              </div>
+              <p className="text-[11px] text-slate-500 pl-6">
+                {form.enableWebcam
+                  ? 'Captures pre-exam face photo and detects head/eye movement, multiple faces, and mobile phones with R2 screenshots.'
+                  : 'Webcam face capture & AI vision monitoring are turned OFF. Candidates proceed directly from Rules to the exam.'}
+              </p>
+
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 pl-6 pt-1">
+                <label className="flex items-center gap-2 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    className="accent-[#3760F8]"
+                    checked={form.enableAudioMonitor}
+                    onChange={(e) => setForm((f) => ({ ...f, enableAudioMonitor: e.target.checked }))}
+                  />
+                  <span>Audio Noise Warning</span>
+                </label>
+                <label className="flex items-center gap-2 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    className="accent-[#3760F8]"
+                    checked={form.detectMultipleLogin}
+                    onChange={(e) => setForm((f) => ({ ...f, detectMultipleLogin: e.target.checked }))}
+                  />
+                  <span>Detect Multiple Logins</span>
+                </label>
+                {form.enableWebcam && (
+                  <label className="flex items-center gap-2 cursor-pointer">
+                    <input
+                      type="checkbox"
+                      className="accent-[#3760F8]"
+                      checked={form.recordVideoClips}
+                      onChange={(e) => setForm((f) => ({ ...f, recordVideoClips: e.target.checked }))}
+                    />
+                    <span>Record Violation Clips</span>
+                  </label>
+                )}
+              </div>
+            </div>
+
+            <div className="pt-1 max-w-xs">
               <Input
                 label="Max Violation Limit Before Flag"
                 type="number"
@@ -704,6 +768,10 @@ export default function ContestsPage() {
           blockDevTools: true,
           blockPrintScreen: true,
           blockTextSelection: true,
+          enableWebcam: form.enableWebcam,
+          enableAudioMonitor: form.enableAudioMonitor,
+          detectMultipleLogin: form.detectMultipleLogin,
+          recordVideoClips: form.enableWebcam && form.recordVideoClips,
           maxViolations: Number(form.maxViolations) || 5,
           violationAction: 'warn',
         },
@@ -772,6 +840,10 @@ export default function ContestsPage() {
           blockDevTools: true,
           blockPrintScreen: true,
           blockTextSelection: true,
+          enableWebcam: form.enableWebcam,
+          enableAudioMonitor: form.enableAudioMonitor,
+          detectMultipleLogin: form.detectMultipleLogin,
+          recordVideoClips: form.enableWebcam && form.recordVideoClips,
           maxViolations: Number(form.maxViolations) || 5,
           violationAction: 'warn',
         },
@@ -862,6 +934,10 @@ export default function ContestsPage() {
       blockCopyPaste: c.proctorConfig?.blockCopyPaste ?? true,
       enforceFullscreen: c.proctorConfig?.enforceFullscreen ?? true,
       blockRightClick: c.proctorConfig?.blockRightClick ?? true,
+      enableWebcam: c.proctorConfig?.enableWebcam ?? true,
+      enableAudioMonitor: c.proctorConfig?.enableAudioMonitor ?? true,
+      detectMultipleLogin: c.proctorConfig?.detectMultipleLogin ?? true,
+      recordVideoClips: c.proctorConfig?.recordVideoClips ?? true,
       maxViolations: c.proctorConfig?.maxViolations ?? 5,
       leaderboardEnabled: c.leaderboardConfig?.enabled ?? true,
       leaderboardAnonymous: c.leaderboardConfig?.displayMode === 'anonymous',

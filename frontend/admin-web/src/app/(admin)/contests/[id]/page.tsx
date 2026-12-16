@@ -320,6 +320,10 @@ export default function ContestDetailPage() {
     blockCopyPaste: true,
     enforceFullscreen: true,
     blockRightClick: true,
+    enableWebcam: true,
+    enableAudioMonitor: true,
+    detectMultipleLogin: true,
+    recordVideoClips: true,
     maxViolations: 5,
     leaderboardEnabled: true,
     leaderboardAnonymous: false,
@@ -358,6 +362,10 @@ export default function ContestDetailPage() {
       blockCopyPaste: contest.proctorConfig?.blockCopyPaste ?? true,
       enforceFullscreen: contest.proctorConfig?.enforceFullscreen ?? true,
       blockRightClick: contest.proctorConfig?.blockRightClick ?? true,
+      enableWebcam: contest.proctorConfig?.enableWebcam ?? true,
+      enableAudioMonitor: contest.proctorConfig?.enableAudioMonitor ?? true,
+      detectMultipleLogin: contest.proctorConfig?.detectMultipleLogin ?? true,
+      recordVideoClips: contest.proctorConfig?.recordVideoClips ?? true,
       maxViolations: contest.proctorConfig?.maxViolations ?? 5,
       leaderboardEnabled: contest.leaderboardConfig?.enabled ?? true,
       leaderboardAnonymous: contest.leaderboardConfig?.displayMode === 'anonymous',
@@ -421,6 +429,10 @@ export default function ContestDetailPage() {
           blockDevTools: true,
           blockPrintScreen: true,
           blockTextSelection: true,
+          enableWebcam: editForm.enableWebcam,
+          enableAudioMonitor: editForm.enableAudioMonitor,
+          detectMultipleLogin: editForm.detectMultipleLogin,
+          recordVideoClips: editForm.enableWebcam && editForm.recordVideoClips,
           maxViolations: Number(editForm.maxViolations) || 5,
           violationAction: 'warn',
         },
@@ -2051,6 +2063,62 @@ export default function ContestDetailPage() {
                     />
                     <span>Block Right Click &amp; Inspect</span>
                   </label>
+                </div>
+
+                {/* AI Image, Webcam & Audio Proctoring Controls */}
+                <div className="p-3 rounded-xl bg-white border border-slate-200/90 space-y-2.5">
+                  <div className="flex items-center justify-between gap-2">
+                    <label className="flex items-center gap-2 cursor-pointer font-bold text-slate-800">
+                      <input
+                        type="checkbox"
+                        id="edit_enableWebcam"
+                        className="w-4 h-4 accent-[#3760F8] rounded cursor-pointer"
+                        checked={editForm.enableWebcam}
+                        onChange={(e) => setEditForm((f) => ({ ...f, enableWebcam: e.target.checked }))}
+                      />
+                      <span>Enable AI Image &amp; Webcam Proctoring</span>
+                    </label>
+                    <Badge color={editForm.enableWebcam ? 'green' : 'gray'}>
+                      {editForm.enableWebcam ? 'Image Proctor ON' : 'Image Proctor OFF'}
+                    </Badge>
+                  </div>
+                  <p className="text-[11px] text-slate-500 pl-6">
+                    {editForm.enableWebcam
+                      ? 'Captures pre-exam face photo and detects head/eye movement, multiple faces, and mobile phones with R2 screenshots.'
+                      : 'Webcam face capture & AI vision monitoring are turned OFF. Candidates proceed directly from Rules to the exam.'}
+                  </p>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 pl-6 pt-1">
+                    <label className="flex items-center gap-2 cursor-pointer">
+                      <input
+                        type="checkbox"
+                        className="accent-[#3760F8]"
+                        checked={editForm.enableAudioMonitor}
+                        onChange={(e) => setEditForm((f) => ({ ...f, enableAudioMonitor: e.target.checked }))}
+                      />
+                      <span>Audio Noise Warning</span>
+                    </label>
+                    <label className="flex items-center gap-2 cursor-pointer">
+                      <input
+                        type="checkbox"
+                        className="accent-[#3760F8]"
+                        checked={editForm.detectMultipleLogin}
+                        onChange={(e) => setEditForm((f) => ({ ...f, detectMultipleLogin: e.target.checked }))}
+                      />
+                      <span>Detect Multiple Logins</span>
+                    </label>
+                    {editForm.enableWebcam && (
+                      <label className="flex items-center gap-2 cursor-pointer">
+                        <input
+                          type="checkbox"
+                          className="accent-[#3760F8]"
+                          checked={editForm.recordVideoClips}
+                          onChange={(e) => setEditForm((f) => ({ ...f, recordVideoClips: e.target.checked }))}
+                        />
+                        <span>Record Violation Clips</span>
+                      </label>
+                    )}
+                  </div>
                 </div>
 
                 <div className="pt-2 max-w-xs">

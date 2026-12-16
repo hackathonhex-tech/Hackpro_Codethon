@@ -2855,7 +2855,8 @@ export default function AttemptPage() {
       )}
 
       {/* ===================== LIVE WEBCAM PROCTOR PIP ===================== */}
-      {attempt?.contest?.proctorConfig?.enabled && (
+      {attempt?.contest?.proctorConfig?.enabled &&
+        attempt?.contest?.proctorConfig?.enableWebcam !== false && (
         <div
           className={`fixed bottom-16 sm:bottom-4 left-3 z-40 rounded-2xl border border-slate-700/80 bg-slate-900 shadow-2xl overflow-hidden transition-all ${
             pipMinimized ? 'w-32' : 'w-36 sm:w-44'

@@ -271,7 +271,7 @@ export function useProctorMonitor({
   );
 
   useEffect(() => {
-    if (!isEnabled || !webcamEnabled) {
+    if (!isEnabled || (!webcamEnabled && !audioEnabled)) {
       setStatus((s) => ({ ...s, cameraState: 'idle', micState: 'idle' }));
       return;
     }
@@ -317,15 +317,23 @@ export function useProctorMonitor({
         return;
       }
 
-      setStatus((s) => ({ ...s, cameraState: 'initializing' }));
+      setStatus((s) => ({ ...s, cameraState: webcamEnabled ? 'initializing' : 'idle' }));
 
       let stream: MediaStream;
       try {
         stream = await navigator.mediaDevices.getUserMedia({
-          video: { facingMode: 'user', width: { ideal: 640 }, height: { ideal: 480 }, frameRate: { ideal: 15 } },
+          video: webcamEnabled
+            ? { facingMode: 'user', width: { ideal: 640 }, height: { ideal: 480 }, frameRate: { ideal: 15 } }
+            : false,
           audio: audioEnabled ? { echoCancellation: true, noiseSuppression: false } : false,
         });
       } catch {
+        if (!webcamEnabled) {
+          if (!cancelled) {
+            setStatus((s) => ({ ...s, cameraState: 'idle', micState: 'denied' }));
+          }
+          return;
+        }
         // Fallback to video-only if mic denied/absent
         try {
           stream = await navigator.mediaDevices.getUserMedia({
@@ -346,20 +354,21 @@ export function useProctorMonitor({
       }
 
       streamRef.current = stream;
-      if (previewVideoRef.current) {
+      if (webcamEnabled && previewVideoRef.current) {
         previewVideoRef.current.srcObject = stream;
         await previewVideoRef.current.play().catch(() => {});
       }
 
       const hasAudioTrack = stream.getAudioTracks().length > 0;
+      const hasVideoTrack = stream.getVideoTracks().length > 0;
       setStatus((s) => ({
         ...s,
-        cameraState: 'active',
+        cameraState: hasVideoTrack ? 'active' : 'idle',
         micState: hasAudioTrack ? 'active' : audioEnabled ? 'denied' : 'idle',
       }));
 
-      // 1. Setup rolling MediaRecorder (5s chunks, keeps latest 10s in RAM)
-      if (recordClips && typeof MediaRecorder !== 'undefined') {
+      // 1. Setup rolling MediaRecorder (5s chunks, keeps latest 10s in RAM) when webcam recording enabled
+      if (webcamEnabled && recordClips && typeof MediaRecorder !== 'undefined') {
         try {
           const mimeType = MediaRecorder.isTypeSupported('video/webm;codecs=vp8,opus')
             ? 'video/webm;codecs=vp8,opus'
@@ -460,6 +469,8 @@ export function useProctorMonitor({
           // Ignore Web Audio errors
         }
       }
+
+      if (!webcamEnabled) return;
 
       // 3. Load MediaPipe FaceLandmarker + ObjectDetector lazily
       try {
