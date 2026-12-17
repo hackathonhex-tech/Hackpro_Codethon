@@ -53,9 +53,11 @@ export declare const PROCTOR_VIOLATION_TYPE: {
     readonly AUDIO_NOISE: "audio_noise";
     readonly AUDIO_MUTE: "audio_mute";
     readonly MULTIPLE_LOGIN: "multiple_login";
+    readonly PERIODIC_CHECK: "periodic_check";
 };
 export type ProctorViolationType = (typeof PROCTOR_VIOLATION_TYPE)[keyof typeof PROCTOR_VIOLATION_TYPE];
 export declare const PROCTOR_SEVERITY: {
+    readonly CLEAN: "clean";
     readonly LOW: "low";
     readonly MEDIUM: "medium";
     readonly HIGH: "high";

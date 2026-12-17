@@ -183,14 +183,29 @@ export const proctorApi = {
     contestId: string;
     attemptId?: string;
     type: string;
-    severity?: 'low' | 'medium' | 'high';
+    severity?: 'clean' | 'low' | 'medium' | 'high';
     evidenceKey?: string;
     evidenceUrl?: string;
     clipKey?: string;
     clipUrl?: string;
+    clipBeforeKey?: string;
+    clipBeforeUrl?: string;
+    clipAfterKey?: string;
+    clipAfterUrl?: string;
     details?: Record<string, any>;
   }) => {
     const res = await apiClient.post('/proctor/events', payload);
+    return res.data.data;
+  },
+
+  attachClip: async (payload: {
+    eventIds: string[];
+    clipBeforeKey?: string;
+    clipBeforeUrl?: string;
+    clipAfterKey?: string;
+    clipAfterUrl?: string;
+  }) => {
+    const res = await apiClient.post('/proctor/events/attach-clip', payload);
     return res.data.data;
   },
 };

@@ -64,11 +64,13 @@ export const PROCTOR_VIOLATION_TYPE = {
   AUDIO_NOISE: 'audio_noise',
   AUDIO_MUTE: 'audio_mute',
   MULTIPLE_LOGIN: 'multiple_login',
+  PERIODIC_CHECK: 'periodic_check',
 } as const;
 
 export type ProctorViolationType = (typeof PROCTOR_VIOLATION_TYPE)[keyof typeof PROCTOR_VIOLATION_TYPE];
 
 export const PROCTOR_SEVERITY = {
+  CLEAN: 'clean',
   LOW: 'low',
   MEDIUM: 'medium',
   HIGH: 'high',

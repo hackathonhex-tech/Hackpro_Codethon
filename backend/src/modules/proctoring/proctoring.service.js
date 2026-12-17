@@ -33,6 +33,7 @@ const SEVERITY_BY_TYPE = {
   context_menu: 'low',
   text_selection: 'low',
   print_screen: 'medium',
+  periodic_check: 'clean',
 };
 
 const EXT_BY_MIME = {
@@ -43,8 +44,24 @@ const EXT_BY_MIME = {
   'video/webm': 'webm',
 };
 
-// Audio noise/mute and low-severity nudges are recorded for the report without auto-submitting on strike limit
-const NON_STRIKE_TYPES = new Set(['audio_noise', 'audio_mute', 'window_blur', 'text_selection']);
+// Clean checks, audio nudges, and low-severity nudges are recorded without auto-submitting on strike limit
+const NON_STRIKE_TYPES = new Set(['periodic_check', 'audio_noise', 'audio_mute', 'window_blur', 'text_selection']);
+
+function isCleanEvent(ev) {
+  return Boolean(ev && (ev.type === 'periodic_check' || ev.severity === 'clean'));
+}
+
+function sampleRandomItems(arr, limit = 30) {
+  if (!Array.isArray(arr) || arr.length <= limit) return arr || [];
+  const copy = arr.slice();
+  for (let i = copy.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    const tmp = copy[i];
+    copy[i] = copy[j];
+    copy[j] = tmp;
+  }
+  return copy.slice(0, limit);
+}
 
 const REPORT_PARAMETER_DEFS = [
   { key: 'window_switch', label: 'Window Switch', types: ['tab_switch', 'window_blur', 'fullscreen_exit', 'devtools_open'] },
@@ -76,6 +93,7 @@ const EVENT_FRIENDLY_LABELS = {
   audio_noise: 'Background Noise / Speech',
   audio_mute: 'Audio Mute / Disconnected',
   multiple_login: 'Multiple Login',
+  periodic_check: 'Verified Clean Frame',
 };
 
 function getPerformanceBand(pct) {
@@ -87,15 +105,17 @@ function getPerformanceBand(pct) {
 }
 
 function summarizeProctoringEvents(signedEvents = []) {
-  const counts = { high: 0, medium: 0, low: 0, total: signedEvents.length };
-  for (const ev of signedEvents) {
+  const violationEvents = signedEvents.filter((ev) => !isCleanEvent(ev));
+  const cleanCount = signedEvents.length - violationEvents.length;
+  const counts = { high: 0, medium: 0, low: 0, clean: cleanCount, total: violationEvents.length };
+  for (const ev of violationEvents) {
     if (ev.severity === 'high') counts.high += 1;
     else if (ev.severity === 'low') counts.low += 1;
     else counts.medium += 1;
   }
 
   const parameters = REPORT_PARAMETER_DEFS.map((def) => {
-    const matched = signedEvents.filter((e) => def.types.includes(e.type));
+    const matched = violationEvents.filter((e) => def.types.includes(e.type));
     let score = 0;
     let highCount = 0;
     let mediumCount = 0;
@@ -125,6 +145,7 @@ function summarizeProctoringEvents(signedEvents = []) {
 
   const rawScale = counts.high * 1.0 + counts.medium * 0.35 + counts.low * 0.1;
   const violationScale = Number(Math.min(5, rawScale).toFixed(2));
+  const integrityPercentage = Math.max(0, Math.min(100, Math.round(((5 - violationScale) / 5) * 100)));
   const violationRating = violationScale > 3 ? 'High' : violationScale > 1 ? 'Medium' : 'Low';
   const violationRatingRange =
     violationRating === 'Low' ? 'Low (0 - 1)' : violationRating === 'Medium' ? 'Medium (1 - 3)' : 'High (3 - 5)';
@@ -136,12 +157,12 @@ function summarizeProctoringEvents(signedEvents = []) {
         : 'A high violation rating indicates critical integrity risks (such as prohibited devices, multiple faces, camera tampering, or multiple concurrent logins) requiring strict review.';
 
   const alerts = [];
-  const noFaceOrAway = signedEvents.filter((e) => e.type === 'no_face' || e.type === 'looking_away');
-  const audioNoise = signedEvents.filter((e) => e.type === 'audio_noise');
-  const audioMute = signedEvents.filter((e) => e.type === 'audio_mute');
-  const multiFace = signedEvents.filter((e) => e.type === 'multiple_faces');
-  const devices = signedEvents.filter((e) => e.type === 'object_detected');
-  const multiLogin = signedEvents.filter((e) => e.type === 'multiple_login');
+  const noFaceOrAway = violationEvents.filter((e) => e.type === 'no_face' || e.type === 'looking_away');
+  const audioNoise = violationEvents.filter((e) => e.type === 'audio_noise');
+  const audioMute = violationEvents.filter((e) => e.type === 'audio_mute');
+  const multiFace = violationEvents.filter((e) => e.type === 'multiple_faces');
+  const devices = violationEvents.filter((e) => e.type === 'object_detected');
+  const multiLogin = violationEvents.filter((e) => e.type === 'multiple_login');
 
   if (noFaceOrAway.length > 0) {
     alerts.push(`Candidate's face was not in direct line of sight of the webcam during ${noFaceOrAway.length} captured check(s).`);
@@ -165,11 +186,14 @@ function summarizeProctoringEvents(signedEvents = []) {
   return {
     severityCounts: counts,
     violationScale,
+    integrityPercentage,
     violationRating,
     violationRatingRange,
     violationRatingDescription,
-    violationWindowCount: signedEvents.length,
-    flaggedMinutes: Number((signedEvents.length * 0.5).toFixed(1)),
+    violationWindowCount: violationEvents.length,
+    flaggedMinutes: Number((violationEvents.length * 0.5).toFixed(1)),
+    cleanSnapshotCount: cleanCount,
+    violationEventCount: violationEvents.length,
     parameters,
     alerts,
   };
@@ -235,6 +259,8 @@ export class ProctoringService {
       events.map(async (ev) => {
         let evidenceUrl = ev.evidenceUrl || null;
         let clipUrl = ev.clipUrl || null;
+        let clipBeforeUrl = ev.clipBeforeUrl || null;
+        let clipAfterUrl = ev.clipAfterUrl || null;
         if (r2Ready) {
           if (ev.evidenceKey && !evidenceUrl) {
             try {
@@ -246,18 +272,48 @@ export class ProctoringService {
               clipUrl = await createPresignedReadUrl({ key: ev.clipKey, expiresIn: 900 });
             } catch (_) {}
           }
+          if (ev.clipBeforeKey && !clipBeforeUrl) {
+            try {
+              clipBeforeUrl = await createPresignedReadUrl({ key: ev.clipBeforeKey, expiresIn: 900 });
+            } catch (_) {}
+          }
+          if (ev.clipAfterKey && !clipAfterUrl) {
+            try {
+              clipAfterUrl = await createPresignedReadUrl({ key: ev.clipAfterKey, expiresIn: 900 });
+            } catch (_) {}
+          }
         }
         return {
           ...ev,
-          severity: ev.severity || SEVERITY_BY_TYPE[ev.type] || 'medium',
+          severity: isCleanEvent(ev) ? 'clean' : (ev.severity || SEVERITY_BY_TYPE[ev.type] || 'medium'),
           evidenceUrl,
           clipUrl,
+          clipBeforeUrl,
+          clipAfterUrl,
         };
       })
     );
   }
 
-  async logEvent(contestId, user, { type, severity, evidenceKey, evidenceUrl, clipKey, clipUrl, timestamp, details, attemptId }) {
+  async logEvent(
+    contestId,
+    user,
+    {
+      type,
+      severity,
+      evidenceKey,
+      evidenceUrl,
+      clipKey,
+      clipUrl,
+      clipBeforeKey,
+      clipBeforeUrl,
+      clipAfterKey,
+      clipAfterUrl,
+      timestamp,
+      details,
+      attemptId,
+    }
+  ) {
     let attempt = await attemptRepository.findByContestAndUser(contestId, user.userId);
     if (!attempt && (attemptId || details?.attemptId)) {
       attempt = await attemptRepository.findById(attemptId || details?.attemptId);
@@ -277,7 +333,8 @@ export class ProctoringService {
       return { recorded: false, message: 'Proctoring disabled for this contest' };
     }
 
-    const resolvedSeverity = severity || SEVERITY_BY_TYPE[type] || 'medium';
+    const cleanFrame = isCleanEvent({ type, severity });
+    const resolvedSeverity = cleanFrame ? 'clean' : (severity || SEVERITY_BY_TYPE[type] || 'medium');
 
     const event = await proctorEventRepository.create({
       contestId,
@@ -289,16 +346,31 @@ export class ProctoringService {
       severity: resolvedSeverity,
       evidenceKey: evidenceKey || null,
       evidenceUrl: evidenceUrl || null,
-      clipKey: clipKey || null,
-      clipUrl: clipUrl || null,
+      clipKey: clipKey || clipAfterKey || clipBeforeKey || null,
+      clipUrl: clipUrl || clipAfterUrl || clipBeforeUrl || null,
+      clipBeforeKey: clipBeforeKey || null,
+      clipBeforeUrl: clipBeforeUrl || null,
+      clipAfterKey: clipAfterKey || null,
+      clipAfterUrl: clipAfterUrl || null,
       details: details || {},
       createdAt: timestamp || new Date().toISOString(),
     });
 
     const allEvents = await proctorEventRepository.findByAttempt(attempt.id);
-    const violationCount = allEvents.filter((e) => !NON_STRIKE_TYPES.has(e.type)).length;
+    const violationCount = allEvents.filter((e) => !isCleanEvent(e) && !NON_STRIKE_TYPES.has(e.type)).length;
     const maxViolations = pConfig.maxViolations || 5;
     const action = pConfig.violationAction || PROCTOR_ACTION.WARN_ONLY;
+
+    if (cleanFrame) {
+      return {
+        recorded: true,
+        eventId: event.id,
+        severity: 'clean',
+        violationCount,
+        maxViolations,
+        autoSubmitted: false,
+      };
+    }
 
     let autoSubmitted = false;
 
@@ -324,6 +396,7 @@ export class ProctoringService {
       io.to(`admin:contest:${contestId}`).emit('proctor:violation', {
         contestId,
         attemptId: attempt.id,
+        eventId: event.id,
         userId: user.userId,
         userName: user.name,
         userRoll: user.rollNumber,
@@ -331,7 +404,9 @@ export class ProctoringService {
         severity: resolvedSeverity,
         evidenceKey: evidenceKey || null,
         evidenceUrl: signedEvidenceUrl,
-        clipKey: clipKey || null,
+        clipKey: event.clipKey,
+        clipBeforeKey: event.clipBeforeKey,
+        clipAfterKey: event.clipAfterKey,
         details: details || {},
         violationCount,
         maxViolations,
@@ -350,6 +425,7 @@ export class ProctoringService {
 
     return {
       recorded: true,
+      eventId: event.id,
       severity: resolvedSeverity,
       violationCount,
       maxViolations,
@@ -357,9 +433,35 @@ export class ProctoringService {
     };
   }
 
+  async attachClipToEvents(user, { eventIds, clipBeforeKey, clipBeforeUrl, clipAfterKey, clipAfterUrl }) {
+    const uniqueIds = Array.from(new Set((eventIds || []).map(String))).filter(Boolean);
+    let updatedCount = 0;
+    for (const id of uniqueIds) {
+      const existing = await proctorEventRepository.findById(id);
+      if (!existing || String(existing.userId) !== String(user.userId)) continue;
+      const patch = {};
+      if (clipBeforeKey) patch.clipBeforeKey = clipBeforeKey;
+      if (clipBeforeUrl) patch.clipBeforeUrl = clipBeforeUrl;
+      if (clipAfterKey) patch.clipAfterKey = clipAfterKey;
+      if (clipAfterUrl) patch.clipAfterUrl = clipAfterUrl;
+      if (clipAfterKey || clipBeforeKey) {
+        patch.clipKey = clipAfterKey || existing.clipKey || clipBeforeKey;
+      }
+      if (clipAfterUrl || clipBeforeUrl) {
+        patch.clipUrl = clipAfterUrl || existing.clipUrl || clipBeforeUrl;
+      }
+      if (Object.keys(patch).length > 0) {
+        await proctorEventRepository.update(id, patch);
+        updatedCount += 1;
+      }
+    }
+    return { updatedCount };
+  }
+
   async getFeedByContest(contestId) {
     const events = await proctorEventRepository.findByContest(contestId);
-    return this.attachSignedMediaUrls(events);
+    const violationOnly = events.filter((e) => !isCleanEvent(e));
+    return this.attachSignedMediaUrls(violationOnly);
   }
 
   async getEventsByAttempt(attemptId) {
@@ -418,14 +520,16 @@ export class ProctoringService {
         const maxScore = Number(att.maxScore ?? att.metrics?.totalMarksPossible ?? fallbackMax) || 100;
         const overallPct = maxScore > 0 ? Math.min(100, Math.round((totalScore / maxScore) * 100)) : 0;
         const baselineFaceUrl = await this.resolveBaselineFaceUrl(att);
-        const latestSnapshots = signedEvents
-          .filter((e) => e.evidenceUrl)
+        const latestSnapshots = [
+          ...signedEvents.filter((e) => e.evidenceUrl && !isCleanEvent(e)),
+          ...signedEvents.filter((e) => e.evidenceUrl && isCleanEvent(e)),
+        ]
           .slice(0, 4)
           .map((e) => ({
             id: e.id || e._id,
             type: e.type,
             label: EVENT_FRIENDLY_LABELS[e.type] || e.type,
-            severity: e.severity,
+            severity: isCleanEvent(e) ? 'clean' : e.severity,
             url: e.evidenceUrl,
             createdAt: e.createdAt,
           }));
@@ -627,20 +731,31 @@ export class ProctoringService {
     const proctorSummary = summarizeProctoringEvents(signedEvents);
     const baselineFaceUrl = await this.resolveBaselineFaceUrl(attempt);
 
-    // Chronological timeline (oldest -> newest) matching timeline strip order
-    const timeline = signedEvents
-      .slice()
-      .sort((a, b) => new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime())
-      .map((ev) => ({
+    // Combine ALL violation events + random sample of up to 30 clean compliant frames
+    const violationEvents = signedEvents.filter((ev) => !isCleanEvent(ev));
+    const cleanWithFrames = signedEvents.filter((ev) => isCleanEvent(ev) && ev.evidenceUrl);
+    const sampledClean = sampleRandomItems(cleanWithFrames, 30);
+    const mergedTimelineEvents = [...violationEvents, ...sampledClean].sort(
+      (a, b) => new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime()
+    );
+
+    // Chronological timeline (oldest -> newest) containing both verified green snapshots & color-coded violations
+    const timeline = mergedTimelineEvents.map((ev) => {
+      const clean = isCleanEvent(ev);
+      return {
         id: ev.id || ev._id,
         type: ev.type,
         label: EVENT_FRIENDLY_LABELS[ev.type] || ev.type,
-        severity: ev.severity,
+        severity: clean ? 'clean' : ev.severity,
+        isViolation: !clean,
         timestamp: ev.createdAt,
         evidenceUrl: ev.evidenceUrl,
         clipUrl: ev.clipUrl,
+        clipBeforeUrl: ev.clipBeforeUrl || null,
+        clipAfterUrl: ev.clipAfterUrl || ev.clipUrl || null,
         details: ev.details || {},
-      }));
+      };
+    });
 
     return {
       contest: {

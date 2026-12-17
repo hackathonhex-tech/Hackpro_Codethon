@@ -326,7 +326,7 @@ export function ContestLeaderboardTab({ contestId }: { contestId: string }) {
                           </td>
                           <td className="px-5 py-3.5 text-xs">
                             <Link
-                              href={`/contests/${contestId}?tab=reports&candidate=${entry.participantId}`}
+                              href={`/contests/${contestId}/reports/${entry.participantId}`}
                               className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-[#EEF2FF] hover:bg-[#E0E7FF] text-[#3760F8] font-bold text-[11px] transition-colors"
                             >
                               <FileBarChart2 className="w-3.5 h-3.5" />

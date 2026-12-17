@@ -8,6 +8,11 @@ export class ProctoringController {
     return successResponse(res, result, 201);
   }
 
+  async attachClip(req, res) {
+    const result = await proctoringService.attachClipToEvents(req.user, req.body);
+    return successResponse(res, result);
+  }
+
   async getUploadUrl(req, res) {
     const data = await proctoringService.getUploadUrl(req.user, req.body);
     return successResponse(res, data);

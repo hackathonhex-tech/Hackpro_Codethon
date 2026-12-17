@@ -685,6 +685,8 @@ export default function AttemptPage() {
     clearAudioWarning,
     clearVisionWarning,
     retryMedia,
+    captureSnapshotNow,
+    triggerClipWindowForEvent,
   } = useProctorMonitor({
     contestId,
     attemptId: resolvedAttemptId,
@@ -812,12 +814,20 @@ export default function AttemptPage() {
         '';
 
       try {
-        await proctorApi.logEvent({
+        const snap = await captureSnapshotNow(type).catch(
+          () => ({} as { evidenceKey?: string; evidenceUrl?: string })
+        );
+        const res = await proctorApi.logEvent({
           contestId,
           attemptId: realAttemptId,
           type,
+          evidenceKey: snap.evidenceKey,
+          evidenceUrl: snap.evidenceUrl,
           details: { reason: reasonDescription },
         });
+        if (res?.eventId) {
+          triggerClipWindowForEvent(res.eventId, type);
+        }
       } catch (err) {
         console.warn('Proctoring log error:', err);
       }
@@ -838,7 +848,7 @@ export default function AttemptPage() {
         return next;
       });
     },
-    [contestId, attempt]
+    [contestId, attempt, captureSnapshotNow, triggerClipWindowForEvent]
   );
 
   // Fullscreen Request Handler

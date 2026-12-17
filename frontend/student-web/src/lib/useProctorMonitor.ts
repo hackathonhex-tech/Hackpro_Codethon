@@ -8,7 +8,7 @@ export interface ProctorMonitorConfig {
   enableWebcam?: boolean;
   enableAudioMonitor?: boolean;
   recordVideoClips?: boolean;
-  noiseThreshold?: number; // 0..100 normalized RMS threshold, default 32
+  noiseThreshold?: number; // 0..100 normalized RMS threshold, default 26
 }
 
 export interface ProctorMonitorStatus {
@@ -20,6 +20,7 @@ export interface ProctorMonitorStatus {
   visionWarning: string | null;
   faceCount: number;
   lastCapturedAt: string | null;
+  cleanCapturesCount: number;
 }
 
 interface UseProctorMonitorParams {
@@ -37,6 +38,25 @@ interface UseProctorMonitorParams {
   }) => void;
 }
 
+interface PreRecorderSlot {
+  recorder: MediaRecorder;
+  chunks: Blob[];
+  startedAt: number;
+  stopped: boolean;
+}
+
+interface PostCaptureState {
+  active: boolean;
+  eventIds: string[];
+  clipBeforeKey?: string;
+  clipBeforeUrl?: string;
+  recorder: MediaRecorder | null;
+  chunks: Blob[];
+  timer: ReturnType<typeof setTimeout> | null;
+  finalizePromise: Promise<void> | null;
+  finalizeFn: (() => Promise<void>) | null;
+}
+
 const MEDIAPIPE_WASM_URL =
   'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@1.4.0/wasm';
 const FACE_MODEL_URL =
@@ -46,6 +66,68 @@ const OBJECT_MODEL_URL =
 
 const PROHIBITED_LABELS = new Set(['cell phone', 'mobile phone', 'laptop', 'book', 'tablet']);
 
+const MAX_CLEAN_SNAPSHOTS = 30;
+const PRE_ROTATE_INTERVAL_MS = 20000;
+const POST_CLIP_DURATION_MS = 30000;
+const MAX_CLIP_BYTES = 12 * 1024 * 1024;
+
+function pickSupportedWebmMime(): string {
+  if (typeof MediaRecorder === 'undefined') return '';
+  if (MediaRecorder.isTypeSupported('video/webm;codecs=vp8,opus')) {
+    return 'video/webm;codecs=vp8,opus';
+  }
+  if (MediaRecorder.isTypeSupported('video/webm;codecs=vp8')) {
+    return 'video/webm;codecs=vp8';
+  }
+  if (MediaRecorder.isTypeSupported('video/webm')) {
+    return 'video/webm';
+  }
+  return '';
+}
+
+function stopRecorderForBlob(slot: PreRecorderSlot, mimeType: string): Promise<Blob | null> {
+  return new Promise((resolve) => {
+    if (!slot || !slot.recorder) {
+      resolve(null);
+      return;
+    }
+    const build = () => {
+      if (!slot.chunks.length) {
+        resolve(null);
+        return;
+      }
+      const blob = new Blob(slot.chunks, { type: mimeType || 'video/webm' });
+      resolve(blob.size > 0 && blob.size <= MAX_CLIP_BYTES ? blob : null);
+    };
+    if (slot.stopped || slot.recorder.state === 'inactive') {
+      build();
+      return;
+    }
+    let settled = false;
+    const done = () => {
+      if (settled) return;
+      settled = true;
+      slot.stopped = true;
+      build();
+    };
+    const timeout = setTimeout(done, 1500);
+    slot.recorder.addEventListener(
+      'stop',
+      () => {
+        clearTimeout(timeout);
+        done();
+      },
+      { once: true }
+    );
+    try {
+      slot.recorder.stop();
+    } catch {
+      clearTimeout(timeout);
+      done();
+    }
+  });
+}
+
 function computeCanvasStats(
   ctx: CanvasRenderingContext2D,
   w: number,
@@ -53,7 +135,6 @@ function computeCanvasStats(
   prevLuma: Float32Array | null
 ): { mean: number; stdDev: number; motionDelta: number; lumaSample: Float32Array } {
   const img = ctx.getImageData(0, 0, w, h).data;
-  // Subsample stride=4 pixels for ultra-fast CPU statistics (<0.4ms)
   const step = 4;
   const sampleCount = Math.floor((w * h) / step);
   const lumaSample = new Float32Array(sampleCount);
@@ -97,7 +178,6 @@ function detectHeadDirectionFromLandmarks(landmarks: Array<{ x: number; y: numbe
 
   const faceWidth = Math.max(0.05, Math.abs(rightCheek.x - leftCheek.x));
   const midX = (leftCheek.x + rightCheek.x) / 2;
-  // Note: raw webcam canvas is un-mirrored (camera perspective), so +delta is viewer-right / subject-left
   const horizRatio = (nose.x - midX) / faceWidth;
 
   const faceHeight = Math.max(0.05, Math.abs(chin.y - forehead.y));
@@ -133,7 +213,11 @@ export function useProctorMonitor({
     visionWarning: null,
     faceCount: 1,
     lastCapturedAt: null,
+    cleanCapturesCount: 0,
   });
+
+  const statusRef = useRef(status);
+  statusRef.current = status;
 
   const [mediaAttemptKey, setMediaAttemptKey] = useState(0);
 
@@ -147,8 +231,21 @@ export function useProctorMonitor({
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const faceLandmarkerRef = useRef<any>(null);
   const objectDetectorRef = useRef<any>(null);
-  const recorderRef = useRef<MediaRecorder | null>(null);
-  const rollingChunksRef = useRef<Blob[]>([]);
+  const mimeTypeRef = useRef<string>('');
+  const preSlotsRef = useRef<{ primary: PreRecorderSlot | null; backup: PreRecorderSlot | null }>({
+    primary: null,
+    backup: null,
+  });
+  const postCaptureRef = useRef<PostCaptureState>({
+    active: false,
+    eventIds: [],
+    recorder: null,
+    chunks: [],
+    timer: null,
+    finalizePromise: null,
+    finalizeFn: null,
+  });
+  const cleanCountRef = useRef(0);
   const prevLumaRef = useRef<Float32Array | null>(null);
   const cooldownsRef = useRef<Record<string, number>>({});
   const streaksRef = useRef({
@@ -167,6 +264,209 @@ export function useProctorMonitor({
 
   const clearVisionWarning = useCallback(() => {
     setStatus((s) => ({ ...s, visionWarning: null }));
+  }, []);
+
+  const createPreSlot = useCallback((stream: MediaStream, mimeType: string): PreRecorderSlot | null => {
+    if (!mimeType || typeof MediaRecorder === 'undefined') return null;
+    try {
+      const recorder = new MediaRecorder(stream, {
+        mimeType,
+        videoBitsPerSecond: 160000,
+        audioBitsPerSecond: 32000,
+      });
+      const slot: PreRecorderSlot = {
+        recorder,
+        chunks: [],
+        startedAt: Date.now(),
+        stopped: false,
+      };
+      recorder.ondataavailable = (ev) => {
+        if (ev.data && ev.data.size > 0) {
+          slot.chunks.push(ev.data);
+        }
+      };
+      recorder.onstop = () => {
+        slot.stopped = true;
+      };
+      recorder.start(4000);
+      return slot;
+    } catch {
+      return null;
+    }
+  }, []);
+
+  const harvestBeforeClipBlob = useCallback(async (): Promise<Blob | null> => {
+    const stream = streamRef.current;
+    const mimeType = mimeTypeRef.current;
+    if (!stream || !mimeType) return null;
+
+    const { primary, backup } = preSlotsRef.current;
+    // Choose whichever active slot has been running longest (covers up to ~35-40s BEFORE)
+    let chosen: PreRecorderSlot | null = null;
+    let remainingSlot: PreRecorderSlot | null = null;
+
+    if (primary && backup) {
+      if (primary.startedAt <= backup.startedAt) {
+        chosen = primary;
+        remainingSlot = backup;
+      } else {
+        chosen = backup;
+        remainingSlot = primary;
+      }
+    } else {
+      chosen = primary || backup;
+      remainingSlot = null;
+    }
+
+    preSlotsRef.current = {
+      primary: remainingSlot || createPreSlot(stream, mimeType),
+      backup: remainingSlot ? createPreSlot(stream, mimeType) : null,
+    };
+
+    if (!chosen) return null;
+    return stopRecorderForBlob(chosen, mimeType);
+  }, [createPreSlot]);
+
+  const triggerClipWindowForEvent = useCallback(
+    async (eventId: string, label = 'violation') => {
+      if (!eventId || !webcamEnabled || !recordClips) return;
+      const stream = streamRef.current;
+      const mimeType = mimeTypeRef.current;
+      if (!stream || !mimeType || typeof MediaRecorder === 'undefined') return;
+
+      const pc = postCaptureRef.current;
+      if (pc.active) {
+        if (!pc.eventIds.includes(eventId)) {
+          pc.eventIds.push(eventId);
+        }
+        if (pc.clipBeforeKey || pc.clipBeforeUrl) {
+          proctorApi
+            .attachClip({
+              eventIds: [eventId],
+              clipBeforeKey: pc.clipBeforeKey,
+              clipBeforeUrl: pc.clipBeforeUrl,
+            })
+            .catch(() => {});
+        }
+        return;
+      }
+
+      pc.active = true;
+      pc.eventIds = [eventId];
+      pc.clipBeforeKey = undefined;
+      pc.clipBeforeUrl = undefined;
+      pc.chunks = [];
+
+      const stamp = Date.now();
+      const safeLabel = String(label || 'violation').replace(/[^a-zA-Z0-9_-]/g, '');
+
+      // 1. Immediately capture & upload the BEFORE (~30s) rolling buffer
+      harvestBeforeClipBlob()
+        .then(async (beforeBlob) => {
+          if (!beforeBlob || beforeBlob.size === 0) return;
+          const upBefore = await proctorApi.uploadMediaBlob({
+            contestId,
+            attemptId,
+            kind: 'video_clip',
+            blob: beforeBlob,
+            contentType: mimeType.split(';')[0] || 'video/webm',
+            filename: `${safeLabel}-${stamp}-before.webm`,
+          });
+          if (upBefore.key || upBefore.url) {
+            pc.clipBeforeKey = upBefore.key;
+            pc.clipBeforeUrl = upBefore.url;
+            await proctorApi.attachClip({
+              eventIds: [...pc.eventIds],
+              clipBeforeKey: upBefore.key,
+              clipBeforeUrl: upBefore.url,
+            });
+          }
+        })
+        .catch(() => {});
+
+      // 2. Record the AFTER (30 seconds) video clip cleanly from byte 0
+      try {
+        const postRec = new MediaRecorder(stream, {
+          mimeType,
+          videoBitsPerSecond: 160000,
+          audioBitsPerSecond: 32000,
+        });
+        pc.recorder = postRec;
+        postRec.ondataavailable = (ev) => {
+          if (ev.data && ev.data.size > 0) {
+            pc.chunks.push(ev.data);
+          }
+        };
+
+        const finalize = async () => {
+          if (!pc.active) return;
+          pc.active = false;
+          if (pc.timer) {
+            clearTimeout(pc.timer);
+            pc.timer = null;
+          }
+          const targetEventIds = Array.from(new Set(pc.eventIds));
+          const beforeKey = pc.clipBeforeKey;
+          const beforeUrl = pc.clipBeforeUrl;
+          const chunks = pc.chunks;
+          const rec = pc.recorder;
+          pc.recorder = null;
+          pc.finalizeFn = null;
+
+          const afterBlob = await stopRecorderForBlob(
+            {
+              recorder: rec as MediaRecorder,
+              chunks,
+              startedAt: stamp,
+              stopped: !rec || rec.state === 'inactive',
+            },
+            mimeType
+          );
+
+          if (afterBlob && afterBlob.size > 0 && targetEventIds.length > 0) {
+            try {
+              const upAfter = await proctorApi.uploadMediaBlob({
+                contestId,
+                attemptId,
+                kind: 'video_clip',
+                blob: afterBlob,
+                contentType: mimeType.split(';')[0] || 'video/webm',
+                filename: `${safeLabel}-${stamp}-after.webm`,
+              });
+              if (upAfter.key || upAfter.url) {
+                await proctorApi.attachClip({
+                  eventIds: targetEventIds,
+                  clipBeforeKey: beforeKey,
+                  clipBeforeUrl: beforeUrl,
+                  clipAfterKey: upAfter.key,
+                  clipAfterUrl: upAfter.url,
+                });
+              }
+            } catch {
+              // Ignore transient upload errors
+            }
+          }
+        };
+
+        pc.finalizeFn = finalize;
+        postRec.start(4000);
+        pc.timer = setTimeout(() => {
+          pc.finalizePromise = finalize();
+        }, POST_CLIP_DURATION_MS);
+      } catch {
+        pc.active = false;
+      }
+    },
+    [attemptId, contestId, harvestBeforeClipBlob, recordClips, webcamEnabled]
+  );
+
+  const flushPendingClips = useCallback(async () => {
+    const pc = postCaptureRef.current;
+    if (pc.finalizeFn) {
+      await pc.finalizeFn().catch(() => {});
+    } else if (pc.finalizePromise) {
+      await pc.finalizePromise.catch(() => {});
+    }
   }, []);
 
   const captureSnapshotBlob = useCallback(async (): Promise<Blob | null> => {
@@ -197,6 +497,29 @@ export function useProctorMonitor({
     });
   }, []);
 
+  const captureSnapshotNow = useCallback(
+    async (prefix = 'snapshot'): Promise<{ evidenceKey?: string; evidenceUrl?: string }> => {
+      if (!webcamEnabled) return {};
+      try {
+        const snapBlob = await captureSnapshotBlob();
+        if (!snapBlob) return {};
+        const uploaded = await proctorApi.uploadMediaBlob({
+          contestId,
+          attemptId,
+          kind: 'snapshot',
+          blob: snapBlob,
+          contentType: snapBlob.type || 'image/webp',
+          filename: `${prefix}-${Date.now()}.webp`,
+        });
+        setStatus((s) => ({ ...s, lastCapturedAt: new Date().toISOString() }));
+        return { evidenceKey: uploaded.key, evidenceUrl: uploaded.url };
+      } catch {
+        return {};
+      }
+    },
+    [attemptId, captureSnapshotBlob, contestId, webcamEnabled]
+  );
+
   const emitEvidenceEvent = useCallback(
     async (
       type: string,
@@ -213,42 +536,15 @@ export function useProctorMonitor({
 
       let evidenceKey: string | undefined;
       let evidenceUrl: string | undefined;
-      let clipKey: string | undefined;
 
       try {
         if (options.captureSnapshot !== false) {
-          const snapBlob = await captureSnapshotBlob();
-          if (snapBlob) {
-            const uploaded = await proctorApi.uploadMediaBlob({
-              contestId,
-              attemptId,
-              kind: 'snapshot',
-              blob: snapBlob,
-              contentType: snapBlob.type || 'image/webp',
-              filename: `${type}-${now}.webp`,
-            });
-            evidenceKey = uploaded.key;
-            evidenceUrl = uploaded.url;
-            setStatus((s) => ({ ...s, lastCapturedAt: new Date(now).toISOString() }));
-          }
-        }
-
-        if (options.captureClip && recordClips && rollingChunksRef.current.length > 0) {
-          const clipBlob = new Blob(rollingChunksRef.current.slice(-2), { type: 'video/webm' });
-          if (clipBlob.size > 0 && clipBlob.size <= 5 * 1024 * 1024) {
-            const uploadedClip = await proctorApi.uploadMediaBlob({
-              contestId,
-              attemptId,
-              kind: 'video_clip',
-              blob: clipBlob,
-              contentType: 'video/webm',
-              filename: `${type}-${now}.webm`,
-            });
-            clipKey = uploadedClip.key;
-          }
+          const snap = await captureSnapshotNow(type);
+          evidenceKey = snap.evidenceKey;
+          evidenceUrl = snap.evidenceUrl;
         }
       } catch {
-        // Non-blocking: event logging still proceeds even if evidence upload fails
+        // Non-blocking
       }
 
       try {
@@ -259,9 +555,11 @@ export function useProctorMonitor({
           severity,
           evidenceKey,
           evidenceUrl,
-          clipKey,
           details: { ...details, reason },
         });
+        if (options.captureClip !== false && res?.eventId) {
+          triggerClipWindowForEvent(res.eventId, type);
+        }
         onViolationRef.current?.({
           type,
           severity,
@@ -274,7 +572,7 @@ export function useProctorMonitor({
         // Ignore transient network errors
       }
     },
-    [attemptId, captureSnapshotBlob, contestId, recordClips]
+    [attemptId, captureSnapshotNow, contestId, triggerClipWindowForEvent]
   );
 
   useEffect(() => {
@@ -287,18 +585,35 @@ export function useProctorMonitor({
     let audioCtx: AudioContext | null = null;
     let audioTimer: ReturnType<typeof setInterval> | null = null;
     let visionTimer: ReturnType<typeof setInterval> | null = null;
+    let preRotateTimer: ReturnType<typeof setInterval> | null = null;
+    let cleanTimer: ReturnType<typeof setTimeout> | null = null;
     let inferenceBusy = false;
 
     const cleanup = () => {
       cancelled = true;
       if (audioTimer) clearInterval(audioTimer);
       if (visionTimer) clearInterval(visionTimer);
-      if (recorderRef.current && recorderRef.current.state !== 'inactive') {
-        try {
-          recorderRef.current.stop();
-        } catch {}
+      if (preRotateTimer) clearInterval(preRotateTimer);
+      if (cleanTimer) clearTimeout(cleanTimer);
+
+      // Flush active 30s post-violation clip if any
+      const pc = postCaptureRef.current;
+      if (pc.finalizeFn) {
+        pc.finalizeFn().catch(() => {});
       }
-      recorderRef.current = null;
+
+      // Stop rolling pre-slots
+      const stopRaw = (slot: PreRecorderSlot | null) => {
+        if (slot && slot.recorder && slot.recorder.state !== 'inactive') {
+          try {
+            slot.recorder.stop();
+          } catch {}
+        }
+      };
+      stopRaw(preSlotsRef.current.primary);
+      stopRaw(preSlotsRef.current.backup);
+      preSlotsRef.current = { primary: null, backup: null };
+
       if (audioCtx) {
         audioCtx.close().catch(() => {});
         audioCtx = null;
@@ -341,7 +656,6 @@ export function useProctorMonitor({
           }
           return;
         }
-        // Fallback to video-only if mic denied/absent
         try {
           stream = await navigator.mediaDevices.getUserMedia({
             video: { facingMode: 'user', width: { ideal: 640 }, height: { ideal: 480 } },
@@ -378,7 +692,7 @@ export function useProctorMonitor({
         const videoTrack = stream.getVideoTracks()[0];
         videoTrack.onended = () => {
           setStatus((s) => ({ ...s, cameraState: 'denied', visionWarning: 'Camera was turned off or disconnected during the exam!' }));
-          emitEvidenceEvent('camera_blocked', 'high', 'Webcam was turned off or disconnected during assessment.', {}, { captureSnapshot: false, cooldownMs: 8000 });
+          emitEvidenceEvent('camera_blocked', 'high', 'Webcam was turned off or disconnected during assessment.', {}, { captureSnapshot: false, captureClip: true, cooldownMs: 8000 });
         };
         videoTrack.onmute = () => {
           setStatus((s) => ({ ...s, cameraState: 'denied', visionWarning: 'Camera feed was disabled or blocked!' }));
@@ -388,34 +702,73 @@ export function useProctorMonitor({
         };
       }
 
-      // 1. Setup rolling MediaRecorder (5s chunks, keeps latest 10s in RAM) when webcam recording enabled
-      if (webcamEnabled && recordClips && typeof MediaRecorder !== 'undefined') {
-        try {
-          const mimeType = MediaRecorder.isTypeSupported('video/webm;codecs=vp8,opus')
-            ? 'video/webm;codecs=vp8,opus'
-            : MediaRecorder.isTypeSupported('video/webm')
-              ? 'video/webm'
-              : '';
-          if (mimeType) {
-            const recorder = new MediaRecorder(stream, {
-              mimeType,
-              videoBitsPerSecond: 160000,
-              audioBitsPerSecond: 32000,
-            });
-            recorder.ondataavailable = (ev) => {
-              if (ev.data && ev.data.size > 0) {
-                rollingChunksRef.current.push(ev.data);
-                if (rollingChunksRef.current.length > 3) {
-                  rollingChunksRef.current.shift();
-                }
-              }
-            };
-            recorder.start(5000);
-            recorderRef.current = recorder;
-          }
-        } catch {
-          // Ignore MediaRecorder failures cleanly
+      // 1. Setup Dual-Staggered Rolling Pre-Recorders (~20-40s playable BEFORE buffer with intact WebM header)
+      if (webcamEnabled && hasVideoTrack && recordClips && typeof MediaRecorder !== 'undefined') {
+        const mimeType = pickSupportedWebmMime();
+        mimeTypeRef.current = mimeType;
+        if (mimeType) {
+          preSlotsRef.current.primary = createPreSlot(stream, mimeType);
+          preRotateTimer = setInterval(() => {
+            if (cancelled || !streamRef.current) return;
+            const current = preSlotsRef.current;
+            const newSlot = createPreSlot(streamRef.current, mimeType);
+            if (!newSlot) return;
+
+            // Retire oldest slot once we have two running so one always covers ~20-40s
+            if (current.primary && current.backup) {
+              const oldest = current.primary.startedAt <= current.backup.startedAt ? current.primary : current.backup;
+              const keeper = oldest === current.primary ? current.backup : current.primary;
+              try {
+                if (oldest.recorder.state !== 'inactive') oldest.recorder.stop();
+              } catch {}
+              preSlotsRef.current = { primary: keeper, backup: newSlot };
+            } else if (current.primary) {
+              preSlotsRef.current = { primary: current.primary, backup: newSlot };
+            } else {
+              preSlotsRef.current = { primary: newSlot, backup: null };
+            }
+          }, PRE_ROTATE_INTERVAL_MS);
         }
+      }
+
+      // 1b. Randomized Clean Periodic Snapshot Capture (up to 30 Green Compliant Frames)
+      if (webcamEnabled && hasVideoTrack) {
+        const scheduleNextCleanCheck = (initial = false) => {
+          if (cancelled || cleanCountRef.current >= MAX_CLEAN_SNAPSHOTS) return;
+          const delayMs = initial
+            ? 5000 + Math.floor(Math.random() * 4000)
+            : 12000 + Math.floor(Math.random() * 14000);
+          cleanTimer = setTimeout(async () => {
+            if (cancelled || cleanCountRef.current >= MAX_CLEAN_SNAPSHOTS) return;
+            const cur = statusRef.current;
+            if (cur.cameraState === 'active' && !cur.visionWarning && cur.faceCount === 1) {
+              try {
+                const snap = await captureSnapshotNow('clean');
+                if (snap.evidenceKey || snap.evidenceUrl) {
+                  await proctorApi.logEvent({
+                    contestId,
+                    attemptId,
+                    type: 'periodic_check',
+                    severity: 'clean',
+                    evidenceKey: snap.evidenceKey,
+                    evidenceUrl: snap.evidenceUrl,
+                    details: {
+                      status: 'compliant',
+                      faceCount: cur.faceCount,
+                      reason: 'Periodic identity & gaze check passed (No violations)',
+                    },
+                  });
+                  cleanCountRef.current += 1;
+                  setStatus((s) => ({ ...s, cleanCapturesCount: cleanCountRef.current }));
+                }
+              } catch {
+                // Non-blocking
+              }
+            }
+            scheduleNextCleanCheck(false);
+          }, delayMs);
+        };
+        scheduleNextCleanCheck(true);
       }
 
       // 2. Setup Web Audio API speech/noise monitor
@@ -423,14 +776,14 @@ export function useProctorMonitor({
         const audioTrack = stream.getAudioTracks()[0];
         audioTrack.onmute = () => {
           setStatus((s) => ({ ...s, micState: 'muted', audioWarning: 'Microphone was muted during the exam.' }));
-          emitEvidenceEvent('audio_mute', 'medium', 'Candidate microphone muted during assessment.', {}, { captureSnapshot: true, cooldownMs: 25000 });
+          emitEvidenceEvent('audio_mute', 'medium', 'Candidate microphone muted during assessment.', {}, { captureSnapshot: true, captureClip: true, cooldownMs: 25000 });
         };
         audioTrack.onunmute = () => {
           setStatus((s) => ({ ...s, micState: 'active', audioWarning: null }));
         };
         audioTrack.onended = () => {
           setStatus((s) => ({ ...s, micState: 'denied', audioWarning: 'Microphone disconnected during the exam.' }));
-          emitEvidenceEvent('audio_mute', 'medium', 'Microphone disconnected during assessment.', {}, { captureSnapshot: true, cooldownMs: 25000 });
+          emitEvidenceEvent('audio_mute', 'medium', 'Microphone disconnected during assessment.', {}, { captureSnapshot: true, captureClip: true, cooldownMs: 25000 });
         };
 
         try {
@@ -467,7 +820,6 @@ export function useProctorMonitor({
               if (normalizedLevel >= threshold) {
                 streaksRef.current.audioLoud += 1;
                 if (streaksRef.current.audioLoud >= 4) {
-                  // ~1.0s sustained loud speech / noise triggers immediate warning
                   streaksRef.current.audioLoud = 0;
                   setStatus((s) => ({
                     ...s,
@@ -478,7 +830,7 @@ export function useProctorMonitor({
                     'medium',
                     `High background noise or speech detected (level: ${normalizedLevel}%).`,
                     { audioLevel: normalizedLevel },
-                    { captureSnapshot: true, cooldownMs: 8000 }
+                    { captureSnapshot: true, captureClip: true, cooldownMs: 8000 }
                   );
                 }
               } else {
@@ -539,7 +891,7 @@ export function useProctorMonitor({
           objectDetector?.close?.();
         }
       } catch {
-        // AI WASM unavailable (e.g. strict offline firewall): camera tamper & audio checks still run
+        // AI WASM unavailable: camera tamper & audio checks still run
       }
 
       // 4. Strict 700ms AI Vision & Camera Integrity Loop (immediate detection)
@@ -595,7 +947,7 @@ export function useProctorMonitor({
             streaksRef.current.staticImage = 0;
           }
 
-          // B. FaceLandmarker: Immediate No Face, Multiple Faces, Looking Away (Left / Right / Top / Bottom)
+          // B. FaceLandmarker: Immediate No Face, Multiple Faces, Looking Away
           if (faceLandmarkerRef.current) {
             const faceRes = faceLandmarkerRef.current.detect(canvas);
             const faceCount = faceRes?.faceLandmarks?.length || 0;
@@ -610,7 +962,7 @@ export function useProctorMonitor({
                 'medium',
                 'Candidate face was not detected in front of the webcam.',
                 {},
-                { captureSnapshot: true, cooldownMs: 6000 }
+                { captureSnapshot: true, captureClip: true, cooldownMs: 6000 }
               );
             } else if (faceCount >= 2) {
               streaksRef.current.noFace = 0;
@@ -634,7 +986,7 @@ export function useProctorMonitor({
                   'medium',
                   `Candidate turned head / looked away (${direction}).`,
                   { direction },
-                  { captureSnapshot: true, cooldownMs: 6000 }
+                  { captureSnapshot: true, captureClip: true, cooldownMs: 6000 }
                 );
               } else {
                 streaksRef.current.lookingAway = 0;
@@ -688,7 +1040,19 @@ export function useProctorMonitor({
 
     startProctoring();
     return cleanup;
-  }, [audioEnabled, config?.noiseThreshold, emitEvidenceEvent, isEnabled, mediaAttemptKey, recordClips, webcamEnabled]);
+  }, [
+    attemptId,
+    audioEnabled,
+    captureSnapshotNow,
+    config?.noiseThreshold,
+    contestId,
+    createPreSlot,
+    emitEvidenceEvent,
+    isEnabled,
+    mediaAttemptKey,
+    recordClips,
+    webcamEnabled,
+  ]);
 
   return {
     status,
@@ -696,5 +1060,8 @@ export function useProctorMonitor({
     clearAudioWarning,
     clearVisionWarning,
     retryMedia,
+    captureSnapshotNow,
+    triggerClipWindowForEvent,
+    flushPendingClips,
   };
 }

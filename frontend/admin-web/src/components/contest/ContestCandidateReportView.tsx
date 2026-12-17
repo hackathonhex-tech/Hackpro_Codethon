@@ -1,335 +1,624 @@
 'use client';
 
-import { useState } from 'react';
+import { useState, useEffect, useMemo } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { proctoringApi, resolveMediaUrl } from '@/lib/api';
 import { Spinner } from '@/components/ui/Spinner';
 import { Button } from '@/components/ui/Button';
-import { Badge } from '@/components/ui/Badge';
-import { Modal } from '@/components/ui/Modal';
 import {
   ArrowLeft,
+  ArrowUp,
   Printer,
-  Eye,
-  BarChart3,
-  Award,
-  Info,
-  AlertTriangle,
-  Volume2,
-  MicOff,
-  Camera,
-  Smartphone,
-  Users,
-  MonitorOff,
-  Clock,
   ShieldCheck,
+  ShieldAlert,
+  AlertTriangle,
+  CheckCircle2,
+  Clock,
+  Award,
+  Eye,
+  Monitor,
+  User,
+  Users,
+  Volume2,
+  Smartphone,
+  Copy,
+  KeyRound,
   Video,
+  Camera,
+  FileText,
+  X,
+  Info,
+  Rewind,
+  FastForward,
 } from 'lucide-react';
 
-interface ReportTabKey {
-  key: 'snapshot' | 'proctoring' | 'competency' | 'about';
-  label: string;
-  icon: any;
+interface ContestCandidateReportViewProps {
+  contestId: string;
+  attemptId: string;
+  onBack: () => void;
 }
 
-const REPORT_TABS: ReportTabKey[] = [
-  { key: 'snapshot', label: 'Overall Snapshot', icon: Award },
-  { key: 'proctoring', label: 'AI Proctor Eye', icon: Eye },
-  { key: 'competency', label: 'Competency Result', icon: BarChart3 },
-  { key: 'about', label: 'About Report', icon: Info },
-];
+const BAND_STYLES: Record<
+  string,
+  { badge: string; bar: string; text: string; hex: string }
+> = {
+  Outstanding: {
+    badge: 'bg-emerald-50 text-emerald-700 border-emerald-200',
+    bar: 'bg-emerald-500',
+    text: 'text-emerald-700',
+    hex: '#10b981',
+  },
+  Good: {
+    badge: 'bg-blue-50 text-blue-700 border-blue-200',
+    bar: 'bg-[#3760F8]',
+    text: 'text-[#3760F8]',
+    hex: '#3760F8',
+  },
+  Average: {
+    badge: 'bg-indigo-50 text-indigo-700 border-indigo-200',
+    bar: 'bg-indigo-500',
+    text: 'text-indigo-700',
+    hex: '#6366f1',
+  },
+  Marginal: {
+    badge: 'bg-amber-50 text-amber-700 border-amber-200',
+    bar: 'bg-amber-500',
+    text: 'text-amber-700',
+    hex: '#f59e0b',
+  },
+  Low: {
+    badge: 'bg-rose-50 text-rose-700 border-rose-200',
+    bar: 'bg-rose-500',
+    text: 'text-rose-700',
+    hex: '#ef4444',
+  },
+};
 
-function formatDuration(secs: number) {
-  if (!secs || secs <= 0) return '—';
-  const h = Math.floor(secs / 3600);
-  const m = Math.floor((secs % 3600) / 60);
-  const s = secs % 60;
-  return h > 0 ? `${h}h ${m}m ${s}s` : `${m}m ${s}s`;
+const RISK_STYLES: Record<
+  string,
+  { badge: string; border: string; text: string; hex: string }
+> = {
+  High: {
+    badge: 'bg-rose-50 text-rose-700 border-rose-200',
+    border: 'border-rose-200',
+    text: 'text-rose-700',
+    hex: '#ef4444',
+  },
+  Medium: {
+    badge: 'bg-amber-50 text-amber-700 border-amber-200',
+    border: 'border-amber-200',
+    text: 'text-amber-700',
+    hex: '#f59e0b',
+  },
+  Low: {
+    badge: 'bg-emerald-50 text-emerald-700 border-emerald-200',
+    border: 'border-emerald-200',
+    text: 'text-emerald-700',
+    hex: '#10b981',
+  },
+};
+
+function formatDuration(seconds: number) {
+  const s = Math.max(0, Math.round(Number(seconds) || 0));
+  const h = Math.floor(s / 3600);
+  const m = Math.floor((s % 3600) / 60);
+  const rem = s % 60;
+  if (h > 0) return `${h}h ${m}m ${rem}s`;
+  if (m > 0) return `${m}m ${rem}s`;
+  return `${rem}s`;
 }
 
-function OverallGauge({ percentage, band, scoreText }: { percentage: number; band: string; scoreText: string }) {
-  // Map 0..100% onto semicircle angle -90deg (left) to +90deg (right)
-  const clamped = Math.max(0, Math.min(100, percentage));
-  const angleDeg = -90 + (clamped / 100) * 180;
-  const angleRad = ((angleDeg - 90) * Math.PI) / 180;
-  const cx = 110;
-  const cy = 96;
-  const r = 62;
-  const nx = cx + r * Math.cos(angleRad);
-  const ny = cy + r * Math.sin(angleRad);
+function formatDateTime(value?: string | null) {
+  if (!value) return '—';
+  const d = new Date(value);
+  if (Number.isNaN(d.getTime())) return '—';
+  return d.toLocaleString('en-US', {
+    month: 'short',
+    day: 'numeric',
+    year: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
+  });
+}
 
-  const bandColor =
-    band === 'Outstanding' || band === 'Good'
-      ? 'text-emerald-700'
-      : band === 'Average' || band === 'Marginal'
-        ? 'text-amber-600'
-        : 'text-rose-600';
+function formatTimeOnly(value?: string | null) {
+  if (!value) return '—';
+  const d = new Date(value);
+  if (Number.isNaN(d.getTime())) return '—';
+  return d.toLocaleTimeString('en-US', {
+    hour: '2-digit',
+    minute: '2-digit',
+    second: '2-digit',
+  });
+}
+
+function SemiGauge({
+  title,
+  percentage,
+  statusLabel,
+  subLabel,
+  hex,
+}: {
+  title: string;
+  percentage: number;
+  statusLabel: string;
+  subLabel: string;
+  hex: string;
+}) {
+  const pct = Math.max(0, Math.min(100, Number(percentage) || 0));
+  const angleDeg = -90 + (pct / 100) * 180;
 
   return (
-    <div className="flex flex-col items-center bg-slate-50/90 border border-slate-200/80 rounded-2xl px-4 py-3 min-w-[210px]">
-      <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500">Overall Result</span>
-      <svg viewBox="0 0 220 118" className="w-44 h-24 mt-1 overflow-visible">
-        {/* Red (0-40%) */}
+    <div className="flex flex-col items-center justify-center bg-slate-50/95 border border-slate-200/90 rounded-xl px-3.5 py-2.5 print:px-2.5 print:py-2 min-w-[155px] print:min-w-[138px]">
+      <div className="text-[10px] font-extrabold uppercase tracking-wider text-slate-500 mb-0.5 text-center">
+        {title}
+      </div>
+      <svg viewBox="0 0 180 102" className="w-[138px] h-[78px] print:w-[122px] print:h-[68px]">
+        {/* Red (left 0-39%) -> Amber (mid 40-69%) -> Green (right 70-100%) */}
         <path
-          d="M 30 96 A 80 80 0 0 1 85.3 20"
+          d="M 20 88 A 70 70 0 0 1 56 27"
           fill="none"
-          stroke="#EF4444"
-          strokeWidth="16"
+          stroke="#ef4444"
+          strokeWidth="12"
           strokeLinecap="butt"
+          opacity="0.88"
         />
-        {/* Amber (40-70%) */}
         <path
-          d="M 88 19.1 A 80 80 0 0 1 157 31.3"
+          d="M 59 25 A 70 70 0 0 1 121 25"
           fill="none"
-          stroke="#F59E0B"
-          strokeWidth="16"
+          stroke="#f59e0b"
+          strokeWidth="12"
           strokeLinecap="butt"
+          opacity="0.88"
         />
-        {/* Green (70-100%) */}
         <path
-          d="M 159.3 33.4 A 80 80 0 0 1 190 96"
+          d="M 124 27 A 70 70 0 0 1 160 88"
           fill="none"
-          stroke="#10B981"
-          strokeWidth="16"
+          stroke="#10b981"
+          strokeWidth="12"
           strokeLinecap="butt"
+          opacity="0.88"
         />
         {/* Needle */}
-        <line x1={cx} y1={cy} x2={nx} y2={ny} stroke="#0F172A" strokeWidth="3" strokeLinecap="round" />
-        <circle cx={cx} cy={cy} r="5.5" fill="#0F172A" />
+        <g transform={`translate(90, 88) rotate(${angleDeg})`}>
+          <polygon points="-3,0 0,-56 3,0" fill="#0f172a" />
+          <circle cx="0" cy="0" r="6" fill="#0f172a" />
+          <circle cx="0" cy="0" r="2.5" fill="#ffffff" />
+        </g>
+        <text x="16" y="100" fontSize="9" fill="#64748b" fontWeight="700" textAnchor="middle">
+          0%
+        </text>
+        <text x="90" y="13" fontSize="9" fill="#64748b" fontWeight="700" textAnchor="middle">
+          50%
+        </text>
+        <text x="164" y="100" fontSize="9" fill="#64748b" fontWeight="700" textAnchor="middle">
+          100%
+        </text>
       </svg>
-      <div className="text-center -mt-1">
-        <span className={`text-sm font-extrabold ${bandColor}`}>{band}</span>
-        <span className="text-xs font-mono text-slate-500 ml-1.5">
-          ({clamped}% &bull; {scoreText})
+      <div className="flex items-center gap-1.5 mt-0.5 flex-wrap justify-center">
+        <span
+          className="text-[11px] font-extrabold px-2 py-0.5 rounded-full border"
+          style={{
+            color: hex,
+            borderColor: `${hex}44`,
+            backgroundColor: `${hex}14`,
+          }}
+        >
+          {statusLabel}
         </span>
+        <span className="text-[11px] font-bold text-slate-800">{subLabel}</span>
       </div>
     </div>
   );
 }
 
 function TimelineTypeIcon({ type }: { type: string }) {
-  if (type === 'audio_noise') return <Volume2 className="w-3.5 h-3.5 text-white" />;
-  if (type === 'audio_mute') return <MicOff className="w-3.5 h-3.5 text-white" />;
-  if (type === 'object_detected') return <Smartphone className="w-3.5 h-3.5 text-white" />;
-  if (type === 'multiple_faces') return <Users className="w-3.5 h-3.5 text-white" />;
-  if (type === 'multiple_login') return <MonitorOff className="w-3.5 h-3.5 text-white" />;
-  return <Camera className="w-3.5 h-3.5 text-white" />;
+  const t = String(type || '').toLowerCase();
+  if (t.includes('periodic') || t.includes('clean')) {
+    return <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600" />;
+  }
+  if (t.includes('multiple_face') || t.includes('multi')) {
+    return <Users className="w-3.5 h-3.5" />;
+  }
+  if (t.includes('no_face') || t.includes('camera')) {
+    return <Camera className="w-3.5 h-3.5" />;
+  }
+  if (t.includes('look') || t.includes('face') || t.includes('gaze')) {
+    return <Eye className="w-3.5 h-3.5" />;
+  }
+  if (t.includes('object') || t.includes('phone') || t.includes('mobile')) {
+    return <Smartphone className="w-3.5 h-3.5" />;
+  }
+  if (t.includes('noise') || t.includes('audio')) {
+    return <Volume2 className="w-3.5 h-3.5" />;
+  }
+  if (t.includes('tab') || t.includes('fullscreen') || t.includes('blur')) {
+    return <Monitor className="w-3.5 h-3.5" />;
+  }
+  if (t.includes('copy') || t.includes('paste')) {
+    return <Copy className="w-3.5 h-3.5" />;
+  }
+  if (t.includes('login')) {
+    return <KeyRound className="w-3.5 h-3.5" />;
+  }
+  return <AlertTriangle className="w-3.5 h-3.5" />;
 }
+
+const SECTION_LINKS = [
+  { id: 'report-overview', label: 'Candidate Overview' },
+  { id: 'report-snapshot', label: 'Competency Snapshot' },
+  { id: 'report-proctoring', label: 'AI Proctor Eye' },
+  { id: 'report-timeline', label: 'Snapshots & Video' },
+  { id: 'report-competency', label: 'Section Result' },
+  { id: 'report-about', label: 'About Report' },
+];
 
 export function ContestCandidateReportView({
   contestId,
   attemptId,
   onBack,
-}: {
-  contestId: string;
-  attemptId: string;
-  onBack: () => void;
-}) {
-  const [activeTab, setActiveTab] = useState<'snapshot' | 'proctoring' | 'competency' | 'about'>('snapshot');
+}: ContestCandidateReportViewProps) {
   const [selectedEvidence, setSelectedEvidence] = useState<any | null>(null);
+  const [timelineFilter, setTimelineFilter] = useState<'all' | 'clean' | 'violations'>('all');
+  const [showBackToTop, setShowBackToTop] = useState(false);
 
-  const { data, isLoading } = useQuery({
-    queryKey: ['candidate-report', contestId, attemptId],
+  const { data, isLoading, error } = useQuery({
+    queryKey: ['proctor-candidate-report', contestId, attemptId],
     queryFn: () => proctoringApi.getCandidateReport(contestId, attemptId),
-    enabled: Boolean(contestId && attemptId),
   });
 
-  const report = data as any;
+  useEffect(() => {
+    const onScroll = () => {
+      setShowBackToTop(window.scrollY > 360);
+    };
+    window.addEventListener('scroll', onScroll, { passive: true });
+    return () => window.removeEventListener('scroll', onScroll);
+  }, []);
+
+  const report: any = data || null;
+  const candidate = report?.candidate || {};
+  const contest = report?.contest || {};
+  const overall = report?.overall || {};
+  const competencies: any[] = useMemo(
+    () => (Array.isArray(report?.competencies) ? report.competencies : []),
+    [report]
+  );
+  const proctoring = report?.proctoring || {};
+  const severityCounts = proctoring?.severityCounts || { high: 0, medium: 0, low: 0, clean: 0, total: 0 };
+  const parameters: any[] = useMemo(
+    () => (Array.isArray(proctoring?.parameters) ? proctoring.parameters : []),
+    [proctoring]
+  );
+  const alerts: string[] = useMemo(
+    () => (Array.isArray(proctoring?.alerts) ? proctoring.alerts : []),
+    [proctoring]
+  );
+  const timeline: any[] = useMemo(
+    () => (Array.isArray(proctoring?.timeline) ? proctoring.timeline : []),
+    [proctoring]
+  );
+
+  const cleanItems = useMemo(
+    () => timeline.filter((ev) => ev?.severity === 'clean' || ev?.type === 'periodic_check' || ev?.isViolation === false),
+    [timeline]
+  );
+  const violationItems = useMemo(
+    () => timeline.filter((ev) => !(ev?.severity === 'clean' || ev?.type === 'periodic_check' || ev?.isViolation === false)),
+    [timeline]
+  );
+
+  const filteredTimeline = useMemo(() => {
+    if (timelineFilter === 'clean') return cleanItems;
+    if (timelineFilter === 'violations') return violationItems;
+    return timeline;
+  }, [cleanItems, timeline, timelineFilter, violationItems]);
 
   const handlePrintPdf = () => {
-    if (typeof window === 'undefined') return;
     const prevTitle = document.title;
-    const safeName = String(report?.candidate?.name || 'Candidate').replace(/[^a-zA-Z0-9_-]/g, '_');
+    const safeName = String(candidate?.name || 'Candidate').replace(/[^a-zA-Z0-9_-]+/g, '_');
     document.title = `HACKPRO_Report_${safeName}`;
-    window.print();
-    setTimeout(() => {
+    const restore = () => {
       document.title = prevTitle;
-    }, 500);
+    };
+    window.addEventListener('afterprint', restore, { once: true });
+    window.print();
+    setTimeout(restore, 1500);
+  };
+
+  const scrollToSection = (id: string) => {
+    const el = document.getElementById(id);
+    if (el) {
+      el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }
   };
 
   if (isLoading) {
     return (
-      <div className="flex flex-col items-center justify-center py-24 gap-3">
+      <div className="bg-white rounded-2xl border border-slate-200/80 p-14 flex flex-col items-center justify-center gap-3 shadow-xs">
         <Spinner size="lg" />
-        <p className="text-xs font-semibold text-slate-500">Generating Candidate Analytics &amp; Proctoring Report...</p>
+        <p className="text-sm font-semibold text-slate-600">
+          Compiling candidate analytics, snapshots &amp; video telemetry...
+        </p>
       </div>
     );
   }
 
-  if (!report) {
+  if (error || !report) {
     return (
-      <div className="bg-white rounded-2xl border border-slate-200 p-10 text-center space-y-3">
-        <p className="text-sm font-bold text-slate-800">Report Not Found</p>
-        <Button size="sm" variant="outline" onClick={onBack} leftIcon={<ArrowLeft className="w-3.5 h-3.5" />}>
-          Back to Candidate List
+      <div className="bg-white rounded-2xl border border-rose-200 p-8 text-center space-y-4 shadow-xs">
+        <div className="w-12 h-12 rounded-2xl bg-rose-50 text-rose-600 flex items-center justify-center mx-auto">
+          <AlertTriangle className="w-6 h-6" />
+        </div>
+        <div>
+          <h3 className="text-base font-bold text-slate-900">Unable to load candidate report</h3>
+          <p className="text-sm text-slate-500 mt-1">
+            {(error as Error)?.message || 'The attempt report could not be retrieved.'}
+          </p>
+        </div>
+        <Button variant="secondary" onClick={onBack}>
+          <ArrowLeft className="w-4 h-4 mr-1.5" /> Back to Candidate Reports
         </Button>
       </div>
     );
   }
 
-  const { contest, candidate, overall, competencies, proctoring } = report;
-  const assessedDate = candidate.startedAt
-    ? new Date(candidate.startedAt).toLocaleString(undefined, {
-        month: 'short',
-        day: 'numeric',
-        year: 'numeric',
-        hour: '2-digit',
-        minute: '2-digit',
-      })
-    : '—';
-
-  const violationScalePct = Math.min(100, Math.max(0, (Number(proctoring.violationScale || 0) / 5) * 100));
+  const riskRating = String(proctoring?.violationRating || 'Low');
+  const riskStyle = RISK_STYLES[riskRating] || RISK_STYLES.Low;
+  const overallBand = String(overall?.band || 'Low');
+  const overallBandStyle = BAND_STYLES[overallBand] || BAND_STYLES.Low;
+  const violationScale = Math.max(0, Math.min(5, Number(proctoring?.violationScale) || 0));
+  const integrityPercentage =
+    typeof proctoring?.integrityPercentage === 'number'
+      ? proctoring.integrityPercentage
+      : Math.max(0, Math.min(100, Math.round(((5 - violationScale) / 5) * 100)));
+  const violationScalePct = Math.round((violationScale / 5) * 100);
+  const avatarUrl = resolveMediaUrl(candidate?.baselineFaceUrl);
 
   return (
-    <div className="space-y-6 print:space-y-4">
-      {/* Top Toolbar (Hidden on Print) */}
-      <div className="flex items-center justify-between gap-3 print:hidden">
-        <Button
-          size="sm"
-          variant="outline"
-          onClick={onBack}
-          leftIcon={<ArrowLeft className="w-3.5 h-3.5" />}
-        >
-          All Candidate Reports
-        </Button>
+    <div className="space-y-5 print:space-y-3 pb-16 print:pb-0">
+      {/* Top Sticky Action & Section Jump Bar (hidden in PDF/print) */}
+      <div className="sticky top-2 z-20 bg-white/95 backdrop-blur-md rounded-2xl border border-slate-200/90 shadow-sm px-4 py-3 flex flex-wrap items-center justify-between gap-3 print:hidden">
+        <div className="flex items-center gap-2">
+          <button
+            type="button"
+            onClick={onBack}
+            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs font-bold transition-colors cursor-pointer"
+          >
+            <ArrowLeft className="w-3.5 h-3.5" />
+            Back to Candidate Reports
+          </button>
+        </div>
+
+        <nav className="flex items-center gap-1 overflow-x-auto scrollbar-thin py-0.5">
+          {SECTION_LINKS.map((sec) => (
+            <button
+              key={sec.id}
+              type="button"
+              onClick={() => scrollToSection(sec.id)}
+              className="px-3 py-1.5 rounded-lg text-xs font-semibold text-slate-600 hover:text-[#3760F8] hover:bg-blue-50/70 whitespace-nowrap transition-colors cursor-pointer"
+            >
+              {sec.label}
+            </button>
+          ))}
+        </nav>
 
         <Button
-          size="sm"
           onClick={handlePrintPdf}
-          leftIcon={<Printer className="w-3.5 h-3.5" />}
+          className="bg-[#3760F8] hover:bg-[#2a4fd6] text-white text-xs font-bold px-4 py-2 rounded-xl shadow-xs inline-flex items-center gap-1.5 cursor-pointer"
         >
+          <Printer className="w-3.5 h-3.5" />
           Print / Download PDF
         </Button>
       </div>
 
-      {/* Candidate Banner + Overall Result Gauge */}
-      <div className="bg-white rounded-3xl border border-slate-200/80 shadow-xs p-6 flex flex-col md:flex-row md:items-center justify-between gap-6">
-        <div className="flex items-center gap-4 min-w-0">
-          {candidate.baselineFaceUrl ? (
-            <img
-              src={resolveMediaUrl(candidate.baselineFaceUrl)}
-              alt={candidate.name}
-              className="w-20 h-20 rounded-2xl object-cover border-2 border-[#3760F8]/30 shadow-xs shrink-0 bg-slate-100"
-            />
-          ) : (
-            <div className="w-20 h-20 rounded-2xl bg-[#EEF2FF] border border-[#C7D2FE] text-[#3760F8] flex items-center justify-center text-2xl font-extrabold shrink-0">
-              {String(candidate.name || 'C')[0]?.toUpperCase()}
-            </div>
-          )}
-
-          <div className="space-y-1 min-w-0">
-            <div className="flex items-center gap-2 flex-wrap">
-              <span className="text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded bg-[#EEF2FF] text-[#3760F8]">
-                {contest.title}
-              </span>
-              <Badge
-                color={
-                  proctoring.violationRating === 'High'
-                    ? 'red'
-                    : proctoring.violationRating === 'Medium'
-                      ? 'yellow'
-                      : 'green'
-                }
-                dot
-              >
-                Proctoring: {proctoring.violationRating} Risk
-              </Badge>
-            </div>
-            <h2 className="text-xl font-extrabold text-slate-900 tracking-tight truncate">{candidate.name}</h2>
-            <div className="text-xs text-slate-500 flex flex-wrap items-center gap-x-4 gap-y-1">
-              <span>
-                Candidate ID: <strong className="font-mono text-slate-800">{candidate.rollNumber || '—'}</strong>
-              </span>
-              {candidate.email && <span>{candidate.email}</span>}
-              <span className="inline-flex items-center gap-1">
-                <Clock className="w-3 h-3 text-slate-400" />
-                Assessed: <strong className="text-slate-700">{assessedDate}</strong>
-              </span>
-              <span>
-                Time Taken: <strong className="font-mono text-slate-800">{formatDuration(candidate.completionTimeSeconds)}</strong>
-              </span>
-            </div>
+      {/* SECTION 0: Executive Candidate Header with Dual Meters */}
+      <section
+        id="report-overview"
+        className="bg-white rounded-2xl border border-slate-200/90 shadow-xs overflow-hidden print:shadow-none print:rounded-xl print-avoid-break"
+      >
+        <div
+          className="px-6 py-2.5 print:px-4 print:py-2 flex items-center justify-between text-white"
+          style={{
+            background: 'linear-gradient(90deg, #0F172A 0%, #1E3A8A 55%, #3760F8 100%)',
+          }}
+        >
+          <div className="flex items-center gap-2.5">
+            <span className="font-extrabold tracking-tight text-sm uppercase">HACKPRO</span>
+            <span className="text-white/40">|</span>
+            <span className="text-xs font-semibold text-blue-100">
+              Candidate Assessment &amp; AI Proctoring Analytics
+            </span>
+          </div>
+          <div className="flex items-center gap-3 text-[11px] font-semibold text-blue-100">
+            {contest?.batchCode && <span>Batch: {contest.batchCode}</span>}
+            <span>Generated {formatDateTime(new Date().toISOString())}</span>
           </div>
         </div>
 
-        <OverallGauge
-          percentage={overall.percentage}
-          band={overall.band}
-          scoreText={`${overall.totalScore}/${overall.maxScore}`}
-        />
-      </div>
+        <div className="p-6 print:p-4 flex flex-col lg:flex-row print:flex-row items-start lg:items-center print:items-center justify-between gap-5 print:gap-3">
+          {/* Left: Candidate Photo + Identity Metadata */}
+          <div className="flex items-start gap-4 print:gap-3 min-w-0 flex-1">
+            {avatarUrl ? (
+              <img
+                src={avatarUrl}
+                alt={candidate?.name || 'Candidate'}
+                className="w-20 h-20 print:w-16 print:h-16 rounded-xl object-cover border-2 border-slate-200 shrink-0 shadow-xs"
+              />
+            ) : (
+              <div className="w-20 h-20 print:w-16 print:h-16 rounded-xl bg-slate-100 border border-slate-200 flex items-center justify-center text-slate-400 shrink-0">
+                <User className="w-8 h-8" />
+              </div>
+            )}
 
-      {/* Interactive Report Navigation Tabs (Hidden when printing; all sections render on print) */}
-      <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 print:hidden">
-        {REPORT_TABS.map((t) => {
-          const Icon = t.icon;
-          const isActive = activeTab === t.key;
-          return (
-            <button
-              key={t.key}
-              type="button"
-              onClick={() => setActiveTab(t.key)}
-              className={`flex items-center justify-center gap-2 px-4 py-3 rounded-2xl text-xs font-bold border transition-all cursor-pointer ${
-                isActive
-                  ? 'bg-[#3760F8] text-white border-[#3760F8] shadow-sm'
-                  : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-50'
-              }`}
+            <div className="min-w-0 flex-1">
+              <div className="flex flex-wrap items-center gap-2 mb-1">
+                <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-blue-50 text-[#3760F8] border border-blue-200">
+                  {contest?.title || 'Assessment Contest'}
+                </span>
+                <span
+                  className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-bold border ${riskStyle.badge}`}
+                >
+                  {riskRating === 'Low' ? (
+                    <ShieldCheck className="w-3 h-3" />
+                  ) : (
+                    <ShieldAlert className="w-3 h-3" />
+                  )}
+                  Proctoring: {riskRating === 'Low' ? 'Clean / Low Risk' : `${riskRating} Risk`}
+                </span>
+              </div>
+
+              <h1 className="text-xl print:text-lg font-extrabold text-slate-900 tracking-tight truncate">
+                {candidate?.name || 'Unnamed Candidate'}
+              </h1>
+
+              <div className="mt-1 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-slate-600">
+                {candidate?.rollNumber && (
+                  <span>
+                    <strong className="text-slate-800">ID:</strong> {candidate.rollNumber}
+                  </span>
+                )}
+                {candidate?.email && (
+                  <span>
+                    <strong className="text-slate-800">Email:</strong> {candidate.email}
+                  </span>
+                )}
+              </div>
+
+              <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-[11px] text-slate-500">
+                <span className="inline-flex items-center gap-1">
+                  <Clock className="w-3.5 h-3.5 text-slate-400" />
+                  Time Taken: <strong className="text-slate-700">{formatDuration(candidate?.completionTimeSeconds)}</strong>
+                </span>
+                <span>
+                  Assessed: <strong className="text-slate-700">{formatDateTime(candidate?.submittedAt || candidate?.startedAt)}</strong>
+                </span>
+                <span className="inline-flex items-center gap-1">
+                  <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600" />
+                  Clean Checks: <strong className="text-emerald-700">{cleanItems.length}</strong>
+                </span>
+                <span className="inline-flex items-center gap-1">
+                  <AlertTriangle className="w-3.5 h-3.5 text-slate-400" />
+                  Flags: <strong className="text-slate-700">{severityCounts.total || 0}</strong>
+                </span>
+              </div>
+            </div>
+          </div>
+
+          {/* Right: Dual Independent Meters (Assessment Score + Proctoring Integrity) */}
+          <div className="shrink-0 flex flex-wrap sm:flex-nowrap print:flex-nowrap items-center gap-3 print:gap-2 self-stretch lg:self-auto justify-center">
+            <SemiGauge
+              title="Assessment Score"
+              percentage={overall?.percentage || 0}
+              statusLabel={overallBand}
+              subLabel={`${overall?.percentage || 0}% (${overall?.totalScore || 0}/${overall?.maxScore || 0})`}
+              hex={overallBandStyle.hex}
+            />
+            <SemiGauge
+              title="Proctor Integrity"
+              percentage={integrityPercentage}
+              statusLabel={riskRating === 'Low' ? 'Clean' : `${riskRating} Risk`}
+              subLabel={`${integrityPercentage}% Trust`}
+              hex={riskStyle.hex}
+            />
+          </div>
+        </div>
+      </section>
+
+      {/* SECTION 1: Overall Result & Competency Snapshot */}
+      <section
+        id="report-snapshot"
+        className="bg-white rounded-2xl border border-slate-200/90 shadow-xs p-6 print:p-4 space-y-5 print:space-y-3.5 print:shadow-none print:rounded-xl print-avoid-break"
+      >
+        <div className="rounded-xl bg-slate-50 border border-slate-200/80 p-4 print:p-3 flex flex-col sm:flex-row print:flex-row sm:items-center print:items-center justify-between gap-3">
+          <div>
+            <div className="text-[11px] font-extrabold uppercase tracking-wider text-[#3760F8]">
+              Candidate&apos;s Overall Result
+            </div>
+            <p className="text-sm print:text-xs font-medium text-slate-700 mt-1">
+              {overall?.summaryText ||
+                `${candidate?.name || 'Candidate'} scored ${overall?.percentage ?? 0}% (${overall?.totalScore ?? 0}/${overall?.maxScore ?? 0}) (${overallBand} proficiency band).`}
+            </p>
+          </div>
+          <div className="flex items-center gap-2 shrink-0">
+            <span
+              className={`px-3 py-1 rounded-lg text-xs font-extrabold border ${overallBandStyle.badge}`}
             >
-              <Icon className={`w-4 h-4 ${isActive ? 'text-white' : 'text-[#3760F8]'}`} />
-              <span>{t.label}</span>
-            </button>
-          );
-        })}
-      </div>
-
-      {/* ===================== TAB 1: OVERALL SNAPSHOT ===================== */}
-      <section className={`space-y-6 ${activeTab === 'snapshot' ? 'block' : 'hidden print:block'}`}>
-        <div className="bg-white rounded-3xl border border-slate-200/80 shadow-xs p-6 space-y-2">
-          <h3 className="text-sm font-bold text-[#3760F8] uppercase tracking-wider">Candidate&apos;s Overall Result</h3>
-          <p className="text-sm text-slate-700 leading-relaxed">{overall.summaryText}</p>
+              {overallBand} ({overall?.percentage ?? 0}%)
+            </span>
+          </div>
         </div>
 
-        <div className="bg-white rounded-3xl border border-slate-200/80 shadow-xs p-6 space-y-5">
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-slate-100 pb-3">
+        <div>
+          <div className="flex flex-wrap items-center justify-between gap-2 mb-3 print:mb-2">
             <div>
-              <h3 className="text-base font-extrabold text-slate-900 tracking-tight">Competency Snapshot</h3>
-              <p className="text-xs text-slate-500">Section-wise &amp; coding program scores mapped to HACKPRO performance bands</p>
+              <h2 className="text-base print:text-sm font-extrabold text-slate-900 flex items-center gap-2">
+                <Award className="w-4 h-4 text-[#3760F8]" />
+                Competency Snapshot
+              </h2>
+              <p className="text-xs text-slate-500">
+                Section-wise &amp; coding program scores mapped to HACKPRO proficiency bands
+              </p>
             </div>
-            <div className="hidden md:flex items-center gap-6 text-[11px] font-bold text-slate-400 uppercase tracking-wider">
-              <span>Low</span>
-              <span>Marginal</span>
-              <span>Average</span>
-              <span>Good</span>
-              <span>Outstanding</span>
+            <div className="flex items-center gap-2 text-[10px] font-bold text-slate-500 uppercase tracking-wider">
+              <span className="text-rose-600">Low</span>
+              <span>•</span>
+              <span className="text-amber-600">Marginal</span>
+              <span>•</span>
+              <span className="text-indigo-600">Average</span>
+              <span>•</span>
+              <span className="text-[#3760F8]">Good</span>
+              <span>•</span>
+              <span className="text-emerald-600">Outstanding</span>
             </div>
           </div>
 
           {competencies.length === 0 ? (
-            <p className="text-xs text-slate-400 py-6 text-center">No scored sections recorded yet.</p>
+            <div className="text-xs text-slate-500 italic py-4 text-center border border-dashed border-slate-200 rounded-xl">
+              No competency sections recorded for this contest.
+            </div>
           ) : (
-            <div className="space-y-4">
-              {competencies.map((comp: any) => {
-                const barColor =
-                  comp.percentage >= 70
-                    ? 'bg-emerald-500'
-                    : comp.percentage >= 40
-                      ? 'bg-amber-500'
-                      : 'bg-rose-500';
+            <div className="divide-y divide-slate-100 border border-slate-200/80 rounded-xl overflow-hidden">
+              {competencies.map((comp) => {
+                const pct = Math.max(0, Math.min(100, Number(comp?.percentage) || 0));
+                const band = String(comp?.band || 'Low');
+                const style = BAND_STYLES[band] || BAND_STYLES.Low;
                 return (
-                  <div key={comp.key} className="grid grid-cols-1 md:grid-cols-12 items-center gap-3">
-                    <div className="md:col-span-3">
-                      <p className="text-xs font-bold text-slate-800">{comp.label}</p>
-                      <p className="text-[11px] text-slate-500 truncate">{comp.description}</p>
+                  <div
+                    key={comp.key || comp.label}
+                    className="grid grid-cols-12 print:grid-cols-12 gap-3 print:gap-2 items-center px-4 py-3 print:px-3 print:py-2 bg-white"
+                  >
+                    <div className="col-span-12 sm:col-span-4 print:col-span-4 min-w-0">
+                      <div className="text-xs font-bold text-slate-900 truncate">{comp.label}</div>
+                      {comp.description && (
+                        <div className="text-[11px] text-slate-500 truncate">{comp.description}</div>
+                      )}
                     </div>
-                    <div className="md:col-span-1 text-left md:text-right">
-                      <span className="text-sm font-extrabold font-mono text-slate-900">{comp.percentage}%</span>
-                    </div>
-                    <div className="md:col-span-8">
-                      <div className="w-full h-5 bg-slate-100 rounded-full overflow-hidden border border-slate-200/70 relative">
+
+                    <div className="col-span-9 sm:col-span-6 print:col-span-6">
+                      <div className="relative h-3.5 w-full rounded-full bg-slate-100 border border-slate-200/70 overflow-hidden">
+                        <div className="absolute inset-y-0 left-[40%] w-px bg-slate-300/60 z-10" />
+                        <div className="absolute inset-y-0 left-[55%] w-px bg-slate-300/60 z-10" />
+                        <div className="absolute inset-y-0 left-[70%] w-px bg-slate-300/60 z-10" />
+                        <div className="absolute inset-y-0 left-[85%] w-px bg-slate-300/60 z-10" />
                         <div
-                          className={`h-full rounded-full transition-all duration-500 ${barColor}`}
-                          style={{ width: `${Math.max(2, comp.percentage)}%` }}
+                          className="h-full rounded-full transition-all duration-300"
+                          style={{
+                            width: `${pct}%`,
+                            backgroundColor: style.hex,
+                          }}
                         />
+                      </div>
+                    </div>
+
+                    <div className="col-span-3 sm:col-span-2 print:col-span-2 text-right">
+                      <div className="text-xs font-extrabold text-slate-900">
+                        {pct}%{' '}
+                        <span className="text-[11px] font-semibold text-slate-500">
+                          ({comp.score}/{comp.maxScore})
+                        </span>
+                      </div>
+                      <div className="text-[10px] font-bold" style={{ color: style.hex }}>
+                        {band}
                       </div>
                     </div>
                   </div>
@@ -340,384 +629,593 @@ export function ContestCandidateReportView({
         </div>
       </section>
 
-      {/* ===================== TAB 2: AI PROCTOR EYE ===================== */}
-      <section className={`space-y-6 ${activeTab === 'proctoring' ? 'block' : 'hidden print:block print:break-before-page'}`}>
-        {/* Violation Scale + Summary Boxes */}
-        <div className="bg-white rounded-3xl border border-slate-200/80 shadow-xs p-6 space-y-5">
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-slate-100 pb-3">
-            <div>
-              <h3 className="text-base font-extrabold text-slate-900 tracking-tight">AI Proctor Eye &amp; Violation Scale</h3>
-              <p className="text-xs text-slate-500">Aggregated index across webcam AI, audio noise, browser locks, and session telemetry</p>
-            </div>
-            <Badge
-              color={
-                proctoring.violationRating === 'High'
-                  ? 'red'
-                  : proctoring.violationRating === 'Medium'
-                    ? 'yellow'
-                    : 'green'
-              }
-            >
-              {proctoring.violationRatingRange}
-            </Badge>
+      {/* SECTION 2: AI Proctor Eye Telemetry */}
+      <section
+        id="report-proctoring"
+        className="bg-white rounded-2xl border border-slate-200/90 shadow-xs p-6 print:p-4 space-y-5 print:space-y-3.5 print:shadow-none print:rounded-xl print-avoid-break"
+      >
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h2 className="text-base print:text-sm font-extrabold text-slate-900 flex items-center gap-2">
+              <Eye className="w-4 h-4 text-[#3760F8]" />
+              AI Proctor Eye &amp; Integrity Telemetry
+            </h2>
+            <p className="text-xs text-slate-500">
+              Real-time webcam gaze/face verification, environment noise, object checks, and browser focus enforcement
+            </p>
           </div>
-
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-center">
-            <div className="lg:col-span-8 space-y-2">
-              <div className="relative pt-6 pb-2">
-                {/* Pointer Marker */}
-                <div
-                  className="absolute top-0 -translate-x-1/2 flex flex-col items-center"
-                  style={{ left: `${violationScalePct}%` }}
-                >
-                  <span className="px-2 py-0.5 rounded bg-slate-900 text-white text-[11px] font-mono font-bold shadow-xs">
-                    {proctoring.violationScale}
-                  </span>
-                  <div className="w-0 h-0 border-l-4 border-r-4 border-t-4 border-l-transparent border-r-transparent border-t-slate-900" />
-                </div>
-                <div className="h-4 rounded-full w-full bg-gradient-to-r from-emerald-500 via-amber-400 to-rose-600 shadow-inner" />
-                <div className="flex justify-between text-[11px] font-bold text-slate-500 mt-1.5">
-                  <span>0 (Fair)</span>
-                  <span>1</span>
-                  <span>2</span>
-                  <span>3 (Medium)</span>
-                  <span>4</span>
-                  <span className="text-rose-600">5 (Unacceptable)</span>
-                </div>
-              </div>
-            </div>
-
-            <div className="lg:col-span-4 grid grid-cols-2 gap-3">
-              <div className="bg-slate-50 border border-slate-200 rounded-2xl p-3.5 text-center">
-                <span className="text-[11px] font-bold text-slate-500 uppercase">Violation Windows</span>
-                <div className="text-2xl font-extrabold font-mono text-slate-900 mt-1">
-                  {proctoring.violationWindowCount}
-                </div>
-              </div>
-              <div className="bg-slate-50 border border-slate-200 rounded-2xl p-3.5 text-center">
-                <span className="text-[11px] font-bold text-slate-500 uppercase">Flagged Time</span>
-                <div className="text-2xl font-extrabold font-mono text-slate-900 mt-1">
-                  {proctoring.flaggedMinutes} <span className="text-xs font-sans font-semibold text-slate-500">min</span>
-                </div>
-              </div>
-            </div>
-          </div>
-
-          <div className="p-4 rounded-2xl bg-slate-50 border border-slate-200/80 space-y-1">
-            <p className="text-xs font-extrabold text-slate-900">{proctoring.violationRatingRange}</p>
-            <p className="text-xs text-slate-600 leading-relaxed">{proctoring.violationRatingDescription}</p>
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="px-2.5 py-1 rounded-full text-[11px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">
+              Clean: {cleanItems.length}
+            </span>
+            <span className="px-2.5 py-1 rounded-full text-[11px] font-bold bg-rose-50 text-rose-700 border border-rose-200">
+              High: {severityCounts.high || 0}
+            </span>
+            <span className="px-2.5 py-1 rounded-full text-[11px] font-bold bg-amber-50 text-amber-700 border border-amber-200">
+              Medium: {severityCounts.medium || 0}
+            </span>
+            <span className="px-2.5 py-1 rounded-full text-[11px] font-bold bg-sky-50 text-sky-700 border border-sky-200">
+              Low: {severityCounts.low || 0}
+            </span>
           </div>
         </div>
 
-        {/* 7 Violation Parameter Vertical Meters */}
-        <div className="bg-white rounded-3xl border border-slate-200/80 shadow-xs p-6 space-y-5">
-          <h3 className="text-base font-extrabold text-slate-900 tracking-tight">Violation Parameters</h3>
-          <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-7 gap-4">
-            {proctoring.parameters.map((param: any) => {
-              const fillPct = Math.min(100, Math.round((param.score / 5) * 100));
-              const barBg =
-                param.score > 3
-                  ? 'bg-rose-500'
-                  : param.score > 1
-                    ? 'bg-amber-500'
-                    : param.score > 0
-                      ? 'bg-[#3760F8]'
-                      : 'bg-slate-200';
-              return (
-                <div
-                  key={param.key}
-                  className="bg-slate-50/80 border border-slate-200/80 rounded-2xl p-3 flex flex-col items-center text-center gap-2"
-                >
-                  <div className="w-7 h-24 rounded-full bg-slate-200/80 overflow-hidden flex flex-col justify-end p-0.5">
-                    <div
-                      className={`w-full rounded-full transition-all duration-500 ${barBg}`}
-                      style={{ height: `${Math.max(4, fillPct)}%` }}
-                    />
-                  </div>
-                  <div className="space-y-0.5">
-                    <div className="text-xs font-extrabold font-mono text-slate-900">{param.score.toFixed(2)}</div>
-                    <div className="text-[11px] font-bold text-slate-700 leading-tight">{param.label}</div>
-                    <div className="text-[10px] text-slate-400">{param.count} event(s)</div>
-                  </div>
-                </div>
-              );
-            })}
-          </div>
-        </div>
-
-        {/* Candidate Images & Timeline Evidence Gallery */}
-        <div className="bg-white rounded-3xl border border-slate-200/80 shadow-xs p-6 space-y-5">
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-slate-100 pb-3">
-            <div>
-              <h3 className="text-base font-extrabold text-slate-900 tracking-tight">Candidate Images &amp; Timeline</h3>
-              <p className="text-xs text-slate-500">Click any captured frame to inspect full screenshot or play audio/video clip</p>
-            </div>
-            <div className="flex items-center gap-2 text-[11px] font-bold">
-              <span className="px-2 py-0.5 rounded bg-rose-50 text-rose-700 border border-rose-200">
-                High: {proctoring.severityCounts.high}
+        {/* Violation Scale + Window Metrics */}
+        <div className="grid grid-cols-1 sm:grid-cols-12 print:grid-cols-12 gap-4 print:gap-3 items-stretch">
+          <div className="sm:col-span-7 print:col-span-7 rounded-xl border border-slate-200/90 bg-slate-50/70 p-4 print:p-3 flex flex-col justify-between">
+            <div className="flex items-center justify-between gap-2 mb-2">
+              <span className="text-xs font-extrabold text-slate-800 uppercase tracking-wide">
+                Violation Risk Scale (0.0 Clean → 5.0 Severe)
               </span>
-              <span className="px-2 py-0.5 rounded bg-amber-50 text-amber-800 border border-amber-200">
-                Medium: {proctoring.severityCounts.medium}
-              </span>
-              <span className="px-2 py-0.5 rounded bg-slate-100 text-slate-600 border border-slate-200">
-                Low: {proctoring.severityCounts.low}
+              <span className={`px-2.5 py-0.5 rounded-full text-[11px] font-extrabold border ${riskStyle.badge}`}>
+                {violationScale.toFixed(1)} / 5.0 • {riskRating === 'Low' ? 'Low Risk (Clean)' : `${riskRating} Risk`}
               </span>
             </div>
-          </div>
 
-          <div className="flex flex-wrap gap-4">
-            {/* Initial Face Baseline Photo */}
-            {candidate.baselineFaceUrl && (
-              <button
-                type="button"
-                onClick={() =>
-                  setSelectedEvidence({
-                    label: 'Initial Calibration Face Photo',
-                    timestamp: candidate.startedAt,
-                    severity: 'low',
-                    evidenceUrl: candidate.baselineFaceUrl,
-                    details: { reason: 'Captured during candidate pre-exam identity verification.' },
-                  })
-                }
-                className="group w-36 text-left space-y-1.5 cursor-pointer"
+            <div className="relative pt-2 pb-1">
+              <div
+                className="h-3.5 w-full rounded-full border border-slate-200"
+                style={{
+                  background: 'linear-gradient(90deg, #10b981 0%, #f59e0b 50%, #ef4444 100%)',
+                }}
+              />
+              <div
+                className="absolute top-0.5 -translate-x-1/2 flex flex-col items-center"
+                style={{ left: `${violationScalePct}%` }}
               >
-                <div className="text-[10px] font-mono text-slate-500 text-center">
-                  {candidate.startedAt ? new Date(candidate.startedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : 'Start'}
-                </div>
-                <div className="rounded-xl border-2 border-slate-300 bg-slate-100 overflow-hidden aspect-video relative shadow-2xs group-hover:border-[#3760F8] transition-colors">
-                  <img
-                    src={resolveMediaUrl(candidate.baselineFaceUrl)}
-                    alt="Initial baseline"
-                    className="w-full h-full object-cover"
-                  />
-                  <span className="absolute bottom-1 left-1 bg-slate-900/80 text-white text-[9px] font-bold px-1.5 py-0.5 rounded">
-                    Baseline
-                  </span>
-                </div>
-              </button>
-            )}
-
-            {/* Chronological Violation Captures */}
-            {proctoring.timeline.map((ev: any) => {
-              const isHigh = ev.severity === 'high';
-              const frameBorder = isHigh ? 'border-rose-500 bg-rose-50' : ev.severity === 'medium' ? 'border-amber-400 bg-amber-50' : 'border-slate-300 bg-slate-100';
-              const badgeBg = isHigh ? 'bg-rose-600' : ev.severity === 'medium' ? 'bg-amber-500' : 'bg-slate-600';
-              return (
-                <button
-                  key={ev.id}
-                  type="button"
-                  onClick={() => setSelectedEvidence(ev)}
-                  className="group w-36 text-left space-y-1.5 cursor-pointer"
-                >
-                  <div className="text-[10px] font-mono text-slate-500 text-center">
-                    {ev.timestamp ? new Date(ev.timestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' }) : '—'}
-                  </div>
-                  <div className={`rounded-xl border-2 ${frameBorder} overflow-hidden aspect-video relative shadow-2xs flex items-center justify-center group-hover:scale-[1.03] transition-transform`}>
-                    {ev.evidenceUrl ? (
-                      <img
-                        src={resolveMediaUrl(ev.evidenceUrl)}
-                        alt={ev.label}
-                        className="w-full h-full object-cover"
-                      />
-                    ) : (
-                      <div className="text-[10px] font-semibold text-slate-600 px-2 text-center leading-tight">
-                        {ev.label}
-                      </div>
-                    )}
-                    <div className={`absolute top-1 right-1 w-6 h-6 rounded-md ${badgeBg} flex items-center justify-center shadow-xs`}>
-                      <TimelineTypeIcon type={ev.type} />
-                    </div>
-                    {ev.clipUrl && (
-                      <span className="absolute bottom-1 left-1 bg-slate-900/80 text-white text-[9px] font-bold px-1.5 py-0.5 rounded inline-flex items-center gap-0.5">
-                        <Video className="w-2.5 h-2.5" /> Clip
-                      </span>
-                    )}
-                  </div>
-                  <p className="text-[10px] font-semibold text-slate-700 truncate text-center">{ev.label}</p>
-                </button>
-              );
-            })}
-
-            {!candidate.baselineFaceUrl && proctoring.timeline.length === 0 && (
-              <div className="w-full py-8 text-center text-xs text-slate-400 flex flex-col items-center gap-2">
-                <ShieldCheck className="w-8 h-8 text-emerald-500" />
-                <span>No violation snapshots were triggered during this assessment.</span>
+                <div className="w-4 h-4 rounded-full bg-slate-900 border-2 border-white shadow" />
               </div>
-            )}
+              <div className="flex justify-between text-[10px] font-bold text-slate-500 mt-1.5">
+                <span className="text-emerald-700">0.0 Clean (Green)</span>
+                <span className="text-amber-700">2.5 Moderate (Amber)</span>
+                <span className="text-rose-700">5.0 Severe (Red)</span>
+              </div>
+            </div>
+
+            <p className="text-xs text-slate-600 mt-2">
+              {proctoring?.violationRatingDescription ||
+                'Composite proctoring integrity index calibrated across high, medium, and low severity telemetry events.'}
+            </p>
           </div>
 
-          {/* Alerts Warning Callout Box */}
-          {proctoring.alerts.length > 0 && (
-            <div className="bg-amber-50 border border-amber-300 rounded-2xl p-4 flex items-start gap-3">
-              <AlertTriangle className="w-5 h-5 text-amber-700 shrink-0 mt-0.5" />
-              <ul className="space-y-1 text-xs font-semibold text-amber-950 list-disc pl-4">
-                {proctoring.alerts.map((msg: string, i: number) => (
-                  <li key={i}>{msg}</li>
+          <div className="sm:col-span-5 print:col-span-5 grid grid-cols-2 print:grid-cols-2 gap-3 print:gap-2">
+            <div className="rounded-xl border border-slate-200/90 bg-slate-50/70 p-3.5 print:p-2.5 flex flex-col justify-center">
+              <div className="text-[11px] font-bold text-slate-500 uppercase tracking-wide">
+                Violation Flags
+              </div>
+              <div className="text-2xl print:text-xl font-extrabold text-slate-900 mt-1">
+                {proctoring?.violationWindowCount ?? 0}
+              </div>
+              <div className="text-[11px] text-slate-500 mt-0.5">
+                Distinct irregular intervals
+              </div>
+            </div>
+
+            <div className="rounded-xl border border-slate-200/90 bg-slate-50/70 p-3.5 print:p-2.5 flex flex-col justify-center">
+              <div className="text-[11px] font-bold text-slate-500 uppercase tracking-wide">
+                Flagged Duration
+              </div>
+              <div className="text-2xl print:text-xl font-extrabold text-slate-900 mt-1">
+                {proctoring?.flaggedMinutes ?? 0}{' '}
+                <span className="text-xs font-bold text-slate-500">min</span>
+              </div>
+              <div className="text-[11px] text-slate-500 mt-0.5">
+                Estimated anomaly window
+              </div>
+            </div>
+          </div>
+        </div>
+
+        {/* Alerts Summary */}
+        {alerts.length > 0 ? (
+          <div className="rounded-xl border border-amber-200 bg-amber-50/90 p-3.5 print:p-2.5 flex items-start gap-2.5">
+            <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
+            <div className="text-xs text-amber-900 space-y-0.5">
+              <div className="font-extrabold">Proctoring Flags Observed</div>
+              <ul className="list-disc pl-4 space-y-0.5">
+                {alerts.map((msg, idx) => (
+                  <li key={idx}>{msg}</li>
                 ))}
               </ul>
             </div>
-          )}
-        </div>
+          </div>
+        ) : (
+          <div className="rounded-xl border border-emerald-200 bg-emerald-50/80 p-3.5 print:p-2.5 flex items-center gap-2.5 text-xs text-emerald-800 font-semibold">
+            <ShieldCheck className="w-4 h-4 text-emerald-600 shrink-0" />
+            Clean proctoring record — all AI webcam, audio, object, and browser integrity checks passed without violations.
+          </div>
+        )}
+
+        {/* 7 Telemetry Parameters Grid */}
+        {parameters.length > 0 && (
+          <div>
+            <div className="text-xs font-extrabold text-slate-800 uppercase tracking-wide mb-2">
+              Integrity Parameter Breakdown
+            </div>
+            <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-7 print:grid-cols-7 gap-2.5 print:gap-1.5">
+              {parameters.map((param) => {
+                const paramScore = Math.max(0, Math.min(5, Number(param?.score) || 0));
+                const barPct = Math.round((paramScore / 5) * 100);
+                const barColor =
+                  paramScore >= 3.5 ? '#ef4444' : paramScore >= 1.5 ? '#f59e0b' : '#10b981';
+                return (
+                  <div
+                    key={param.key || param.label}
+                    className="rounded-xl border border-slate-200/90 bg-slate-50/60 p-2.5 print:p-2 flex flex-col justify-between gap-1.5"
+                  >
+                    <div className="flex items-center justify-between gap-1 text-slate-600">
+                      <TimelineTypeIcon type={param.key || param.label} />
+                      <span className="text-[11px] font-extrabold text-slate-900">
+                        {param.count ?? 0}x
+                      </span>
+                    </div>
+                    <div className="text-[11px] font-bold text-slate-800 leading-tight line-clamp-2 min-h-[28px]">
+                      {param.label}
+                    </div>
+                    <div>
+                      <div className="h-1.5 w-full rounded-full bg-slate-200 overflow-hidden">
+                        <div
+                          className="h-full rounded-full"
+                          style={{ width: `${barPct}%`, backgroundColor: barColor }}
+                        />
+                      </div>
+                      <div className="flex justify-between text-[9px] font-semibold text-slate-500 mt-1">
+                        <span>H:{param.highCount ?? 0}</span>
+                        <span>M:{param.mediumCount ?? 0}</span>
+                        <span>L:{param.lowCount ?? 0}</span>
+                      </div>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        )}
       </section>
 
-      {/* ===================== TAB 3: COMPETENCY RESULT ===================== */}
-      <section className={`space-y-4 ${activeTab === 'competency' ? 'block' : 'hidden print:block print:break-before-page'}`}>
-        <div className="bg-white rounded-3xl border border-slate-200/80 shadow-xs p-6 space-y-6">
-          <div className="border-b border-slate-100 pb-3">
-            <h3 className="text-base font-extrabold text-slate-900 tracking-tight">Competency Result Breakdown</h3>
-            <p className="text-xs text-slate-500">Detailed section scores, accuracy, and coding problem test-case evaluation</p>
+      {/* SECTION 2B: Captured Random Clean Frames (Green) + Violated Frames & 30s Before/After Videos */}
+      <section
+        id="report-timeline"
+        className="bg-white rounded-2xl border border-slate-200/90 shadow-xs p-6 print:p-4 space-y-4 print:space-y-3 print:shadow-none print:rounded-xl"
+      >
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h2 className="text-base print:text-sm font-extrabold text-slate-900 flex items-center gap-2">
+              <Camera className="w-4 h-4 text-[#3760F8]" />
+              Webcam Snapshots &amp; 30s Pre/Post-Violation Video Gallery ({timeline.length})
+            </h2>
+            <p className="text-xs text-slate-500">
+              Combines up to 30 randomly sampled clean checks (<strong className="text-emerald-700">Green</strong>) and all flagged violations (<strong className="text-rose-700">Red / Amber</strong>) with 30s before &amp; 30s after clips.
+            </p>
           </div>
 
-          <div className="space-y-6">
-            {competencies.map((comp: any) => (
-              <div key={comp.key} className="p-5 rounded-2xl border border-slate-200/80 bg-slate-50/50 space-y-3">
-                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-                  <div>
-                    <h4 className="text-sm font-extrabold text-[#3760F8]">{comp.label}</h4>
-                    <p className="text-xs text-slate-600 mt-0.5">{comp.description}</p>
-                  </div>
-                  <Badge color={comp.percentage >= 70 ? 'green' : comp.percentage >= 40 ? 'yellow' : 'red'}>
-                    {comp.band}
-                  </Badge>
-                </div>
+          <div className="flex items-center bg-slate-100 p-1 rounded-xl border border-slate-200 text-xs font-bold print:hidden">
+            <button
+              type="button"
+              onClick={() => setTimelineFilter('all')}
+              className={`px-3 py-1 rounded-lg transition-all cursor-pointer ${
+                timelineFilter === 'all' ? 'bg-white text-[#3760F8] shadow-2xs' : 'text-slate-600 hover:text-slate-900'
+              }`}
+            >
+              All ({timeline.length})
+            </button>
+            <button
+              type="button"
+              onClick={() => setTimelineFilter('clean')}
+              className={`px-3 py-1 rounded-lg transition-all cursor-pointer ${
+                timelineFilter === 'clean' ? 'bg-white text-emerald-700 shadow-2xs' : 'text-slate-600 hover:text-slate-900'
+              }`}
+            >
+              Verified Green ({cleanItems.length})
+            </button>
+            <button
+              type="button"
+              onClick={() => setTimelineFilter('violations')}
+              className={`px-3 py-1 rounded-lg transition-all cursor-pointer ${
+                timelineFilter === 'violations' ? 'bg-white text-rose-700 shadow-2xs' : 'text-slate-600 hover:text-slate-900'
+              }`}
+            >
+              Violations ({violationItems.length})
+            </button>
+          </div>
+        </div>
 
-                <div className="flex items-center gap-4">
-                  <span className="text-2xl font-extrabold font-mono text-slate-900 min-w-[64px]">{comp.percentage}%</span>
-                  <div className="flex-1 space-y-1">
-                    <div className="flex justify-between text-[10px] font-bold text-slate-400 uppercase">
-                      <span>Low</span>
-                      <span>Marginal</span>
-                      <span>Average</span>
-                      <span>Good</span>
-                      <span>Outstanding</span>
-                    </div>
-                    <div className="h-3.5 rounded-full bg-slate-200 overflow-hidden">
-                      <div
-                        className={`h-full rounded-full ${
-                          comp.percentage >= 70
-                            ? 'bg-emerald-500'
-                            : comp.percentage >= 40
-                              ? 'bg-amber-500'
-                              : 'bg-rose-500'
-                        }`}
-                        style={{ width: `${Math.max(2, comp.percentage)}%` }}
+        {/* Legend Strip */}
+        <div className="flex flex-wrap items-center gap-3 text-[11px] font-bold">
+          <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-300">
+            <span className="w-2.5 h-2.5 rounded-full bg-emerald-500" />
+            Verified Compliant Frame (Correct)
+          </span>
+          <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-rose-50 text-rose-700 border border-rose-300">
+            <span className="w-2.5 h-2.5 rounded-full bg-rose-500" />
+            High Severity Violation
+          </span>
+          <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-amber-50 text-amber-800 border border-amber-300">
+            <span className="w-2.5 h-2.5 rounded-full bg-amber-500" />
+            Medium / Low Violation
+          </span>
+        </div>
+
+        {filteredTimeline.length === 0 ? (
+          <div className="rounded-xl border border-dashed border-slate-200 p-8 text-center text-xs text-slate-500">
+            No proctoring captures match this filter yet.
+          </div>
+        ) : (
+          <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-5 print:grid-cols-5 gap-3 print:gap-2">
+            {filteredTimeline.map((ev, idx) => {
+              const isClean = ev?.severity === 'clean' || ev?.type === 'periodic_check' || ev?.isViolation === false;
+              const sev = String(ev?.severity || 'low').toLowerCase();
+              const cardBorder = isClean
+                ? 'border-2 border-emerald-500 bg-emerald-50/35 hover:shadow-emerald-100'
+                : sev === 'high'
+                  ? 'border-2 border-rose-500 bg-rose-50/45 hover:shadow-rose-100'
+                  : 'border-2 border-amber-500 bg-amber-50/45 hover:shadow-amber-100';
+              const badgeClass = isClean
+                ? 'bg-emerald-100 text-emerald-800 border-emerald-300'
+                : sev === 'high'
+                  ? 'bg-rose-100 text-rose-800 border-rose-300'
+                  : 'bg-amber-100 text-amber-900 border-amber-300';
+              const badgeText = isClean
+                ? 'Verified'
+                : sev === 'high'
+                  ? 'High Risk'
+                  : sev === 'medium'
+                    ? 'Medium'
+                    : 'Low';
+
+              const imgUrl = resolveMediaUrl(ev?.evidenceUrl);
+              const hasBefore = Boolean(ev?.clipBeforeUrl);
+              const hasAfter = Boolean(ev?.clipAfterUrl);
+              const hasAnyVideo = hasBefore || hasAfter || Boolean(ev?.clipUrl);
+
+              return (
+                <button
+                  key={ev?.id || idx}
+                  type="button"
+                  onClick={() => setSelectedEvidence(ev)}
+                  className={`group text-left rounded-xl ${cardBorder} hover:shadow-md transition-all overflow-hidden flex flex-col print-avoid-break cursor-pointer`}
+                >
+                  <div className="relative aspect-video w-full bg-slate-100 overflow-hidden flex items-center justify-center">
+                    {imgUrl ? (
+                      <img
+                        src={imgUrl}
+                        alt={ev?.label || 'Webcam capture'}
+                        className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-200"
                       />
+                    ) : (
+                      <div className="flex flex-col items-center justify-center gap-1 text-slate-500 p-2">
+                        <TimelineTypeIcon type={ev?.type || ev?.label} />
+                        <span className="text-[10px] font-semibold">Telemetry Event</span>
+                      </div>
+                    )}
+
+                    {/* Top status dot */}
+                    <span
+                      className={`absolute top-1.5 left-1.5 inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[9px] font-extrabold shadow-xs ${
+                        isClean ? 'bg-emerald-600 text-white' : sev === 'high' ? 'bg-rose-600 text-white' : 'bg-amber-500 text-white'
+                      }`}
+                    >
+                      {isClean ? 'OK' : 'FLAG'}
+                    </span>
+
+                    {hasAnyVideo && (
+                      <span className="absolute bottom-1.5 right-1.5 inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-slate-900/85 text-white text-[9px] font-bold">
+                        <Video className="w-2.5 h-2.5" />
+                        {hasBefore && hasAfter ? '±30s Video' : 'Video Clip'}
+                      </span>
+                    )}
+                  </div>
+
+                  <div className="p-2.5 print:p-1.5 space-y-1 flex-1 flex flex-col justify-between bg-white/85">
+                    <div className="flex items-center justify-between gap-1">
+                      <span
+                        className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[9px] font-extrabold border ${badgeClass}`}
+                      >
+                        {badgeText}
+                      </span>
+                      <span className="text-[10px] font-medium text-slate-500">
+                        {formatTimeOnly(ev?.timestamp)}
+                      </span>
+                    </div>
+                    <div className="text-[11px] font-bold text-slate-800 leading-snug line-clamp-2">
+                      {ev?.label || ev?.type || 'Proctoring Check'}
                     </div>
                   </div>
+                </button>
+              );
+            })}
+          </div>
+        )}
+      </section>
+
+      {/* SECTION 3: Competency Result Breakdown */}
+      <section
+        id="report-competency"
+        className="bg-white rounded-2xl border border-slate-200/90 shadow-xs p-6 print:p-4 space-y-4 print:space-y-3 print:shadow-none print:rounded-xl"
+      >
+        <div>
+          <h2 className="text-base print:text-sm font-extrabold text-slate-900 flex items-center gap-2">
+            <FileText className="w-4 h-4 text-[#3760F8]" />
+            Competency Result Breakdown
+          </h2>
+          <p className="text-xs text-slate-500">
+            Detailed question attempt counts, test case pass metrics, and evaluation verdicts per section
+          </p>
+        </div>
+
+        <div className="grid grid-cols-1 md:grid-cols-2 print:grid-cols-2 gap-4 print:gap-3">
+          {competencies.map((comp) => {
+            const pct = Math.max(0, Math.min(100, Number(comp?.percentage) || 0));
+            const band = String(comp?.band || 'Low');
+            const style = BAND_STYLES[band] || BAND_STYLES.Low;
+            const isCoding = comp?.totalCases !== undefined || comp?.passedCases !== undefined;
+
+            return (
+              <div
+                key={comp.key || comp.label}
+                className="rounded-xl border border-slate-200/90 bg-slate-50/50 p-4 print:p-3 space-y-2.5 print-avoid-break"
+              >
+                <div className="flex items-start justify-between gap-2">
+                  <div className="min-w-0">
+                    <h3 className="text-sm font-extrabold text-slate-900 truncate">
+                      {comp.label}
+                    </h3>
+                    {comp.description && (
+                      <p className="text-[11px] text-slate-500 line-clamp-2">{comp.description}</p>
+                    )}
+                  </div>
+                  <span
+                    className={`px-2.5 py-0.5 rounded-full text-[11px] font-extrabold border shrink-0 ${style.badge}`}
+                  >
+                    {band}
+                  </span>
                 </div>
 
-                <div className="grid grid-cols-3 gap-4 pt-2 border-t border-slate-200/70 text-xs">
-                  <div>
-                    <span className="text-slate-500 block">Score</span>
-                    <strong className="font-mono text-slate-900 text-sm">
-                      {comp.score} / {comp.maxScore}
-                    </strong>
-                  </div>
-                  {comp.totalQuestions !== undefined ? (
+                <div className="flex items-center justify-between text-xs font-bold text-slate-700">
+                  <span>
+                    Score: <strong className="text-slate-900">{comp.score} / {comp.maxScore}</strong>
+                  </span>
+                  <span style={{ color: style.hex }}>{pct}%</span>
+                </div>
+
+                <div className="h-2.5 w-full rounded-full bg-slate-200/80 overflow-hidden">
+                  <div
+                    className="h-full rounded-full"
+                    style={{ width: `${pct}%`, backgroundColor: style.hex }}
+                  />
+                </div>
+
+                <div className="pt-1 flex flex-wrap items-center gap-x-4 gap-y-1 text-[11px] text-slate-600">
+                  {isCoding ? (
                     <>
-                      <div>
-                        <span className="text-slate-500 block">Attempted</span>
-                        <strong className="font-mono text-slate-900 text-sm">
-                          {comp.attempted} / {comp.totalQuestions}
+                      <span>
+                        Test Cases:{' '}
+                        <strong className="text-slate-800">
+                          {comp.passedCases ?? 0}/{comp.totalCases ?? 0}
                         </strong>
-                      </div>
-                      <div>
-                        <span className="text-slate-500 block">Correct</span>
-                        <strong className="font-mono text-slate-900 text-sm">
-                          {comp.correct} / {comp.totalQuestions}
-                        </strong>
-                      </div>
+                      </span>
+                      {comp.verdict && (
+                        <span>
+                          Verdict: <strong className="text-slate-800">{comp.verdict}</strong>
+                        </span>
+                      )}
+                      {comp.language && (
+                        <span>
+                          Lang: <strong className="text-slate-800 uppercase">{comp.language}</strong>
+                        </span>
+                      )}
                     </>
                   ) : (
                     <>
-                      <div>
-                        <span className="text-slate-500 block">Test Cases Passed</span>
-                        <strong className="font-mono text-slate-900 text-sm">
-                          {comp.passedCases ?? 0} / {comp.totalCases ?? 0}
-                        </strong>
-                      </div>
-                      <div>
-                        <span className="text-slate-500 block">Verdict</span>
-                        <strong className="font-mono text-slate-900 text-sm">{comp.verdict || '—'}</strong>
-                      </div>
+                      {comp.totalQuestions !== undefined && (
+                        <span>
+                          Questions: <strong className="text-slate-800">{comp.totalQuestions}</strong>
+                        </span>
+                      )}
+                      {comp.attempted !== undefined && (
+                        <span>
+                          Attempted: <strong className="text-slate-800">{comp.attempted}</strong>
+                        </span>
+                      )}
+                      {comp.correct !== undefined && (
+                        <span>
+                          Correct: <strong className="text-slate-800">{comp.correct}</strong>
+                        </span>
+                      )}
                     </>
                   )}
                 </div>
               </div>
-            ))}
-          </div>
+            );
+          })}
         </div>
       </section>
 
-      {/* ===================== TAB 4: ABOUT REPORT ===================== */}
-      <section className={`space-y-4 ${activeTab === 'about' ? 'block' : 'hidden print:block'}`}>
-        <div className="bg-white rounded-3xl border border-slate-200/80 shadow-xs p-6 space-y-4 text-xs text-slate-600 leading-relaxed">
-          <h3 className="text-base font-extrabold text-slate-900 tracking-tight">About HACKPRO Assessment &amp; Proctoring Report</h3>
-          <p>
-            <strong>Competency Bands:</strong> Candidate percentages per section and overall assessment are categorized into five standard proficiency bands: <strong>Low (0–39%)</strong>, <strong>Marginal (40–54%)</strong>, <strong>Average (55–69%)</strong>, <strong>Good (70–84%)</strong>, and <strong>Outstanding (85–100%)</strong>.
-          </p>
-          <p>
-            <strong>AI Proctor Eye Telemetry:</strong> HACKPRO runs privacy-first in-browser AI checks (head movement, gaze, multiple faces, prohibited mobile/device detection, audio noise warnings, tab-switching, and multiple-login detection). Flagged snapshots and clips are stored securely in private Cloudflare R2 storage and aggregated on a <strong>0–5 Violation Scale</strong> (<em>Low 0–1</em>, <em>Medium 1–3</em>, <em>High 3–5</em>).
-          </p>
-        </div>
-      </section>
-
-      {/* Evidence Detail Lightbox Modal */}
-      <Modal
-        open={Boolean(selectedEvidence)}
-        onClose={() => setSelectedEvidence(null)}
-        title={selectedEvidence?.label || 'Proctoring Evidence'}
-        size="lg"
+      {/* SECTION 4: About Report & Methodology */}
+      <section
+        id="report-about"
+        className="bg-white rounded-2xl border border-slate-200/90 shadow-xs p-6 print:p-4 space-y-3 print:shadow-none print:rounded-xl print-avoid-break"
       >
-        {selectedEvidence && (
-          <div className="space-y-4">
-            <div className="flex items-center justify-between text-xs text-slate-500">
-              <span>
-                Timestamp:{' '}
-                <strong className="font-mono text-slate-800">
-                  {selectedEvidence.timestamp ? new Date(selectedEvidence.timestamp).toLocaleString() : '—'}
-                </strong>
-              </span>
-              <Badge
-                color={
-                  selectedEvidence.severity === 'high'
-                    ? 'red'
-                    : selectedEvidence.severity === 'medium'
-                      ? 'yellow'
-                      : 'gray'
-                }
-              >
-                {selectedEvidence.severity || 'info'}
-              </Badge>
-            </div>
-
-            {selectedEvidence.evidenceUrl && (
-              <div className="rounded-2xl overflow-hidden border border-slate-200 bg-slate-950 flex items-center justify-center">
-                <img
-                  src={resolveMediaUrl(selectedEvidence.evidenceUrl)}
-                  alt={selectedEvidence.label}
-                  className="max-h-80 object-contain"
-                />
-              </div>
-            )}
-
-            {selectedEvidence.clipUrl && (
-              <div className="space-y-1.5">
-                <p className="text-xs font-bold text-slate-700">Recorded Video &amp; Audio Clip</p>
-                <video
-                  src={resolveMediaUrl(selectedEvidence.clipUrl)}
-                  controls
-                  className="w-full rounded-2xl border border-slate-200 bg-black max-h-64"
-                />
-              </div>
-            )}
-
-            <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-200 text-xs text-slate-700">
-              <strong>Details:</strong> {selectedEvidence.details?.reason || JSON.stringify(selectedEvidence.details || {})}
-            </div>
+        <h2 className="text-base print:text-sm font-extrabold text-slate-900 flex items-center gap-2">
+          <Info className="w-4 h-4 text-[#3760F8]" />
+          About This Report &amp; Scoring Methodology
+        </h2>
+        <div className="grid grid-cols-1 sm:grid-cols-2 print:grid-cols-2 gap-4 print:gap-3 text-xs text-slate-600 leading-relaxed">
+          <div className="rounded-xl bg-slate-50 border border-slate-200/70 p-3.5 print:p-2.5 space-y-1">
+            <div className="font-extrabold text-slate-800">Proficiency Band Classification</div>
+            <p>
+              Scores combine auto-graded MCQs, output-based Fill in the Blanks, and sandboxed coding test cases:
+              <span className="font-semibold text-emerald-700"> Outstanding (85–100%)</span>,{' '}
+              <span className="font-semibold text-[#3760F8]">Good (70–84%)</span>,{' '}
+              <span className="font-semibold text-indigo-700">Average (55–69%)</span>,{' '}
+              <span className="font-semibold text-amber-700">Marginal (40–54%)</span>, and{' '}
+              <span className="font-semibold text-rose-700">Low (&lt;40%)</span>.
+            </p>
           </div>
-        )}
-      </Modal>
+          <div className="rounded-xl bg-slate-50 border border-slate-200/70 p-3.5 print:p-2.5 space-y-1">
+            <div className="font-extrabold text-slate-800">AI Proctoring &amp; Evidence Archiving</div>
+            <p>
+              HACKPRO AI Proctor Eye captures up to 30 random compliant baseline checks alongside any flagged face,
+              gaze, object, noise, or tab violation. Violations record both a 30-second pre-incident buffer and a
+              30-second post-incident stream stored securely in Cloudflare R2 for audit inspection.
+            </p>
+          </div>
+        </div>
+      </section>
+
+      {/* Floating Back to Top Button (on-screen only) */}
+      {showBackToTop && (
+        <button
+          type="button"
+          onClick={() => window.scrollTo({ top: 0, behavior: 'smooth' })}
+          className="fixed bottom-6 right-6 z-30 inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold shadow-lg transition-all print:hidden cursor-pointer"
+        >
+          <ArrowUp className="w-3.5 h-3.5" />
+          Back to Top
+        </button>
+      )}
+
+      {/* Evidence Inspection Modal with 30s Before & 30s After Video Players */}
+      {selectedEvidence && (
+        <div
+          className="fixed inset-0 z-50 bg-slate-900/75 backdrop-blur-xs flex items-center justify-center p-4 print:hidden"
+          onClick={() => setSelectedEvidence(null)}
+        >
+          <div
+            className="bg-white rounded-2xl border border-slate-200 max-w-4xl w-full overflow-hidden shadow-2xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            {(() => {
+              const isClean =
+                selectedEvidence?.severity === 'clean' ||
+                selectedEvidence?.type === 'periodic_check' ||
+                selectedEvidence?.isViolation === false;
+              const imgUrl = resolveMediaUrl(selectedEvidence?.evidenceUrl);
+              const beforeUrl = resolveMediaUrl(selectedEvidence?.clipBeforeUrl);
+              const afterUrl = resolveMediaUrl(selectedEvidence?.clipAfterUrl);
+              const legacyClipUrl = !beforeUrl && !afterUrl ? resolveMediaUrl(selectedEvidence?.clipUrl) : '';
+
+              return (
+                <>
+                  <div className="px-5 py-3.5 border-b border-slate-100 flex items-center justify-between gap-3">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span
+                        className={`px-2.5 py-0.5 rounded-full text-[11px] font-extrabold border ${
+                          isClean
+                            ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                            : 'bg-rose-50 text-rose-700 border-rose-200'
+                        }`}
+                      >
+                        {isClean ? 'Verified Compliant' : `Violation (${String(selectedEvidence?.severity || 'medium').toUpperCase()})`}
+                      </span>
+                      <span className="text-sm font-extrabold text-slate-900">
+                        {selectedEvidence?.label || selectedEvidence?.type || 'Proctoring Evidence'}
+                      </span>
+                      <span className="text-xs text-slate-500">
+                        • {formatDateTime(selectedEvidence?.timestamp)}
+                      </span>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => setSelectedEvidence(null)}
+                      className="p-1.5 rounded-lg hover:bg-slate-100 text-slate-500 cursor-pointer"
+                    >
+                      <X className="w-4 h-4" />
+                    </button>
+                  </div>
+
+                  <div className="p-5 space-y-4 max-h-[82vh] overflow-y-auto">
+                    {imgUrl && (
+                      <div className="rounded-xl overflow-hidden border border-slate-200 bg-slate-950">
+                        <img
+                          src={imgUrl}
+                          alt={selectedEvidence?.label || 'Captured Frame'}
+                          className="w-full max-h-[320px] object-contain mx-auto"
+                        />
+                      </div>
+                    )}
+
+                    {(beforeUrl || afterUrl) && (
+                      <div className={`grid gap-4 ${beforeUrl && afterUrl ? 'grid-cols-1 md:grid-cols-2' : 'grid-cols-1'}`}>
+                        {beforeUrl && (
+                          <div className="space-y-1.5 rounded-xl border border-slate-200 bg-slate-50 p-3">
+                            <div className="text-xs font-extrabold text-slate-800 flex items-center gap-1.5">
+                              <Rewind className="w-3.5 h-3.5 text-[#3760F8]" />
+                              30 Seconds Before Violation
+                            </div>
+                            <video
+                              src={beforeUrl}
+                              controls
+                              className="w-full rounded-lg border border-slate-200 bg-slate-950 max-h-[260px]"
+                            />
+                          </div>
+                        )}
+
+                        {afterUrl && (
+                          <div className="space-y-1.5 rounded-xl border border-slate-200 bg-slate-50 p-3">
+                            <div className="text-xs font-extrabold text-slate-800 flex items-center gap-1.5">
+                              <FastForward className="w-3.5 h-3.5 text-rose-600" />
+                              30 Seconds After Violation
+                            </div>
+                            <video
+                              src={afterUrl}
+                              controls
+                              className="w-full rounded-lg border border-slate-200 bg-slate-950 max-h-[260px]"
+                            />
+                          </div>
+                        )}
+                      </div>
+                    )}
+
+                    {legacyClipUrl && (
+                      <div className="space-y-1.5 rounded-xl border border-slate-200 bg-slate-50 p-3">
+                        <div className="text-xs font-bold text-slate-700 flex items-center gap-1.5">
+                          <Video className="w-3.5 h-3.5 text-[#3760F8]" />
+                          Recorded Audio/Video Clip
+                        </div>
+                        <video
+                          src={legacyClipUrl}
+                          controls
+                          className="w-full rounded-xl border border-slate-200 bg-slate-950 max-h-[280px]"
+                        />
+                      </div>
+                    )}
+
+                    {selectedEvidence?.details && (
+                      <div className="rounded-xl bg-slate-50 border border-slate-200 p-3 text-xs text-slate-700">
+                        <strong className="text-slate-900">Telemetry Details:</strong>{' '}
+                        {typeof selectedEvidence.details === 'string'
+                          ? selectedEvidence.details
+                          : selectedEvidence.details?.reason || JSON.stringify(selectedEvidence.details)}
+                      </div>
+                    )}
+                  </div>
+                </>
+              );
+            })()}
+          </div>
+        </div>
+      )}
     </div>
   );
 }

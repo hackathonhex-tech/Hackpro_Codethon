@@ -8,7 +8,6 @@ import { Spinner } from '@/components/ui/Spinner';
 import { Input } from '@/components/ui/Input';
 import { Badge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
-import { ContestCandidateReportView } from './ContestCandidateReportView';
 import {
   FileBarChart2,
   RefreshCw,
@@ -22,22 +21,17 @@ export function ContestReportsTab({ contestId }: { contestId: string }) {
   const searchParams = useSearchParams();
   const urlCandidate = searchParams.get('candidate') || '';
 
-  const [selectedCandidateId, setSelectedCandidateId] = useState<string>(urlCandidate);
   const [search, setSearch] = useState('');
   const [riskFilter, setRiskFilter] = useState<'all' | 'High' | 'Medium' | 'Low'>('all');
 
   useEffect(() => {
-    setSelectedCandidateId(urlCandidate);
-  }, [urlCandidate]);
+    if (urlCandidate) {
+      router.replace(`/contests/${contestId}/reports/${urlCandidate}`);
+    }
+  }, [contestId, router, urlCandidate]);
 
   const openReport = (candidateAttemptId: string) => {
-    setSelectedCandidateId(candidateAttemptId);
-    router.replace(`/contests/${contestId}?tab=reports&candidate=${candidateAttemptId}`, { scroll: false });
-  };
-
-  const closeReport = () => {
-    setSelectedCandidateId('');
-    router.replace(`/contests/${contestId}?tab=reports`, { scroll: false });
+    router.push(`/contests/${contestId}/reports/${candidateAttemptId}`);
   };
 
   const { data, isLoading, refetch, isFetching } = useQuery({
@@ -63,16 +57,6 @@ export function ContestReportsTab({ contestId }: { contestId: string }) {
       return true;
     });
   }, [reports, riskFilter, search]);
-
-  if (selectedCandidateId) {
-    return (
-      <ContestCandidateReportView
-        contestId={contestId}
-        attemptId={selectedCandidateId}
-        onBack={closeReport}
-      />
-    );
-  }
 
   return (
     <div className="space-y-5">
@@ -233,7 +217,11 @@ export function ContestReportsTab({ contestId }: { contestId: string }) {
                               onClick={() => openReport(row.attemptId)}
                               title={`${snap.label} — click to open full report`}
                               className={`rounded-md overflow-hidden border-2 w-10 h-7 shrink-0 cursor-pointer ${
-                                snap.severity === 'high' ? 'border-rose-500' : 'border-amber-400'
+                                snap.severity === 'clean'
+                                  ? 'border-emerald-500'
+                                  : snap.severity === 'high'
+                                    ? 'border-rose-500'
+                                    : 'border-amber-400'
                               }`}
                             >
                               <img

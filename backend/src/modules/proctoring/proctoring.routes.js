@@ -3,7 +3,7 @@ import { proctoringController } from './proctoring.controller.js';
 import { authMiddleware } from '../../middleware/auth.middleware.js';
 import { requirePermission } from '../../middleware/rbac.middleware.js';
 import { validateBody } from '../../middleware/validate.middleware.js';
-import { logProctorEventSchema, presignProctorUploadSchema, PERMISSIONS } from '@codeathon/shared';
+import { logProctorEventSchema, attachProctorClipSchema, presignProctorUploadSchema, PERMISSIONS } from '@codeathon/shared';
 import { asyncHandler } from '../../utils/asyncHandler.js';
 
 const router = Router();
@@ -24,11 +24,18 @@ router.get(
   asyncHandler((req, res) => proctoringController.getMediaUrl(req, res))
 );
 
-// Student logs violation event
+// Student logs violation or periodic compliant event
 router.post(
   '/events',
   validateBody(logProctorEventSchema),
   asyncHandler((req, res) => proctoringController.logEvent(req, res))
+);
+
+// Student attaches 30s before/after video clips once post-violation buffer completes
+router.post(
+  '/events/attach-clip',
+  validateBody(attachProctorClipSchema),
+  asyncHandler((req, res) => proctoringController.attachClip(req, res))
 );
 
 // Admin views live feed
