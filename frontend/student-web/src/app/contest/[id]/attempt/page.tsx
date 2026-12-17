@@ -832,6 +832,11 @@ export default function AttemptPage() {
         console.warn('Proctoring log error:', err);
       }
 
+      // Non-strike telemetry (e.g. window_blur) logs silently without adding client disqualification strikes
+      if (type === 'window_blur') {
+        return;
+      }
+
       const cfg = attempt?.contest?.proctorConfig;
       const maxLimit = cfg?.maxViolations || 5;
 

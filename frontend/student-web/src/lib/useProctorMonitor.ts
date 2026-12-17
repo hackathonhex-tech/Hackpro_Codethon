@@ -185,10 +185,10 @@ function detectHeadDirectionFromLandmarks(landmarks: Array<{ x: number; y: numbe
   const expectedNoseY = eyeCenterY + faceHeight * 0.22;
   const vertRatio = (nose.y - expectedNoseY) / faceHeight;
 
-  if (horizRatio > 0.16) return 'Left';
-  if (horizRatio < -0.16) return 'Right';
-  if (vertRatio < -0.14) return 'Top';
-  if (vertRatio > 0.16) return 'Bottom';
+  if (horizRatio > 0.2) return 'Left';
+  if (horizRatio < -0.2) return 'Right';
+  if (vertRatio < -0.18) return 'Top';
+  if (vertRatio > 0.2) return 'Bottom';
   return null;
 }
 
@@ -250,6 +250,7 @@ export function useProctorMonitor({
   const cooldownsRef = useRef<Record<string, number>>({});
   const streaksRef = useRef({
     noFace: 0,
+    multiFace: 0,
     lookingAway: 0,
     cameraBlocked: 0,
     staticImage: 0,
@@ -801,7 +802,31 @@ export function useProctorMonitor({
             const binHz = sampleRate / analyser.fftSize;
             const minBin = Math.max(1, Math.floor(300 / binHz));
             const maxBin = Math.min(bins.length - 1, Math.ceil(3400 / binHz));
-            const threshold = config?.noiseThreshold ?? 26;
+
+            // Read calibrated environment noise baseline captured during face check
+            let calibratedBaseline: number | null = null;
+            try {
+              const raw =
+                sessionStorage.getItem(`hackpro_ambient_noise_${contestId}`) ||
+                localStorage.getItem(`hackpro_ambient_noise_${contestId}`);
+              if (raw) {
+                const parsed = JSON.parse(raw);
+                if (typeof parsed?.avg === 'number' && Date.now() - (parsed.updatedAt || 0) < 12 * 3600 * 1000) {
+                  calibratedBaseline = parsed.avg;
+                }
+              }
+            } catch {}
+
+            const fallbackSamples: number[] = [];
+            const computeDynamicThreshold = (avgAmbient: number | null) => {
+              if (typeof config?.noiseThreshold === 'number' && config.noiseThreshold > 0) {
+                return Math.min(88, Math.round(config.noiseThreshold * 1.25));
+              }
+              if (avgAmbient === null) return 35;
+              return Math.min(86, Math.max(33, Math.round(avgAmbient + Math.max(18, avgAmbient * 0.4))));
+            };
+
+            let dynamicThreshold = computeDynamicThreshold(calibratedBaseline);
 
             audioTimer = setInterval(() => {
               if (cancelled || !audioTrack.enabled || audioTrack.muted) return;
@@ -815,22 +840,33 @@ export function useProctorMonitor({
               const avgByte = count > 0 ? sum / count : 0;
               const normalizedLevel = Math.min(100, Math.round((avgByte / 160) * 100));
 
+              // If user resumed directly without face capture step, auto-calibrate from initial 3s room audio
+              if (calibratedBaseline === null && fallbackSamples.length < 12) {
+                fallbackSamples.push(normalizedLevel);
+                if (fallbackSamples.length === 12) {
+                  const mean = Math.round(fallbackSamples.reduce((a, b) => a + b, 0) / fallbackSamples.length);
+                  calibratedBaseline = mean;
+                  dynamicThreshold = computeDynamicThreshold(mean);
+                }
+              }
+
               setStatus((s) => (s.audioLevel === normalizedLevel ? s : { ...s, audioLevel: normalizedLevel }));
 
-              if (normalizedLevel >= threshold) {
+              if (normalizedLevel >= dynamicThreshold) {
                 streaksRef.current.audioLoud += 1;
-                if (streaksRef.current.audioLoud >= 4) {
+                if (streaksRef.current.audioLoud >= 6) {
+                  // ~1.5s sustained noise significantly above calibrated room average
                   streaksRef.current.audioLoud = 0;
                   setStatus((s) => ({
                     ...s,
-                    audioWarning: 'Too much noise or talking detected! Keep your environment strictly silent.',
+                    audioWarning: `Noise rose above room baseline (${normalizedLevel}% vs ${calibratedBaseline ?? 15}% avg). Keep your environment quiet.`,
                   }));
                   emitEvidenceEvent(
                     'audio_noise',
                     'medium',
-                    `High background noise or speech detected (level: ${normalizedLevel}%).`,
-                    { audioLevel: normalizedLevel },
-                    { captureSnapshot: true, captureClip: true, cooldownMs: 8000 }
+                    `Background noise / speech rose above room baseline (${normalizedLevel}% vs threshold ${dynamicThreshold}%).`,
+                    { audioLevel: normalizedLevel, baseline: calibratedBaseline, threshold: dynamicThreshold },
+                    { captureSnapshot: true, captureClip: true, cooldownMs: 10000 }
                   );
                 }
               } else {
@@ -871,13 +907,13 @@ export function useProctorMonitor({
             baseOptions: { modelAssetPath: OBJECT_MODEL_URL, delegate: 'GPU' },
             runningMode: 'IMAGE',
             maxResults: 6,
-            scoreThreshold: 0.42,
+            scoreThreshold: 0.5,
           }).catch(() =>
             vision.ObjectDetector.createFromOptions(fileset, {
               baseOptions: { modelAssetPath: OBJECT_MODEL_URL, delegate: 'CPU' },
               runningMode: 'IMAGE',
               maxResults: 6,
-              scoreThreshold: 0.42,
+              scoreThreshold: 0.5,
             })
           ),
         ]);
@@ -894,7 +930,7 @@ export function useProctorMonitor({
         // AI WASM unavailable: camera tamper & audio checks still run
       }
 
-      // 4. Strict 700ms AI Vision & Camera Integrity Loop (immediate detection)
+      // 4. Balanced 900ms AI Vision & Camera Integrity Loop (~25% relaxed thresholds + debounce)
       visionTimer = setInterval(async () => {
         if (cancelled || inferenceBusy) return;
         const video = previewVideoRef.current;
@@ -916,23 +952,26 @@ export function useProctorMonitor({
           const stats = computeCanvasStats(ctx, 320, 240, prevLumaRef.current);
           prevLumaRef.current = stats.lumaSample;
 
-          if (stats.mean < 12 || stats.stdDev < 5) {
-            streaksRef.current.cameraBlocked = 0;
-            setStatus((s) => ({ ...s, visionWarning: 'CRITICAL: Camera appears covered or blocked! Uncover webcam immediately.' }));
-            await emitEvidenceEvent(
-              'camera_blocked',
-              'high',
-              'Webcam lens blocked or dark frame detected.',
-              { meanLuma: Math.round(stats.mean), stdDev: Math.round(stats.stdDev) },
-              { captureSnapshot: true, captureClip: true, cooldownMs: 7000 }
-            );
+          if (stats.mean < 9 || stats.stdDev < 4) {
+            streaksRef.current.cameraBlocked += 1;
+            if (streaksRef.current.cameraBlocked >= 2) {
+              streaksRef.current.cameraBlocked = 0;
+              setStatus((s) => ({ ...s, visionWarning: 'CRITICAL: Camera appears covered or blocked! Uncover webcam immediately.' }));
+              await emitEvidenceEvent(
+                'camera_blocked',
+                'high',
+                'Webcam lens blocked or dark frame detected.',
+                { meanLuma: Math.round(stats.mean), stdDev: Math.round(stats.stdDev) },
+                { captureSnapshot: true, captureClip: true, cooldownMs: 10000 }
+              );
+            }
             return;
           }
           streaksRef.current.cameraBlocked = 0;
 
-          if (stats.motionDelta < 0.7) {
+          if (stats.motionDelta < 0.55) {
             streaksRef.current.staticImage += 1;
-            if (streaksRef.current.staticImage >= 10) {
+            if (streaksRef.current.staticImage >= 13) {
               streaksRef.current.staticImage = 0;
               setStatus((s) => ({ ...s, visionWarning: 'WARNING: Static or frozen webcam feed suspected.' }));
               await emitEvidenceEvent(
@@ -940,54 +979,66 @@ export function useProctorMonitor({
                 'high',
                 'Webcam feed remained frozen / static photo suspected.',
                 { motionDelta: Number(stats.motionDelta.toFixed(2)) },
-                { captureSnapshot: true, captureClip: true, cooldownMs: 12000 }
+                { captureSnapshot: true, captureClip: true, cooldownMs: 15000 }
               );
             }
           } else {
             streaksRef.current.staticImage = 0;
           }
 
-          // B. FaceLandmarker: Immediate No Face, Multiple Faces, Looking Away
+          // B. FaceLandmarker: Debounced No Face, Multiple Faces, Looking Away (~25% less strict)
           if (faceLandmarkerRef.current) {
             const faceRes = faceLandmarkerRef.current.detect(canvas);
             const faceCount = faceRes?.faceLandmarks?.length || 0;
             setStatus((s) => (s.faceCount === faceCount ? s : { ...s, faceCount }));
 
             if (faceCount === 0) {
-              streaksRef.current.noFace = 0;
+              streaksRef.current.noFace += 1;
+              streaksRef.current.multiFace = 0;
               streaksRef.current.lookingAway = 0;
-              setStatus((s) => ({ ...s, visionWarning: 'WARNING: Face not visible! Stay centered in front of your webcam.' }));
-              await emitEvidenceEvent(
-                'no_face',
-                'medium',
-                'Candidate face was not detected in front of the webcam.',
-                {},
-                { captureSnapshot: true, captureClip: true, cooldownMs: 6000 }
-              );
+              if (streaksRef.current.noFace >= 2) {
+                streaksRef.current.noFace = 0;
+                setStatus((s) => ({ ...s, visionWarning: 'WARNING: Face not visible! Stay centered in front of your webcam.' }));
+                await emitEvidenceEvent(
+                  'no_face',
+                  'medium',
+                  'Candidate face was not detected in front of the webcam.',
+                  {},
+                  { captureSnapshot: true, captureClip: true, cooldownMs: 8000 }
+                );
+              }
             } else if (faceCount >= 2) {
               streaksRef.current.noFace = 0;
               streaksRef.current.lookingAway = 0;
-              setStatus((s) => ({ ...s, visionWarning: `CRITICAL: Multiple faces (${faceCount}) detected in camera frame!` }));
-              await emitEvidenceEvent(
-                'multiple_faces',
-                'high',
-                `Multiple faces (${faceCount}) detected in camera frame.`,
-                { faceCount },
-                { captureSnapshot: true, captureClip: true, cooldownMs: 6000 }
-              );
+              streaksRef.current.multiFace += 1;
+              if (streaksRef.current.multiFace >= 2) {
+                streaksRef.current.multiFace = 0;
+                setStatus((s) => ({ ...s, visionWarning: `CRITICAL: Multiple faces (${faceCount}) detected in camera frame!` }));
+                await emitEvidenceEvent(
+                  'multiple_faces',
+                  'high',
+                  `Multiple faces (${faceCount}) detected in camera frame.`,
+                  { faceCount },
+                  { captureSnapshot: true, captureClip: true, cooldownMs: 8000 }
+                );
+              }
             } else {
               streaksRef.current.noFace = 0;
+              streaksRef.current.multiFace = 0;
               const direction = detectHeadDirectionFromLandmarks(faceRes.faceLandmarks[0]);
               if (direction) {
-                streaksRef.current.lookingAway = 0;
-                setStatus((s) => ({ ...s, visionWarning: `PROCTOR WARNING: Head turned ${direction}! Look straight at the screen.` }));
-                await emitEvidenceEvent(
-                  'looking_away',
-                  'medium',
-                  `Candidate turned head / looked away (${direction}).`,
-                  { direction },
-                  { captureSnapshot: true, captureClip: true, cooldownMs: 6000 }
-                );
+                streaksRef.current.lookingAway += 1;
+                if (streaksRef.current.lookingAway >= 2) {
+                  streaksRef.current.lookingAway = 0;
+                  setStatus((s) => ({ ...s, visionWarning: `PROCTOR WARNING: Head turned ${direction}! Look straight at the screen.` }));
+                  await emitEvidenceEvent(
+                    'looking_away',
+                    'medium',
+                    `Candidate turned head / looked away (${direction}).`,
+                    { direction },
+                    { captureSnapshot: true, captureClip: true, cooldownMs: 8000 }
+                  );
+                }
               } else {
                 streaksRef.current.lookingAway = 0;
                 setStatus((s) => (s.visionWarning ? { ...s, visionWarning: null } : s));
@@ -995,7 +1046,7 @@ export function useProctorMonitor({
             }
           }
 
-          // C. ObjectDetector: Phone / Prohibited Devices
+          // C. ObjectDetector: Phone / Prohibited Devices (relaxed confidence >= 0.48)
           if (objectDetectorRef.current) {
             const objRes = objectDetectorRef.current.detect(canvas);
             const detections = objRes?.detections || [];
@@ -1006,7 +1057,7 @@ export function useProctorMonitor({
             const prohibited = detections.find((d: any) => {
               const label = String(d.categories?.[0]?.categoryName || '').toLowerCase();
               const score = Number(d.categories?.[0]?.score || 0);
-              return PROHIBITED_LABELS.has(label) && score >= 0.38;
+              return PROHIBITED_LABELS.has(label) && score >= 0.48;
             });
 
             if (prohibited) {
@@ -1018,7 +1069,7 @@ export function useProctorMonitor({
                 'high',
                 `Prohibited device/object detected: ${label} (${Math.round(confidence * 100)}%).`,
                 { objectLabel: label, confidence },
-                { captureSnapshot: true, captureClip: true, cooldownMs: 6000 }
+                { captureSnapshot: true, captureClip: true, cooldownMs: 8000 }
               );
             } else if (personCount >= 2 && !faceLandmarkerRef.current) {
               await emitEvidenceEvent(
@@ -1026,7 +1077,7 @@ export function useProctorMonitor({
                 'high',
                 `Multiple people (${personCount}) detected in webcam view.`,
                 { personCount },
-                { captureSnapshot: true, captureClip: true, cooldownMs: 6000 }
+                { captureSnapshot: true, captureClip: true, cooldownMs: 8000 }
               );
             }
           }
@@ -1035,7 +1086,7 @@ export function useProctorMonitor({
         } finally {
           inferenceBusy = false;
         }
-      }, 700);
+      }, 900);
     };
 
     startProctoring();

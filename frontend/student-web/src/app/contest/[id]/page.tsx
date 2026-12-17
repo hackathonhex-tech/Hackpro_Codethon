@@ -53,11 +53,23 @@ export default function ContestEntryPage() {
   const [cameraError, setCameraError] = useState<string | null>(null);
   const [cameraReady, setCameraReady] = useState(false);
   const [micReady, setMicReady] = useState(false);
+  const [ambientNoiseAvg, setAmbientNoiseAvg] = useState<number | null>(null);
 
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const streamRef = useRef<MediaStream | null>(null);
+  const noiseAudioCtxRef = useRef<AudioContext | null>(null);
+  const noiseTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  const noiseSamplesRef = useRef<number[]>([]);
 
   const stopCameraStream = useCallback(() => {
+    if (noiseTimerRef.current) {
+      clearInterval(noiseTimerRef.current);
+      noiseTimerRef.current = null;
+    }
+    if (noiseAudioCtxRef.current) {
+      noiseAudioCtxRef.current.close().catch(() => {});
+      noiseAudioCtxRef.current = null;
+    }
     if (streamRef.current) {
       streamRef.current.getTracks().forEach((track) => track.stop());
       streamRef.current = null;
@@ -123,6 +135,53 @@ export default function ContestEntryPage() {
           setMicReady(false);
           setCameraError('Microphone disconnected. Both Camera and Microphone are required.');
         };
+
+        // Measure ambient environment noise average while face capture is active
+        try {
+          const AudioCtx = window.AudioContext || (window as any).webkitAudioContext;
+          if (AudioCtx) {
+            noiseSamplesRef.current = [];
+            const ctx = new AudioCtx();
+            noiseAudioCtxRef.current = ctx;
+            const source = ctx.createMediaStreamSource(stream);
+            const analyser = ctx.createAnalyser();
+            analyser.fftSize = 512;
+            analyser.smoothingTimeConstant = 0.65;
+            source.connect(analyser);
+
+            const bins = new Uint8Array(analyser.frequencyBinCount);
+            const sampleRate = ctx.sampleRate || 48000;
+            const binHz = sampleRate / analyser.fftSize;
+            const minBin = Math.max(1, Math.floor(300 / binHz));
+            const maxBin = Math.min(bins.length - 1, Math.ceil(3400 / binHz));
+
+            noiseTimerRef.current = setInterval(() => {
+              if (!audioTrack.enabled || audioTrack.muted) return;
+              analyser.getByteFrequencyData(bins);
+              let sum = 0;
+              let count = 0;
+              for (let i = minBin; i <= maxBin; i++) {
+                sum += bins[i];
+                count++;
+              }
+              const avgByte = count > 0 ? sum / count : 0;
+              const normalized = Math.min(100, Math.round((avgByte / 160) * 100));
+              noiseSamplesRef.current.push(normalized);
+              if (noiseSamplesRef.current.length > 40) {
+                noiseSamplesRef.current.shift();
+              }
+              const mean = Math.round(
+                noiseSamplesRef.current.reduce((a, b) => a + b, 0) / noiseSamplesRef.current.length
+              );
+              setAmbientNoiseAvg(mean);
+              try {
+                const payload = JSON.stringify({ avg: mean, updatedAt: Date.now() });
+                sessionStorage.setItem(`hackpro_ambient_noise_${id}`, payload);
+                localStorage.setItem(`hackpro_ambient_noise_${id}`, payload);
+              } catch {}
+            }, 250);
+          }
+        } catch {}
       } else {
         setMicReady(!requiresAudioVerify);
       }
@@ -173,6 +232,17 @@ export default function ContestEntryPage() {
     if (!ctx) return;
     ctx.drawImage(video, 0, 0, w, h);
     const dataUrl = canvas.toDataURL('image/jpeg', 0.8);
+    if (noiseSamplesRef.current.length > 0) {
+      const mean = Math.round(
+        noiseSamplesRef.current.reduce((a, b) => a + b, 0) / noiseSamplesRef.current.length
+      );
+      setAmbientNoiseAvg(mean);
+      try {
+        const payload = JSON.stringify({ avg: mean, updatedAt: Date.now() });
+        sessionStorage.setItem(`hackpro_ambient_noise_${id}`, payload);
+        localStorage.setItem(`hackpro_ambient_noise_${id}`, payload);
+      } catch {}
+    }
     setCapturedFace(dataUrl);
     stopCameraStream();
   };
@@ -703,6 +773,17 @@ export default function ContestEntryPage() {
                       </span>
                     </div>
                   </div>
+
+                  {requiresAudioVerify && ambientNoiseAvg !== null && (
+                    <div className="flex items-center justify-between px-3.5 py-2 rounded-xl bg-slate-50 border border-slate-200 text-xs">
+                      <span className="font-semibold text-slate-600">
+                        Environment Noise Baseline (Auto-calibrated)
+                      </span>
+                      <span className="font-extrabold text-[#3760F8]">
+                        {ambientNoiseAvg}% avg &bull; Alert above {Math.min(86, Math.max(33, Math.round(ambientNoiseAvg + Math.max(18, ambientNoiseAvg * 0.4))))}%
+                      </span>
+                    </div>
+                  )}
 
                   {cameraError ? (
                     <div className="bg-rose-50 border border-rose-200 rounded-2xl p-5 text-center space-y-3">
