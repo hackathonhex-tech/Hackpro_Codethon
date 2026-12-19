@@ -1448,8 +1448,8 @@ export default function AttemptPage() {
   return (
     <div
       className={`h-screen h-[100dvh] max-h-[100dvh] min-h-[100dvh] flex flex-col bg-slate-100 font-sans select-none overflow-hidden text-slate-900 ${
-        hasActiveAlert ? 'ring-4 ring-inset ring-rose-500 animate-pulse' : ''
-      } ${proctorCfg?.enabled && proctorCfg?.blockCopyPaste ? 'proctor-no-print' : ''}`}
+        proctorCfg?.enabled && proctorCfg?.blockCopyPaste ? 'proctor-no-print' : ''
+      }`}
     >
       {/* ===================== SCREENSHOT / SHORTCUT SHIELD ===================== */}
       {screenshotShield && (
@@ -1687,25 +1687,25 @@ export default function AttemptPage() {
         )}
       </div>
 
-      {/* ===================== REAL-TIME AUDIO / VISION / SESSION WARNINGS ===================== */}
+      {/* ===================== REAL-TIME AUDIO / VISION / SESSION WARNINGS (NON-FLICKER FLOATING TOAST) ===================== */}
       {(proctorStatus.audioWarning || proctorStatus.visionWarning || sessionConflictWarning) && (
         <div
-          className={`px-4 sm:px-6 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2 shrink-0 z-30 shadow-md border-b-2 ${
+          className={`fixed top-14 left-1/2 -translate-x-1/2 w-[calc(100%-1.5rem)] max-w-2xl px-4 py-2.5 rounded-2xl flex flex-col sm:flex-row sm:items-center justify-between gap-2 z-40 shadow-xl border ${
             proctorStatus.visionWarning || sessionConflictWarning
-              ? 'bg-rose-600 text-white border-rose-800'
-              : 'bg-amber-500 text-slate-950 border-amber-700'
+              ? 'bg-rose-600/95 text-white border-rose-700'
+              : 'bg-amber-500/95 text-slate-950 border-amber-600'
           }`}
         >
-          <div className="flex items-center gap-3 text-xs sm:text-sm font-extrabold tracking-tight">
+          <div className="flex items-center gap-2.5 text-xs font-bold tracking-tight">
             {proctorStatus.audioWarning && !proctorStatus.visionWarning && !sessionConflictWarning ? (
-              <Volume2 className="w-5 h-5 shrink-0 animate-bounce" />
+              <Volume2 className="w-4 h-4 shrink-0" />
             ) : (
-              <ShieldAlert className="w-5 h-5 shrink-0 animate-bounce" />
+              <ShieldAlert className="w-4 h-4 shrink-0" />
             )}
             <span>{sessionConflictWarning || proctorStatus.visionWarning || proctorStatus.audioWarning}</span>
           </div>
-          <div className="flex items-center gap-2 self-end sm:self-auto">
-            <span className="text-[11px] font-mono font-bold px-2 py-0.5 rounded bg-black/20">
+          <div className="flex items-center gap-2 self-end sm:self-auto shrink-0">
+            <span className="text-[11px] font-mono font-bold px-2 py-0.5 rounded bg-black/15">
               Strikes: {violationCount} / {attempt?.contest?.proctorConfig?.maxViolations || 5}
             </span>
             <button

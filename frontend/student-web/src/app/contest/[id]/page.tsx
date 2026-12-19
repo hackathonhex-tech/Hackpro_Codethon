@@ -104,7 +104,9 @@ export default function ContestEntryPage() {
       }
       const stream = await navigator.mediaDevices.getUserMedia({
         video: { facingMode: 'user', width: { ideal: 640 }, height: { ideal: 480 } },
-        audio: requiresAudioVerify,
+        audio: requiresAudioVerify
+          ? { echoCancellation: true, noiseSuppression: true, autoGainControl: false }
+          : false,
       });
 
       const videoTrack = stream.getVideoTracks()[0];
@@ -149,23 +151,18 @@ export default function ContestEntryPage() {
             analyser.smoothingTimeConstant = 0.65;
             source.connect(analyser);
 
-            const bins = new Uint8Array(analyser.frequencyBinCount);
-            const sampleRate = ctx.sampleRate || 48000;
-            const binHz = sampleRate / analyser.fftSize;
-            const minBin = Math.max(1, Math.floor(300 / binHz));
-            const maxBin = Math.min(bins.length - 1, Math.ceil(3400 / binHz));
+            const timeBins = new Uint8Array(analyser.fftSize);
 
             noiseTimerRef.current = setInterval(() => {
               if (!audioTrack.enabled || audioTrack.muted) return;
-              analyser.getByteFrequencyData(bins);
-              let sum = 0;
-              let count = 0;
-              for (let i = minBin; i <= maxBin; i++) {
-                sum += bins[i];
-                count++;
+              analyser.getByteTimeDomainData(timeBins);
+              let sumSq = 0;
+              for (let i = 0; i < timeBins.length; i++) {
+                const sample = (timeBins[i] - 128) / 128;
+                sumSq += sample * sample;
               }
-              const avgByte = count > 0 ? sum / count : 0;
-              const normalized = Math.min(100, Math.round((avgByte / 160) * 100));
+              const rms = Math.sqrt(sumSq / timeBins.length);
+              const normalized = Math.min(100, Math.round(rms * 260));
               noiseSamplesRef.current.push(normalized);
               if (noiseSamplesRef.current.length > 40) {
                 noiseSamplesRef.current.shift();
@@ -175,7 +172,7 @@ export default function ContestEntryPage() {
               );
               setAmbientNoiseAvg(mean);
               try {
-                const payload = JSON.stringify({ avg: mean, updatedAt: Date.now() });
+                const payload = JSON.stringify({ avg: mean, mode: 'rms_v2', updatedAt: Date.now() });
                 sessionStorage.setItem(`hackpro_ambient_noise_${id}`, payload);
                 localStorage.setItem(`hackpro_ambient_noise_${id}`, payload);
               } catch {}
@@ -238,7 +235,7 @@ export default function ContestEntryPage() {
       );
       setAmbientNoiseAvg(mean);
       try {
-        const payload = JSON.stringify({ avg: mean, updatedAt: Date.now() });
+        const payload = JSON.stringify({ avg: mean, mode: 'rms_v2', updatedAt: Date.now() });
         sessionStorage.setItem(`hackpro_ambient_noise_${id}`, payload);
         localStorage.setItem(`hackpro_ambient_noise_${id}`, payload);
       } catch {}
@@ -780,7 +777,7 @@ export default function ContestEntryPage() {
                         Environment Noise Baseline (Auto-calibrated)
                       </span>
                       <span className="font-extrabold text-[#3760F8]">
-                        {ambientNoiseAvg}% avg &bull; Alert above {Math.min(86, Math.max(33, Math.round(ambientNoiseAvg + Math.max(18, ambientNoiseAvg * 0.4))))}%
+                        {ambientNoiseAvg}% avg &bull; Alert above {Math.min(88, Math.max(40, Math.round(ambientNoiseAvg + Math.max(22, ambientNoiseAvg * 0.55))))}%
                       </span>
                     </div>
                   )}

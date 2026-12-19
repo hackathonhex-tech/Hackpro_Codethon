@@ -648,7 +648,7 @@ export function useProctorMonitor({
           video: webcamEnabled
             ? { facingMode: 'user', width: { ideal: 640 }, height: { ideal: 480 }, frameRate: { ideal: 15 } }
             : false,
-          audio: audioEnabled ? { echoCancellation: true, noiseSuppression: false } : false,
+          audio: audioEnabled ? { echoCancellation: true, noiseSuppression: true, autoGainControl: false } : false,
         });
       } catch {
         if (!webcamEnabled) {
@@ -797,13 +797,9 @@ export function useProctorMonitor({
             analyser.smoothingTimeConstant = 0.65;
             source.connect(analyser);
 
-            const bins = new Uint8Array(analyser.frequencyBinCount);
-            const sampleRate = audioCtx.sampleRate || 48000;
-            const binHz = sampleRate / analyser.fftSize;
-            const minBin = Math.max(1, Math.floor(300 / binHz));
-            const maxBin = Math.min(bins.length - 1, Math.ceil(3400 / binHz));
+            const timeBins = new Uint8Array(analyser.fftSize);
 
-            // Read calibrated environment noise baseline captured during face check
+            // Read calibrated RMS environment noise baseline captured during face check
             let calibratedBaseline: number | null = null;
             try {
               const raw =
@@ -811,7 +807,11 @@ export function useProctorMonitor({
                 localStorage.getItem(`hackpro_ambient_noise_${contestId}`);
               if (raw) {
                 const parsed = JSON.parse(raw);
-                if (typeof parsed?.avg === 'number' && Date.now() - (parsed.updatedAt || 0) < 12 * 3600 * 1000) {
+                if (
+                  parsed?.mode === 'rms_v2' &&
+                  typeof parsed?.avg === 'number' &&
+                  Date.now() - (parsed.updatedAt || 0) < 12 * 3600 * 1000
+                ) {
                   calibratedBaseline = parsed.avg;
                 }
               }
@@ -820,25 +820,25 @@ export function useProctorMonitor({
             const fallbackSamples: number[] = [];
             const computeDynamicThreshold = (avgAmbient: number | null) => {
               if (typeof config?.noiseThreshold === 'number' && config.noiseThreshold > 0) {
-                return Math.min(88, Math.round(config.noiseThreshold * 1.25));
+                return Math.min(88, Math.max(38, Math.round(config.noiseThreshold * 1.25)));
               }
-              if (avgAmbient === null) return 35;
-              return Math.min(86, Math.max(33, Math.round(avgAmbient + Math.max(18, avgAmbient * 0.4))));
+              if (avgAmbient === null) return 42;
+              return Math.min(88, Math.max(40, Math.round(avgAmbient + Math.max(22, avgAmbient * 0.55))));
             };
 
             let dynamicThreshold = computeDynamicThreshold(calibratedBaseline);
+            let lastWarningMs = 0;
 
             audioTimer = setInterval(() => {
               if (cancelled || !audioTrack.enabled || audioTrack.muted) return;
-              analyser.getByteFrequencyData(bins);
-              let sum = 0;
-              let count = 0;
-              for (let i = minBin; i <= maxBin; i++) {
-                sum += bins[i];
-                count++;
+              analyser.getByteTimeDomainData(timeBins);
+              let sumSq = 0;
+              for (let i = 0; i < timeBins.length; i++) {
+                const sample = (timeBins[i] - 128) / 128;
+                sumSq += sample * sample;
               }
-              const avgByte = count > 0 ? sum / count : 0;
-              const normalizedLevel = Math.min(100, Math.round((avgByte / 160) * 100));
+              const rms = Math.sqrt(sumSq / timeBins.length);
+              const normalizedLevel = Math.min(100, Math.round(rms * 260));
 
               // If user resumed directly without face capture step, auto-calibrate from initial 3s room audio
               if (calibratedBaseline === null && fallbackSamples.length < 12) {
@@ -848,29 +848,37 @@ export function useProctorMonitor({
                   calibratedBaseline = mean;
                   dynamicThreshold = computeDynamicThreshold(mean);
                 }
+              } else if (calibratedBaseline !== null && normalizedLevel < dynamicThreshold - 10) {
+                // Slowly adapt ambient baseline only during quiet intervals
+                calibratedBaseline = Math.round(calibratedBaseline * 0.96 + normalizedLevel * 0.04);
+                dynamicThreshold = computeDynamicThreshold(calibratedBaseline);
               }
 
               setStatus((s) => (s.audioLevel === normalizedLevel ? s : { ...s, audioLevel: normalizedLevel }));
 
               if (normalizedLevel >= dynamicThreshold) {
                 streaksRef.current.audioLoud += 1;
-                if (streaksRef.current.audioLoud >= 6) {
-                  // ~1.5s sustained noise significantly above calibrated room average
+                if (streaksRef.current.audioLoud >= 8) {
+                  // ~2.0s sustained loud noise/speech significantly above calibrated room baseline
                   streaksRef.current.audioLoud = 0;
+                  lastWarningMs = Date.now();
                   setStatus((s) => ({
                     ...s,
-                    audioWarning: `Noise rose above room baseline (${normalizedLevel}% vs ${calibratedBaseline ?? 15}% avg). Keep your environment quiet.`,
+                    audioWarning: `Noise rose above room baseline (${normalizedLevel}% vs ${calibratedBaseline ?? 10}% avg). Keep quiet.`,
                   }));
                   emitEvidenceEvent(
                     'audio_noise',
                     'medium',
                     `Background noise / speech rose above room baseline (${normalizedLevel}% vs threshold ${dynamicThreshold}%).`,
                     { audioLevel: normalizedLevel, baseline: calibratedBaseline, threshold: dynamicThreshold },
-                    { captureSnapshot: true, captureClip: true, cooldownMs: 10000 }
+                    { captureSnapshot: true, captureClip: true, cooldownMs: 15000 }
                   );
                 }
               } else {
                 streaksRef.current.audioLoud = Math.max(0, streaksRef.current.audioLoud - 1);
+                if (statusRef.current.audioWarning && Date.now() - lastWarningMs > 5000) {
+                  setStatus((s) => (s.audioWarning ? { ...s, audioWarning: null } : s));
+                }
               }
             }, 250);
           }
