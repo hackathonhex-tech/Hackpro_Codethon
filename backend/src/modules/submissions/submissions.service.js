@@ -5,6 +5,7 @@ import { attendanceRepository } from '../attendance/attendance.repository.js';
 import { participantRepository } from '../participants/participants.repository.js';
 import { contestRepository } from '../contests/contests.repository.js';
 import { auditRepository } from '../audit/audit.repository.js';
+import { proctorEventRepository } from '../proctoring/proctoring.repository.js';
 import { ApiError } from '../../utils/ApiError.js';
 import { ATTEMPT_STATUS } from '@codeathon/shared';
 import { getSocketServer } from '../../sockets/index.js';
@@ -98,7 +99,9 @@ export class SubmissionsService {
       submissionReason: null,
       finalScore: null,
       totalScore: null,
+      score: null,
       mcqScore: 0,
+      fillBlankScore: 0,
       codingScore: 0,
       completionTimeSeconds: null,
       formattedTimeTaken: null,
@@ -117,6 +120,15 @@ export class SubmissionsService {
     // 3. Clear previous answers so questions do not show as already answered / attempted green
     if (resetAnswers !== false) {
       await answerRepository.deleteMany({ attemptId });
+    }
+
+    // 4. Revoke & clear proctoring report events/telemetry for this attempt so the old report is cleared
+    await proctorEventRepository.deleteMany({ attemptId });
+    if (attempt.contestId && attempt.userId) {
+      await proctorEventRepository.deleteMany({
+        contestId: attempt.contestId,
+        userId: attempt.userId,
+      });
     }
 
     // 4. Reset attendance record back to present
@@ -142,6 +154,7 @@ export class SubmissionsService {
         reason,
         extensionMinutes: effectiveMinutes,
         resetAnswers: resetAnswers !== false,
+        reportRevoked: true,
       },
       createdAt: new Date().toISOString(),
     });

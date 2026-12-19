@@ -85,6 +85,12 @@ export default function SubmissionsPage() {
     },
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ['submissions'] });
+      qc.invalidateQueries({ queryKey: ['contest-candidate-reports'] });
+      qc.invalidateQueries({ queryKey: ['proctor-candidate-report'] });
+      qc.invalidateQueries({ queryKey: ['proctor-feed'] });
+      qc.invalidateQueries({ queryKey: ['leaderboard-admin'] });
+      qc.invalidateQueries({ queryKey: ['attendance'] });
+      qc.invalidateQueries({ queryKey: ['analytics-dashboard'] });
       setRevokeModal(null);
       setReason('');
       setExtensionMin('');

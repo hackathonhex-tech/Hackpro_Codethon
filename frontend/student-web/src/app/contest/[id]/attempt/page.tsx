@@ -264,6 +264,9 @@ export default function AttemptPage() {
   const [disqualified, setDisqualified] = useState(false);
   const [sessionConflictWarning, setSessionConflictWarning] = useState<string | null>(null);
   const [pipMinimized, setPipMinimized] = useState(false);
+  const [screenshotShield, setScreenshotShield] = useState(false);
+  const [shortcutNotice, setShortcutNotice] = useState<string | null>(null);
+  const shortcutTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   // Drawer / Modals
   const [showQuestionDrawer, setShowQuestionDrawer] = useState(false);
@@ -913,20 +916,115 @@ export default function AttemptPage() {
     const onCopy = (e: ClipboardEvent) => {
       if (cfg.blockCopyPaste) {
         e.preventDefault();
+        e.stopPropagation();
         logViolation('copy', 'Attempted clipboard copy action.');
+      }
+    };
+
+    const onCut = (e: ClipboardEvent) => {
+      if (cfg.blockCopyPaste) {
+        e.preventDefault();
+        e.stopPropagation();
+        logViolation('cut', 'Attempted clipboard cut action.');
       }
     };
 
     const onPaste = (e: ClipboardEvent) => {
       if (cfg.blockCopyPaste) {
         e.preventDefault();
+        e.stopPropagation();
         logViolation('paste', 'Attempted clipboard paste action.');
       }
     };
 
-    const onContextMenu = (e: MouseEvent) => {
-      if (cfg.blockRightClick) {
+    const onDragStart = (e: DragEvent) => {
+      if (cfg.blockCopyPaste) {
         e.preventDefault();
+      }
+    };
+
+    const triggerScreenshotBlock = (reason: string) => {
+      setScreenshotShield(true);
+      try {
+        navigator.clipboard?.writeText?.('Screenshots are disabled during proctored assessments.').catch(() => {});
+      } catch {}
+      setTimeout(() => setScreenshotShield(false), 2600);
+      logViolation('print_screen', reason);
+    };
+
+    const showBlockedKeyNotice = (msg: string) => {
+      setShortcutNotice(msg);
+      if (shortcutTimerRef.current) clearTimeout(shortcutTimerRef.current);
+      shortcutTimerRef.current = setTimeout(() => setShortcutNotice(null), 2200);
+    };
+
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (!cfg.blockCopyPaste) return;
+      const key = (e.key || '').toLowerCase();
+
+      // Block PrintScreen & OS/Browser Screenshot & Print shortcuts
+      if (
+        e.key === 'PrintScreen' ||
+        e.code === 'PrintScreen' ||
+        (e.metaKey && e.shiftKey && ['s', '3', '4', '5'].includes(key)) ||
+        (e.ctrlKey && e.shiftKey && key === 's') ||
+        ((e.ctrlKey || e.metaKey) && key === 'p')
+      ) {
+        e.preventDefault();
+        e.stopPropagation();
+        triggerScreenshotBlock('Screenshot or Print shortcut blocked during assessment.');
+        return;
+      }
+
+      // Block DevTools / Inspect shortcuts
+      if (
+        e.key === 'F12' ||
+        ((e.ctrlKey || e.metaKey) && e.shiftKey && ['i', 'j', 'c', 'k'].includes(key)) ||
+        ((e.ctrlKey || e.metaKey) && key === 'u')
+      ) {
+        e.preventDefault();
+        e.stopPropagation();
+        logViolation('devtools_open', 'Developer tools / page source shortcut blocked.');
+        return;
+      }
+
+      // Block all Ctrl / Cmd shortcuts during exam
+      if (e.ctrlKey || e.metaKey) {
+        if (key === 'control' || key === 'meta' || key === 'shift' || key === 'alt') return;
+        e.preventDefault();
+        e.stopPropagation();
+        if (key === 'c') {
+          logViolation('copy', 'Blocked Ctrl+C copy attempt.');
+        } else if (key === 'v') {
+          logViolation('paste', 'Blocked Ctrl+V paste attempt.');
+        } else if (key === 'x') {
+          logViolation('cut', 'Blocked Ctrl+X cut attempt.');
+        } else {
+          showBlockedKeyNotice('Ctrl / Cmd keyboard shortcuts & screenshots are disabled during this assessment.');
+        }
+      }
+    };
+
+    const onKeyUp = (e: KeyboardEvent) => {
+      if (!cfg.blockCopyPaste) return;
+      if (e.key === 'PrintScreen' || e.code === 'PrintScreen') {
+        e.preventDefault();
+        e.stopPropagation();
+        triggerScreenshotBlock('PrintScreen screenshot attempt blocked.');
+      }
+    };
+
+    const onBeforePrint = (e: Event) => {
+      if (cfg.blockCopyPaste) {
+        e.preventDefault();
+        triggerScreenshotBlock('Browser printing blocked during assessment.');
+      }
+    };
+
+    const onContextMenu = (e: MouseEvent) => {
+      if (cfg.blockRightClick || cfg.blockCopyPaste) {
+        e.preventDefault();
+        e.stopPropagation();
         logViolation('context_menu', 'Right-click context menu prohibited.');
       }
     };
@@ -934,17 +1032,27 @@ export default function AttemptPage() {
     document.addEventListener('fullscreenchange', onFullscreenChange);
     document.addEventListener('visibilitychange', onVisibilityChange);
     window.addEventListener('blur', onWindowBlur);
-    document.addEventListener('copy', onCopy as EventListener);
-    document.addEventListener('paste', onPaste as EventListener);
-    document.addEventListener('contextmenu', onContextMenu as EventListener);
+    window.addEventListener('copy', onCopy as EventListener, true);
+    window.addEventListener('cut', onCut as EventListener, true);
+    window.addEventListener('paste', onPaste as EventListener, true);
+    window.addEventListener('dragstart', onDragStart as EventListener, true);
+    window.addEventListener('keydown', onKeyDown, true);
+    window.addEventListener('keyup', onKeyUp, true);
+    window.addEventListener('beforeprint', onBeforePrint);
+    window.addEventListener('contextmenu', onContextMenu as EventListener, true);
 
     return () => {
       document.removeEventListener('fullscreenchange', onFullscreenChange);
       document.removeEventListener('visibilitychange', onVisibilityChange);
       window.removeEventListener('blur', onWindowBlur);
-      document.removeEventListener('copy', onCopy as EventListener);
-      document.removeEventListener('paste', onPaste as EventListener);
-      document.removeEventListener('contextmenu', onContextMenu as EventListener);
+      window.removeEventListener('copy', onCopy as EventListener, true);
+      window.removeEventListener('cut', onCut as EventListener, true);
+      window.removeEventListener('paste', onPaste as EventListener, true);
+      window.removeEventListener('dragstart', onDragStart as EventListener, true);
+      window.removeEventListener('keydown', onKeyDown, true);
+      window.removeEventListener('keyup', onKeyUp, true);
+      window.removeEventListener('beforeprint', onBeforePrint);
+      window.removeEventListener('contextmenu', onContextMenu as EventListener, true);
     };
   }, [attempt, logViolation]);
 
@@ -1341,8 +1449,27 @@ export default function AttemptPage() {
     <div
       className={`h-screen h-[100dvh] max-h-[100dvh] min-h-[100dvh] flex flex-col bg-slate-100 font-sans select-none overflow-hidden text-slate-900 ${
         hasActiveAlert ? 'ring-4 ring-inset ring-rose-500 animate-pulse' : ''
-      }`}
+      } ${proctorCfg?.enabled && proctorCfg?.blockCopyPaste ? 'proctor-no-print' : ''}`}
     >
+      {/* ===================== SCREENSHOT / SHORTCUT SHIELD ===================== */}
+      {screenshotShield && (
+        <div className="fixed inset-0 z-[75] bg-slate-950/95 backdrop-blur-2xl flex items-center justify-center p-6">
+          <div className="bg-slate-900 border-2 border-rose-500 rounded-3xl p-8 max-w-md w-full text-center space-y-3 shadow-2xl">
+            <ShieldAlert className="w-12 h-12 text-rose-500 mx-auto animate-pulse" />
+            <h2 className="text-xl font-extrabold text-white">Screenshots &amp; Printing Prohibited</h2>
+            <p className="text-xs text-slate-300 leading-relaxed">
+              Screen capture and Ctrl/Print shortcuts are disabled under assessment security policy. This event has been logged.
+            </p>
+          </div>
+        </div>
+      )}
+
+      {shortcutNotice && (
+        <div className="fixed top-14 left-1/2 -translate-x-1/2 z-[70] px-4 py-2 rounded-xl bg-slate-900 text-amber-300 border border-amber-500/50 text-xs font-bold shadow-lg flex items-center gap-2">
+          <ShieldAlert className="w-4 h-4 text-amber-400 shrink-0" />
+          <span>{shortcutNotice}</span>
+        </div>
+      )}
       {/* ===================== AUTO-SUBMIT OVERLAY ===================== */}
       {isAutoSubmitting && (
         <div className="fixed inset-0 z-[60] bg-slate-900/80 backdrop-blur-sm flex items-center justify-center p-4">

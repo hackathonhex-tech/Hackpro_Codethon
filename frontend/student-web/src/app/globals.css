@@ -178,3 +178,9 @@
     background-color: #0D1117;
   }
 }
+
+@media print {
+  .proctor-no-print {
+    display: none !important;
+  }
+}

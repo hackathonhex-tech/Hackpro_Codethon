@@ -508,8 +508,17 @@ export class ProctoringService {
       eventsByAttempt.get(aid).push(ev);
     }
 
+    const activeReportAttempts = (attempts || []).filter((att) => {
+      const aid = String(att.id || att._id);
+      const rawEvs = eventsByAttempt.get(aid) || [];
+      if (att.revokedAt && att.status !== ATTEMPT_STATUS.SUBMITTED && rawEvs.length === 0) {
+        return false;
+      }
+      return true;
+    });
+
     const rows = await Promise.all(
-      (attempts || []).map(async (att) => {
+      activeReportAttempts.map(async (att) => {
         const aid = String(att.id || att._id);
         const rawAttemptEvents = eventsByAttempt.get(aid) || [];
         const signedEvents = await this.attachSignedMediaUrls(rawAttemptEvents);
@@ -590,6 +599,10 @@ export class ProctoringService {
       userRepository.find({}),
       participantRepository.find({}),
     ]);
+
+    if (attempt.revokedAt && attempt.status !== ATTEMPT_STATUS.SUBMITTED && rawEvents.length === 0) {
+      throw ApiError.notFound('This candidate submission and report were revoked.');
+    }
 
     const usersMap = new Map();
     for (const u of allUsers) usersMap.set(String(u.id || u._id), u);

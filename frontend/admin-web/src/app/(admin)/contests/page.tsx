@@ -525,7 +525,7 @@ function ContestFormInputs({
                   checked={form.blockCopyPaste}
                   onChange={(e) => setForm((f) => ({ ...f, blockCopyPaste: e.target.checked }))}
                 />
-                <span>Block Copy &amp; Paste</span>
+                <span>Block Copy, Paste, Ctrl Keys &amp; Screenshots</span>
               </label>
               <label className="flex items-center gap-2 cursor-pointer">
                 <input
