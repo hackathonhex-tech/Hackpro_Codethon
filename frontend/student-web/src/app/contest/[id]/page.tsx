@@ -162,7 +162,7 @@ export default function ContestEntryPage() {
                 sumSq += sample * sample;
               }
               const rms = Math.sqrt(sumSq / timeBins.length);
-              const normalized = Math.min(100, Math.round(rms * 260));
+              const normalized = Math.min(100, Math.round(rms * 420));
               noiseSamplesRef.current.push(normalized);
               if (noiseSamplesRef.current.length > 40) {
                 noiseSamplesRef.current.shift();
@@ -777,7 +777,7 @@ export default function ContestEntryPage() {
                         Environment Noise Baseline (Auto-calibrated)
                       </span>
                       <span className="font-extrabold text-[#3760F8]">
-                        {ambientNoiseAvg}% avg &bull; Alert above {Math.min(88, Math.max(40, Math.round(ambientNoiseAvg + Math.max(22, ambientNoiseAvg * 0.55))))}%
+                        {ambientNoiseAvg}% avg &bull; Alert above {Math.min(85, Math.max(24, Math.round(ambientNoiseAvg + Math.max(15, ambientNoiseAvg * 0.45))))}%
                       </span>
                     </div>
                   )}

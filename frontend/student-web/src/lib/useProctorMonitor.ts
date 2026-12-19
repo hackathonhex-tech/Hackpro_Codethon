@@ -845,10 +845,10 @@ export function useProctorMonitor({
             const fallbackSamples: number[] = [];
             const computeDynamicThreshold = (avgAmbient: number | null) => {
               if (typeof config?.noiseThreshold === 'number' && config.noiseThreshold > 0) {
-                return Math.min(88, Math.max(38, Math.round(config.noiseThreshold * 1.25)));
+                return Math.min(85, Math.max(24, Math.round(config.noiseThreshold)));
               }
-              if (avgAmbient === null) return 42;
-              return Math.min(88, Math.max(40, Math.round(avgAmbient + Math.max(22, avgAmbient * 0.55))));
+              if (avgAmbient === null) return 28;
+              return Math.min(85, Math.max(24, Math.round(avgAmbient + Math.max(15, avgAmbient * 0.45))));
             };
 
             let dynamicThreshold = computeDynamicThreshold(calibratedBaseline);
@@ -863,7 +863,7 @@ export function useProctorMonitor({
                 sumSq += sample * sample;
               }
               const rms = Math.sqrt(sumSq / timeBins.length);
-              const normalizedLevel = Math.min(100, Math.round(rms * 260));
+              const normalizedLevel = Math.min(100, Math.round(rms * 420));
 
               // If user resumed directly without face capture step, auto-calibrate from initial 3s room audio
               if (calibratedBaseline === null && fallbackSamples.length < 12) {
@@ -873,7 +873,7 @@ export function useProctorMonitor({
                   calibratedBaseline = mean;
                   dynamicThreshold = computeDynamicThreshold(mean);
                 }
-              } else if (calibratedBaseline !== null && normalizedLevel < dynamicThreshold - 10) {
+              } else if (calibratedBaseline !== null && normalizedLevel < dynamicThreshold - 8) {
                 // Slowly adapt ambient baseline only during quiet intervals
                 calibratedBaseline = Math.round(calibratedBaseline * 0.96 + normalizedLevel * 0.04);
                 dynamicThreshold = computeDynamicThreshold(calibratedBaseline);
@@ -883,13 +883,13 @@ export function useProctorMonitor({
 
               if (normalizedLevel >= dynamicThreshold) {
                 streaksRef.current.audioLoud += 1;
-                if (streaksRef.current.audioLoud >= 8) {
-                  // ~2.0s sustained loud noise/speech significantly above calibrated room baseline
+                if (streaksRef.current.audioLoud >= 5) {
+                  // ~1.25s sustained loud noise/speech significantly above calibrated room baseline
                   streaksRef.current.audioLoud = 0;
                   lastWarningMs = Date.now();
                   setStatus((s) => ({
                     ...s,
-                    audioWarning: `Noise rose above room baseline (${normalizedLevel}% vs ${calibratedBaseline ?? 10}% avg). Keep quiet.`,
+                    audioWarning: 'Too much noise or talking detected! Keep your environment strictly silent.',
                   }));
                   emitEvidenceEvent(
                     'audio_noise',

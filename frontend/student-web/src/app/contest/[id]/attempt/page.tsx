@@ -1476,8 +1476,8 @@ export default function AttemptPage() {
   return (
     <div
       className={`h-screen h-[100dvh] max-h-[100dvh] min-h-[100dvh] flex flex-col bg-slate-100 font-sans select-none overflow-hidden text-slate-900 ${
-        proctorCfg?.enabled && proctorCfg?.blockCopyPaste ? 'proctor-no-print' : ''
-      }`}
+        hasActiveAlert ? 'ring-4 ring-inset ring-rose-500' : ''
+      } ${proctorCfg?.enabled && proctorCfg?.blockCopyPaste ? 'proctor-no-print' : ''}`}
     >
       {/* ===================== SCREENSHOT / SHORTCUT SHIELD ===================== */}
       {screenshotShield && (
@@ -1726,9 +1726,9 @@ export default function AttemptPage() {
         >
           <div className="flex items-center gap-3 text-xs sm:text-sm font-extrabold tracking-tight">
             {proctorStatus.audioWarning && !proctorStatus.visionWarning && !sessionConflictWarning ? (
-              <Volume2 className="w-5 h-5 shrink-0" />
+              <Volume2 className="w-5 h-5 shrink-0 animate-bounce" />
             ) : (
-              <ShieldAlert className="w-5 h-5 shrink-0" />
+              <ShieldAlert className="w-5 h-5 shrink-0 animate-bounce" />
             )}
             <span>{sessionConflictWarning || proctorStatus.visionWarning || proctorStatus.audioWarning}</span>
           </div>
