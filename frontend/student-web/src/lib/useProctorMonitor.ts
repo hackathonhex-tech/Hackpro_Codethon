@@ -258,6 +258,11 @@ export function useProctorMonitor({
   });
   const onViolationRef = useRef(onViolationLogged);
   onViolationRef.current = onViolationLogged;
+  const stopAllMediaRef = useRef<() => void>(() => {});
+
+  const stopMedia = useCallback(() => {
+    stopAllMediaRef.current();
+  }, []);
 
   const clearAudioWarning = useCallback(() => {
     setStatus((s) => ({ ...s, audioWarning: null }));
@@ -633,6 +638,26 @@ export function useProctorMonitor({
       faceLandmarkerRef.current = null;
       objectDetectorRef.current = null;
     };
+
+    const forceStopAndReset = () => {
+      cleanup();
+      setStatus((s) => ({
+        ...s,
+        cameraState: 'idle',
+        micState: 'idle',
+        aiReady: false,
+        audioLevel: 0,
+        audioWarning: null,
+        visionWarning: null,
+      }));
+    };
+    stopAllMediaRef.current = forceStopAndReset;
+
+    const handlePageHide = () => cleanup();
+    if (typeof window !== 'undefined') {
+      window.addEventListener('pagehide', handlePageHide);
+      window.addEventListener('beforeunload', handlePageHide);
+    }
 
     const startProctoring = async () => {
       if (typeof navigator === 'undefined' || !navigator.mediaDevices?.getUserMedia) {
@@ -1098,7 +1123,14 @@ export function useProctorMonitor({
     };
 
     startProctoring();
-    return cleanup;
+    return () => {
+      stopAllMediaRef.current = () => {};
+      if (typeof window !== 'undefined') {
+        window.removeEventListener('pagehide', handlePageHide);
+        window.removeEventListener('beforeunload', handlePageHide);
+      }
+      cleanup();
+    };
   }, [
     attemptId,
     audioEnabled,
@@ -1119,6 +1151,7 @@ export function useProctorMonitor({
     clearAudioWarning,
     clearVisionWarning,
     retryMedia,
+    stopMedia,
     captureSnapshotNow,
     triggerClipWindowForEvent,
     flushPendingClips,
