@@ -63,4 +63,10 @@ router.get(
   asyncHandler((req, res) => proctoringController.getCandidateReport(req, res))
 );
 
+router.delete(
+  '/report/:contestId/:attemptId',
+  requirePermission(PERMISSIONS.PROCTORING_ACT_VIOLATIONS),
+  asyncHandler((req, res) => proctoringController.deleteCandidateReport(req, res))
+);
+
 export default router;

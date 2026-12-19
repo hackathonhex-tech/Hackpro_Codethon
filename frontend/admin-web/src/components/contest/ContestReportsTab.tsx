@@ -2,27 +2,45 @@
 
 import { useState, useMemo, useEffect } from 'react';
 import { useSearchParams, useRouter } from 'next/navigation';
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { proctoringApi, resolveMediaUrl } from '@/lib/api';
 import { Spinner } from '@/components/ui/Spinner';
 import { Input } from '@/components/ui/Input';
 import { Badge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
+import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
 import {
   FileBarChart2,
   RefreshCw,
   Eye,
   ShieldCheck,
   Clock,
+  Trash2,
 } from 'lucide-react';
 
 export function ContestReportsTab({ contestId }: { contestId: string }) {
   const router = useRouter();
+  const qc = useQueryClient();
   const searchParams = useSearchParams();
   const urlCandidate = searchParams.get('candidate') || '';
 
   const [search, setSearch] = useState('');
   const [riskFilter, setRiskFilter] = useState<'all' | 'High' | 'Medium' | 'Low'>('all');
+  const [deleteTarget, setDeleteTarget] = useState<any | null>(null);
+
+  const deleteMutation = useMutation({
+    mutationFn: (attemptId: string) => proctoringApi.deleteCandidateReport(contestId, attemptId),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ['contest-candidate-reports', contestId] });
+      qc.invalidateQueries({ queryKey: ['proctor-candidate-report', contestId] });
+      qc.invalidateQueries({ queryKey: ['proctor-feed', contestId] });
+      qc.invalidateQueries({ queryKey: ['leaderboard-admin', contestId] });
+      qc.invalidateQueries({ queryKey: ['submissions'] });
+      qc.invalidateQueries({ queryKey: ['attendance', contestId] });
+      qc.invalidateQueries({ queryKey: ['analytics-dashboard'] });
+      setDeleteTarget(null);
+    },
+  });
 
   useEffect(() => {
     if (urlCandidate) {
@@ -240,14 +258,25 @@ export function ContestReportsTab({ contestId }: { contestId: string }) {
                     </td>
 
                     <td className="px-5 py-3.5">
-                      <Button
-                        size="sm"
-                        variant="outline"
-                        onClick={() => openReport(row.attemptId)}
-                        leftIcon={<Eye className="w-3.5 h-3.5 text-[#3760F8]" />}
-                      >
-                        View Report
-                      </Button>
+                      <div className="flex items-center gap-2">
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          onClick={() => openReport(row.attemptId)}
+                          leftIcon={<Eye className="w-3.5 h-3.5 text-[#3760F8]" />}
+                        >
+                          View Report
+                        </Button>
+                        <Button
+                          size="sm"
+                          variant="ghost"
+                          className="text-rose-600 hover:bg-rose-50 hover:text-rose-700 border border-rose-200/70"
+                          onClick={() => setDeleteTarget(row)}
+                          leftIcon={<Trash2 className="w-3.5 h-3.5" />}
+                        >
+                          Delete
+                        </Button>
+                      </div>
                     </td>
                   </tr>
                 ))}
@@ -256,6 +285,21 @@ export function ContestReportsTab({ contestId }: { contestId: string }) {
           </div>
         </div>
       )}
+
+      <ConfirmDialog
+        open={Boolean(deleteTarget)}
+        onClose={() => setDeleteTarget(null)}
+        onConfirm={() => {
+          if (deleteTarget?.attemptId) {
+            deleteMutation.mutate(deleteTarget.attemptId);
+          }
+        }}
+        loading={deleteMutation.isPending}
+        danger
+        title="Delete Candidate Report & Reset Attempt?"
+        confirmLabel="Delete & Reset Everywhere"
+        message={`Are you sure you want to delete the report for ${deleteTarget?.name || 'this candidate'}? This will permanently erase their report, proctoring snapshots/events, test attempt, answers, submissions, leaderboard score, and reset attendance to Absent.`}
+      />
     </div>
   );
 }

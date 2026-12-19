@@ -270,4 +270,67 @@ describe('Proctoring Gate, Clean Frames, 30s Clips, Reports & Revoke', () => {
       .set('Authorization', `Bearer ${adminToken}`);
     expect(detailAfter.status).toBe(404);
   });
+
+  it('deletes candidate report and resets attempt, leaderboard, proctor feed, and attendance everywhere', async () => {
+    const contestRes = await request(app)
+      .post('/api/v1/contests')
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({
+        title: 'Delete Report Reset Exam',
+        startTime: new Date(Date.now() - 60000).toISOString(),
+        endTime: new Date(Date.now() + 3600000).toISOString(),
+        durationMinutes: 45,
+        status: 'live',
+        activationMode: 'manual',
+        enableMcq: true,
+        proctorConfig: { enabled: true, enableWebcam: false },
+      });
+    const contestId = contestRes.body.data.id;
+
+    const startRes = await request(app)
+      .post(`/api/v1/student/contests/${contestId}/start`)
+      .set('Authorization', `Bearer ${studentToken}`)
+      .send({ rulesAccepted: true });
+    const attemptId = startRes.body.data.id;
+
+    await request(app)
+      .post('/api/v1/proctor/events')
+      .set('Authorization', `Bearer ${studentToken}`)
+      .send({ contestId, attemptId, type: 'tab_switch', severity: 'medium' });
+
+    await request(app)
+      .post(`/api/v1/student/contests/${contestId}/finish`)
+      .set('Authorization', `Bearer ${studentToken}`)
+      .send({ reason: 'user_submit' });
+
+    const delRes = await request(app)
+      .delete(`/api/v1/proctor/report/${contestId}/${attemptId}`)
+      .set('Authorization', `Bearer ${adminToken}`);
+    expect(delRes.status).toBe(200);
+    expect(delRes.body.data.deleted).toBe(true);
+
+    // Report, proctoring feed, leaderboard, and attendance are all reset
+    const reportsRes = await request(app)
+      .get(`/api/v1/proctor/reports/${contestId}`)
+      .set('Authorization', `Bearer ${adminToken}`);
+    expect(reportsRes.body.data.reports).toHaveLength(0);
+
+    const feedRes = await request(app)
+      .get('/api/v1/proctor/feed')
+      .query({ contestId })
+      .set('Authorization', `Bearer ${adminToken}`);
+    expect(feedRes.body.data).toHaveLength(0);
+
+    const lbRes = await request(app)
+      .get(`/api/v1/leaderboard/${contestId}`)
+      .set('Authorization', `Bearer ${adminToken}`);
+    expect(lbRes.body.data.entries).toHaveLength(0);
+
+    const attRes = await request(app)
+      .get(`/api/v1/attendance/${contestId}`)
+      .set('Authorization', `Bearer ${adminToken}`);
+    const csRow = attRes.body.data.records.find((r) => r.rollNumber === 'CS2026001');
+    expect(csRow?.status).toBe('absent');
+    expect(csRow?.testStartTimestamp).toBeNull();
+  });
 });

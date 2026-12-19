@@ -43,6 +43,15 @@ export class ProctoringController {
     const report = await proctoringService.getCandidateReport(req.params.contestId, req.params.attemptId);
     return successResponse(res, report);
   }
+
+  async deleteCandidateReport(req, res) {
+    const result = await proctoringService.deleteCandidateReport(
+      req.params.contestId,
+      req.params.attemptId,
+      req.user
+    );
+    return successResponse(res, result);
+  }
 }
 
 export const proctoringController = new ProctoringController();

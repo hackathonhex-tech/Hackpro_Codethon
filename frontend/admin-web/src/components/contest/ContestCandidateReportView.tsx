@@ -1,10 +1,11 @@
 'use client';
 
 import { useState, useEffect, useMemo } from 'react';
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { proctoringApi, resolveMediaUrl } from '@/lib/api';
 import { Spinner } from '@/components/ui/Spinner';
 import { Button } from '@/components/ui/Button';
+import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
 import {
   ArrowLeft,
   ArrowUp,
@@ -30,6 +31,7 @@ import {
   Info,
   Rewind,
   FastForward,
+  Trash2,
 } from 'lucide-react';
 
 interface ContestCandidateReportViewProps {
@@ -258,9 +260,26 @@ export function ContestCandidateReportView({
   attemptId,
   onBack,
 }: ContestCandidateReportViewProps) {
+  const qc = useQueryClient();
   const [selectedEvidence, setSelectedEvidence] = useState<any | null>(null);
   const [timelineFilter, setTimelineFilter] = useState<'all' | 'clean' | 'violations'>('all');
   const [showBackToTop, setShowBackToTop] = useState(false);
+  const [confirmDeleteOpen, setConfirmDeleteOpen] = useState(false);
+
+  const deleteReportMutation = useMutation({
+    mutationFn: () => proctoringApi.deleteCandidateReport(contestId, attemptId),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ['contest-candidate-reports', contestId] });
+      qc.invalidateQueries({ queryKey: ['proctor-candidate-report', contestId, attemptId] });
+      qc.invalidateQueries({ queryKey: ['proctor-feed', contestId] });
+      qc.invalidateQueries({ queryKey: ['leaderboard-admin', contestId] });
+      qc.invalidateQueries({ queryKey: ['submissions'] });
+      qc.invalidateQueries({ queryKey: ['attendance', contestId] });
+      qc.invalidateQueries({ queryKey: ['analytics-dashboard'] });
+      setConfirmDeleteOpen(false);
+      onBack();
+    },
+  });
 
   const { data, isLoading, error } = useQuery({
     queryKey: ['proctor-candidate-report', contestId, attemptId],
@@ -403,13 +422,23 @@ export function ContestCandidateReportView({
             ))}
           </nav>
 
-          <Button
-            onClick={handlePrintPdf}
-            className="bg-[#3760F8] hover:bg-[#2a4fd6] text-white text-xs font-bold px-4 py-2 rounded-xl shadow-xs inline-flex items-center gap-1.5 cursor-pointer shrink-0"
-          >
-            <Printer className="w-3.5 h-3.5" />
-            Print / Download PDF
-          </Button>
+          <div className="flex items-center gap-2 shrink-0">
+            <button
+              type="button"
+              onClick={() => setConfirmDeleteOpen(true)}
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 text-xs font-bold transition-colors cursor-pointer"
+            >
+              <Trash2 className="w-3.5 h-3.5" />
+              Delete Report
+            </button>
+            <Button
+              onClick={handlePrintPdf}
+              className="bg-[#3760F8] hover:bg-[#2a4fd6] text-white text-xs font-bold px-4 py-2 rounded-xl shadow-xs inline-flex items-center gap-1.5 cursor-pointer shrink-0"
+            >
+              <Printer className="w-3.5 h-3.5" />
+              Print / Download PDF
+            </Button>
+          </div>
         </div>
       </div>
 
@@ -1224,6 +1253,16 @@ export function ContestCandidateReportView({
           </div>
         </div>
       )}
+      <ConfirmDialog
+        open={confirmDeleteOpen}
+        onClose={() => setConfirmDeleteOpen(false)}
+        onConfirm={() => deleteReportMutation.mutate()}
+        loading={deleteReportMutation.isPending}
+        danger
+        title="Delete Candidate Report & Reset Everywhere?"
+        confirmLabel="Delete & Reset Everywhere"
+        message={`Permanently delete the report for ${candidate?.name || 'this candidate'}? This removes their report, proctoring captures/events, attempt, answers, submissions, leaderboard score, and resets attendance to Absent.`}
+      />
     </div>
   );
 }

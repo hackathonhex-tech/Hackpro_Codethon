@@ -247,6 +247,10 @@ export const proctoringApi = {
     const res = await apiClient.get(`/proctor/report/${contestId}/${attemptOrUserId}`);
     return res.data.data;
   },
+  deleteCandidateReport: async (contestId: string, attemptOrUserId: string) => {
+    const res = await apiClient.delete(`/proctor/report/${contestId}/${attemptOrUserId}`);
+    return res.data.data;
+  },
 };
 
 export const leaderboardApi = {

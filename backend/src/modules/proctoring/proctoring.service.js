@@ -7,6 +7,8 @@ import { answerRepository } from '../attempts/answers.repository.js';
 import { submissionRepository } from '../submissions/submissions.repository.js';
 import { participantRepository } from '../participants/participants.repository.js';
 import { userRepository } from '../users/users.repository.js';
+import { attendanceRepository } from '../attendance/attendance.repository.js';
+import { auditRepository } from '../audit/audit.repository.js';
 import { attemptsService } from '../attempts/attempts.service.js';
 import { ApiError } from '../../utils/ApiError.js';
 import { PROCTOR_ACTION, ATTEMPT_STATUS } from '@codeathon/shared';
@@ -812,6 +814,96 @@ export class ProctoringService {
         timeline,
       },
     };
+  }
+
+  async deleteCandidateReport(contestId, attemptOrUserId, adminUser = {}) {
+    const contest = await contestRepository.findById(contestId);
+    if (!contest) throw ApiError.notFound('Contest not found');
+
+    let attempt = await attemptRepository.findById(attemptOrUserId);
+    if (!attempt || String(attempt.contestId) !== String(contestId)) {
+      attempt = await attemptRepository.findByContestAndUser(contestId, attemptOrUserId);
+    }
+    if (!attempt) {
+      throw ApiError.notFound('Candidate attempt/report not found for this contest');
+    }
+
+    const attemptId = String(attempt.id || attempt._id);
+    const userId = String(attempt.userId || '');
+    const now = new Date().toISOString();
+
+    // 1. Delete answers, code submissions, proctoring events, and attempt record
+    await answerRepository.deleteMany({ attemptId });
+    await submissionRepository.deleteMany({ attemptId });
+    await proctorEventRepository.deleteMany({ attemptId });
+    if (userId) {
+      await proctorEventRepository.deleteMany({ contestId, userId });
+    }
+    await attemptRepository.delete(attemptId);
+
+    // 2. Reset attendance back to Not Started / Absent (and mark manuallyResetAt so stale tokens don't restore Present)
+    const contestRecords = await attendanceRepository.findByContest(contestId);
+    const attRecord = contestRecords.find(
+      (r) => String(r.userId) === userId || String(r.userId) === String(attempt.participantId || '')
+    );
+    if (attRecord) {
+      await attendanceRepository.update(attRecord.id, {
+        status: 'absent',
+        loginStatus: 'Not logged in',
+        loginTimestamp: null,
+        testStartTimestamp: null,
+        submitTimestamp: null,
+        startedAt: null,
+        submittedAt: null,
+        durationMinutes: 0,
+        manuallyResetAt: now,
+      });
+    } else if (userId) {
+      await attendanceRepository.create({
+        contestId,
+        userId,
+        status: 'absent',
+        loginStatus: 'Not logged in',
+        loginTimestamp: null,
+        testStartTimestamp: null,
+        submitTimestamp: null,
+        startedAt: null,
+        submittedAt: null,
+        durationMinutes: 0,
+        manuallyResetAt: now,
+      });
+    }
+
+    await auditRepository.create({
+      userId: adminUser.userId || 'admin',
+      userName: adminUser.name || 'Administrator',
+      action: 'CANDIDATE_REPORT_DELETED',
+      details: {
+        contestId,
+        attemptId,
+        candidateUserId: userId,
+        candidateName: attempt.userName || null,
+      },
+      createdAt: now,
+    });
+
+    const io = getSocketServer();
+    if (io) {
+      io.to(`attempt:${attemptId}`).emit('attempt:revoked', {
+        attemptId,
+        contestId,
+        userId,
+        reason: 'Candidate report deleted and reset by administrator',
+      });
+      io.to(`admin:contest:${contestId}`).emit('attempt:revoked', {
+        attemptId,
+        contestId,
+        userId,
+        reason: 'Candidate report deleted',
+      });
+    }
+
+    return { deleted: true, contestId, attemptId, userId };
   }
 }
 
