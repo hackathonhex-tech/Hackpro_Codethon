@@ -72,6 +72,10 @@ export function ContestAttendanceTab({ contestId }: { contestId: string }) {
       attendanceApi.mark(contestId, userId, status),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ['attendance', contestId] });
+      qc.invalidateQueries({ queryKey: ['submissions'] });
+      qc.invalidateQueries({ queryKey: ['leaderboard-admin', contestId] });
+      qc.invalidateQueries({ queryKey: ['contest-candidate-reports', contestId] });
+      qc.invalidateQueries({ queryKey: ['proctor-feed', contestId] });
     },
   });
 
@@ -202,7 +206,7 @@ export function ContestAttendanceTab({ contestId }: { contestId: string }) {
             <Button
               size="sm"
               variant="ghost"
-              className="text-[10px] h-6 px-1.5 text-slate-400 hover:text-rose-600"
+              className="text-[11px] h-7 px-2 text-slate-500 hover:text-rose-600 hover:bg-rose-50"
               disabled={markMutation.isPending}
               onClick={() => markMutation.mutate({ userId: r.userId, status: 'absent' })}
             >

@@ -5,7 +5,12 @@ import { teamRepository } from '../teams/teams.repository.js';
 import { assignmentRepository } from '../assignments/assignments.repository.js';
 import { contestRepository } from '../contests/contests.repository.js';
 import { attemptRepository } from '../attempts/attempts.repository.js';
+import { answerRepository } from '../attempts/answers.repository.js';
+import { submissionRepository } from '../submissions/submissions.repository.js';
+import { proctorEventRepository } from '../proctoring/proctoring.repository.js';
+import { attemptsService } from '../attempts/attempts.service.js';
 import { refreshTokenRepository } from '../auth/refreshToken.repository.js';
+import { getSocketServer } from '../../sockets/index.js';
 import { toCsv } from '../../utils/csv.js';
 
 export class AttendanceService {
@@ -110,6 +115,9 @@ export class AttendanceService {
         }
         if (item.durationMinutes && item.durationMinutes > (existing.durationMinutes || 0)) {
           existing.durationMinutes = item.durationMinutes;
+        }
+        if (item.manuallyResetAt) {
+          existing.manuallyResetAt = item.manuallyResetAt;
         }
 
         // Re-index all keys pointing to this merged candidate
@@ -257,6 +265,7 @@ export class AttendanceService {
         submittedAt: record.submitTimestamp || record.submittedAt || null,
         submitTimestamp: record.submitTimestamp || record.submittedAt || null,
         durationMinutes: record.durationMinutes || 0,
+        manuallyResetAt: record.manuallyResetAt || null,
       });
     }
 
@@ -276,6 +285,13 @@ export class AttendanceService {
       }
 
       if (candidate && candidate.status === 'absent') {
+        if (candidate.manuallyResetAt) {
+          const resetMs = new Date(candidate.manuallyResetAt).getTime();
+          const tokenMs = token.createdAt ? new Date(token.createdAt).getTime() : 0;
+          if (!tokenMs || tokenMs <= resetMs) {
+            continue;
+          }
+        }
         candidate.status = 'present';
         candidate.loginStatus = 'Logged in';
         if (!candidate.startedAt) {
@@ -406,27 +422,107 @@ export class AttendanceService {
   }
 
   async markAttendance(contestId, userId, status = 'present') {
-    let existing = await attendanceRepository.findByContestAndUser(contestId, userId);
     const now = new Date().toISOString();
-    if (existing) {
-      existing.status = status;
-      if (status === 'present' && !existing.testStartTimestamp) {
-        existing.testStartTimestamp = now;
-      } else if (status === 'completed' && !existing.submitTimestamp) {
-        existing.submitTimestamp = now;
+    const targetId = String(userId || '').trim();
+
+    // Collect all candidate/user IDs linked to this record so Reset works whether called with userId or participantId
+    const candidateIds = new Set([targetId]);
+    const participant =
+      (await participantRepository.findById(targetId)) ||
+      (await participantRepository.findOne({ userId: targetId }));
+    if (participant) {
+      if (participant.id) candidateIds.add(String(participant.id));
+      if (participant.userId) candidateIds.add(String(participant.userId));
+      if (participant.email) {
+        const u = await userRepository.findByEmail(participant.email);
+        if (u?.id) candidateIds.add(String(u.id));
       }
-      return await attendanceRepository.update(existing.id, existing);
     } else {
-      return await attendanceRepository.create({
-        contestId,
-        userId,
-        status,
-        loginStatus: 'Manual Status Update',
-        testStartTimestamp: status !== 'absent' ? now : null,
-        submitTimestamp: status === 'completed' ? now : null,
-        durationMinutes: 0,
-      });
+      const u = await userRepository.findById(targetId);
+      if (u?.email) {
+        const p = await participantRepository.findByEmail(u.email);
+        if (p?.id) candidateIds.add(String(p.id));
+      }
     }
+
+    const contestAttempts = await attemptRepository.find({ contestId });
+    const matchingAttempts = contestAttempts.filter(
+      (a) => candidateIds.has(String(a.userId)) || candidateIds.has(String(a.participantId || ''))
+    );
+
+    if (status === 'absent') {
+      // Full Reset: clear attempt, answers, submissions, and proctoring events for this contest
+      const io = getSocketServer();
+      for (const att of matchingAttempts) {
+        const attId = String(att.id || att._id);
+        await answerRepository.deleteMany({ attemptId: attId });
+        await submissionRepository.deleteMany({ attemptId: attId });
+        await proctorEventRepository.deleteMany({ attemptId: attId });
+        await attemptRepository.delete(attId);
+        if (io) {
+          io.to(`attempt:${attId}`).emit('attempt:revoked', {
+            attemptId: attId,
+            contestId,
+            userId: att.userId,
+            reason: 'Attendance reset by administrator',
+          });
+        }
+      }
+      for (const cid of candidateIds) {
+        await proctorEventRepository.deleteMany({ contestId, userId: cid });
+      }
+    } else if (status === 'completed') {
+      for (const att of matchingAttempts) {
+        if (att.status === 'in_progress') {
+          try {
+            await attemptsService.finishAttempt(contestId, { userId: att.userId }, 'admin_marked_submitted');
+          } catch (_) {}
+        }
+      }
+    }
+
+    const allContestRecords = await attendanceRepository.findByContest(contestId);
+    let existing = allContestRecords.find((r) => candidateIds.has(String(r.userId)));
+
+    if (existing) {
+      if (status === 'absent') {
+        return await attendanceRepository.update(existing.id, {
+          status: 'absent',
+          loginStatus: 'Not logged in',
+          loginTimestamp: null,
+          testStartTimestamp: null,
+          submitTimestamp: null,
+          startedAt: null,
+          submittedAt: null,
+          durationMinutes: 0,
+          manuallyResetAt: now,
+        });
+      }
+
+      const patch = {
+        status,
+        manuallyResetAt: null,
+        loginStatus: status === 'completed' ? 'Submitted' : 'Manual Status Update',
+      };
+      if (status === 'present' && !existing.testStartTimestamp) {
+        patch.testStartTimestamp = now;
+      } else if (status === 'completed' && !existing.submitTimestamp) {
+        patch.submitTimestamp = now;
+      }
+      return await attendanceRepository.update(existing.id, patch);
+    }
+
+    return await attendanceRepository.create({
+      contestId,
+      userId: targetId,
+      status,
+      loginStatus: status === 'absent' ? 'Not logged in' : status === 'completed' ? 'Submitted' : 'Manual Status Update',
+      loginTimestamp: null,
+      testStartTimestamp: status !== 'absent' ? now : null,
+      submitTimestamp: status === 'completed' ? now : null,
+      durationMinutes: 0,
+      manuallyResetAt: status === 'absent' ? now : null,
+    });
   }
 }
 

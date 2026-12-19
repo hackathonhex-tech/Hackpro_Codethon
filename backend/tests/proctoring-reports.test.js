@@ -1,0 +1,273 @@
+import request from 'supertest';
+import { createApp } from '../src/app.js';
+import { setupTestDatabase } from './setup.js';
+import { env } from '../src/config/env.js';
+import { contestRepository } from '../src/modules/contests/contests.repository.js';
+import { proctorEventRepository } from '../src/modules/proctoring/proctoring.repository.js';
+
+const TINY_PNG_DATA_URL =
+  'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==';
+
+describe('Proctoring Gate, Clean Frames, 30s Clips, Reports & Revoke', () => {
+  let app;
+  let adminToken;
+  let studentToken;
+  let otherStudentToken;
+
+  beforeAll(async () => {
+    app = createApp();
+    await setupTestDatabase();
+
+    const adminLogin = await request(app)
+      .post('/api/v1/auth/login')
+      .send({ identifier: env.SUPER_ADMIN_EMAIL, password: env.SUPER_ADMIN_PASSWORD });
+    adminToken = adminLogin.body.data.accessToken;
+
+    const studentLogin = await request(app)
+      .post('/api/v1/auth/login')
+      .send({ identifier: 'CS2026001', password: env.DEFAULT_STUDENT_PASSWORD });
+    studentToken = studentLogin.body.data.accessToken;
+
+    const otherLogin = await request(app)
+      .post('/api/v1/auth/login')
+      .send({ identifier: 'CS2026002', password: env.DEFAULT_STUDENT_PASSWORD });
+    otherStudentToken = otherLogin.body.data.accessToken;
+  });
+
+  it('enforces mandatory webcam baseline photo only when enableWebcam is true', async () => {
+    const camContest = await contestRepository.create({
+      title: 'Strict Webcam Test',
+      status: 'live',
+      activationMode: 'manual',
+      durationMinutes: 30,
+      startTime: new Date().toISOString(),
+      endTime: new Date(Date.now() + 3600000).toISOString(),
+      proctorConfig: { enabled: true, enableWebcam: true, maxViolations: 5 },
+    });
+
+    // Missing face photo should block with 400 PROCTOR_MEDIA_REQUIRED
+    const blockedRes = await request(app)
+      .post(`/api/v1/student/contests/${camContest.id}/start`)
+      .set('Authorization', `Bearer ${studentToken}`)
+      .send({ rulesAccepted: true });
+
+    expect(blockedRes.status).toBe(400);
+    expect(blockedRes.body.error.code).toBe('PROCTOR_MEDIA_REQUIRED');
+
+    // Supplying baselineFaceDataUrl allows attempt start
+    const okRes = await request(app)
+      .post(`/api/v1/student/contests/${camContest.id}/start`)
+      .set('Authorization', `Bearer ${studentToken}`)
+      .send({ rulesAccepted: true, baselineFaceDataUrl: TINY_PNG_DATA_URL });
+
+    expect(okRes.status).toBe(200);
+    expect(okRes.body.data.status).toBe('in_progress');
+
+    // When enableWebcam is false, start works without face photo
+    const noCamContest = await contestRepository.create({
+      title: 'No Webcam Test',
+      status: 'live',
+      activationMode: 'manual',
+      durationMinutes: 30,
+      startTime: new Date().toISOString(),
+      endTime: new Date(Date.now() + 3600000).toISOString(),
+      proctorConfig: { enabled: true, enableWebcam: false, maxViolations: 5 },
+    });
+
+    const noCamRes = await request(app)
+      .post(`/api/v1/student/contests/${noCamContest.id}/start`)
+      .set('Authorization', `Bearer ${studentToken}`)
+      .send({ rulesAccepted: true });
+
+    expect(noCamRes.status).toBe(200);
+  });
+
+  it('keeps clean periodic checks out of violation counts, samples up to 30 clean frames, attaches 30s clips, and clears report on revoke', async () => {
+    const contestRes = await request(app)
+      .post('/api/v1/contests')
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({
+        title: 'Full Proctor Report Lifecycle',
+        startTime: new Date(Date.now() - 60000).toISOString(),
+        endTime: new Date(Date.now() + 3600000).toISOString(),
+        durationMinutes: 45,
+        status: 'live',
+        activationMode: 'manual',
+        enableMcq: true,
+        enableFillBlank: true,
+        enableCoding: false,
+        proctorConfig: {
+          enabled: true,
+          enableWebcam: true,
+          enableAudioMonitor: true,
+          recordVideoClips: true,
+          maxViolations: 5,
+        },
+      });
+    expect(contestRes.status).toBe(201);
+    const contestId = contestRes.body.data.id;
+
+    // Add 1 MCQ and 1 Fill-in question
+    const secRes = await request(app)
+      .post('/api/v1/sections')
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({ contestId, title: 'Section A', order: 1 });
+    const sectionId = secRes.body.data.id;
+
+    const mcqRes = await request(app)
+      .post('/api/v1/questions')
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({
+        contestId,
+        sectionId,
+        type: 'mcq',
+        title: 'Q1',
+        statement: '2+2?',
+        marks: 10,
+        mcqOptions: [
+          { id: 'opt_a', text: '3', isCorrect: false },
+          { id: 'opt_b', text: '4', isCorrect: true },
+        ],
+      });
+    const fillRes = await request(app)
+      .post('/api/v1/questions')
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({
+        contestId,
+        sectionId,
+        type: 'fill_blank',
+        title: 'Q2 Fill',
+        statement: 'Output of print(7)?',
+        marks: 10,
+        fillBlankConfig: { acceptedAnswers: ['7'] },
+      });
+
+    // Start attempt with baseline face
+    const startRes = await request(app)
+      .post(`/api/v1/student/contests/${contestId}/start`)
+      .set('Authorization', `Bearer ${studentToken}`)
+      .send({ rulesAccepted: true, baselineFaceDataUrl: TINY_PNG_DATA_URL });
+    expect(startRes.status).toBe(200);
+    const attemptId = startRes.body.data.id;
+
+    // Save correct MCQ & Fill answers
+    await request(app)
+      .post(`/api/v1/student/contests/${contestId}/answers`)
+      .set('Authorization', `Bearer ${studentToken}`)
+      .send({ questionId: mcqRes.body.data.id, selectedOptions: ['opt_b'] });
+
+    await request(app)
+      .post(`/api/v1/student/contests/${contestId}/answers`)
+      .set('Authorization', `Bearer ${studentToken}`)
+      .send({ questionId: fillRes.body.data.id, textAnswer: '7' });
+
+    // Log 34 clean periodic frames (should NOT increment violationCount)
+    for (let i = 0; i < 34; i++) {
+      const cleanRes = await request(app)
+        .post('/api/v1/proctor/events')
+        .set('Authorization', `Bearer ${studentToken}`)
+        .send({
+          contestId,
+          attemptId,
+          type: 'periodic_check',
+          severity: 'clean',
+          evidenceUrl: `https://cdn.example.com/clean-${i}.webp`,
+        });
+      expect(cleanRes.status).toBe(201);
+      expect(cleanRes.body.data.severity).toBe('clean');
+      expect(cleanRes.body.data.violationCount).toBe(0);
+    }
+
+    // Log 1 violation and attach 30s before/after clips
+    const violRes = await request(app)
+      .post('/api/v1/proctor/events')
+      .set('Authorization', `Bearer ${studentToken}`)
+      .send({
+        contestId,
+        attemptId,
+        type: 'looking_away',
+        evidenceUrl: 'https://cdn.example.com/viol.webp',
+        details: { direction: 'Left' },
+      });
+    expect(violRes.status).toBe(201);
+    expect(violRes.body.data.violationCount).toBe(1);
+    const eventId = violRes.body.data.eventId;
+    expect(eventId).toBeDefined();
+
+    // Another student cannot hijack/attach clip to this student's event
+    const hijackRes = await request(app)
+      .post('/api/v1/proctor/events/attach-clip')
+      .set('Authorization', `Bearer ${otherStudentToken}`)
+      .send({
+        eventIds: [eventId],
+        clipBeforeUrl: 'https://evil.example.com/fake.webm',
+      });
+    expect(hijackRes.status).toBe(200);
+    expect(hijackRes.body.data.updatedCount).toBe(0);
+
+    // Owner attaches 30s before & 30s after clips
+    const attachRes = await request(app)
+      .post('/api/v1/proctor/events/attach-clip')
+      .set('Authorization', `Bearer ${studentToken}`)
+      .send({
+        eventIds: [eventId],
+        clipBeforeUrl: 'https://cdn.example.com/before-30s.webm',
+        clipAfterUrl: 'https://cdn.example.com/after-30s.webm',
+      });
+    expect(attachRes.status).toBe(200);
+    expect(attachRes.body.data.updatedCount).toBe(1);
+
+    // Finish assessment
+    const finishRes = await request(app)
+      .post(`/api/v1/student/contests/${contestId}/finish`)
+      .set('Authorization', `Bearer ${studentToken}`)
+      .send({ reason: 'user_submit' });
+    expect(finishRes.status).toBe(200);
+    expect(finishRes.body.data.totalScore).toBe(20);
+
+    // Live security feed only shows actual violations (1, not 35)
+    const feedRes = await request(app)
+      .get('/api/v1/proctor/feed')
+      .query({ contestId })
+      .set('Authorization', `Bearer ${adminToken}`);
+    expect(feedRes.status).toBe(200);
+    expect(feedRes.body.data).toHaveLength(1);
+
+    // Candidate report includes 30 sampled clean frames + 1 violation = 31 timeline cards + before/after clips + integrity %
+    const reportRes = await request(app)
+      .get(`/api/v1/proctor/report/${contestId}/${attemptId}`)
+      .set('Authorization', `Bearer ${adminToken}`);
+    expect(reportRes.status).toBe(200);
+    const rep = reportRes.body.data;
+    expect(rep.overall.totalScore).toBe(20);
+    expect(rep.overall.percentage).toBe(100);
+    expect(rep.proctoring.violationRating).toBe('Low');
+    expect(rep.proctoring.integrityPercentage).toBeGreaterThanOrEqual(80);
+    const cleanTimeline = rep.proctoring.timeline.filter((t) => t.severity === 'clean');
+    const violTimeline = rep.proctoring.timeline.find((t) => t.type === 'looking_away');
+    expect(cleanTimeline).toHaveLength(30);
+    expect(violTimeline.clipBeforeUrl).toBe('https://cdn.example.com/before-30s.webm');
+    expect(violTimeline.clipAfterUrl).toBe('https://cdn.example.com/after-30s.webm');
+
+    // Revoking submission also clears report & proctor_events
+    const revokeRes = await request(app)
+      .post('/api/v1/submissions/revoke')
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({ attemptId, reason: 'Revoke with report test', resetAnswers: true });
+    expect(revokeRes.status).toBe(200);
+
+    const remainingEvents = await proctorEventRepository.findByAttempt(attemptId);
+    expect(remainingEvents).toHaveLength(0);
+
+    const reportsListAfter = await request(app)
+      .get(`/api/v1/proctor/reports/${contestId}`)
+      .set('Authorization', `Bearer ${adminToken}`);
+    expect(reportsListAfter.status).toBe(200);
+    expect(reportsListAfter.body.data.reports.find((r) => r.attemptId === attemptId)).toBeUndefined();
+
+    const detailAfter = await request(app)
+      .get(`/api/v1/proctor/report/${contestId}/${attemptId}`)
+      .set('Authorization', `Bearer ${adminToken}`);
+    expect(detailAfter.status).toBe(404);
+  });
+});

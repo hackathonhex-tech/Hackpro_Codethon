@@ -45,7 +45,12 @@ describe('Student Attempt Lifecycle & Submission Lock', () => {
   it('should start test attempt and automatically mark attendance Present', async () => {
     const res = await request(app)
       .post(`/api/v1/student/contests/${contestId}/start`)
-      .set('Authorization', `Bearer ${studentToken}`);
+      .set('Authorization', `Bearer ${studentToken}`)
+      .send({
+        rulesAccepted: true,
+        baselineFaceDataUrl:
+          'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==',
+      });
 
     expect(res.status).toBe(200);
     expect(res.body.success).toBe(true);

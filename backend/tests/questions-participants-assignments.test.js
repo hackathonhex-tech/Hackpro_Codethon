@@ -1,0 +1,171 @@
+import request from 'supertest';
+import { createApp } from '../src/app.js';
+import { setupTestDatabase } from './setup.js';
+import { env } from '../src/config/env.js';
+
+describe('Participants Scoping, Question Bank Assignment & Team Allocations', () => {
+  let app;
+  let adminToken;
+  let contestAId;
+  let contestBId;
+
+  beforeAll(async () => {
+    app = createApp();
+    await setupTestDatabase();
+
+    const adminLogin = await request(app)
+      .post('/api/v1/auth/login')
+      .send({ identifier: env.SUPER_ADMIN_EMAIL, password: env.SUPER_ADMIN_PASSWORD });
+    adminToken = adminLogin.body.data.accessToken;
+
+    const cA = await request(app)
+      .post('/api/v1/contests')
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({
+        title: 'Codeathon 2025',
+        startTime: new Date().toISOString(),
+        endTime: new Date(Date.now() + 3600000).toISOString(),
+        durationMinutes: 60,
+      });
+    contestAId = cA.body.data.id;
+
+    const cB = await request(app)
+      .post('/api/v1/contests')
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({
+        title: 'Codeathon 2026',
+        startTime: new Date().toISOString(),
+        endTime: new Date(Date.now() + 3600000).toISOString(),
+        durationMinutes: 60,
+      });
+    contestBId = cB.body.data.id;
+  });
+
+  it('scopes newly imported/created participants by target contestId', async () => {
+    const createRes = await request(app)
+      .post('/api/v1/participants')
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({
+        name: 'Scoped Alice',
+        email: 'alice.scoped@test.com',
+        rollNumber: 'EMP501',
+        contestId: contestBId,
+      });
+    expect(createRes.status).toBe(201);
+
+    const importCsv = 'name,email,rollNumber,department\nBob Scoped,bob.scoped@test.com,EMP502,CSE\nCara Scoped,cara.scoped@test.com,EMP503,IT';
+    const importRes = await request(app)
+      .post('/api/v1/participants/import')
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({ csv: importCsv, contestId: contestBId });
+    expect(importRes.status).toBe(200);
+
+    const listB = await request(app)
+      .get('/api/v1/participants')
+      .query({ contestId: contestBId })
+      .set('Authorization', `Bearer ${adminToken}`);
+    expect(listB.status).toBe(200);
+    const emailsB = listB.body.data.map((p) => p.email);
+    expect(emailsB).toContain('alice.scoped@test.com');
+    expect(emailsB).toContain('bob.scoped@test.com');
+
+    const listA = await request(app)
+      .get('/api/v1/participants')
+      .query({ contestId: contestAId })
+      .set('Authorization', `Bearer ${adminToken}`);
+    expect(listA.status).toBe(200);
+    const emailsA = listA.body.data.map((p) => p.email);
+    expect(emailsA).not.toContain('alice.scoped@test.com');
+  });
+
+  it('creates MCQ, Fill-in-Blank, and Coding questions in Contest A and assigns copies into Contest B', async () => {
+    const secA = await request(app)
+      .post('/api/v1/sections')
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({ contestId: contestAId, title: 'Pool A', order: 1 });
+    const sectionAId = secA.body.data.id;
+
+    const qMcq = await request(app)
+      .post('/api/v1/questions')
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({
+        contestId: contestAId,
+        sectionId: sectionAId,
+        type: 'mcq',
+        title: 'Stack LIFO',
+        statement: 'Which structure is LIFO?',
+        marks: 5,
+        mcqOptions: [
+          { id: '1', text: 'Stack', isCorrect: true },
+          { id: '2', text: 'Queue', isCorrect: false },
+        ],
+      });
+    expect(qMcq.status).toBe(201);
+
+    const qFill = await request(app)
+      .post('/api/v1/questions')
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({
+        contestId: contestAId,
+        sectionId: sectionAId,
+        type: 'fill_blank',
+        title: 'Trace Print Output',
+        statement: 'Enter exact output:',
+        marks: 10,
+        fillBlankConfig: {
+          acceptedAnswers: ['HELLO'],
+          caseSensitive: false,
+        },
+      });
+    expect(qFill.status).toBe(201);
+
+    // Assign both questions from Contest A into Contest B
+    const assignQRes = await request(app)
+      .post('/api/v1/questions/assign')
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({
+        contestId: contestBId,
+        questionIds: [qMcq.body.data.id, qFill.body.data.id],
+      });
+    expect(assignQRes.status).toBe(201);
+
+    const listB = await request(app)
+      .get(`/api/v1/questions/contest/${contestBId}`)
+      .set('Authorization', `Bearer ${adminToken}`);
+    expect(listB.status).toBe(200);
+    expect(listB.body.data.map((q) => q.title)).toEqual(
+      expect.arrayContaining(['Stack LIFO', 'Trace Print Output'])
+    );
+  });
+
+  it('assigns and unassigns individual candidates on a contest', async () => {
+    const pList = await request(app)
+      .get('/api/v1/participants')
+      .query({ contestId: contestBId })
+      .set('Authorization', `Bearer ${adminToken}`);
+    const pId = pList.body.data[0].id;
+
+    const assignRes = await request(app)
+      .post('/api/v1/assignments/assign')
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({ contestId: contestBId, participantIds: [pId], teamIds: [] });
+    expect(assignRes.status).toBe(201);
+
+    const getRes = await request(app)
+      .get(`/api/v1/assignments/${contestBId}`)
+      .set('Authorization', `Bearer ${adminToken}`);
+    expect(getRes.status).toBe(200);
+    expect(getRes.body.data.some((a) => a.participantId === pId)).toBe(true);
+
+    const unassignRes = await request(app)
+      .post('/api/v1/assignments/unassign')
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({ contestId: contestBId, participantId: pId });
+    expect(unassignRes.status).toBe(200);
+
+    const getAfter = await request(app)
+      .get(`/api/v1/assignments/${contestBId}`)
+      .set('Authorization', `Bearer ${adminToken}`);
+    expect(getAfter.body.data.some((a) => a.participantId === pId)).toBe(false);
+  });
+});
