@@ -4,6 +4,7 @@ import { useParams, useRouter } from 'next/navigation';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { contestApi } from '@/lib/api';
 import { getSocket } from '@/lib/socket';
+import { detectBrowserExtensions, type ExtensionDetectionResult } from '@/lib/extensionDetector';
 import { Spinner } from '@/components/ui/Spinner';
 import { ContestEntrySkeleton } from '@/components/ui/Skeleton';
 import { useNavigation } from '@/components/ui/NavigationLoader';
@@ -24,7 +25,43 @@ import {
   X,
   Mic,
   MicOff,
+  Lock,
 } from 'lucide-react';
+
+const PRE_MEDIAPIPE_WASM_URL =
+  'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@1.4.0/wasm';
+const PRE_FACE_MODEL_URL =
+  'https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task';
+
+type FacePoseStep = 'front' | 'left' | 'right';
+
+function detectPreExamHeadPose(
+  landmarks: Array<{ x: number; y: number; z?: number }>
+): { pose: FacePoseStep | 'up_down'; horizRatio: number } | null {
+  if (!landmarks || landmarks.length < 460) return null;
+  const nose = landmarks[1];
+  const leftCheek = landmarks[234];
+  const rightCheek = landmarks[454];
+  const forehead = landmarks[10];
+  const chin = landmarks[152];
+  const leftEye = landmarks[33];
+  const rightEye = landmarks[263];
+  if (!nose || !leftCheek || !rightCheek || !forehead || !chin) return null;
+
+  const faceWidth = Math.max(0.05, Math.abs(rightCheek.x - leftCheek.x));
+  const midX = (leftCheek.x + rightCheek.x) / 2;
+  const horizRatio = (nose.x - midX) / faceWidth;
+
+  const faceHeight = Math.max(0.05, Math.abs(chin.y - forehead.y));
+  const eyeCenterY = leftEye && rightEye ? (leftEye.y + rightEye.y) / 2 : (forehead.y + chin.y) * 0.42;
+  const expectedNoseY = eyeCenterY + faceHeight * 0.22;
+  const vertRatio = (nose.y - expectedNoseY) / faceHeight;
+
+  if (horizRatio >= 0.09) return { pose: 'left', horizRatio };
+  if (horizRatio <= -0.09) return { pose: 'right', horizRatio };
+  if (vertRatio < -0.18 || vertRatio > 0.2) return { pose: 'up_down', horizRatio };
+  return { pose: 'front', horizRatio };
+}
 
 function formatDuration(minutes: number) {
   const h = Math.floor(minutes / 60);
@@ -49,19 +86,44 @@ export default function ContestEntryPage() {
   const [currentNow, setCurrentNow] = useState<number>(Date.now());
   const [preStartStep, setPreStartStep] = useState<'none' | 'rules' | 'camera'>('none');
   const [rulesAccepted, setRulesAccepted] = useState(false);
-  const [capturedFace, setCapturedFace] = useState<string | null>(null);
+  const [privacyAccepted, setPrivacyAccepted] = useState(false);
+  const [showPrivacyModal, setShowPrivacyModal] = useState(false);
+  const [capturedPoses, setCapturedPoses] = useState<{
+    front: string | null;
+    left: string | null;
+    right: string | null;
+  }>({ front: null, left: null, right: null });
+  const [poseAiReady, setPoseAiReady] = useState(false);
+  const [poseAiUnavailable, setPoseAiUnavailable] = useState(false);
+  const [poseHint, setPoseHint] = useState<string>('Initializing face verification...');
+  const [poseMatched, setPoseMatched] = useState(false);
   const [cameraError, setCameraError] = useState<string | null>(null);
   const [cameraReady, setCameraReady] = useState(false);
   const [micReady, setMicReady] = useState(false);
   const [ambientNoiseAvg, setAmbientNoiseAvg] = useState<number | null>(null);
+  const [extensionCheck, setExtensionCheck] = useState<ExtensionDetectionResult>({ detected: false, reasons: [] });
 
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const streamRef = useRef<MediaStream | null>(null);
   const noiseAudioCtxRef = useRef<AudioContext | null>(null);
   const noiseTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const noiseSamplesRef = useRef<number[]>([]);
+  const faceDetectorRef = useRef<any>(null);
+  const poseCheckTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  const poseMatchStreakRef = useRef(0);
+  const autoStartedRef = useRef(false);
 
   const stopCameraStream = useCallback(() => {
+    if (poseCheckTimerRef.current) {
+      clearInterval(poseCheckTimerRef.current);
+      poseCheckTimerRef.current = null;
+    }
+    if (faceDetectorRef.current) {
+      try {
+        faceDetectorRef.current.close?.();
+      } catch {}
+      faceDetectorRef.current = null;
+    }
     if (noiseTimerRef.current) {
       clearInterval(noiseTimerRef.current);
       noiseTimerRef.current = null;
@@ -78,6 +140,9 @@ export default function ContestEntryPage() {
       videoRef.current.srcObject = null;
     }
     setCameraReady(false);
+    setPoseAiReady(false);
+    setPoseMatched(false);
+    poseMatchStreakRef.current = 0;
   }, []);
 
   const { data: contestData, isLoading } = useQuery({
@@ -91,6 +156,24 @@ export default function ContestEntryPage() {
       (contestData as any)?.proctorConfig?.enableWebcam !== false &&
       (contestData as any)?.proctorConfig?.enableAudioMonitor !== false
   );
+  const requiresProctorCheck = Boolean((contestData as any)?.proctorConfig?.enabled);
+
+  const runExtensionCheck = useCallback(() => {
+    if (!requiresProctorCheck) {
+      setExtensionCheck({ detected: false, reasons: [] });
+      return { detected: false, reasons: [] };
+    }
+    const res = detectBrowserExtensions();
+    setExtensionCheck(res);
+    return res;
+  }, [requiresProctorCheck]);
+
+  useEffect(() => {
+    if (!requiresProctorCheck) return;
+    runExtensionCheck();
+    const timer = setInterval(runExtensionCheck, 2000);
+    return () => clearInterval(timer);
+  }, [requiresProctorCheck, runExtensionCheck]);
 
   const startCameraStream = useCallback(async () => {
     setCameraError(null);
@@ -198,10 +281,60 @@ export default function ContestEntryPage() {
     }
   }, [requiresAudioVerify, stopCameraStream]);
 
+  const allPosesCaptured = Boolean(capturedPoses.front && capturedPoses.left && capturedPoses.right);
+  const activePoseStep: FacePoseStep | 'done' = !capturedPoses.front
+    ? 'front'
+    : !capturedPoses.left
+      ? 'left'
+      : !capturedPoses.right
+        ? 'right'
+        : 'done';
+
+  const captureCurrentPoseFrame = useCallback(
+    (step: FacePoseStep) => {
+      const video = videoRef.current;
+      if (!video || !video.videoWidth || !video.videoHeight) return;
+      const maxW = 400;
+      const scale = Math.min(1, maxW / video.videoWidth);
+      const w = Math.round(video.videoWidth * scale);
+      const h = Math.round(video.videoHeight * scale);
+      const canvas = document.createElement('canvas');
+      canvas.width = w;
+      canvas.height = h;
+      const ctx = canvas.getContext('2d');
+      if (!ctx) return;
+      ctx.drawImage(video, 0, 0, w, h);
+      const dataUrl = canvas.toDataURL('image/jpeg', 0.8);
+
+      if (noiseSamplesRef.current.length > 0) {
+        const mean = Math.round(
+          noiseSamplesRef.current.reduce((a, b) => a + b, 0) / noiseSamplesRef.current.length
+        );
+        setAmbientNoiseAvg(mean);
+        try {
+          const payload = JSON.stringify({ avg: mean, mode: 'rms_v2', updatedAt: Date.now() });
+          sessionStorage.setItem(`hackpro_ambient_noise_${id}`, payload);
+          localStorage.setItem(`hackpro_ambient_noise_${id}`, payload);
+        } catch {}
+      }
+
+      poseMatchStreakRef.current = 0;
+      setPoseMatched(false);
+      setCapturedPoses((prev) => {
+        const next = { ...prev, [step]: dataUrl };
+        if (next.front && next.left && next.right) {
+          stopCameraStream();
+        }
+        return next;
+      });
+    },
+    [id, stopCameraStream]
+  );
+
   useEffect(() => {
-    if (preStartStep === 'camera' && !capturedFace) {
+    if (preStartStep === 'camera' && !allPosesCaptured) {
       startCameraStream();
-    } else if (preStartStep !== 'camera') {
+    } else if (preStartStep !== 'camera' || allPosesCaptured) {
       stopCameraStream();
     }
     return () => {
@@ -209,40 +342,132 @@ export default function ContestEntryPage() {
         stopCameraStream();
       }
     };
-  }, [preStartStep, capturedFace, startCameraStream, stopCameraStream]);
+  }, [preStartStep, allPosesCaptured, startCameraStream, stopCameraStream]);
 
   useEffect(() => {
     return () => stopCameraStream();
   }, [stopCameraStream]);
 
-  const handleCaptureFacePhoto = () => {
-    const video = videoRef.current;
-    if (!video || !video.videoWidth || !video.videoHeight) return;
-    const maxW = 400;
-    const scale = Math.min(1, maxW / video.videoWidth);
-    const w = Math.round(video.videoWidth * scale);
-    const h = Math.round(video.videoHeight * scale);
-    const canvas = document.createElement('canvas');
-    canvas.width = w;
-    canvas.height = h;
-    const ctx = canvas.getContext('2d');
-    if (!ctx) return;
-    ctx.drawImage(video, 0, 0, w, h);
-    const dataUrl = canvas.toDataURL('image/jpeg', 0.8);
-    if (noiseSamplesRef.current.length > 0) {
-      const mean = Math.round(
-        noiseSamplesRef.current.reduce((a, b) => a + b, 0) / noiseSamplesRef.current.length
-      );
-      setAmbientNoiseAvg(mean);
-      try {
-        const payload = JSON.stringify({ avg: mean, mode: 'rms_v2', updatedAt: Date.now() });
-        sessionStorage.setItem(`hackpro_ambient_noise_${id}`, payload);
-        localStorage.setItem(`hackpro_ambient_noise_${id}`, payload);
-      } catch {}
-    }
-    setCapturedFace(dataUrl);
-    stopCameraStream();
-  };
+  // Real-time 3-Pose AI Face Verification (Front -> Left -> Right)
+  useEffect(() => {
+    if (preStartStep !== 'camera' || !cameraReady || allPosesCaptured) return;
+
+    let cancelled = false;
+    setPoseAiUnavailable(false);
+    setPoseHint('Loading AI face verification...');
+
+    const runVerification = async () => {
+      let detector = faceDetectorRef.current;
+      if (!detector) {
+        try {
+          const vision = await import('@mediapipe/tasks-vision');
+          if (cancelled) return;
+          const fileset = await vision.FilesetResolver.forVisionTasks(PRE_MEDIAPIPE_WASM_URL);
+          if (cancelled) return;
+          detector = await vision.FaceLandmarker.createFromOptions(fileset, {
+            baseOptions: { modelAssetPath: PRE_FACE_MODEL_URL, delegate: 'GPU' },
+            runningMode: 'IMAGE',
+            numFaces: 2,
+            minFaceDetectionConfidence: 0.5,
+            minFacePresenceConfidence: 0.5,
+          }).catch(() =>
+            vision.FaceLandmarker.createFromOptions(fileset, {
+              baseOptions: { modelAssetPath: PRE_FACE_MODEL_URL, delegate: 'CPU' },
+              runningMode: 'IMAGE',
+              numFaces: 2,
+              minFaceDetectionConfidence: 0.5,
+            })
+          );
+          if (cancelled) {
+            detector?.close?.();
+            return;
+          }
+          faceDetectorRef.current = detector;
+          setPoseAiReady(true);
+        } catch {
+          if (!cancelled) {
+            setPoseAiUnavailable(true);
+            setPoseMatched(true);
+            setPoseHint('AI model unavailable on this network — capture Front, Left & Right manually.');
+          }
+          return;
+        }
+      } else {
+        setPoseAiReady(true);
+      }
+
+      const workCanvas = document.createElement('canvas');
+      workCanvas.width = 320;
+      workCanvas.height = 240;
+
+      poseCheckTimerRef.current = setInterval(() => {
+        if (cancelled || activePoseStep === 'done') return;
+        const video = videoRef.current;
+        if (!video || video.readyState < 2 || !video.videoWidth || !video.videoHeight) return;
+        const ctx = workCanvas.getContext('2d');
+        if (!ctx) return;
+        ctx.drawImage(video, 0, 0, 320, 240);
+
+        try {
+          const res = detector.detect(workCanvas);
+          const count = res?.faceLandmarks?.length || 0;
+          if (count === 0) {
+            poseMatchStreakRef.current = 0;
+            setPoseMatched(false);
+            setPoseHint('No face detected. Center your face inside the oval.');
+            return;
+          }
+          if (count > 1) {
+            poseMatchStreakRef.current = 0;
+            setPoseMatched(false);
+            setPoseHint('Multiple faces detected! Only the candidate should be in frame.');
+            return;
+          }
+
+          const detected = detectPreExamHeadPose(res.faceLandmarks[0]);
+          if (!detected) return;
+
+          if (detected.pose === activePoseStep) {
+            poseMatchStreakRef.current += 1;
+            setPoseMatched(true);
+            const poseLabel =
+              activePoseStep === 'front'
+                ? 'Front face verified! Holding...'
+                : activePoseStep === 'left'
+                  ? 'Left pose verified! Holding...'
+                  : 'Right pose verified! Holding...';
+            setPoseHint(poseLabel);
+
+            if (poseMatchStreakRef.current >= 2) {
+              poseMatchStreakRef.current = 0;
+              captureCurrentPoseFrame(activePoseStep);
+            }
+          } else {
+            poseMatchStreakRef.current = 0;
+            setPoseMatched(false);
+            if (activePoseStep === 'front') {
+              setPoseHint('Look STRAIGHT into the camera.');
+            } else if (activePoseStep === 'left') {
+              setPoseHint('Slowly turn your head to your LEFT.');
+            } else {
+              setPoseHint('Slowly turn your head to your RIGHT.');
+            }
+          }
+        } catch {
+          // Ignore single frame errors
+        }
+      }, 350);
+    };
+
+    runVerification();
+    return () => {
+      cancelled = true;
+      if (poseCheckTimerRef.current) {
+        clearInterval(poseCheckTimerRef.current);
+        poseCheckTimerRef.current = null;
+      }
+    };
+  }, [preStartStep, cameraReady, allPosesCaptured, activePoseStep, captureCurrentPoseFrame]);
 
   // 1-second live ticker for dynamic wall-clock updates
   useEffect(() => {
@@ -300,15 +525,26 @@ export default function ContestEntryPage() {
 
   const startMutation = useMutation({
     mutationFn: async () => {
-      if (requiresFaceCapture && (!capturedFace || (requiresAudioVerify && !micReady))) {
-        throw new Error('Both Camera and Microphone must be turned ON with face captured before starting.');
+      if (requiresProctorCheck) {
+        const extRes = runExtensionCheck();
+        if (extRes.detected) {
+          throw new Error('Active Chrome/Edge browser extensions detected. Disable all extensions (or use Incognito/InPrivate) and refresh to start.');
+        }
+      }
+      if (requiresFaceCapture && (!capturedPoses.front || !capturedPoses.left || !capturedPoses.right || (requiresAudioVerify && !micReady))) {
+        throw new Error('Front, Left & Right face verification and Microphone access are required before starting.');
       }
       stopCameraStream();
       startNavigation('Initializing assessment environment...');
       return contestApi.startAttempt(id, {
         rulesAccepted,
-        baselineFaceDataUrl: capturedFace || undefined,
-        mediaVerified: requiresFaceCapture ? Boolean(capturedFace && (!requiresAudioVerify || micReady)) : true,
+        privacyAccepted: contestData?.proctorConfig?.enabled ? privacyAccepted : true,
+        baselineFaceDataUrl: capturedPoses.front || undefined,
+        baselineFaceLeftDataUrl: capturedPoses.left || undefined,
+        baselineFaceRightDataUrl: capturedPoses.right || undefined,
+        mediaVerified: requiresFaceCapture
+          ? Boolean(capturedPoses.front && capturedPoses.left && capturedPoses.right && (!requiresAudioVerify || micReady))
+          : true,
       });
     },
     onSuccess: () => {
@@ -317,6 +553,23 @@ export default function ContestEntryPage() {
       router.push(`/contest/${id}/attempt`);
     },
   });
+
+  // Automatically proceed to the assessment page once Front, Left & Right faces are verified
+  useEffect(() => {
+    if (
+      preStartStep === 'camera' &&
+      allPosesCaptured &&
+      (!requiresAudioVerify || micReady) &&
+      !autoStartedRef.current &&
+      !startMutation.isPending
+    ) {
+      autoStartedRef.current = true;
+      const t = setTimeout(() => {
+        startMutation.mutate();
+      }, 650);
+      return () => clearTimeout(t);
+    }
+  }, [preStartStep, allPosesCaptured, requiresAudioVerify, micReady, startMutation]);
 
   if (isLoading || !contestData) {
     return <ContestEntrySkeleton />;
@@ -572,19 +825,69 @@ export default function ContestEntryPage() {
         {/* Action Button */}
         <div className="flex flex-col items-center justify-center pt-2">
           {isLive ? (
-            <Button
-              size="lg"
-              onClick={() => {
-                setRulesAccepted(false);
-                setCapturedFace(null);
-                setCameraError(null);
-                setPreStartStep('rules');
-              }}
-              className="px-10 py-3.5 text-sm font-semibold rounded-2xl shadow-md hover:shadow-xl hover:shadow-[#3760F8]/25"
-              leftIcon={<Play className="w-4 h-4 fill-white" />}
-            >
-              Start Assessment Now
-            </Button>
+            contest?.proctorConfig?.enabled && extensionCheck.detected ? (
+              <div className="w-full bg-rose-50 border-2 border-rose-300 rounded-3xl p-6 shadow-xs space-y-3 text-left">
+                <div className="flex items-start gap-3">
+                  <div className="w-10 h-10 rounded-2xl bg-rose-100 text-rose-600 flex items-center justify-center shrink-0">
+                    <ShieldAlert className="w-5 h-5" />
+                  </div>
+                  <div className="min-w-0 flex-1">
+                    <h4 className="text-sm font-extrabold text-rose-900">
+                      Browser Extension Detected — Cannot Start Assessment
+                    </h4>
+                    <p className="text-xs text-rose-800 mt-1 leading-relaxed">
+                      Active Chrome/Edge extensions or page-script tampering were detected. Extensions must be turned OFF before starting a proctored exam.
+                    </p>
+                  </div>
+                </div>
+                {extensionCheck.reasons.length > 0 && (
+                  <ul className="bg-white/90 border border-rose-200 rounded-xl p-3 space-y-1 text-[11px] font-semibold text-rose-800">
+                    {extensionCheck.reasons.map((r, idx) => (
+                      <li key={idx}>&bull; {r}</li>
+                    ))}
+                  </ul>
+                )}
+                <div className="bg-white/80 border border-rose-200/80 rounded-xl p-3 text-[11px] text-slate-700 space-y-1 leading-relaxed">
+                  <p className="font-bold text-slate-900">How to fix in 10 seconds:</p>
+                  <p>1. Open <strong>chrome://extensions</strong> (or <strong>edge://extensions</strong>) and switch OFF all extensions, then click <strong>Reload Page</strong>.</p>
+                  <p>2. Or press <strong>Ctrl + Shift + N</strong> to open an <strong>Incognito / InPrivate</strong> window (with extensions disabled) and log in there.</p>
+                </div>
+                <div className="flex flex-wrap items-center gap-2.5 pt-1">
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    onClick={() => runExtensionCheck()}
+                    leftIcon={<RotateCcw className="w-3.5 h-3.5" />}
+                  >
+                    Re-Scan Browser
+                  </Button>
+                  <Button
+                    size="sm"
+                    onClick={() => window.location.reload()}
+                  >
+                    Reload Page
+                  </Button>
+                </div>
+              </div>
+            ) : (
+              <Button
+                size="lg"
+                onClick={() => {
+                  const extRes = runExtensionCheck();
+                  if (extRes.detected) return;
+                  setRulesAccepted(false);
+                  setPrivacyAccepted(false);
+                  setCapturedPoses({ front: null, left: null, right: null });
+                  autoStartedRef.current = false;
+                  setCameraError(null);
+                  setPreStartStep('rules');
+                }}
+                className="px-10 py-3.5 text-sm font-semibold rounded-2xl shadow-md hover:shadow-xl hover:shadow-[#3760F8]/25"
+                leftIcon={<Play className="w-4 h-4 fill-white" />}
+              >
+                Start Assessment Now
+              </Button>
+            )
           ) : isUpcoming ? (
             <div className="text-center bg-white border border-slate-200/90 rounded-3xl p-6 sm:p-8 shadow-xs max-w-md w-full space-y-3">
               <div className="w-10 h-10 rounded-2xl bg-amber-50 border border-amber-200 flex items-center justify-center mx-auto text-amber-600">
@@ -658,7 +961,7 @@ export default function ContestEntryPage() {
                       : 'Step 2 of 2 • Identity & Face Verification'}
                   </span>
                   <h3 className="text-sm font-extrabold text-slate-900">
-                    {preStartStep === 'rules' ? 'Rules & Regulations' : 'Capture Candidate Face Photo'}
+                    {preStartStep === 'rules' ? 'Rules, Proctoring & Privacy Consent' : '3-Pose Face Verification (Front • Left • Right)'}
                   </h3>
                 </div>
               </div>
@@ -742,22 +1045,84 @@ export default function ContestEntryPage() {
                       I have read and agree to abide by all Assessment Rules, Proctoring Policies, and Code of Conduct.
                     </span>
                   </label>
+
+                  {contest.proctorConfig?.enabled && (
+                    <div className="rounded-2xl border border-blue-200/80 bg-blue-50/40 p-3.5 space-y-2.5">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="inline-flex items-center gap-1.5 text-xs font-bold text-slate-900">
+                          <Lock className="w-3.5 h-3.5 text-[#3760F8]" />
+                          Proctoring &amp; Privacy Notice
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => setShowPrivacyModal(true)}
+                          className="text-[11px] font-bold text-[#3760F8] hover:underline cursor-pointer"
+                        >
+                          View Full Privacy Policy
+                        </button>
+                      </div>
+                      <p className="text-[11px] text-slate-600 leading-relaxed">
+                        {requiresFaceCapture
+                          ? 'This assessment captures Front, Left & Right face verification photos, webcam integrity snapshots/clips on flagged events, and room noise levels solely for exam invigilation by authorized administrators.'
+                          : 'This assessment monitors browser focus, tab switches, fullscreen exit, and clipboard actions solely for exam integrity verification.'}
+                      </p>
+                      <label className="flex items-start gap-2.5 cursor-pointer pt-0.5">
+                        <input
+                          type="checkbox"
+                          checked={privacyAccepted}
+                          onChange={(e) => setPrivacyAccepted(e.target.checked)}
+                          className="w-4 h-4 mt-0.5 accent-[#3760F8] rounded cursor-pointer shrink-0"
+                        />
+                        <span className="text-xs font-semibold text-slate-800">
+                          I consent to the collection and processing of proctoring media &amp; telemetry under the Privacy Policy.
+                        </span>
+                      </label>
+                    </div>
+                  )}
                 </>
               ) : (
                 <>
                   <p className="text-xs text-slate-600 leading-relaxed">
-                    Look straight into your camera with good lighting and capture a clear photo of your face. Both <strong>Camera</strong> and <strong>Microphone</strong> must remain ON to start and complete this assessment.
+                    Verify 3 live angles (<strong>Front</strong> &rarr; <strong>Left</strong> &rarr; <strong>Right</strong>). Once all 3 poses are verified with Microphone ON, your assessment starts automatically.
                   </p>
+
+                  {/* 3-Step Pose Progress Pills */}
+                  <div className="grid grid-cols-3 gap-2 text-[11px] font-bold">
+                    {(
+                      [
+                        { key: 'front', label: '1. Front' },
+                        { key: 'left', label: '2. Left Turn' },
+                        { key: 'right', label: '3. Right Turn' },
+                      ] as const
+                    ).map((step) => {
+                      const done = Boolean(capturedPoses[step.key]);
+                      const active = activePoseStep === step.key;
+                      return (
+                        <div
+                          key={step.key}
+                          className={`px-2.5 py-2 rounded-xl border text-center transition-colors ${
+                            done
+                              ? 'bg-emerald-50 border-emerald-300 text-emerald-800'
+                              : active
+                                ? 'bg-[#EEF2FF] border-[#3760F8] text-[#3760F8]'
+                                : 'bg-slate-50 border-slate-200 text-slate-400'
+                          }`}
+                        >
+                          {done ? `✓ ${step.label}` : step.label}
+                        </div>
+                      );
+                    })}
+                  </div>
 
                   {/* Live Camera & Microphone Hardware Requirement Indicators */}
                   <div className="grid grid-cols-2 gap-2.5">
                     <div className={`px-3 py-2 rounded-xl border text-xs font-bold flex items-center gap-2 ${
-                      cameraReady || capturedFace
+                      cameraReady || allPosesCaptured
                         ? 'bg-emerald-50 border-emerald-200 text-emerald-800'
                         : 'bg-rose-50 border-rose-200 text-rose-700'
                     }`}>
                       <Camera className="w-4 h-4 shrink-0" />
-                      <span>{cameraReady || capturedFace ? 'Camera: ON' : 'Camera: Required'}</span>
+                      <span>{cameraReady || allPosesCaptured ? 'Camera: ON' : 'Camera: Required'}</span>
                     </div>
                     <div className={`px-3 py-2 rounded-xl border text-xs font-bold flex items-center gap-2 ${
                       !requiresAudioVerify || micReady
@@ -790,21 +1155,33 @@ export default function ContestEntryPage() {
                         Retry Camera &amp; Mic Access
                       </Button>
                     </div>
-                  ) : capturedFace ? (
+                  ) : allPosesCaptured ? (
                     <div className="space-y-3 text-center">
-                      <div className="relative rounded-2xl overflow-hidden border-2 border-emerald-400 bg-slate-900 max-w-sm mx-auto aspect-video flex items-center justify-center">
-                        <img src={capturedFace} alt="Captured candidate face" className="w-full h-full object-cover" />
-                        <span className="absolute bottom-2 right-2 bg-emerald-600 text-white text-[10px] font-bold px-2.5 py-0.5 rounded-full shadow-xs">
-                          Face Captured
-                        </span>
+                      <div className="grid grid-cols-3 gap-2.5">
+                        {(['front', 'left', 'right'] as const).map((poseKey) => (
+                          <div key={poseKey} className="relative rounded-xl overflow-hidden border-2 border-emerald-400 bg-slate-900 aspect-video">
+                            <img src={capturedPoses[poseKey]!} alt={`${poseKey} pose`} className="w-full h-full object-cover" />
+                            <span className="absolute bottom-1.5 right-1.5 bg-emerald-600 text-white text-[9px] font-bold px-2 py-0.5 rounded-full uppercase">
+                              {poseKey} ✓
+                            </span>
+                          </div>
+                        ))}
                       </div>
+                      <p className="text-xs font-bold text-emerald-700">
+                        {startMutation.isPending
+                          ? 'Face verified! Launching your assessment...'
+                          : 'All 3 poses verified! Proceeding to assessment...'}
+                      </p>
                       <Button
                         size="sm"
                         variant="outline"
-                        onClick={() => setCapturedFace(null)}
+                        onClick={() => {
+                          autoStartedRef.current = false;
+                          setCapturedPoses({ front: null, left: null, right: null });
+                        }}
                         leftIcon={<RotateCcw className="w-3.5 h-3.5" />}
                       >
-                        Retake Photo
+                        Retake All 3 Poses
                       </Button>
                     </div>
                   ) : (
@@ -817,18 +1194,30 @@ export default function ContestEntryPage() {
                           muted
                           className="w-full h-full object-cover scale-x-[-1]"
                         />
-                        {/* Subtle face guide oval */}
                         <div className="pointer-events-none absolute inset-0 flex items-center justify-center">
-                          <div className="w-32 h-40 rounded-full border-2 border-dashed border-white/75 shadow-[0_0_0_9999px_rgba(15,23,42,0.28)]" />
+                          <div
+                            className={`w-32 h-40 rounded-full border-2 border-dashed shadow-[0_0_0_9999px_rgba(15,23,42,0.28)] transition-colors ${
+                              poseMatched ? 'border-emerald-400' : 'border-white/75'
+                            }`}
+                          />
+                        </div>
+                        <div className="absolute bottom-2 inset-x-2 px-2.5 py-1 rounded-lg bg-slate-950/80 text-white text-[11px] font-bold">
+                          {poseHint}
                         </div>
                       </div>
                       <Button
                         size="md"
-                        onClick={handleCaptureFacePhoto}
-                        disabled={!cameraReady || (requiresAudioVerify && !micReady)}
+                        onClick={() => activePoseStep !== 'done' && captureCurrentPoseFrame(activePoseStep)}
+                        disabled={!cameraReady || (requiresAudioVerify && !micReady) || (poseAiReady && !poseMatched && !poseAiUnavailable)}
                         leftIcon={<Camera className="w-4 h-4" />}
                       >
-                        {cameraReady && (!requiresAudioVerify || micReady) ? 'Capture Face Photo' : 'Allow Camera & Mic First...'}
+                        {!cameraReady || (requiresAudioVerify && !micReady)
+                          ? 'Allow Camera & Mic First...'
+                          : activePoseStep === 'front'
+                            ? 'Capture Front Pose'
+                            : activePoseStep === 'left'
+                              ? 'Capture Left Pose'
+                              : 'Capture Right Pose'}
                       </Button>
                     </div>
                   )}
@@ -861,15 +1250,19 @@ export default function ContestEntryPage() {
                   {requiresFaceCapture ? (
                     <Button
                       size="sm"
-                      disabled={!rulesAccepted}
-                      onClick={() => setPreStartStep('camera')}
+                      disabled={!rulesAccepted || (Boolean(contest.proctorConfig?.enabled) && !privacyAccepted)}
+                      onClick={() => {
+                        autoStartedRef.current = false;
+                        setCapturedPoses({ front: null, left: null, right: null });
+                        setPreStartStep('camera');
+                      }}
                     >
-                      Proceed to Face Capture &rarr;
+                      Proceed to 3-Pose Face Capture &rarr;
                     </Button>
                   ) : (
                     <Button
                       size="sm"
-                      disabled={!rulesAccepted || startMutation.isPending}
+                      disabled={!rulesAccepted || (Boolean(contest.proctorConfig?.enabled) && !privacyAccepted) || startMutation.isPending}
                       loading={startMutation.isPending}
                       onClick={() => startMutation.mutate()}
                       leftIcon={<Play className="w-3.5 h-3.5 fill-white" />}
@@ -892,7 +1285,7 @@ export default function ContestEntryPage() {
                   </Button>
                   <Button
                     size="sm"
-                    disabled={!capturedFace || (requiresAudioVerify && !micReady) || startMutation.isPending}
+                    disabled={!allPosesCaptured || (requiresAudioVerify && !micReady) || startMutation.isPending}
                     loading={startMutation.isPending}
                     onClick={() => startMutation.mutate()}
                     leftIcon={<Play className="w-3.5 h-3.5 fill-white" />}
@@ -901,6 +1294,64 @@ export default function ContestEntryPage() {
                   </Button>
                 </>
               )}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Privacy Policy Details Modal */}
+      {showPrivacyModal && (
+        <div className="fixed inset-0 z-[60] bg-slate-900/80 backdrop-blur-sm flex items-center justify-center p-4">
+          <div className="bg-white rounded-3xl border border-slate-200 max-w-lg w-full shadow-2xl overflow-hidden flex flex-col max-h-[85vh]">
+            <div className="px-6 py-4 border-b border-slate-100 bg-slate-50 flex items-center justify-between">
+              <div className="flex items-center gap-2">
+                <Lock className="w-4 h-4 text-[#3760F8]" />
+                <h3 className="text-sm font-extrabold text-slate-900">Assessment Proctoring &amp; Privacy Policy</h3>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowPrivacyModal(false)}
+                className="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-200/60"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <div className="p-6 overflow-y-auto space-y-3 text-xs text-slate-700 leading-relaxed">
+              <div>
+                <h4 className="font-bold text-slate-900">1. Information Collected During Proctored Exams</h4>
+                <p className="mt-1">
+                  When AI proctoring is enabled, HACKPRO captures pre-exam identity photos (Front, Left, and Right face poses), periodic verification snapshots, short audio/video clips triggered by anomaly detection, ambient microphone volume levels, and browser integrity events (tab switches, window focus changes, side-panel detection, and restricted shortcuts).
+                </p>
+              </div>
+              <div>
+                <h4 className="font-bold text-slate-900">2. Purpose of Processing</h4>
+                <p className="mt-1">
+                  All media and telemetry are processed exclusively to verify candidate identity, prevent unauthorized assistance, and provide audit evidence to authorized contest administrators and evaluators.
+                </p>
+              </div>
+              <div>
+                <h4 className="font-bold text-slate-900">3. Storage, Security &amp; Access</h4>
+                <p className="mt-1">
+                  Captured images and clips are stored in private encrypted object storage accessible only via time-limited signed links inside the Admin Console. Your biometric/webcam media is never sold, shared with third-party advertisers, or used for commercial profiling.
+                </p>
+              </div>
+              <div>
+                <h4 className="font-bold text-slate-900">4. Deletion &amp; Retention</h4>
+                <p className="mt-1">
+                  Administrators may permanently delete candidate proctoring reports and associated media at any time, or retain records strictly for the institutional assessment evaluation period.
+                </p>
+              </div>
+            </div>
+            <div className="px-6 py-3.5 border-t border-slate-100 bg-slate-50 flex justify-end gap-2">
+              <Button
+                size="sm"
+                onClick={() => {
+                  setPrivacyAccepted(true);
+                  setShowPrivacyModal(false);
+                }}
+              >
+                Accept &amp; Close
+              </Button>
             </div>
           </div>
         </div>

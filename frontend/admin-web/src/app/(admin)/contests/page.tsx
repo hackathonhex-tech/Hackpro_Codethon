@@ -67,6 +67,8 @@ interface Contest {
     detectMultipleLogin?: boolean;
     recordVideoClips?: boolean;
     maxViolations?: number;
+    violationAction?: 'warn' | 'flag' | 'auto_submit';
+    autoSubmitOnLimit?: boolean;
   };
   leaderboardConfig?: {
     enabled?: boolean;
@@ -132,6 +134,7 @@ const getDefaultForm = () => {
     detectMultipleLogin: true,
     recordVideoClips: true,
     maxViolations: 5,
+    autoSubmitOnLimit: true,
     leaderboardEnabled: true,
     leaderboardAnonymous: false,
     leaderboardTopN: 50,
@@ -603,15 +606,26 @@ function ContestFormInputs({
               </div>
             </div>
 
-            <div className="pt-1 max-w-xs">
-              <Input
-                label="Max Violation Limit Before Flag"
-                type="number"
-                min="1"
-                max="50"
-                value={String(form.maxViolations)}
-                onChange={(e) => setForm((f) => ({ ...f, maxViolations: Number(e.target.value) }))}
-              />
+            <div className="pt-1 flex flex-col sm:flex-row sm:items-end gap-4">
+              <div className="w-full sm:max-w-xs">
+                <Input
+                  label="Max Violation Limit Before Auto-Submit"
+                  type="number"
+                  min="1"
+                  max="50"
+                  value={String(form.maxViolations)}
+                  onChange={(e) => setForm((f) => ({ ...f, maxViolations: Number(e.target.value) }))}
+                />
+              </div>
+              <label className="flex items-center gap-2 cursor-pointer pb-2 text-xs font-semibold text-slate-800">
+                <input
+                  type="checkbox"
+                  className="w-4 h-4 accent-[#3760F8] rounded cursor-pointer"
+                  checked={form.autoSubmitOnLimit !== false}
+                  onChange={(e) => setForm((f) => ({ ...f, autoSubmitOnLimit: e.target.checked }))}
+                />
+                <span>Auto-Submit Exam When Limit Reached</span>
+              </label>
             </div>
           </div>
         )}
@@ -773,7 +787,8 @@ export default function ContestsPage() {
           detectMultipleLogin: form.detectMultipleLogin,
           recordVideoClips: form.enableWebcam && form.recordVideoClips,
           maxViolations: Number(form.maxViolations) || 5,
-          violationAction: 'warn',
+          violationAction: form.autoSubmitOnLimit === false ? 'warn' : 'auto_submit',
+          autoSubmitOnLimit: form.autoSubmitOnLimit !== false,
         },
         leaderboardConfig: {
           enabled: form.leaderboardEnabled,
@@ -845,7 +860,8 @@ export default function ContestsPage() {
           detectMultipleLogin: form.detectMultipleLogin,
           recordVideoClips: form.enableWebcam && form.recordVideoClips,
           maxViolations: Number(form.maxViolations) || 5,
-          violationAction: 'warn',
+          violationAction: form.autoSubmitOnLimit === false ? 'warn' : 'auto_submit',
+          autoSubmitOnLimit: form.autoSubmitOnLimit !== false,
         },
         leaderboardConfig: {
           enabled: form.leaderboardEnabled,
@@ -939,6 +955,10 @@ export default function ContestsPage() {
       detectMultipleLogin: c.proctorConfig?.detectMultipleLogin ?? true,
       recordVideoClips: c.proctorConfig?.recordVideoClips ?? true,
       maxViolations: c.proctorConfig?.maxViolations ?? 5,
+      autoSubmitOnLimit:
+        c.proctorConfig?.autoSubmitOnLimit !== undefined
+          ? Boolean(c.proctorConfig.autoSubmitOnLimit)
+          : true,
       leaderboardEnabled: c.leaderboardConfig?.enabled ?? true,
       leaderboardAnonymous: c.leaderboardConfig?.displayMode === 'anonymous',
       leaderboardTopN: c.leaderboardConfig?.topN ?? 50,

@@ -7,6 +7,7 @@ import { contestApi, proctorApi, authApi, resolveMediaUrl } from '@/lib/api';
 import { getExamSessionId } from '@/lib/apiClient';
 import { useProctorMonitor } from '@/lib/useProctorMonitor';
 import { getSocket } from '@/lib/socket';
+import { detectBrowserExtensions } from '@/lib/extensionDetector';
 import { isClientRunnable, runCodeInBrowser } from '@/lib/clientRunner';
 import { useAuthStore } from '@/store/authStore';
 import { Button } from '@/components/ui/Button';
@@ -104,15 +105,20 @@ interface Section {
 
 interface ProctorConfig {
   enabled?: boolean;
+  detectTabSwitch?: boolean;
   blockTabSwitch?: boolean;
+  detectWindowBlur?: boolean;
   blockCopyPaste?: boolean;
   enforceFullscreen?: boolean;
   blockRightClick?: boolean;
+  blockPrintScreen?: boolean;
   enableWebcam?: boolean;
   enableAudioMonitor?: boolean;
   detectMultipleLogin?: boolean;
   recordVideoClips?: boolean;
   maxViolations?: number;
+  violationAction?: 'warn' | 'flag' | 'auto_submit';
+  autoSubmitOnLimit?: boolean;
 }
 
 interface AttemptState {
@@ -265,8 +271,18 @@ export default function AttemptPage() {
   const [sessionConflictWarning, setSessionConflictWarning] = useState<string | null>(null);
   const [pipMinimized, setPipMinimized] = useState(false);
   const [screenshotShield, setScreenshotShield] = useState(false);
+  const [focusBlurShield, setFocusBlurShield] = useState<string | null>(null);
+  const [extensionBlockReasons, setExtensionBlockReasons] = useState<string[] | null>(null);
   const [shortcutNotice, setShortcutNotice] = useState<string | null>(null);
   const shortcutTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const lastFocusViolationAtRef = useRef<number>(0);
+  const lastSidePanelAtRef = useRef<number>(0);
+  const lastPasteBlockAtRef = useRef<number>(0);
+  const lastExtensionAtRef = useRef<number>(0);
+  const lastCodeKeyRef = useRef<string>('');
+  const prevCodeValueRef = useRef<string>('');
+  const prevFillValueRef = useRef<string>('');
+  const prevFillQIdRef = useRef<string>('');
 
   // Drawer / Modals
   const [showQuestionDrawer, setShowQuestionDrawer] = useState(false);
@@ -360,6 +376,7 @@ export default function AttemptPage() {
   const expiredRef = useRef(false);
   const isSubmittingRef = useRef(false);
   const stopMediaRef = useRef<() => void>(() => {});
+  const gatesActiveRef = useRef(false);
 
   const flushAllAnswers = useCallback(async () => {
     const entries = Object.entries(answersRef.current);
@@ -717,10 +734,23 @@ export default function AttemptPage() {
       (attempt?.status === 'in_progress' || (attempt as any)?.attempt?.status === 'in_progress'),
     onViolationLogged: (payload) => {
       if (payload.violationCount !== undefined) {
-        setViolationCount(payload.violationCount);
+        setViolationCount((prev) => Math.max(prev, payload.violationCount!));
       }
-      if (payload.autoSubmitted) {
+      const cfg = attempt?.contest?.proctorConfig;
+      const maxLimit = payload.maxViolations || cfg?.maxViolations || 5;
+      const autoSubmitEnabled = cfg?.autoSubmitOnLimit !== false || cfg?.violationAction === 'auto_submit';
+      const isStrikeEvent =
+        payload.type !== 'periodic_check' &&
+        payload.type !== 'audio_noise' &&
+        payload.type !== 'audio_mute' &&
+        payload.type !== 'text_selection';
+
+      if (
+        payload.autoSubmitted ||
+        (isStrikeEvent && autoSubmitEnabled && (payload.violationCount ?? 0) >= maxLimit)
+      ) {
         setDisqualified(true);
+        setIsAutoSubmitting(true);
         setExamFinished(true);
         stopMediaRef.current();
         finishMutateRef.current('proctor_violation_limit');
@@ -761,6 +791,7 @@ export default function AttemptPage() {
       proctorStatus.cameraState === 'unsupported' ||
       (requiresMicGate && (proctorStatus.micState === 'denied' || proctorStatus.micState === 'muted')));
   const hasActiveAlert = Boolean(proctorStatus.audioWarning || proctorStatus.visionWarning || sessionConflictWarning);
+  gatesActiveRef.current = Boolean(needsMediaGate || needsFullscreenGate);
 
   const hasInitializedAnswersRef = useRef(false);
 
@@ -833,9 +864,44 @@ export default function AttemptPage() {
     };
   }, [answers, markedForReview, contestId]);
 
+  // Sync persisted strike count from backend on load/refresh
+  useEffect(() => {
+    const serverViolCount = (attempt as any)?.attempt?.violationCount ?? (attempt as any)?.violationCount;
+    if (typeof serverViolCount === 'number' && serverViolCount > 0) {
+      setViolationCount((prev) => Math.max(prev, serverViolCount));
+      const cfg = attempt?.contest?.proctorConfig;
+      const maxLimit = cfg?.maxViolations || 5;
+      const autoSubmitEnabled = cfg?.autoSubmitOnLimit !== false || cfg?.violationAction === 'auto_submit';
+      if (
+        autoSubmitEnabled &&
+        serverViolCount >= maxLimit &&
+        attempt?.status === 'in_progress' &&
+        !isSubmittingRef.current &&
+        !disqualified
+      ) {
+        setDisqualified(true);
+        setIsAutoSubmitting(true);
+        setExamFinished(true);
+        stopMediaRef.current();
+        finishMutateRef.current('proctor_violation_limit');
+      }
+    }
+  }, [attempt, disqualified]);
+
   // Strict Proctoring Violation Logger
   const logViolation = useCallback(
     async (type: string, reasonDescription: string) => {
+      if (isSubmittingRef.current || expiredRef.current || examFinished) return;
+
+      // Deduplicate rapid simultaneous focus events (e.g. window.blur + visibilitychange firing together on Alt+Tab)
+      if (type === 'tab_switch' || type === 'window_blur') {
+        const now = Date.now();
+        if (now - lastFocusViolationAtRef.current < 2200) {
+          return;
+        }
+        lastFocusViolationAtRef.current = now;
+      }
+
       const realAttemptId =
         (attempt as any)?.attempt?.id ||
         (attempt as any)?.attempt?._id ||
@@ -843,6 +909,9 @@ export default function AttemptPage() {
         attempt?._id ||
         attempt?.id ||
         '';
+
+      let serverViolationCount: number | undefined;
+      let serverAutoSubmitted = false;
 
       try {
         const snap = await captureSnapshotNow(type).catch(
@@ -856,6 +925,12 @@ export default function AttemptPage() {
           evidenceUrl: snap.evidenceUrl,
           details: { reason: reasonDescription },
         });
+        if (typeof res?.violationCount === 'number') {
+          serverViolationCount = res.violationCount;
+        }
+        if (res?.autoSubmitted) {
+          serverAutoSubmitted = true;
+        }
         if (res?.eventId) {
           triggerClipWindowForEvent(res.eventId, type);
         }
@@ -863,20 +938,19 @@ export default function AttemptPage() {
         console.warn('Proctoring log error:', err);
       }
 
-      // Non-strike telemetry (e.g. window_blur) logs silently without adding client disqualification strikes
-      if (type === 'window_blur') {
-        return;
-      }
-
       const cfg = attempt?.contest?.proctorConfig;
       const maxLimit = cfg?.maxViolations || 5;
+      const autoSubmitEnabled = cfg?.autoSubmitOnLimit !== false || cfg?.violationAction === 'auto_submit';
 
       setViolationCount((prev) => {
-        const next = prev + 1;
+        const next = Math.max(prev + 1, serverViolationCount ?? 0);
         setLastViolationReason(reasonDescription);
 
-        if (next >= maxLimit) {
+        if (serverAutoSubmitted || (next >= maxLimit && autoSubmitEnabled)) {
           setDisqualified(true);
+          setIsAutoSubmitting(true);
+          setExamFinished(true);
+          stopMediaRef.current();
           finishMutateRef.current('proctoring_disqualified');
         } else {
           setViolationModal(true);
@@ -884,7 +958,7 @@ export default function AttemptPage() {
         return next;
       });
     },
-    [contestId, attempt, captureSnapshotNow, triggerClipWindowForEvent]
+    [contestId, attempt, examFinished, captureSnapshotNow, triggerClipWindowForEvent]
   );
 
   // Fullscreen Request Handler
@@ -927,19 +1001,82 @@ export default function AttemptPage() {
       }
     };
 
+    const detectTabSwitchEnabled = Boolean(cfg.detectTabSwitch ?? cfg.blockTabSwitch ?? true);
+
+    const isSidePanelOpen = () => {
+      if (typeof window === 'undefined' || window.screen.width < 900) return false;
+      const chromeGap = window.outerWidth - window.innerWidth;
+      return chromeGap >= 220;
+    };
+
     const onVisibilityChange = () => {
-      if (isSubmittingRef.current || expiredRef.current) return;
-      if (document.hidden && cfg.blockTabSwitch) {
+      if (isSubmittingRef.current || expiredRef.current || gatesActiveRef.current) return;
+      if (document.hidden && detectTabSwitchEnabled) {
+        setFocusBlurShield('Tab switch or minimized browser detected! Return to the assessment window immediately.');
         logViolation('tab_switch', 'Switched away to another browser tab.');
       }
     };
 
     const onWindowBlur = () => {
-      if (isSubmittingRef.current || expiredRef.current) return;
-      if (cfg.blockTabSwitch) {
-        logViolation('window_blur', 'Window lost focus or application switch detected.');
+      if (isSubmittingRef.current || expiredRef.current || gatesActiveRef.current) return;
+      if (detectTabSwitchEnabled) {
+        setFocusBlurShield('External window, Alt+Tab, or browser AI sidebar (e.g. Ask Gemini) detected! Click inside the assessment to continue.');
+        logViolation('window_blur', 'Window lost focus (Alt+Tab, external app, or browser sidebar/Ask Gemini).');
       }
     };
+
+    const onWindowFocus = () => {
+      if (!isSidePanelOpen()) {
+        setFocusBlurShield(null);
+      }
+    };
+
+    const onWindowResize = () => {
+      if (isSubmittingRef.current || expiredRef.current || gatesActiveRef.current) return;
+      if (isSidePanelOpen()) {
+        setFocusBlurShield('Browser side panel / AI assistant (e.g. Ask Gemini or DevTools) or split-screen detected! Close all sidebars to continue.');
+        const now = Date.now();
+        if (now - lastSidePanelAtRef.current >= 6000) {
+          lastSidePanelAtRef.current = now;
+          logViolation('side_panel', 'Browser side panel / Ask Gemini / split-screen detected.');
+        }
+      } else {
+        setFocusBlurShield((prev) => (prev && prev.includes('side panel') ? null : prev));
+      }
+    };
+
+    // Periodic focus & side-panel audit (catches Ask Gemini clicks and OS overlays even if blur was suppressed)
+    const focusPoll = setInterval(() => {
+      if (isSubmittingRef.current || expiredRef.current || gatesActiveRef.current) return;
+      const extRes = detectBrowserExtensions();
+      if (extRes.detected) {
+        setExtensionBlockReasons(extRes.reasons);
+        const now = Date.now();
+        if (now - lastExtensionAtRef.current >= 10000) {
+          lastExtensionAtRef.current = now;
+          logViolation('extension_detected', `Active browser extension detected: ${extRes.reasons.join(', ')}`);
+        }
+        return;
+      } else {
+        setExtensionBlockReasons((prev) => (prev ? null : prev));
+      }
+      if (isSidePanelOpen()) {
+        setFocusBlurShield('Browser side panel / AI assistant (e.g. Ask Gemini or DevTools) or split-screen detected! Close all sidebars to continue.');
+        const now = Date.now();
+        if (now - lastSidePanelAtRef.current >= 8000) {
+          lastSidePanelAtRef.current = now;
+          logViolation('side_panel', 'Browser side panel / Ask Gemini / split-screen remained open.');
+        }
+        return;
+      }
+      if (detectTabSwitchEnabled && typeof document.hasFocus === 'function' && !document.hasFocus()) {
+        setFocusBlurShield('Assessment window is not focused. Close external popups/sidebars and click inside the exam.');
+        const now = Date.now();
+        if (now - lastFocusViolationAtRef.current >= 7000) {
+          logViolation('window_blur', 'Focus remained outside the assessment window.');
+        }
+      }
+    }, 1200);
 
     const onCopy = (e: ClipboardEvent) => {
       if (cfg.blockCopyPaste) {
@@ -990,6 +1127,12 @@ export default function AttemptPage() {
       if (!cfg.blockCopyPaste) return;
       const key = (e.key || '').toLowerCase();
 
+      // Immediately black out screen if Windows / Meta key is pressed (e.g. Win+PrintScreen, Win+Shift+S)
+      if (e.key === 'Meta' || e.metaKey) {
+        setScreenshotShield(true);
+        setTimeout(() => setScreenshotShield(false), 2000);
+      }
+
       // Block PrintScreen & OS/Browser Screenshot & Print shortcuts
       if (
         e.key === 'PrintScreen' ||
@@ -1033,6 +1176,20 @@ export default function AttemptPage() {
       }
     };
 
+    const onBeforeInput = (e: Event) => {
+      if (!cfg.blockCopyPaste) return;
+      const inputType = (e as InputEvent).inputType || '';
+      if (inputType === 'insertFromPaste' || inputType === 'insertFromDrop') {
+        e.preventDefault();
+        e.stopPropagation();
+        const now = Date.now();
+        if (now - lastPasteBlockAtRef.current > 2500) {
+          lastPasteBlockAtRef.current = now;
+          logViolation('paste', 'Blocked clipboard/extension paste injection.');
+        }
+      }
+    };
+
     const onKeyUp = (e: KeyboardEvent) => {
       if (!cfg.blockCopyPaste) return;
       if (e.key === 'PrintScreen' || e.code === 'PrintScreen') {
@@ -1057,12 +1214,44 @@ export default function AttemptPage() {
       }
     };
 
+    const initialExt = detectBrowserExtensions();
+    if (initialExt.detected) {
+      setExtensionBlockReasons(initialExt.reasons);
+      const now = Date.now();
+      if (now - lastExtensionAtRef.current >= 10000) {
+        lastExtensionAtRef.current = now;
+        logViolation('extension_detected', `Active browser extension detected: ${initialExt.reasons.join(', ')}`);
+      }
+    }
+
+    const domObserver = new MutationObserver(() => {
+      if (isSubmittingRef.current || expiredRef.current) return;
+      const res = detectBrowserExtensions();
+      if (res.detected) {
+        setExtensionBlockReasons(res.reasons);
+        const now = Date.now();
+        if (now - lastExtensionAtRef.current >= 10000) {
+          lastExtensionAtRef.current = now;
+          logViolation('extension_detected', `Extension DOM injection detected: ${res.reasons.join(', ')}`);
+        }
+      }
+    });
+    try {
+      domObserver.observe(document.documentElement, { childList: true, subtree: false });
+      if (document.body) {
+        domObserver.observe(document.body, { childList: true, subtree: false });
+      }
+    } catch {}
+
     document.addEventListener('fullscreenchange', onFullscreenChange);
     document.addEventListener('visibilitychange', onVisibilityChange);
     window.addEventListener('blur', onWindowBlur);
+    window.addEventListener('focus', onWindowFocus);
+    window.addEventListener('resize', onWindowResize);
     window.addEventListener('copy', onCopy as EventListener, true);
     window.addEventListener('cut', onCut as EventListener, true);
     window.addEventListener('paste', onPaste as EventListener, true);
+    window.addEventListener('beforeinput', onBeforeInput, true);
     window.addEventListener('dragstart', onDragStart as EventListener, true);
     window.addEventListener('keydown', onKeyDown, true);
     window.addEventListener('keyup', onKeyUp, true);
@@ -1070,12 +1259,19 @@ export default function AttemptPage() {
     window.addEventListener('contextmenu', onContextMenu as EventListener, true);
 
     return () => {
+      clearInterval(focusPoll);
+      try {
+        domObserver.disconnect();
+      } catch {}
       document.removeEventListener('fullscreenchange', onFullscreenChange);
       document.removeEventListener('visibilitychange', onVisibilityChange);
       window.removeEventListener('blur', onWindowBlur);
+      window.removeEventListener('focus', onWindowFocus);
+      window.removeEventListener('resize', onWindowResize);
       window.removeEventListener('copy', onCopy as EventListener, true);
       window.removeEventListener('cut', onCut as EventListener, true);
       window.removeEventListener('paste', onPaste as EventListener, true);
+      window.removeEventListener('beforeinput', onBeforeInput, true);
       window.removeEventListener('dragstart', onDragStart as EventListener, true);
       window.removeEventListener('keydown', onKeyDown, true);
       window.removeEventListener('keyup', onKeyUp, true);
@@ -1146,6 +1342,22 @@ export default function AttemptPage() {
       router.replace(`/contest/${contestId}/results`);
       return;
     }
+
+    const prevKey = prevFillQIdRef.current;
+    const prevVal = prevKey === qId ? prevFillValueRef.current : (currentAnswer?.textAnswer ?? '');
+    prevFillQIdRef.current = qId;
+
+    const cfg = attempt?.contest?.proctorConfig;
+    if (cfg?.enabled && cfg?.blockCopyPaste && val.length - prevVal.length >= 25) {
+      const now = Date.now();
+      if (now - lastPasteBlockAtRef.current > 2000) {
+        lastPasteBlockAtRef.current = now;
+        logViolation('paste', 'Blocked bulk text / extension paste into answer input.');
+      }
+      return;
+    }
+    prevFillValueRef.current = val;
+
     setAnswers((prev) => ({
       ...prev,
       [qId]: {
@@ -1479,6 +1691,80 @@ export default function AttemptPage() {
         hasActiveAlert ? 'ring-4 ring-inset ring-rose-500' : ''
       } ${proctorCfg?.enabled && proctorCfg?.blockCopyPaste ? 'proctor-no-print' : ''}`}
     >
+      {/* ===================== DYNAMIC PROCTORING WATERMARK ===================== */}
+      {proctorCfg?.enabled && currentUser?.name && (
+        <div
+          aria-hidden="true"
+          className="pointer-events-none fixed inset-0 z-[5] overflow-hidden select-none opacity-[0.045] flex flex-wrap items-center justify-around gap-12 -rotate-12 scale-125"
+        >
+          {Array.from({ length: 12 }).map((_, idx) => (
+            <span key={idx} className="text-xs font-mono font-bold text-slate-900 whitespace-nowrap">
+              {currentUser.name} &bull; {currentUser.rollNumber || currentUser.email || contestId.slice(-6)}
+            </span>
+          ))}
+        </div>
+      )}
+
+      {/* ===================== ACTIVE BROWSER EXTENSION BLOCKER ===================== */}
+      {extensionBlockReasons && extensionBlockReasons.length > 0 && !isAutoSubmitting && !examFinished && (
+        <div className="fixed inset-0 z-[74] bg-slate-950/95 backdrop-blur-xl flex items-center justify-center p-6">
+          <div className="bg-white border-2 border-rose-500 rounded-3xl p-6 sm:p-8 max-w-md w-full text-center space-y-4 shadow-2xl">
+            <div className="w-14 h-14 bg-rose-100 text-rose-600 rounded-2xl flex items-center justify-center mx-auto">
+              <ShieldAlert className="w-8 h-8" />
+            </div>
+            <h2 className="text-lg font-extrabold text-slate-900">Active Browser Extension Detected</h2>
+            <p className="text-xs text-slate-600 leading-relaxed">
+              Chrome/Edge extensions are prohibited during this assessment. Turn OFF all extensions in <strong>chrome://extensions</strong> or <strong>edge://extensions</strong> and reload to continue.
+            </p>
+            <ul className="bg-rose-50 border border-rose-200 rounded-xl p-3 text-left text-[11px] font-semibold text-rose-800 space-y-1">
+              {extensionBlockReasons.map((r, i) => (
+                <li key={i}>&bull; {r}</li>
+              ))}
+            </ul>
+            <div className="flex items-center justify-center gap-2.5 pt-1">
+              <Button
+                size="sm"
+                variant="outline"
+                onClick={() => {
+                  const res = detectBrowserExtensions();
+                  setExtensionBlockReasons(res.detected ? res.reasons : null);
+                }}
+              >
+                Re-Scan Browser
+              </Button>
+              <Button size="sm" onClick={() => window.location.reload()}>
+                Reload Page
+              </Button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* ===================== FOCUS / SIDE PANEL / EXTENSION SHIELD ===================== */}
+      {focusBlurShield && !needsMediaGate && !needsFullscreenGate && !isAutoSubmitting && (
+        <div className="fixed inset-0 z-[72] bg-slate-950/90 backdrop-blur-xl flex items-center justify-center p-6">
+          <div className="bg-white border-2 border-rose-500 rounded-3xl p-6 sm:p-8 max-w-md w-full text-center space-y-4 shadow-2xl">
+            <div className="w-14 h-14 bg-rose-100 text-rose-600 rounded-2xl flex items-center justify-center mx-auto">
+              <ShieldAlert className="w-8 h-8" />
+            </div>
+            <h2 className="text-lg font-extrabold text-slate-900">Assessment Focus Required</h2>
+            <p className="text-xs text-slate-600 leading-relaxed">{focusBlurShield}</p>
+            <div className="p-2.5 bg-rose-50 border border-rose-200 rounded-xl text-xs font-bold text-rose-800">
+              Strikes: {violationCount} / {attempt?.contest?.proctorConfig?.maxViolations || 5}
+            </div>
+            <Button
+              size="sm"
+              onClick={() => {
+                if (typeof window !== 'undefined') window.focus();
+                setFocusBlurShield(null);
+              }}
+            >
+              Return to Assessment Window
+            </Button>
+          </div>
+        </div>
+      )}
+
       {/* ===================== SCREENSHOT / SHORTCUT SHIELD ===================== */}
       {screenshotShield && (
         <div className="fixed inset-0 z-[75] bg-slate-950/95 backdrop-blur-2xl flex items-center justify-center p-6">
@@ -1503,9 +1789,13 @@ export default function AttemptPage() {
         <div className="fixed inset-0 z-[60] bg-slate-900/80 backdrop-blur-sm flex items-center justify-center p-4">
           <div className="bg-white rounded-3xl p-6 sm:p-8 max-w-sm w-full text-center shadow-2xl space-y-3 border border-slate-200">
             <Spinner size="lg" />
-            <h2 className="text-lg font-extrabold text-slate-900">Time Expired</h2>
+            <h2 className="text-lg font-extrabold text-slate-900">
+              {disqualified ? 'Proctoring Limit Reached' : 'Time Expired'}
+            </h2>
             <p className="text-xs text-slate-600 leading-relaxed">
-              Automatically saving your responses and submitting your assessment...
+              {disqualified
+                ? 'Maximum security violations reached. Automatically saving and submitting your assessment...'
+                : 'Automatically saving your responses and submitting your assessment...'}
             </p>
           </div>
         </div>
@@ -2316,18 +2606,60 @@ export default function AttemptPage() {
                       '// Write your solution here\n'
                 }
                 onChange={(code) => {
+                  const currentLang = currentAnswer?.language || 'python';
+                  const editorKey = `${qId}:${currentLang}`;
+                  const fallbackInitial =
+                    activeQuestion?.codingConfig?.starterCode?.[currentLang] ||
+                    DEFAULT_STARTER_CODE[currentLang] ||
+                    '// Write your solution here\n';
+                  const prevCode =
+                    lastCodeKeyRef.current === editorKey
+                      ? prevCodeValueRef.current
+                      : (currentAnswer?.code ?? fallbackInitial);
+                  lastCodeKeyRef.current = editorKey;
+
+                  if (
+                    proctorCfg?.enabled &&
+                    proctorCfg?.blockCopyPaste &&
+                    code.length - prevCode.length >= 25
+                  ) {
+                    const now = Date.now();
+                    if (now - lastPasteBlockAtRef.current > 2000) {
+                      lastPasteBlockAtRef.current = now;
+                      logViolation('paste', 'Blocked bulk code / extension paste injection into editor.');
+                    }
+                    // Revert editor state back to prevCode by forcing controlled re-sync
+                    setAnswers((prev) => {
+                      const existing = prev[qId];
+                      return {
+                        ...prev,
+                        [qId]: {
+                          ...existing,
+                          language: currentLang,
+                          code: prevCode,
+                          codesByLanguage: {
+                            ...(existing?.codesByLanguage || {}),
+                            [currentLang]: prevCode,
+                          },
+                        },
+                      };
+                    });
+                    return;
+                  }
+                  prevCodeValueRef.current = code;
+
                   setAnswers((prev) => {
                     const existing = prev[qId];
-                    const currentLang = existing?.language || currentAnswer?.language || 'python';
+                    const lang = existing?.language || currentLang;
                     return {
                       ...prev,
                       [qId]: {
                         ...existing,
-                        language: currentLang,
+                        language: lang,
                         code,
                         codesByLanguage: {
                           ...(existing?.codesByLanguage || {}),
-                          [currentLang]: code,
+                          [lang]: code,
                         },
                       },
                     };

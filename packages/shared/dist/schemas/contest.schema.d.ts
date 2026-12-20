@@ -15,6 +15,7 @@ export declare const proctorConfigSchema: z.ZodObject<{
     recordVideoClips: z.ZodOptional<z.ZodBoolean>;
     maxViolations: z.ZodDefault<z.ZodNumber>;
     violationAction: z.ZodDefault<z.ZodEnum<["warn", "flag", "auto_submit"]>>;
+    autoSubmitOnLimit: z.ZodOptional<z.ZodBoolean>;
 }, "strip", z.ZodTypeAny, {
     enabled: boolean;
     detectTabSwitch: boolean;
@@ -31,6 +32,7 @@ export declare const proctorConfigSchema: z.ZodObject<{
     enableAudioMonitor?: boolean | undefined;
     detectMultipleLogin?: boolean | undefined;
     recordVideoClips?: boolean | undefined;
+    autoSubmitOnLimit?: boolean | undefined;
 }, {
     enabled?: boolean | undefined;
     detectTabSwitch?: boolean | undefined;
@@ -47,6 +49,7 @@ export declare const proctorConfigSchema: z.ZodObject<{
     recordVideoClips?: boolean | undefined;
     maxViolations?: number | undefined;
     violationAction?: "warn" | "flag" | "auto_submit" | undefined;
+    autoSubmitOnLimit?: boolean | undefined;
 }>;
 export declare const leaderboardConfigSchema: z.ZodObject<{
     enabled: z.ZodDefault<z.ZodBoolean>;
@@ -110,6 +113,7 @@ export declare const createContestSchema: z.ZodObject<{
         recordVideoClips: z.ZodOptional<z.ZodBoolean>;
         maxViolations: z.ZodDefault<z.ZodNumber>;
         violationAction: z.ZodDefault<z.ZodEnum<["warn", "flag", "auto_submit"]>>;
+        autoSubmitOnLimit: z.ZodOptional<z.ZodBoolean>;
     }, "strip", z.ZodTypeAny, {
         enabled: boolean;
         detectTabSwitch: boolean;
@@ -126,6 +130,7 @@ export declare const createContestSchema: z.ZodObject<{
         enableAudioMonitor?: boolean | undefined;
         detectMultipleLogin?: boolean | undefined;
         recordVideoClips?: boolean | undefined;
+        autoSubmitOnLimit?: boolean | undefined;
     }, {
         enabled?: boolean | undefined;
         detectTabSwitch?: boolean | undefined;
@@ -142,6 +147,7 @@ export declare const createContestSchema: z.ZodObject<{
         recordVideoClips?: boolean | undefined;
         maxViolations?: number | undefined;
         violationAction?: "warn" | "flag" | "auto_submit" | undefined;
+        autoSubmitOnLimit?: boolean | undefined;
     }>>;
     leaderboardConfig: z.ZodDefault<z.ZodObject<{
         enabled: z.ZodDefault<z.ZodBoolean>;
@@ -194,6 +200,7 @@ export declare const createContestSchema: z.ZodObject<{
         enableAudioMonitor?: boolean | undefined;
         detectMultipleLogin?: boolean | undefined;
         recordVideoClips?: boolean | undefined;
+        autoSubmitOnLimit?: boolean | undefined;
     };
     leaderboardConfig: {
         enabled: boolean;
@@ -258,6 +265,7 @@ export declare const createContestSchema: z.ZodObject<{
         recordVideoClips?: boolean | undefined;
         maxViolations?: number | undefined;
         violationAction?: "warn" | "flag" | "auto_submit" | undefined;
+        autoSubmitOnLimit?: boolean | undefined;
     } | undefined;
     leaderboardConfig?: {
         enabled?: boolean | undefined;
@@ -312,6 +320,7 @@ export declare const updateContestSchema: z.ZodObject<{
         recordVideoClips: z.ZodOptional<z.ZodBoolean>;
         maxViolations: z.ZodDefault<z.ZodNumber>;
         violationAction: z.ZodDefault<z.ZodEnum<["warn", "flag", "auto_submit"]>>;
+        autoSubmitOnLimit: z.ZodOptional<z.ZodBoolean>;
     }, "strip", z.ZodTypeAny, {
         enabled: boolean;
         detectTabSwitch: boolean;
@@ -328,6 +337,7 @@ export declare const updateContestSchema: z.ZodObject<{
         enableAudioMonitor?: boolean | undefined;
         detectMultipleLogin?: boolean | undefined;
         recordVideoClips?: boolean | undefined;
+        autoSubmitOnLimit?: boolean | undefined;
     }, {
         enabled?: boolean | undefined;
         detectTabSwitch?: boolean | undefined;
@@ -344,6 +354,7 @@ export declare const updateContestSchema: z.ZodObject<{
         recordVideoClips?: boolean | undefined;
         maxViolations?: number | undefined;
         violationAction?: "warn" | "flag" | "auto_submit" | undefined;
+        autoSubmitOnLimit?: boolean | undefined;
     }>>>;
     leaderboardConfig: z.ZodOptional<z.ZodDefault<z.ZodObject<{
         enabled: z.ZodDefault<z.ZodBoolean>;
@@ -407,6 +418,7 @@ export declare const updateContestSchema: z.ZodObject<{
         enableAudioMonitor?: boolean | undefined;
         detectMultipleLogin?: boolean | undefined;
         recordVideoClips?: boolean | undefined;
+        autoSubmitOnLimit?: boolean | undefined;
     } | undefined;
     leaderboardConfig?: {
         enabled: boolean;
@@ -460,6 +472,7 @@ export declare const updateContestSchema: z.ZodObject<{
         recordVideoClips?: boolean | undefined;
         maxViolations?: number | undefined;
         violationAction?: "warn" | "flag" | "auto_submit" | undefined;
+        autoSubmitOnLimit?: boolean | undefined;
     } | undefined;
     leaderboardConfig?: {
         enabled?: boolean | undefined;

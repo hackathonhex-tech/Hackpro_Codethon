@@ -19,6 +19,38 @@ import { proctorEventRepository } from '../proctoring/proctoring.repository.js';
 import { isR2Configured, uploadBufferToR2, createPresignedReadUrl } from '../../utils/r2Storage.js';
 
 const QUESTION_TYPE_ORDER = { mcq: 0, fill_blank: 1, coding: 2 };
+const NON_STRIKE_PROCTOR_TYPES = new Set(['periodic_check', 'audio_noise', 'audio_mute', 'text_selection']);
+
+async function persistBaselinePose(dataUrl, contestId, userId, poseLabel = 'baseline') {
+  if (typeof dataUrl !== 'string' || !dataUrl.startsWith('data:image/')) {
+    return { url: null, key: null };
+  }
+  try {
+    const match = dataUrl.match(/^data:([^;]+);base64,(.+)$/s);
+    if (match && isR2Configured()) {
+      const mime = match[1].toLowerCase() === 'image/jpg' ? 'image/jpeg' : match[1].toLowerCase();
+      const ext = mime.includes('png') ? 'png' : mime.includes('webp') ? 'webp' : 'jpg';
+      const buffer = Buffer.from(match[2].replace(/\s+/g, ''), 'base64');
+      if (buffer.length > 0 && buffer.length <= 2.5 * 1024 * 1024) {
+        const safeC = String(contestId).replace(/[^a-zA-Z0-9_-]/g, '');
+        const safeU = String(userId).replace(/[^a-zA-Z0-9_-]/g, '');
+        const key = `proctoring/${safeC}/${safeU}/${poseLabel}-${Date.now()}.${ext}`;
+        await uploadBufferToR2({ key, buffer, contentType: mime });
+        const url = await createPresignedReadUrl({ key, expiresIn: 900 });
+        return { url, key };
+      }
+    }
+    const savedFace = await saveDataUrlMedia({
+      dataUrl,
+      filename: `${poseLabel}-${userId}.jpg`,
+      purpose: 'baseline_face',
+      uploadedBy: userId,
+    });
+    return { url: savedFace.url, key: null };
+  } catch (_) {
+    return { url: null, key: null };
+  }
+}
 
 function filterContestEnabledQuestions(contest, questions = []) {
   return (questions || []).filter((q) => {
@@ -617,36 +649,23 @@ export class AttemptsService {
     const requiresMandatoryMediaProctor =
       Boolean(contest.proctorConfig?.enabled && contest.proctorConfig?.enableWebcam !== false);
 
-    // Check optional baseline face capture & rules acknowledgment (store in Cloudflare R2 if configured, else media_assets)
+    // Check optional baseline face capture poses (Front, Left, Right) & rules acknowledgment
     let resolvedBaselineFaceUrl = typeof startMeta.baselineFaceUrl === 'string' ? startMeta.baselineFaceUrl : null;
     let resolvedBaselineFaceKey = null;
-    if (!resolvedBaselineFaceUrl && typeof startMeta.baselineFaceDataUrl === 'string' && startMeta.baselineFaceDataUrl.startsWith('data:image/')) {
-      try {
-        const match = startMeta.baselineFaceDataUrl.match(/^data:([^;]+);base64,(.+)$/s);
-        if (match && isR2Configured()) {
-          const mime = match[1].toLowerCase() === 'image/jpg' ? 'image/jpeg' : match[1].toLowerCase();
-          const ext = mime.includes('png') ? 'png' : mime.includes('webp') ? 'webp' : 'jpg';
-          const buffer = Buffer.from(match[2].replace(/\s+/g, ''), 'base64');
-          if (buffer.length > 0 && buffer.length <= 2.5 * 1024 * 1024) {
-            const safeC = String(contestId).replace(/[^a-zA-Z0-9_-]/g, '');
-            const safeU = String(user.userId).replace(/[^a-zA-Z0-9_-]/g, '');
-            const key = `proctoring/${safeC}/${safeU}/baseline-${Date.now()}.${ext}`;
-            await uploadBufferToR2({ key, buffer, contentType: mime });
-            resolvedBaselineFaceKey = key;
-            resolvedBaselineFaceUrl = await createPresignedReadUrl({ key, expiresIn: 900 });
-          }
-        }
-        if (!resolvedBaselineFaceUrl) {
-          const savedFace = await saveDataUrlMedia({
-            dataUrl: startMeta.baselineFaceDataUrl,
-            filename: `face-${user.userId}.jpg`,
-            purpose: 'baseline_face',
-            uploadedBy: user.userId,
-          });
-          resolvedBaselineFaceUrl = savedFace.url;
-        }
-      } catch (_) {}
+    if (!resolvedBaselineFaceUrl && startMeta.baselineFaceDataUrl) {
+      const frontSaved = await persistBaselinePose(startMeta.baselineFaceDataUrl, contestId, user.userId, 'baseline-front');
+      resolvedBaselineFaceUrl = frontSaved.url;
+      resolvedBaselineFaceKey = frontSaved.key;
     }
+
+    const [leftSaved, rightSaved] = await Promise.all([
+      startMeta.baselineFaceLeftDataUrl
+        ? persistBaselinePose(startMeta.baselineFaceLeftDataUrl, contestId, user.userId, 'baseline-left')
+        : Promise.resolve({ url: null, key: null }),
+      startMeta.baselineFaceRightDataUrl
+        ? persistBaselinePose(startMeta.baselineFaceRightDataUrl, contestId, user.userId, 'baseline-right')
+        : Promise.resolve({ url: null, key: null }),
+    ]);
 
     const incomingClientSessionId = typeof startMeta.clientSessionId === 'string' && startMeta.clientSessionId.trim()
       ? startMeta.clientSessionId.trim()
@@ -675,6 +694,14 @@ export class AttemptsService {
       if (attempt.endsAt !== existingTiming.endsAt) resumeUpdates.endsAt = existingTiming.endsAt;
       if (resolvedBaselineFaceUrl && !attempt.baselineFaceUrl) resumeUpdates.baselineFaceUrl = resolvedBaselineFaceUrl;
       if (resolvedBaselineFaceKey && !attempt.baselineFaceKey) resumeUpdates.baselineFaceKey = resolvedBaselineFaceKey;
+      if (leftSaved.url && !attempt.baselineFaceLeftUrl) resumeUpdates.baselineFaceLeftUrl = leftSaved.url;
+      if (leftSaved.key && !attempt.baselineFaceLeftKey) resumeUpdates.baselineFaceLeftKey = leftSaved.key;
+      if (rightSaved.url && !attempt.baselineFaceRightUrl) resumeUpdates.baselineFaceRightUrl = rightSaved.url;
+      if (rightSaved.key && !attempt.baselineFaceRightKey) resumeUpdates.baselineFaceRightKey = rightSaved.key;
+      if (startMeta.privacyAccepted && !attempt.privacyAccepted) {
+        resumeUpdates.privacyAccepted = true;
+        resumeUpdates.privacyAcceptedAt = new Date().toISOString();
+      }
       if (incomingClientSessionId && !attempt.clientSessionId) resumeUpdates.clientSessionId = incomingClientSessionId;
       if (startMeta.rulesAccepted && !attempt.rulesAccepted) {
         resumeUpdates.rulesAccepted = true;
@@ -732,8 +759,14 @@ export class AttemptsService {
       assignedQuestionIds,
       rulesAccepted: Boolean(startMeta.rulesAccepted),
       rulesAcceptedAt: startMeta.rulesAccepted ? startedAt : null,
+      privacyAccepted: Boolean(startMeta.privacyAccepted),
+      privacyAcceptedAt: startMeta.privacyAccepted ? startedAt : null,
       baselineFaceUrl: resolvedBaselineFaceUrl,
       baselineFaceKey: resolvedBaselineFaceKey,
+      baselineFaceLeftUrl: leftSaved.url || null,
+      baselineFaceLeftKey: leftSaved.key || null,
+      baselineFaceRightUrl: rightSaved.url || null,
+      baselineFaceRightKey: rightSaved.key || null,
     });
 
     // Mark attendance Present automatically
@@ -923,6 +956,14 @@ export class AttemptsService {
       }
     });
 
+    let activeViolationCount = 0;
+    try {
+      const attemptEvents = await proctorEventRepository.findByAttempt(attempt.id);
+      activeViolationCount = (attemptEvents || []).filter(
+        (ev) => ev.type !== 'periodic_check' && ev.severity !== 'clean' && !NON_STRIKE_PROCTOR_TYPES.has(ev.type)
+      ).length;
+    } catch (_) {}
+
     const codeRunCooldownSeconds = contest.codeRunCooldownSeconds ?? 30;
     const maxCodeSubmissions = contest.maxCodeSubmissions ?? 3;
 
@@ -973,6 +1014,7 @@ export class AttemptsService {
         fillBlankScore: canShowScore ? (attempt.fillBlankScore ?? 0) : null,
         codingScore: canShowScore ? (attempt.codingScore ?? 0) : null,
         baselineFaceUrl: attempt.baselineFaceUrl || null,
+        violationCount: activeViolationCount,
         submittedAt: attempt.submittedAt,
         completionTimeSeconds: completionSecs,
         formattedTimeTaken: formattedTime,

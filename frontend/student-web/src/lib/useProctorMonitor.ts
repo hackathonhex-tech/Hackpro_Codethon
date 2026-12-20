@@ -185,10 +185,11 @@ function detectHeadDirectionFromLandmarks(landmarks: Array<{ x: number; y: numbe
   const expectedNoseY = eyeCenterY + faceHeight * 0.22;
   const vertRatio = (nose.y - expectedNoseY) / faceHeight;
 
-  if (horizRatio > 0.2) return 'Left';
-  if (horizRatio < -0.2) return 'Right';
-  if (vertRatio < -0.18) return 'Top';
-  if (vertRatio > 0.2) return 'Bottom';
+  // ~10% stricter head-direction bounds
+  if (horizRatio > 0.175) return 'Left';
+  if (horizRatio < -0.175) return 'Right';
+  if (vertRatio < -0.16) return 'Top';
+  if (vertRatio > 0.175) return 'Bottom';
   return null;
 }
 
@@ -940,13 +941,13 @@ export function useProctorMonitor({
             baseOptions: { modelAssetPath: OBJECT_MODEL_URL, delegate: 'GPU' },
             runningMode: 'IMAGE',
             maxResults: 6,
-            scoreThreshold: 0.5,
+            scoreThreshold: 0.43,
           }).catch(() =>
             vision.ObjectDetector.createFromOptions(fileset, {
               baseOptions: { modelAssetPath: OBJECT_MODEL_URL, delegate: 'CPU' },
               runningMode: 'IMAGE',
               maxResults: 6,
-              scoreThreshold: 0.5,
+              scoreThreshold: 0.43,
             })
           ),
         ]);
@@ -1079,7 +1080,7 @@ export function useProctorMonitor({
             }
           }
 
-          // C. ObjectDetector: Phone / Prohibited Devices (relaxed confidence >= 0.48)
+          // C. ObjectDetector: Phone / Prohibited Devices (~10% stricter confidence >= 0.43)
           if (objectDetectorRef.current) {
             const objRes = objectDetectorRef.current.detect(canvas);
             const detections = objRes?.detections || [];
@@ -1090,7 +1091,7 @@ export function useProctorMonitor({
             const prohibited = detections.find((d: any) => {
               const label = String(d.categories?.[0]?.categoryName || '').toLowerCase();
               const score = Number(d.categories?.[0]?.score || 0);
-              return PROHIBITED_LABELS.has(label) && score >= 0.48;
+              return PROHIBITED_LABELS.has(label) && score >= 0.43;
             });
 
             if (prohibited) {
@@ -1119,7 +1120,7 @@ export function useProctorMonitor({
         } finally {
           inferenceBusy = false;
         }
-      }, 900);
+      }, 800);
     };
 
     startProctoring();

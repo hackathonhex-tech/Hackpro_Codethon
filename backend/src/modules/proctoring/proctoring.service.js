@@ -21,6 +21,7 @@ const SEVERITY_BY_TYPE = {
   multiple_login: 'high',
   camera_blocked: 'high',
   static_image: 'high',
+  extension_detected: 'high',
   looking_away: 'medium',
   no_face: 'medium',
   audio_noise: 'medium',
@@ -28,7 +29,8 @@ const SEVERITY_BY_TYPE = {
   tab_switch: 'medium',
   fullscreen_exit: 'medium',
   devtools_open: 'medium',
-  window_blur: 'low',
+  side_panel: 'medium',
+  window_blur: 'medium',
   copy: 'low',
   paste: 'low',
   cut: 'low',
@@ -46,8 +48,8 @@ const EXT_BY_MIME = {
   'video/webm': 'webm',
 };
 
-// Clean checks, audio nudges, and low-severity nudges are recorded without auto-submitting on strike limit
-const NON_STRIKE_TYPES = new Set(['periodic_check', 'audio_noise', 'audio_mute', 'window_blur', 'text_selection']);
+// Clean checks and non-strike audio/selection nudges are recorded without triggering strike-limit auto-submit
+const NON_STRIKE_TYPES = new Set(['periodic_check', 'audio_noise', 'audio_mute', 'text_selection']);
 
 function isCleanEvent(ev) {
   return Boolean(ev && (ev.type === 'periodic_check' || ev.severity === 'clean'));
@@ -66,7 +68,7 @@ function sampleRandomItems(arr, limit = 30) {
 }
 
 const REPORT_PARAMETER_DEFS = [
-  { key: 'window_switch', label: 'Window Switch', types: ['tab_switch', 'window_blur', 'fullscreen_exit', 'devtools_open'] },
+  { key: 'window_switch', label: 'Window Switch', types: ['tab_switch', 'window_blur', 'fullscreen_exit', 'devtools_open', 'side_panel', 'extension_detected'] },
   { key: 'multiple_face', label: 'Multiple Face Detection', types: ['multiple_faces'] },
   { key: 'multiple_login', label: 'Multiple Login', types: ['multiple_login'] },
   { key: 'device', label: 'Device / Phone', types: ['object_detected'] },
@@ -78,6 +80,7 @@ const REPORT_PARAMETER_DEFS = [
 const EVENT_FRIENDLY_LABELS = {
   tab_switch: 'Window / Tab Switch',
   window_blur: 'Window Focus Lost',
+  side_panel: 'Side Panel / AI Sidebar Detected',
   fullscreen_exit: 'Fullscreen Exited',
   copy: 'Copy Attempted',
   paste: 'Paste Attempted',
@@ -95,6 +98,7 @@ const EVENT_FRIENDLY_LABELS = {
   audio_noise: 'Background Noise / Speech',
   audio_mute: 'Audio Mute / Disconnected',
   multiple_login: 'Multiple Login',
+  extension_detected: 'Browser Extension / Script Injection',
   periodic_check: 'Verified Clean Frame',
 };
 
@@ -361,7 +365,9 @@ export class ProctoringService {
     const allEvents = await proctorEventRepository.findByAttempt(attempt.id);
     const violationCount = allEvents.filter((e) => !isCleanEvent(e) && !NON_STRIKE_TYPES.has(e.type)).length;
     const maxViolations = pConfig.maxViolations || 5;
-    const action = pConfig.violationAction || PROCTOR_ACTION.WARN_ONLY;
+    const action = pConfig.violationAction || PROCTOR_ACTION.AUTO_SUBMIT;
+    const shouldAutoSubmitOnLimit =
+      action === PROCTOR_ACTION.AUTO_SUBMIT || pConfig.autoSubmitOnLimit !== false;
 
     if (cleanFrame) {
       return {
@@ -379,9 +385,11 @@ export class ProctoringService {
     if (
       !NON_STRIKE_TYPES.has(type) &&
       violationCount >= maxViolations &&
-      action === PROCTOR_ACTION.AUTO_SUBMIT
+      shouldAutoSubmitOnLimit
     ) {
-      await attemptsService.finishAttempt(contestId, user, 'proctor_violation_limit');
+      try {
+        await attemptsService.finishAttempt(contestId, user, 'proctor_violation_limit');
+      } catch (_) {}
       autoSubmitted = true;
     }
 
@@ -471,13 +479,17 @@ export class ProctoringService {
     return this.attachSignedMediaUrls(events);
   }
 
-  async resolveBaselineFaceUrl(attempt) {
-    if (attempt?.baselineFaceKey && isR2Configured()) {
+  async resolveMediaKeyOrUrl(key, fallbackUrl = null) {
+    if (key && isR2Configured()) {
       try {
-        return await createPresignedReadUrl({ key: attempt.baselineFaceKey, expiresIn: 900 });
+        return await createPresignedReadUrl({ key, expiresIn: 900 });
       } catch (_) {}
     }
-    return attempt?.baselineFaceUrl || null;
+    return fallbackUrl || null;
+  }
+
+  async resolveBaselineFaceUrl(attempt) {
+    return this.resolveMediaKeyOrUrl(attempt?.baselineFaceKey, attempt?.baselineFaceUrl);
   }
 
   async getContestCandidateReports(contestId) {
@@ -744,7 +756,11 @@ export class ProctoringService {
 
     const signedEvents = await this.attachSignedMediaUrls(rawEvents);
     const proctorSummary = summarizeProctoringEvents(signedEvents);
-    const baselineFaceUrl = await this.resolveBaselineFaceUrl(attempt);
+    const [baselineFaceUrl, baselineFaceLeftUrl, baselineFaceRightUrl] = await Promise.all([
+      this.resolveBaselineFaceUrl(attempt),
+      this.resolveMediaKeyOrUrl(attempt?.baselineFaceLeftKey, attempt?.baselineFaceLeftUrl),
+      this.resolveMediaKeyOrUrl(attempt?.baselineFaceRightKey, attempt?.baselineFaceRightUrl),
+    ]);
 
     // Combine ALL violation events + random sample of up to 30 clean compliant frames
     const violationEvents = signedEvents.filter((ev) => !isCleanEvent(ev));
@@ -793,6 +809,11 @@ export class ProctoringService {
         submittedAt: attempt.submittedAt || null,
         completionTimeSeconds: attempt.completionTimeSeconds || 0,
         baselineFaceUrl,
+        verificationPoses: {
+          front: baselineFaceUrl,
+          left: baselineFaceLeftUrl,
+          right: baselineFaceRightUrl,
+        },
       },
       overall: {
         totalScore,

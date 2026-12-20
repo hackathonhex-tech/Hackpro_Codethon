@@ -532,6 +532,43 @@ export function ContestCandidateReportView({
                   Flags: <strong className="text-slate-700">{severityCounts.total || 0}</strong>
                 </span>
               </div>
+
+              {(candidate?.verificationPoses?.left || candidate?.verificationPoses?.right) && (
+                <div className="mt-3 flex flex-wrap items-center gap-2">
+                  <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 mr-1">
+                    Verified Poses:
+                  </span>
+                  {[
+                    { label: 'Front', url: candidate?.verificationPoses?.front || avatarUrl },
+                    { label: 'Left', url: candidate?.verificationPoses?.left },
+                    { label: 'Right', url: candidate?.verificationPoses?.right },
+                  ]
+                    .filter((p) => Boolean(p.url))
+                    .map((p) => (
+                      <button
+                        key={p.label}
+                        type="button"
+                        onClick={() =>
+                          setSelectedEvidence({
+                            label: `Pre-Exam Face Verification (${p.label})`,
+                            severity: 'clean',
+                            timestamp: candidate?.startedAt,
+                            evidenceUrl: p.url,
+                            details: { reason: `Candidate ${p.label.toLowerCase()} face pose verified before starting assessment.` },
+                          })
+                        }
+                        className="inline-flex items-center gap-1.5 px-2 py-1 rounded-lg bg-slate-50 hover:bg-slate-100 border border-slate-200 text-[11px] font-semibold text-slate-700 cursor-pointer transition-colors"
+                      >
+                        <img
+                          src={p.url}
+                          alt={p.label}
+                          className="w-6 h-6 rounded object-cover border border-slate-200"
+                        />
+                        <span>{p.label}</span>
+                      </button>
+                    ))}
+                </div>
+              )}
             </div>
           </div>
 

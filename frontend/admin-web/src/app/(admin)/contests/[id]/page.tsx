@@ -325,6 +325,7 @@ export default function ContestDetailPage() {
     detectMultipleLogin: true,
     recordVideoClips: true,
     maxViolations: 5,
+    autoSubmitOnLimit: true,
     leaderboardEnabled: true,
     leaderboardAnonymous: false,
     leaderboardTopN: 50,
@@ -367,6 +368,10 @@ export default function ContestDetailPage() {
       detectMultipleLogin: contest.proctorConfig?.detectMultipleLogin ?? true,
       recordVideoClips: contest.proctorConfig?.recordVideoClips ?? true,
       maxViolations: contest.proctorConfig?.maxViolations ?? 5,
+      autoSubmitOnLimit:
+        contest.proctorConfig?.autoSubmitOnLimit !== undefined
+          ? Boolean(contest.proctorConfig.autoSubmitOnLimit)
+          : true,
       leaderboardEnabled: contest.leaderboardConfig?.enabled ?? true,
       leaderboardAnonymous: contest.leaderboardConfig?.displayMode === 'anonymous',
       leaderboardTopN: contest.leaderboardConfig?.topN ?? 50,
@@ -434,7 +439,8 @@ export default function ContestDetailPage() {
           detectMultipleLogin: editForm.detectMultipleLogin,
           recordVideoClips: editForm.enableWebcam && editForm.recordVideoClips,
           maxViolations: Number(editForm.maxViolations) || 5,
-          violationAction: 'warn',
+          violationAction: editForm.autoSubmitOnLimit === false ? 'warn' : 'auto_submit',
+          autoSubmitOnLimit: editForm.autoSubmitOnLimit !== false,
         },
         leaderboardConfig: {
           enabled: editForm.leaderboardEnabled,
@@ -2121,15 +2127,26 @@ export default function ContestDetailPage() {
                   </div>
                 </div>
 
-                <div className="pt-2 max-w-xs">
-                  <Input
-                    label="Max Violation Limit Before Flag"
-                    type="number"
-                    min="1"
-                    max="50"
-                    value={String(editForm.maxViolations)}
-                    onChange={(e) => setEditForm((f) => ({ ...f, maxViolations: Number(e.target.value) }))}
-                  />
+                <div className="pt-2 flex flex-col sm:flex-row sm:items-end gap-4">
+                  <div className="w-full sm:max-w-xs">
+                    <Input
+                      label="Max Violation Limit Before Auto-Submit"
+                      type="number"
+                      min="1"
+                      max="50"
+                      value={String(editForm.maxViolations)}
+                      onChange={(e) => setEditForm((f) => ({ ...f, maxViolations: Number(e.target.value) }))}
+                    />
+                  </div>
+                  <label className="flex items-center gap-2 cursor-pointer pb-2 text-xs font-semibold text-slate-800">
+                    <input
+                      type="checkbox"
+                      className="w-4 h-4 accent-[#3760F8] rounded cursor-pointer"
+                      checked={editForm.autoSubmitOnLimit !== false}
+                      onChange={(e) => setEditForm((f) => ({ ...f, autoSubmitOnLimit: e.target.checked }))}
+                    />
+                    <span>Auto-Submit Exam When Limit Reached</span>
+                  </label>
                 </div>
               </div>
             )}
