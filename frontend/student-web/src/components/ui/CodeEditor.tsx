@@ -11,6 +11,8 @@ export interface CodeEditorProps {
   className?: string;
   minLines?: number;
   isWordWrap?: boolean;
+  blockExternalPaste?: boolean;
+  onBlockedPaste?: (reason: string) => void;
 }
 
 function escapeHtml(str: string): string {
@@ -174,11 +176,24 @@ export const CodeEditor: React.FC<CodeEditorProps> = ({
   className = '',
   minLines = 15,
   isWordWrap = true,
+  blockExternalPaste = false,
+  onBlockedPaste,
 }) => {
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const preRef = useRef<HTMLPreElement>(null);
   const gutterRef = useRef<HTMLDivElement>(null);
   const [activeLine, setActiveLine] = useState(1);
+  const lastTrustedKeyRef = useRef<{ time: number; key: string; repeat: boolean }>({
+    time: 0,
+    key: '',
+    repeat: false,
+  });
+  const isComposingRef = useRef(false);
+  const typingBurstRef = useRef<{
+    times: number[];
+    chars: string[];
+    rollbackValue: string;
+  }>({ times: [], chars: [], rollbackValue: '' });
 
   const fontSizePx = fontSize === 'sm' ? '13px' : fontSize === 'base' ? '14px' : '16px';
   const lineHeightPx = '24px';
@@ -220,6 +235,32 @@ export const CodeEditor: React.FC<CodeEditorProps> = ({
   const handleKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
     const textarea = textareaRef.current;
     if (!textarea) return;
+
+    if (blockExternalPaste) {
+      if (!e.nativeEvent.isTrusted) {
+        e.preventDefault();
+        e.stopPropagation();
+        onBlockedPaste?.('Automated / synthetic extension keystroke (ForcePaste) blocked.');
+        return;
+      }
+      const lowerKey = (e.key || '').toLowerCase();
+      if (
+        e.altKey &&
+        (lowerKey === 'p' || (e.shiftKey && (lowerKey === 's' || lowerKey === 't')))
+      ) {
+        e.preventDefault();
+        e.stopPropagation();
+        onBlockedPaste?.('ForcePaste shortcut blocked in compiler.');
+        return;
+      }
+      if (!e.ctrlKey && !e.metaKey && !e.altKey) {
+        lastTrustedKeyRef.current = {
+          time: Date.now(),
+          key: e.key,
+          repeat: e.repeat,
+        };
+      }
+    }
 
     const start = textarea.selectionStart;
     const end = textarea.selectionEnd;
@@ -479,8 +520,98 @@ export const CodeEditor: React.FC<CodeEditorProps> = ({
         <textarea
           ref={textareaRef}
           value={value}
+          onCompositionStart={() => {
+            isComposingRef.current = true;
+          }}
+          onCompositionEnd={() => {
+            isComposingRef.current = false;
+          }}
+          onPaste={(e) => {
+            if (!blockExternalPaste) return;
+            e.preventDefault();
+            e.stopPropagation();
+            onBlockedPaste?.('Clipboard paste blocked in compiler.');
+          }}
+          onBeforeInput={(e) => {
+            if (!blockExternalPaste) return;
+            const nativeEv = e.nativeEvent as InputEvent;
+            if (!nativeEv.isTrusted) {
+              e.preventDefault();
+              e.stopPropagation();
+              onBlockedPaste?.('Synthetic / ForcePaste input blocked in compiler.');
+              return;
+            }
+            const inputType = nativeEv.inputType || '';
+            if (
+              inputType === 'insertFromPaste' ||
+              inputType === 'insertFromDrop' ||
+              inputType === 'insertFromPasteAsQuotation'
+            ) {
+              e.preventDefault();
+              e.stopPropagation();
+              onBlockedPaste?.('Clipboard / ForcePaste drop blocked in compiler.');
+              return;
+            }
+            if (!isComposingRef.current && inputType === 'insertText') {
+              const insertedLen = nativeEv.data?.length || 0;
+              if (insertedLen >= 3) {
+                e.preventDefault();
+                e.stopPropagation();
+                onBlockedPaste?.('ForcePaste / bulk text insertion blocked in compiler.');
+                return;
+              }
+              if (Date.now() - lastTrustedKeyRef.current.time > 350) {
+                e.preventDefault();
+                e.stopPropagation();
+                onBlockedPaste?.('External extension injection without physical key press (ForcePaste) blocked.');
+                return;
+              }
+            }
+          }}
           onChange={(e) => {
-            onChange(e.target.value);
+            const nextVal = e.target.value;
+            if (blockExternalPaste) {
+              if (!e.nativeEvent.isTrusted) {
+                e.target.value = value;
+                onBlockedPaste?.('Synthetic script / ForcePaste value injection blocked.');
+                return;
+              }
+              const delta = nextVal.length - (value?.length || 0);
+              if (delta > 0 && !isComposingRef.current) {
+                if (delta >= 3 || Date.now() - lastTrustedKeyRef.current.time > 400) {
+                  e.target.value = value;
+                  onBlockedPaste?.('ForcePaste / external text injection blocked in compiler.');
+                  return;
+                }
+                if (delta === 1 && !lastTrustedKeyRef.current.repeat) {
+                  const now = Date.now();
+                  const burst = typingBurstRef.current;
+                  if (burst.times.length === 0 || now - burst.times[burst.times.length - 1] > 350) {
+                    burst.times = [now];
+                    burst.chars = [lastTrustedKeyRef.current.key || 'x'];
+                    burst.rollbackValue = value || '';
+                  } else {
+                    burst.times.push(now);
+                    burst.chars.push(lastTrustedKeyRef.current.key || 'x');
+                    while (burst.times.length > 0 && now - burst.times[0] > 450) {
+                      burst.times.shift();
+                      burst.chars.shift();
+                    }
+                    const distinctCount = new Set(burst.chars).size;
+                    if (burst.times.length >= 12 && distinctCount >= 6) {
+                      const rollback = burst.rollbackValue;
+                      burst.times = [];
+                      burst.chars = [];
+                      e.target.value = rollback;
+                      onChange(rollback);
+                      onBlockedPaste?.('Automated clipboard typing (ForcePaste Type-Clipboard) blocked.');
+                      return;
+                    }
+                  }
+                }
+              }
+            }
+            onChange(nextVal);
             updateCursorLine();
           }}
           onKeyDown={handleKeyDown}

@@ -200,4 +200,26 @@ describe('Batch-Code Attendance, Manual Timer Sync/Auto-Submit, Leaderboard, Rep
     const resetRep = await reportsService.getReport(contest.id);
     expect(resetRep.hasOverrides).toBe(false);
   });
+
+  it('shows 0 enrolled and 0 started in Live Attendance for a brand-new contest before any students are assigned', async () => {
+    const freshContest = await contestRepository.create({
+      title: 'Fresh Unassigned Draft Contest',
+      batchCode: 'AIDS2026',
+      status: 'draft',
+      activationMode: 'manual',
+      durationMinutes: 60,
+      startTime: new Date().toISOString(),
+      endTime: new Date(Date.now() + 3600000).toISOString(),
+    });
+
+    const attRes = await request(app)
+      .get(`/api/v1/attendance/${freshContest.id}`)
+      .set('Authorization', `Bearer ${adminToken}`);
+
+    expect(attRes.status).toBe(200);
+    expect(attRes.body.data.totalAssigned).toBe(0);
+    expect(attRes.body.data.totalStarted).toBe(0);
+    expect(attRes.body.data.totalPresent).toBe(0);
+    expect(attRes.body.data.records).toHaveLength(0);
+  });
 });

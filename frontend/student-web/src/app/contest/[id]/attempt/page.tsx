@@ -1127,6 +1127,14 @@ export default function AttemptPage() {
       if (!cfg.blockCopyPaste) return;
       const key = (e.key || '').toLowerCase();
 
+      // Block ForcePaste & clipboard extension hotkeys (Alt+P, Alt+Shift+S, Alt+Shift+T)
+      if (e.altKey && (key === 'p' || (e.shiftKey && (key === 's' || key === 't')))) {
+        e.preventDefault();
+        e.stopPropagation();
+        logViolation('paste', 'Blocked ForcePaste extension shortcut.');
+        return;
+      }
+
       // Immediately black out screen if Windows / Meta key is pressed (e.g. Win+PrintScreen, Win+Shift+S)
       if (e.key === 'Meta' || e.metaKey) {
         setScreenshotShield(true);
@@ -1178,14 +1186,30 @@ export default function AttemptPage() {
 
     const onBeforeInput = (e: Event) => {
       if (!cfg.blockCopyPaste) return;
-      const inputType = (e as InputEvent).inputType || '';
-      if (inputType === 'insertFromPaste' || inputType === 'insertFromDrop') {
+      const inputEv = e as InputEvent;
+      const inputType = inputEv.inputType || '';
+      if (!inputEv.isTrusted) {
         e.preventDefault();
         e.stopPropagation();
         const now = Date.now();
         if (now - lastPasteBlockAtRef.current > 2500) {
           lastPasteBlockAtRef.current = now;
-          logViolation('paste', 'Blocked clipboard/extension paste injection.');
+          logViolation('paste', 'Blocked synthetic / ForcePaste extension input.');
+        }
+        return;
+      }
+      if (
+        inputType === 'insertFromPaste' ||
+        inputType === 'insertFromDrop' ||
+        inputType === 'insertFromPasteAsQuotation' ||
+        (inputType === 'insertText' && (inputEv.data?.length || 0) >= 5)
+      ) {
+        e.preventDefault();
+        e.stopPropagation();
+        const now = Date.now();
+        if (now - lastPasteBlockAtRef.current > 2500) {
+          lastPasteBlockAtRef.current = now;
+          logViolation('paste', 'Blocked clipboard / ForcePaste insertion.');
         }
       }
     };
@@ -2608,44 +2632,7 @@ export default function AttemptPage() {
                 onChange={(code) => {
                   const currentLang = currentAnswer?.language || 'python';
                   const editorKey = `${qId}:${currentLang}`;
-                  const fallbackInitial =
-                    activeQuestion?.codingConfig?.starterCode?.[currentLang] ||
-                    DEFAULT_STARTER_CODE[currentLang] ||
-                    '// Write your solution here\n';
-                  const prevCode =
-                    lastCodeKeyRef.current === editorKey
-                      ? prevCodeValueRef.current
-                      : (currentAnswer?.code ?? fallbackInitial);
                   lastCodeKeyRef.current = editorKey;
-
-                  if (
-                    proctorCfg?.enabled &&
-                    proctorCfg?.blockCopyPaste &&
-                    code.length - prevCode.length >= 25
-                  ) {
-                    const now = Date.now();
-                    if (now - lastPasteBlockAtRef.current > 2000) {
-                      lastPasteBlockAtRef.current = now;
-                      logViolation('paste', 'Blocked bulk code / extension paste injection into editor.');
-                    }
-                    // Revert editor state back to prevCode by forcing controlled re-sync
-                    setAnswers((prev) => {
-                      const existing = prev[qId];
-                      return {
-                        ...prev,
-                        [qId]: {
-                          ...existing,
-                          language: currentLang,
-                          code: prevCode,
-                          codesByLanguage: {
-                            ...(existing?.codesByLanguage || {}),
-                            [currentLang]: prevCode,
-                          },
-                        },
-                      };
-                    });
-                    return;
-                  }
                   prevCodeValueRef.current = code;
 
                   setAnswers((prev) => {
@@ -2668,6 +2655,18 @@ export default function AttemptPage() {
                 language={currentAnswer?.language || 'python'}
                 fontSize={editorFontSize}
                 isWordWrap={isWordWrap}
+                blockExternalPaste={Boolean(proctorCfg?.enabled && proctorCfg?.blockCopyPaste)}
+                onBlockedPaste={(reason) => {
+                  const now = Date.now();
+                  if (now - lastPasteBlockAtRef.current > 2000) {
+                    lastPasteBlockAtRef.current = now;
+                    logViolation('paste', reason);
+                  } else {
+                    setShortcutNotice(reason);
+                    if (shortcutTimerRef.current) clearTimeout(shortcutTimerRef.current);
+                    shortcutTimerRef.current = setTimeout(() => setShortcutNotice(null), 2200);
+                  }
+                }}
                 placeholder="# Write your program code here..."
               />
 

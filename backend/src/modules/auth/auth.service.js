@@ -139,9 +139,9 @@ export class AuthService {
         }
       } catch (_) {}
 
-      // If no contest matched yet, but there is an active/live contest or only 1 contest
+      // If no contest matched yet, only attach when there is a single active live contest
       if (targetContests.length === 0 && allContests.length > 0) {
-        const liveContests = allContests.filter((c) => c.status === 'live' || !c.isTurnedOff);
+        const liveContests = allContests.filter((c) => c.status === 'live' && !c.isTurnedOff);
         if (liveContests.length === 1) {
           targetContests.push(liveContests[0]);
         }

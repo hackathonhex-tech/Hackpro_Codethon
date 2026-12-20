@@ -9,7 +9,6 @@ import { answerRepository } from '../attempts/answers.repository.js';
 import { submissionRepository } from '../submissions/submissions.repository.js';
 import { proctorEventRepository } from '../proctoring/proctoring.repository.js';
 import { attemptsService } from '../attempts/attempts.service.js';
-import { refreshTokenRepository } from '../auth/refreshToken.repository.js';
 import { getSocketServer } from '../../sockets/index.js';
 import { toCsv } from '../../utils/csv.js';
 
@@ -22,7 +21,6 @@ export class AttendanceService {
     const allUsers = await userRepository.find({});
     const allTeams = await teamRepository.find({});
     const allAttempts = await attemptRepository.find({ contestId });
-    const allTokens = await refreshTokenRepository.find({ isRevoked: false });
 
     // Build complete roster of assigned participants
     const assignedParticipantIds = new Set();
@@ -168,37 +166,20 @@ export class AttendanceService {
       return entry;
     };
 
-    // Determine the candidate pool for this contest:
-    // 1. If participants are explicitly scoped to this contest (contestIds includes contestId), use them + assigned participants.
-    // 2. Otherwise, for legacy batch contests without contestIds scoping, fall back to unscoped/legacy participants.
+    // Strictly scope Live Attendance roster to participants assigned/scoped to THIS contest
+    // (or matching this contest's batchCode), rather than dumping unrelated legacy participants.
     const cidStr = String(contestId);
-    const contestScopedParticipants = allParticipants.filter(
-      (p) => Array.isArray(p.contestIds) && p.contestIds.map(String).includes(cidStr)
-    );
-    const legacyUnscopedParticipants = allParticipants.filter(
-      (p) => !Array.isArray(p.contestIds) || p.contestIds.length === 0
-    );
-
-    let poolParticipants;
-    if (contestScopedParticipants.length > 0) {
-      poolParticipants = allParticipants.filter((p) => {
-        const pid = String(p.id || p._id || p.userId);
-        const cIds = Array.isArray(p.contestIds) ? p.contestIds.map(String) : [];
-        return cIds.includes(cidStr) || assignedParticipantIds.has(pid);
-      });
-    } else {
-      const isFullBatchContest =
-        Boolean(contest?.batchCode) ||
-        assignments.length === 0 ||
-        (legacyUnscopedParticipants.length > 0 && assignments.length >= Math.min(500, legacyUnscopedParticipants.length * 0.7));
-
-      poolParticipants = isFullBatchContest
-        ? legacyUnscopedParticipants
-        : allParticipants.filter((p) => {
-            const pid = String(p.id || p._id || p.userId);
-            return assignedParticipantIds.has(pid);
-          });
-    }
+    const contestBatchLower = cleanStr(contest?.batchCode).toLowerCase();
+    const poolParticipants = allParticipants.filter((p) => {
+      const pid = String(p.id || p._id || p.userId);
+      const cIds = Array.isArray(p.contestIds) ? p.contestIds.map(String) : [];
+      const pBatch = cleanStr(p.batchCode).toLowerCase();
+      return (
+        assignedParticipantIds.has(pid) ||
+        cIds.includes(cidStr) ||
+        (contestBatchLower && pBatch && pBatch === contestBatchLower)
+      );
+    });
 
     // 1. Seed base roster from participants
     for (const p of poolParticipants) {
@@ -267,38 +248,6 @@ export class AttendanceService {
         durationMinutes: record.durationMinutes || 0,
         manuallyResetAt: record.manuallyResetAt || null,
       });
-    }
-
-    // 4. Retroactive login reconciliation: mark candidates with active login sessions as present
-    for (const token of allTokens) {
-      const tUserId = cleanId(token.userId);
-      if (!tUserId) continue;
-
-      let candidate = idIndex.get(tUserId);
-      if (!candidate) {
-        const u = allUsers.find((usr) => String(usr.id) === tUserId || String(usr._id) === tUserId);
-        if (u) {
-          const normUe = normalizeEmail(u.email);
-          const normUr = normalizeRoll(u.rollNumber);
-          candidate = (normUe && emailIndex.get(normUe)) || (normUr && rollIndex.get(normUr));
-        }
-      }
-
-      if (candidate && candidate.status === 'absent') {
-        if (candidate.manuallyResetAt) {
-          const resetMs = new Date(candidate.manuallyResetAt).getTime();
-          const tokenMs = token.createdAt ? new Date(token.createdAt).getTime() : 0;
-          if (!tokenMs || tokenMs <= resetMs) {
-            continue;
-          }
-        }
-        candidate.status = 'present';
-        candidate.loginStatus = 'Logged in';
-        if (!candidate.startedAt) {
-          candidate.startedAt = token.createdAt || new Date().toISOString();
-          candidate.testStartTimestamp = candidate.startedAt;
-        }
-      }
     }
 
     // Compute live duration for in-progress candidates
