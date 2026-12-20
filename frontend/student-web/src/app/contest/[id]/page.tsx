@@ -554,22 +554,12 @@ export default function ContestEntryPage() {
     },
   });
 
-  // Automatically proceed to the assessment page once Front, Left & Right faces are verified
-  useEffect(() => {
-    if (
-      preStartStep === 'camera' &&
-      allPosesCaptured &&
-      (!requiresAudioVerify || micReady) &&
-      !autoStartedRef.current &&
-      !startMutation.isPending
-    ) {
-      autoStartedRef.current = true;
-      const t = setTimeout(() => {
-        startMutation.mutate();
-      }, 650);
-      return () => clearTimeout(t);
-    }
-  }, [preStartStep, allPosesCaptured, requiresAudioVerify, micReady, startMutation]);
+  const retakePose = useCallback((pose: FacePoseStep) => {
+    autoStartedRef.current = false;
+    poseMatchStreakRef.current = 0;
+    setPoseMatched(false);
+    setCapturedPoses((prev) => ({ ...prev, [pose]: null }));
+  }, []);
 
   if (isLoading || !contestData) {
     return <ContestEntrySkeleton />;
@@ -1083,7 +1073,7 @@ export default function ContestEntryPage() {
               ) : (
                 <>
                   <p className="text-xs text-slate-600 leading-relaxed">
-                    Verify 3 live angles (<strong>Front</strong> &rarr; <strong>Left</strong> &rarr; <strong>Right</strong>). Once all 3 poses are verified with Microphone ON, your assessment starts automatically.
+                    Capture 3 clear poses (<strong>Front</strong> &rarr; <strong>Left</strong> &rarr; <strong>Right</strong>). You can retake <strong>Front</strong>, <strong>Left</strong>, or <strong>Right</strong> individually before starting the assessment.
                   </p>
 
                   {/* 3-Step Pose Progress Pills */}
@@ -1159,18 +1149,26 @@ export default function ContestEntryPage() {
                     <div className="space-y-3 text-center">
                       <div className="grid grid-cols-3 gap-2.5">
                         {(['front', 'left', 'right'] as const).map((poseKey) => (
-                          <div key={poseKey} className="relative rounded-xl overflow-hidden border-2 border-emerald-400 bg-slate-900 aspect-video">
-                            <img src={capturedPoses[poseKey]!} alt={`${poseKey} pose`} className="w-full h-full object-cover" />
-                            <span className="absolute bottom-1.5 right-1.5 bg-emerald-600 text-white text-[9px] font-bold px-2 py-0.5 rounded-full uppercase">
-                              {poseKey} ✓
-                            </span>
+                          <div key={poseKey} className="space-y-1.5">
+                            <div className="relative rounded-xl overflow-hidden border-2 border-emerald-400 bg-slate-900 aspect-video">
+                              <img src={capturedPoses[poseKey]!} alt={`${poseKey} pose`} className="w-full h-full object-cover scale-x-[-1]" />
+                              <span className="absolute bottom-1.5 right-1.5 bg-emerald-600 text-white text-[9px] font-bold px-2 py-0.5 rounded-full uppercase">
+                                {poseKey} ✓
+                              </span>
+                            </div>
+                            <button
+                              type="button"
+                              onClick={() => retakePose(poseKey)}
+                              className="w-full inline-flex items-center justify-center gap-1 py-1 px-2 rounded-lg border border-slate-200 bg-slate-50 hover:bg-slate-100 text-[11px] font-bold text-slate-700 cursor-pointer transition-colors"
+                            >
+                              <RotateCcw className="w-3 h-3" />
+                              <span className="capitalize">Retake {poseKey}</span>
+                            </button>
                           </div>
                         ))}
                       </div>
                       <p className="text-xs font-bold text-emerald-700">
-                        {startMutation.isPending
-                          ? 'Face verified! Launching your assessment...'
-                          : 'All 3 poses verified! Proceeding to assessment...'}
+                        All 3 poses verified! Review or retake Left / Right / Front above, then click <strong>Begin Assessment</strong>.
                       </p>
                       <Button
                         size="sm"
@@ -1186,6 +1184,34 @@ export default function ContestEntryPage() {
                     </div>
                   ) : (
                     <div className="space-y-3 text-center">
+                      {(capturedPoses.front || capturedPoses.left || capturedPoses.right) && (
+                        <div className="grid grid-cols-3 gap-2">
+                          {(['front', 'left', 'right'] as const).map((poseKey) =>
+                            capturedPoses[poseKey] ? (
+                              <div key={poseKey} className="space-y-1">
+                                <div className="relative rounded-lg overflow-hidden border border-emerald-400 bg-slate-900 aspect-video">
+                                  <img src={capturedPoses[poseKey]!} alt={`${poseKey} captured`} className="w-full h-full object-cover scale-x-[-1]" />
+                                  <span className="absolute bottom-1 right-1 bg-emerald-600 text-white text-[8px] font-bold px-1.5 py-0.5 rounded uppercase">
+                                    {poseKey} ✓
+                                  </span>
+                                </div>
+                                <button
+                                  type="button"
+                                  onClick={() => retakePose(poseKey)}
+                                  className="w-full inline-flex items-center justify-center gap-1 py-0.5 px-1.5 rounded border border-slate-200 bg-slate-50 hover:bg-slate-100 text-[10px] font-bold text-slate-700 cursor-pointer"
+                                >
+                                  <RotateCcw className="w-2.5 h-2.5" />
+                                  <span className="capitalize">Retake {poseKey}</span>
+                                </button>
+                              </div>
+                            ) : (
+                              <div key={poseKey} className="rounded-lg border border-dashed border-slate-200 bg-slate-50 flex items-center justify-center aspect-video text-[10px] font-semibold text-slate-400 capitalize">
+                                {poseKey} pending
+                              </div>
+                            )
+                          )}
+                        </div>
+                      )}
                       <div className="relative rounded-2xl overflow-hidden border-2 border-slate-300 bg-slate-900 max-w-sm mx-auto aspect-video flex items-center justify-center">
                         <video
                           ref={videoRef}

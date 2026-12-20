@@ -940,14 +940,14 @@ export function useProctorMonitor({
           vision.ObjectDetector.createFromOptions(fileset, {
             baseOptions: { modelAssetPath: OBJECT_MODEL_URL, delegate: 'GPU' },
             runningMode: 'IMAGE',
-            maxResults: 6,
-            scoreThreshold: 0.43,
+            maxResults: 8,
+            scoreThreshold: 0.34,
           }).catch(() =>
             vision.ObjectDetector.createFromOptions(fileset, {
               baseOptions: { modelAssetPath: OBJECT_MODEL_URL, delegate: 'CPU' },
               runningMode: 'IMAGE',
-              maxResults: 6,
-              scoreThreshold: 0.43,
+              maxResults: 8,
+              scoreThreshold: 0.34,
             })
           ),
         ]);
@@ -976,14 +976,14 @@ export function useProctorMonitor({
             canvasRef.current = document.createElement('canvas');
           }
           const canvas = canvasRef.current;
-          canvas.width = 320;
-          canvas.height = 240;
+          canvas.width = 384;
+          canvas.height = 288;
           const ctx = canvas.getContext('2d', { willReadFrequently: true });
           if (!ctx) return;
-          ctx.drawImage(video, 0, 0, 320, 240);
+          ctx.drawImage(video, 0, 0, 384, 288);
 
           // A. Brightness / Camera Blocked / Static Freeze Checks
-          const stats = computeCanvasStats(ctx, 320, 240, prevLumaRef.current);
+          const stats = computeCanvasStats(ctx, 384, 288, prevLumaRef.current);
           prevLumaRef.current = stats.lumaSample;
 
           if (stats.mean < 9 || stats.stdDev < 4) {
@@ -1080,7 +1080,7 @@ export function useProctorMonitor({
             }
           }
 
-          // C. ObjectDetector: Phone / Prohibited Devices (~10% stricter confidence >= 0.43)
+          // C. ObjectDetector: Phone / Prohibited Devices (+10% stricter confidence >= 0.34)
           if (objectDetectorRef.current) {
             const objRes = objectDetectorRef.current.detect(canvas);
             const detections = objRes?.detections || [];
@@ -1091,11 +1091,15 @@ export function useProctorMonitor({
             const prohibited = detections.find((d: any) => {
               const label = String(d.categories?.[0]?.categoryName || '').toLowerCase();
               const score = Number(d.categories?.[0]?.score || 0);
-              return PROHIBITED_LABELS.has(label) && score >= 0.43;
+              return (
+                (PROHIBITED_LABELS.has(label) && score >= 0.34) ||
+                (label === 'remote' && score >= 0.45)
+              );
             });
 
             if (prohibited) {
-              const label = String(prohibited.categories?.[0]?.categoryName || 'cell phone');
+              const rawLabel = String(prohibited.categories?.[0]?.categoryName || 'cell phone');
+              const label = rawLabel.toLowerCase() === 'remote' ? 'cell phone / handheld device' : rawLabel;
               const confidence = Number((prohibited.categories?.[0]?.score || 0).toFixed(2));
               setStatus((s) => ({ ...s, visionWarning: `CRITICAL: Prohibited device (${label}) detected in webcam view!` }));
               await emitEvidenceEvent(
@@ -1103,7 +1107,7 @@ export function useProctorMonitor({
                 'high',
                 `Prohibited device/object detected: ${label} (${Math.round(confidence * 100)}%).`,
                 { objectLabel: label, confidence },
-                { captureSnapshot: true, captureClip: true, cooldownMs: 8000 }
+                { captureSnapshot: true, captureClip: true, cooldownMs: 6000 }
               );
             } else if (personCount >= 2 && !faceLandmarkerRef.current) {
               await emitEvidenceEvent(
