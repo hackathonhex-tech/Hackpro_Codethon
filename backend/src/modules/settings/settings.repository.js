@@ -4,8 +4,9 @@ export const SETTINGS_DOC_ID = 'platform_settings';
 
 export const DEFAULT_SITE_SETTINGS = {
   tempUploadEnabled: false,
-  tempUploadAllowStudentUploads: true,
-  tempUploadAllowStudentDelete: false,
+  tempUploadAllowAllCreatedRoles: true,
+  tempUploadAllowedRoleIds: [],
+  tempUploadAllowRoleDownload: false,
   tempUploadMaxFileSizeMb: 50,
   tempUploadRetentionDays: 7,
 };
@@ -28,6 +29,9 @@ class SettingsRepository extends BaseRepository {
     return {
       ...DEFAULT_SITE_SETTINGS,
       ...existing,
+      tempUploadAllowedRoleIds: Array.isArray(existing.tempUploadAllowedRoleIds)
+        ? existing.tempUploadAllowedRoleIds
+        : [],
       id: SETTINGS_DOC_ID,
     };
   }

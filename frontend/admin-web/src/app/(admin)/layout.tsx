@@ -116,6 +116,11 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
 
   const superAdmin = isSuperAdmin();
   const isAdmin = user?.role === 'admin';
+  const userRoleId = String((user as any)?.roleId || user?.role || '');
+  const allowedTempRoleViaSettings =
+    tempUploadEnabled &&
+    (publicSettings?.tempUploadAllowAllCreatedRoles !== false ||
+      (publicSettings?.tempUploadAllowedRoleIds || []).includes(userRoleId));
 
   // Strict role-based navigation filtering
   const visibleNavItems = useMemo(() => {
@@ -125,16 +130,18 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
       if (superAdmin) return true;
       if (item.superAdminOnly) return false;
       if (isAdmin) return true;
+      if (item.href === '/temp-uploads' && allowedTempRoleViaSettings) return true;
       if (!item.permission) return true;
       return userPermissions.includes(item.permission);
     });
-  }, [superAdmin, isAdmin, user, tempUploadEnabled]);
+  }, [superAdmin, isAdmin, user, tempUploadEnabled, allowedTempRoleViaSettings]);
 
   const canViewTempUploads = useMemo(() => {
     if (!tempUploadEnabled) return false;
-    if (superAdmin || isAdmin) return true;
-    return ((user?.permissions as string[]) || []).includes('temp_uploads.view');
-  }, [tempUploadEnabled, superAdmin, isAdmin, user]);
+    if (superAdmin || isAdmin || allowedTempRoleViaSettings) return true;
+    const perms = (user?.permissions as string[]) || [];
+    return perms.includes('temp_uploads.view') || perms.includes('temp_uploads.upload');
+  }, [tempUploadEnabled, superAdmin, isAdmin, allowedTempRoleViaSettings, user]);
 
   // Route authorization check
   const isRouteAuthorized = useMemo(() => {
@@ -145,13 +152,14 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
 
     if (matchedRule.superAdminOnly) return false;
     if (isAdmin) return true;
+    if (matchedRule.prefix === '/temp-uploads' && allowedTempRoleViaSettings) return true;
 
     if (matchedRule.permission) {
       const userPermissions = (user?.permissions as string[]) || [];
       return userPermissions.includes(matchedRule.permission);
     }
     return true;
-  }, [superAdmin, isAdmin, user, pathname]);
+  }, [superAdmin, isAdmin, user, pathname, allowedTempRoleViaSettings]);
 
   // Auto-redirect from /dashboard if the sub-role does not have dashboard.view
   useEffect(() => {
@@ -279,7 +287,7 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
                 <div className="flex items-center gap-2">
                   <UploadCloud className="w-4 h-4 text-[#3760F8]" />
                   <span>
-                    <strong className="text-slate-700">Temporary File Upload Hub</strong> is enabled — upload or download student &amp; admin files.
+                    <strong className="text-slate-700">Temporary File Upload Hub</strong> is enabled — upload or download staff &amp; admin files.
                   </span>
                 </div>
                 <Link

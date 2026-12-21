@@ -7,7 +7,7 @@ import { userRepository } from '../users/users.repository.js';
 import { roleRepository } from '../roles/roles.repository.js';
 import { auditRepository } from '../audit/audit.repository.js';
 import { ApiError } from '../../utils/ApiError.js';
-import { PERMISSIONS } from '@codeathon/shared';
+import { PERMISSIONS, SYSTEM_ROLES } from '@codeathon/shared';
 import {
   isR2Configured,
   createPresignedUploadUrl,
@@ -41,8 +41,19 @@ export class TempUploadsService {
     this.pendingLocalUploads = new Map();
   }
 
-  async _hasStaffPermission(user, permissionKey) {
-    if (!user) return false;
+  _assertNotStudent(user) {
+    const roleStr = String(user?.role || '').toLowerCase();
+    const roleIdStr = String(user?.roleId || '').toLowerCase();
+    if (!user || roleStr === 'student' || roleIdStr === 'student') {
+      throw ApiError.forbidden(
+        'Temporary file uploads are restricted to Administrators and authorized staff roles.'
+      );
+    }
+  }
+
+  async _resolveStaffContext(user) {
+    this._assertNotStudent(user);
+
     const roleStr = String(user.role || '').toLowerCase();
     const roleNameStr = String(user.roleName || '').toLowerCase();
 
@@ -52,48 +63,46 @@ export class TempUploadsService {
       user.isSuperAdmin === true ||
       roleNameStr.includes('super')
     ) {
-      return true;
+      return { isFullAdmin: true, permissions: [], roleId: SYSTEM_ROLES.SUPER_ADMIN };
     }
 
     if (roleStr === 'admin' || roleNameStr === 'admin' || roleNameStr === 'administrator') {
-      return true;
-    }
-
-    if (roleStr === 'student') {
-      return false;
+      return { isFullAdmin: true, permissions: [], roleId: SYSTEM_ROLES.ADMIN };
     }
 
     let permissions = Array.isArray(user.permissions) ? user.permissions : [];
+    let roleId = user.roleId || user.role || null;
+
     const freshUser = await userRepository.findById(user.userId || user.id);
     if (freshUser) {
-      if (!freshUser.isActive) return false;
+      if (!freshUser.isActive) {
+        throw ApiError.unauthorized('Account deactivated or deleted');
+      }
       const freshRoleStr = String(freshUser.role || '').toLowerCase();
       if (freshRoleStr === 'super_admin' || freshRoleStr === 'superadmin' || freshUser.isSuperAdmin) {
-        return true;
+        return { isFullAdmin: true, permissions: [], roleId: SYSTEM_ROLES.SUPER_ADMIN };
       }
-      if (freshRoleStr === 'admin') return true;
-      const freshRole = await roleRepository.findById(freshUser.roleId || freshUser.role);
+      if (freshRoleStr === 'admin') {
+        return { isFullAdmin: true, permissions: [], roleId: SYSTEM_ROLES.ADMIN };
+      }
+      roleId = freshUser.roleId || freshUser.role || roleId;
+      const freshRole = await roleRepository.findById(roleId);
       if (freshRole && Array.isArray(freshRole.permissions)) {
         permissions = freshRole.permissions;
       }
     }
 
-    return permissions.includes(permissionKey);
+    return { isFullAdmin: false, permissions, roleId };
   }
 
-  async _assertStaffPermission(user, permissionKey) {
-    const allowed = await this._hasStaffPermission(user, permissionKey);
-    if (!allowed) {
-      throw ApiError.forbidden(
-        `Access denied. Missing required permission (${permissionKey}).`,
-        'PERMISSION_DENIED',
-        { requiredPermission: permissionKey }
-      );
-    }
-  }
-
-  _isStudent(user) {
-    return String(user?.role || '').toLowerCase() === 'student';
+  _isRoleAllowedBySettings(ctx, settings) {
+    if (ctx.isFullAdmin) return true;
+    if (!settings.tempUploadEnabled) return false;
+    if (settings.tempUploadAllowAllCreatedRoles !== false) return true;
+    const allowedIds = Array.isArray(settings.tempUploadAllowedRoleIds)
+      ? settings.tempUploadAllowedRoleIds.map(String)
+      : [];
+    return Boolean(ctx.roleId && allowedIds.includes(String(ctx.roleId)));
   }
 
   async _ensureFeatureEnabled(settings) {
@@ -106,16 +115,20 @@ export class TempUploadsService {
   }
 
   async presignUpload(user, payload) {
+    const ctx = await this._resolveStaffContext(user);
     const settings = await settingsRepository.getPlatformSettings();
     await this._ensureFeatureEnabled(settings);
 
-    const isStudent = this._isStudent(user);
-    if (isStudent) {
-      if (!settings.tempUploadAllowStudentUploads) {
-        throw ApiError.forbidden('Student file uploads are currently disabled by administrator.');
-      }
-    } else {
-      await this._assertStaffPermission(user, PERMISSIONS.TEMP_UPLOADS_UPLOAD);
+    const canUpload =
+      ctx.isFullAdmin ||
+      ctx.permissions.includes(PERMISSIONS.TEMP_UPLOADS_UPLOAD) ||
+      this._isRoleAllowedBySettings(ctx, settings);
+
+    if (!canUpload) {
+      throw ApiError.forbidden(
+        'Your role does not have permission to upload temporary files.',
+        'PERMISSION_DENIED'
+      );
     }
 
     const maxBytes = (Number(settings.tempUploadMaxFileSizeMb) || 50) * 1024 * 1024;
@@ -132,9 +145,8 @@ export class TempUploadsService {
     const userId = String(user.userId || user.id);
 
     if (isR2Configured()) {
-      const safeRole = isStudent ? 'student' : 'staff';
       const safeUser = userId.replace(/[^a-zA-Z0-9_-]/g, '');
-      const key = `temp-uploads/${safeRole}/${safeUser}/${Date.now()}-${uploadId.slice(0, 8)}-${filename}`;
+      const key = `temp-uploads/staff/${safeUser}/${Date.now()}-${uploadId.slice(0, 8)}-${filename}`;
       const signed = await createPresignedUploadUrl({
         key,
         contentType,
@@ -175,6 +187,7 @@ export class TempUploadsService {
   }
 
   async saveLocalBlob(user, uploadId, buffer) {
+    this._assertNotStudent(user);
     const pending = this.pendingLocalUploads.get(uploadId);
     const userId = String(user.userId || user.id);
     if (!pending || pending.userId !== userId || pending.expiresAt < Date.now()) {
@@ -199,16 +212,20 @@ export class TempUploadsService {
   }
 
   async confirmUpload(user, payload) {
+    const ctx = await this._resolveStaffContext(user);
     const settings = await settingsRepository.getPlatformSettings();
     await this._ensureFeatureEnabled(settings);
 
-    const isStudent = this._isStudent(user);
-    if (isStudent) {
-      if (!settings.tempUploadAllowStudentUploads) {
-        throw ApiError.forbidden('Student file uploads are currently disabled by administrator.');
-      }
-    } else {
-      await this._assertStaffPermission(user, PERMISSIONS.TEMP_UPLOADS_UPLOAD);
+    const canUpload =
+      ctx.isFullAdmin ||
+      ctx.permissions.includes(PERMISSIONS.TEMP_UPLOADS_UPLOAD) ||
+      this._isRoleAllowedBySettings(ctx, settings);
+
+    if (!canUpload) {
+      throw ApiError.forbidden(
+        'Your role does not have permission to upload temporary files.',
+        'PERMISSION_DENIED'
+      );
     }
 
     const maxBytes = (Number(settings.tempUploadMaxFileSizeMb) || 50) * 1024 * 1024;
@@ -237,10 +254,11 @@ export class TempUploadsService {
       note: payload.note ? String(payload.note).slice(0, 500) : '',
       contestId: payload.contestId || null,
       uploadedBy: String(user.userId || user.id),
-      uploaderName: user.name || user.email || 'User',
+      uploaderName: user.name || user.email || 'Admin',
       uploaderEmail: user.email || '',
-      uploaderRole: isStudent ? 'student' : (user.roleName || user.role || 'staff'),
-      uploaderRoleType: isStudent ? 'student' : 'admin',
+      uploaderRole: user.roleName || user.role || 'Staff',
+      uploaderRoleId: ctx.roleId || null,
+      uploaderRoleType: ctx.isFullAdmin ? 'admin' : 'staff',
       createdAt: now.toISOString(),
       expiresAt,
     });
@@ -249,28 +267,33 @@ export class TempUploadsService {
   }
 
   async listUploads(user, query = {}) {
+    const ctx = await this._resolveStaffContext(user);
     const settings = await settingsRepository.getPlatformSettings();
     await this._ensureFeatureEnabled(settings);
 
-    const isStudent = this._isStudent(user);
-    if (!isStudent) {
-      await this._assertStaffPermission(user, PERMISSIONS.TEMP_UPLOADS_VIEW);
+    const canViewAll = ctx.isFullAdmin || ctx.permissions.includes(PERMISSIONS.TEMP_UPLOADS_VIEW);
+    const allowedViaSettings = this._isRoleAllowedBySettings(ctx, settings);
+
+    if (!canViewAll && !allowedViaSettings) {
+      throw ApiError.forbidden(
+        'Access denied. Missing permission to view temporary uploads.',
+        'PERMISSION_DENIED'
+      );
     }
 
     const userId = String(user.userId || user.id);
-    let items = isStudent
-      ? await tempUploadsRepository.findByUploader(userId)
-      : await tempUploadsRepository.findAll();
+    let items = canViewAll
+      ? await tempUploadsRepository.findAll()
+      : await tempUploadsRepository.findByUploader(userId);
 
-    // Filter out expired records in default view unless requested
     const nowMs = Date.now();
     const includeExpired = query.includeExpired === 'true';
     if (!includeExpired) {
       items = items.filter((item) => !item.expiresAt || new Date(item.expiresAt).getTime() > nowMs);
     }
 
-    if (!isStudent && query.roleType && ['student', 'admin'].includes(query.roleType)) {
-      items = items.filter((item) => item.uploaderRoleType === query.roleType);
+    if (query.mine === 'true') {
+      items = items.filter((item) => item.uploadedBy === userId);
     }
 
     if (query.search && String(query.search).trim()) {
@@ -281,6 +304,7 @@ export class TempUploadsService {
         (item.relativePath || '').toLowerCase().includes(q) ||
         (item.uploaderName || '').toLowerCase().includes(q) ||
         (item.uploaderEmail || '').toLowerCase().includes(q) ||
+        (item.uploaderRole || '').toLowerCase().includes(q) ||
         (item.note || '').toLowerCase().includes(q)
       );
     }
@@ -291,8 +315,11 @@ export class TempUploadsService {
       items,
       settings: {
         tempUploadEnabled: Boolean(settings.tempUploadEnabled),
-        tempUploadAllowStudentUploads: Boolean(settings.tempUploadAllowStudentUploads),
-        tempUploadAllowStudentDelete: Boolean(settings.tempUploadAllowStudentDelete),
+        tempUploadAllowAllCreatedRoles: settings.tempUploadAllowAllCreatedRoles !== false,
+        tempUploadAllowedRoleIds: Array.isArray(settings.tempUploadAllowedRoleIds)
+          ? settings.tempUploadAllowedRoleIds
+          : [],
+        tempUploadAllowRoleDownload: Boolean(settings.tempUploadAllowRoleDownload),
         tempUploadMaxFileSizeMb: Number(settings.tempUploadMaxFileSizeMb) || 50,
         tempUploadRetentionDays: Number(settings.tempUploadRetentionDays) || 7,
       },
@@ -300,30 +327,32 @@ export class TempUploadsService {
   }
 
   async _getAuthorizedFile(user, fileId, action = 'download') {
+    const ctx = await this._resolveStaffContext(user);
     const record = await tempUploadsRepository.findById(fileId);
     if (!record) {
       throw ApiError.notFound('Uploaded file not found.');
     }
 
-    const userId = String(user.userId || user.id);
-    const isStudent = this._isStudent(user);
+    if (ctx.isFullAdmin) return record;
 
-    if (isStudent) {
-      const settings = await settingsRepository.getPlatformSettings();
-      await this._ensureFeatureEnabled(settings);
-      if (record.uploadedBy !== userId) {
-        throw ApiError.forbidden('You can only access your own uploaded files.');
-      }
-      if (action === 'delete' && !settings.tempUploadAllowStudentDelete) {
-        throw ApiError.forbidden('Only administrators have permission to delete uploaded files.');
+    if (action === 'delete') {
+      if (!ctx.permissions.includes(PERMISSIONS.TEMP_UPLOADS_DELETE)) {
+        throw ApiError.forbidden('Only Administrators or roles with delete permission can delete files.');
       }
       return record;
     }
 
-    const permNeeded = action === 'delete'
-      ? PERMISSIONS.TEMP_UPLOADS_DELETE
-      : PERMISSIONS.TEMP_UPLOADS_DOWNLOAD;
-    await this._assertStaffPermission(user, permNeeded);
+    // Download action
+    const settings = await settingsRepository.getPlatformSettings();
+    const userId = String(user.userId || user.id);
+    const hasExplicitDownload = ctx.permissions.includes(PERMISSIONS.TEMP_UPLOADS_DOWNLOAD);
+    const canRoleDownload =
+      this._isRoleAllowedBySettings(ctx, settings) &&
+      (settings.tempUploadAllowRoleDownload || record.uploadedBy === userId);
+
+    if (!hasExplicitDownload && !canRoleDownload) {
+      throw ApiError.forbidden('You do not have permission to download this file.');
+    }
     return record;
   }
 
@@ -360,21 +389,24 @@ export class TempUploadsService {
   }
 
   async buildFolderZip(user, folderGroupId) {
+    const ctx = await this._resolveStaffContext(user);
     const files = await tempUploadsRepository.findByFolderGroupId(folderGroupId);
     if (!files || files.length === 0) {
       throw ApiError.notFound('Folder not found or empty.');
     }
 
-    const userId = String(user.userId || user.id);
-    const isStudent = this._isStudent(user);
-    if (isStudent) {
+    if (!ctx.isFullAdmin) {
       const settings = await settingsRepository.getPlatformSettings();
-      await this._ensureFeatureEnabled(settings);
-      if (files.some((f) => f.uploadedBy !== userId)) {
-        throw ApiError.forbidden('You can only download folders you uploaded.');
+      const userId = String(user.userId || user.id);
+      const hasExplicitDownload = ctx.permissions.includes(PERMISSIONS.TEMP_UPLOADS_DOWNLOAD);
+      const isOwn = files.every((f) => f.uploadedBy === userId);
+      const canRoleDownload =
+        this._isRoleAllowedBySettings(ctx, settings) &&
+        (settings.tempUploadAllowRoleDownload || isOwn);
+
+      if (!hasExplicitDownload && !canRoleDownload) {
+        throw ApiError.forbidden('You do not have permission to download this folder.');
       }
-    } else {
-      await this._assertStaffPermission(user, PERMISSIONS.TEMP_UPLOADS_DOWNLOAD);
     }
 
     const entries = [];
@@ -432,67 +464,57 @@ export class TempUploadsService {
     const record = await this._getAuthorizedFile(user, fileId, 'delete');
     await this._removeStoredObject(record);
 
-    if (!this._isStudent(user)) {
-      try {
-        await auditRepository.create({
-          userId: user.userId || user.id || null,
-          userName: user.name || user.email || 'Admin',
-          action: 'TEMP_FILE_DELETED',
-          resource: 'temp_uploads',
-          resourceId: fileId,
-          details: { filename: record.filename, uploadedBy: record.uploaderEmail || record.uploadedBy },
-          createdAt: new Date().toISOString(),
-        });
-      } catch (_) {}
-    }
+    try {
+      await auditRepository.create({
+        userId: user.userId || user.id || null,
+        userName: user.name || user.email || 'Admin',
+        action: 'TEMP_FILE_DELETED',
+        resource: 'temp_uploads',
+        resourceId: fileId,
+        details: { filename: record.filename, uploadedBy: record.uploaderEmail || record.uploadedBy },
+        createdAt: new Date().toISOString(),
+      });
+    } catch (_) {}
 
     return { deleted: true, id: fileId };
   }
 
   async deleteFolder(user, folderGroupId) {
+    const ctx = await this._resolveStaffContext(user);
+    if (!ctx.isFullAdmin && !ctx.permissions.includes(PERMISSIONS.TEMP_UPLOADS_DELETE)) {
+      throw ApiError.forbidden('Only Administrators or roles with delete permission can delete folders.');
+    }
+
     const files = await tempUploadsRepository.findByFolderGroupId(folderGroupId);
     if (!files || files.length === 0) {
       throw ApiError.notFound('Folder not found.');
-    }
-
-    const userId = String(user.userId || user.id);
-    const isStudent = this._isStudent(user);
-    if (isStudent) {
-      const settings = await settingsRepository.getPlatformSettings();
-      await this._ensureFeatureEnabled(settings);
-      if (!settings.tempUploadAllowStudentDelete) {
-        throw ApiError.forbidden('Only administrators have permission to delete uploaded folders.');
-      }
-      if (files.some((f) => f.uploadedBy !== userId)) {
-        throw ApiError.forbidden('You can only delete folders you uploaded.');
-      }
-    } else {
-      await this._assertStaffPermission(user, PERMISSIONS.TEMP_UPLOADS_DELETE);
     }
 
     for (const file of files) {
       await this._removeStoredObject(file);
     }
 
-    if (!isStudent) {
-      try {
-        await auditRepository.create({
-          userId: user.userId || user.id || null,
-          userName: user.name || user.email || 'Admin',
-          action: 'TEMP_FOLDER_DELETED',
-          resource: 'temp_uploads',
-          resourceId: folderGroupId,
-          details: { folderName: files[0]?.folderName, fileCount: files.length },
-          createdAt: new Date().toISOString(),
-        });
-      } catch (_) {}
-    }
+    try {
+      await auditRepository.create({
+        userId: user.userId || user.id || null,
+        userName: user.name || user.email || 'Admin',
+        action: 'TEMP_FOLDER_DELETED',
+        resource: 'temp_uploads',
+        resourceId: folderGroupId,
+        details: { folderName: files[0]?.folderName, fileCount: files.length },
+        createdAt: new Date().toISOString(),
+      });
+    } catch (_) {}
 
     return { deleted: true, folderGroupId, deletedCount: files.length };
   }
 
   async purgeExpired(user) {
-    await this._assertStaffPermission(user, PERMISSIONS.TEMP_UPLOADS_DELETE);
+    const ctx = await this._resolveStaffContext(user);
+    if (!ctx.isFullAdmin && !ctx.permissions.includes(PERMISSIONS.TEMP_UPLOADS_DELETE)) {
+      throw ApiError.forbidden('Only Administrators or roles with delete permission can purge files.');
+    }
+
     const all = await tempUploadsRepository.findAll();
     const nowMs = Date.now();
     const expired = all.filter((item) => item.expiresAt && new Date(item.expiresAt).getTime() <= nowMs);

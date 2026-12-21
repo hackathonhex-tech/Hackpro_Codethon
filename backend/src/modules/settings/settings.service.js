@@ -6,8 +6,11 @@ export class SettingsService {
     const settings = await settingsRepository.getPlatformSettings();
     return {
       tempUploadEnabled: Boolean(settings.tempUploadEnabled),
-      tempUploadAllowStudentUploads: Boolean(settings.tempUploadAllowStudentUploads),
-      tempUploadAllowStudentDelete: Boolean(settings.tempUploadAllowStudentDelete),
+      tempUploadAllowAllCreatedRoles: settings.tempUploadAllowAllCreatedRoles !== false,
+      tempUploadAllowedRoleIds: Array.isArray(settings.tempUploadAllowedRoleIds)
+        ? settings.tempUploadAllowedRoleIds
+        : [],
+      tempUploadAllowRoleDownload: Boolean(settings.tempUploadAllowRoleDownload),
       tempUploadMaxFileSizeMb: Number(settings.tempUploadMaxFileSizeMb) || 50,
       tempUploadRetentionDays: Number(settings.tempUploadRetentionDays) || 7,
       updatedAt: settings.updatedAt || null,

@@ -71,11 +71,7 @@ async function readDroppedEntries(dataTransfer: DataTransfer): Promise<QueuedFil
     if (entry.isFile) {
       const file: File = await new Promise((resolve, reject) => entry.file(resolve, reject));
       const rel = prefix ? `${prefix}/${file.name}` : file.name;
-      result.push({
-        file,
-        relativePath: rel,
-        folderName: rootFolderName,
-      });
+      result.push({ file, relativePath: rel, folderName: rootFolderName });
     } else if (entry.isDirectory) {
       const folderRoot = rootFolderName || entry.name;
       const nextPrefix = prefix ? `${prefix}/${entry.name}` : entry.name;
@@ -109,17 +105,12 @@ async function readDroppedEntries(dataTransfer: DataTransfer): Promise<QueuedFil
 
 export default function AdminTempUploadsPage() {
   const qc = useQueryClient();
-  const { hasPermission } = useAdminAuthStore();
-  const canView = hasPermission('temp_uploads.view');
-  const canUpload = hasPermission('temp_uploads.upload');
-  const canDownload = hasPermission('temp_uploads.download');
-  const canDelete = hasPermission('temp_uploads.delete');
-  const canAccessSettings = hasPermission('settings.view');
+  const { user, hasPermission, isSuperAdmin } = useAdminAuthStore();
 
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const folderInputRef = useRef<HTMLInputElement | null>(null);
 
-  const [roleFilter, setRoleFilter] = useState<'all' | 'student' | 'admin' | 'folders'>('all');
+  const [viewFilter, setViewFilter] = useState<'all' | 'mine' | 'folders'>('all');
   const [search, setSearch] = useState('');
   const [note, setNote] = useState('');
   const [isDragging, setIsDragging] = useState(false);
@@ -138,6 +129,21 @@ export default function AdminTempUploadsPage() {
   });
 
   const featureEnabled = Boolean(publicSettings?.tempUploadEnabled);
+  const fullAdmin = isSuperAdmin() || user?.role === 'admin';
+  const userRoleId = String((user as any)?.roleId || user?.role || '');
+  const allowedViaSettings =
+    featureEnabled &&
+    (publicSettings?.tempUploadAllowAllCreatedRoles !== false ||
+      (publicSettings?.tempUploadAllowedRoleIds || []).includes(userRoleId));
+
+  const canView = fullAdmin || hasPermission('temp_uploads.view') || allowedViaSettings;
+  const canUpload = fullAdmin || hasPermission('temp_uploads.upload') || allowedViaSettings;
+  const canDownloadAll =
+    fullAdmin ||
+    hasPermission('temp_uploads.download') ||
+    (allowedViaSettings && Boolean(publicSettings?.tempUploadAllowRoleDownload));
+  const canDelete = fullAdmin || hasPermission('temp_uploads.delete');
+  const canAccessSettings = fullAdmin || hasPermission('settings.view');
 
   const { data: listData, isLoading: listLoading, refetch } = useQuery({
     queryKey: ['admin-temp-uploads', search],
@@ -148,11 +154,13 @@ export default function AdminTempUploadsPage() {
   const items: TempUploadItem[] = useMemo(() => listData?.items || [], [listData]);
 
   const filteredItems = useMemo(() => {
-    if (roleFilter === 'student') return items.filter((i) => i.uploaderRoleType === 'student');
-    if (roleFilter === 'admin') return items.filter((i) => i.uploaderRoleType === 'admin');
-    if (roleFilter === 'folders') return items.filter((i) => Boolean(i.folderGroupId));
+    if (viewFilter === 'mine') {
+      const uid = String((user as any)?.userId || (user as any)?.id || '');
+      return items.filter((i) => i.uploadedBy === uid);
+    }
+    if (viewFilter === 'folders') return items.filter((i) => Boolean(i.folderGroupId));
     return items;
-  }, [items, roleFilter]);
+  }, [items, viewFilter, user]);
 
   const { folders, standaloneFiles } = useMemo(() => {
     const folderMap = new Map<string, { folderGroupId: string; folderName: string; files: TempUploadItem[] }>();
@@ -161,9 +169,8 @@ export default function AdminTempUploadsPage() {
     for (const item of filteredItems) {
       if (item.folderGroupId) {
         const existing = folderMap.get(item.folderGroupId);
-        if (existing) {
-          existing.files.push(item);
-        } else {
+        if (existing) existing.files.push(item);
+        else {
           folderMap.set(item.folderGroupId, {
             folderGroupId: item.folderGroupId,
             folderName: item.folderName || 'Uploaded Folder',
@@ -183,9 +190,9 @@ export default function AdminTempUploadsPage() {
 
   const stats = useMemo(() => {
     const totalBytes = items.reduce((acc, i) => acc + (i.sizeBytes || 0), 0);
-    const studentCount = items.filter((i) => i.uploaderRoleType === 'student').length;
-    const adminCount = items.filter((i) => i.uploaderRoleType === 'admin').length;
-    return { total: items.length, studentCount, adminCount, totalBytes };
+    const folderCount = new Set(items.filter((i) => i.folderGroupId).map((i) => i.folderGroupId)).size;
+    const contributors = new Set(items.map((i) => i.uploadedBy)).size;
+    return { total: items.length, folderCount, contributors, totalBytes };
   }, [items]);
 
   const uploadQueuedFiles = async (queued: QueuedFile[]) => {
@@ -273,21 +280,19 @@ export default function AdminTempUploadsPage() {
     } else if (failCount > 0) {
       setBannerMsg({
         type: 'error',
-        text: `Uploaded ${successCount} file(s), ${failCount} failed. Check item errors below.`,
+        text: `Uploaded ${successCount} file(s), ${failCount} failed.`,
       });
     }
   };
 
   const deleteMutation = useMutation({
     mutationFn: async (target: { type: 'file' | 'folder'; id: string }) => {
-      if (target.type === 'folder') {
-        return tempUploadsApi.deleteFolder(target.id);
-      }
+      if (target.type === 'folder') return tempUploadsApi.deleteFolder(target.id);
       return tempUploadsApi.deleteFile(target.id);
     },
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ['admin-temp-uploads'] });
-      setBannerMsg({ type: 'success', text: 'Deleted successfully.' });
+      setBannerMsg({ type: 'success', text: 'Deleted permanently.' });
       setDeleteTarget(null);
     },
     onError: (err) => {
@@ -307,6 +312,11 @@ export default function AdminTempUploadsPage() {
     },
   });
 
+  const canDownloadItem = (uploadedBy: string) => {
+    const uid = String((user as any)?.userId || (user as any)?.id || '');
+    return canDownloadAll || (allowedViaSettings && uploadedBy === uid);
+  };
+
   if (settingsLoading) {
     return (
       <div className="p-8 flex items-center justify-center min-h-[60vh]">
@@ -321,9 +331,9 @@ export default function AdminTempUploadsPage() {
         <div className="w-14 h-14 mx-auto rounded-2xl bg-slate-100 text-slate-500 flex items-center justify-center">
           <UploadCloud className="w-7 h-7" />
         </div>
-        <h1 className="text-xl font-bold text-slate-900">Temporary File Upload Hub is Turned OFF</h1>
+        <h1 className="text-xl font-bold text-slate-900">Temporary File Hub is Turned OFF</h1>
         <p className="text-sm text-slate-500">
-          This temporary feature is currently hidden across the Student and Admin portals. Enable it in Settings to activate uploads and downloads.
+          This temporary feature is currently hidden. Enable it in Platform Settings to grant upload access to Admins and created staff roles.
         </p>
         {canAccessSettings && (
           <Link
@@ -346,11 +356,11 @@ export default function AdminTempUploadsPage() {
           <div className="flex items-center gap-2.5">
             <h1 className="text-2xl font-extrabold text-slate-900 tracking-tight">Temporary File Hub</h1>
             <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-amber-50 text-amber-700 border border-amber-200">
-              Temporary Feature
+              Admin &amp; Staff Roles
             </span>
           </div>
           <p className="text-sm text-slate-500 mt-1">
-            Upload or download Excel sheets, PDFs, ZIP archives, folders, and any file format shared across roles.
+            Upload or download Excel sheets, PDFs, ZIP archives, folders, and all file formats across authorized staff roles.
           </p>
         </div>
 
@@ -406,12 +416,12 @@ export default function AdminTempUploadsPage() {
           <p className="text-2xl font-extrabold text-slate-900 mt-1">{stats.total}</p>
         </div>
         <div className="bg-white p-4 rounded-2xl border border-slate-200 shadow-2xs">
-          <p className="text-xs font-semibold text-slate-500 uppercase">Student Uploads</p>
-          <p className="text-2xl font-extrabold text-[#3760F8] mt-1">{stats.studentCount}</p>
+          <p className="text-xs font-semibold text-slate-500 uppercase">Folders</p>
+          <p className="text-2xl font-extrabold text-amber-600 mt-1">{stats.folderCount}</p>
         </div>
         <div className="bg-white p-4 rounded-2xl border border-slate-200 shadow-2xs">
-          <p className="text-xs font-semibold text-slate-500 uppercase">Admin / Staff Uploads</p>
-          <p className="text-2xl font-extrabold text-emerald-600 mt-1">{stats.adminCount}</p>
+          <p className="text-xs font-semibold text-slate-500 uppercase">Contributors</p>
+          <p className="text-2xl font-extrabold text-[#3760F8] mt-1">{stats.contributors}</p>
         </div>
         <div className="bg-white p-4 rounded-2xl border border-slate-200 shadow-2xs">
           <p className="text-xs font-semibold text-slate-500 uppercase">Total Storage</p>
@@ -419,14 +429,14 @@ export default function AdminTempUploadsPage() {
         </div>
       </div>
 
-      {/* Upload Dropzone (role-gated) */}
+      {/* Upload Dropzone */}
       {canUpload && (
         <div className="bg-white rounded-2xl border border-slate-200 shadow-xs p-5 space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div>
               <h2 className="text-sm font-bold text-slate-900">Upload Files or Entire Folder</h2>
               <p className="text-xs text-slate-500">
-                Supports all formats (Excel, PDF, ZIP, images, code, docs, binaries) up to{' '}
+                Accepts all formats (Excel, PDF, ZIP, images, code, docs, binaries) up to{' '}
                 {publicSettings?.tempUploadMaxFileSizeMb || 50} MB per file.
               </p>
             </div>
@@ -462,7 +472,7 @@ export default function AdminTempUploadsPage() {
               Drag &amp; drop any files or folders here
             </p>
             <p className="text-xs text-slate-500 mt-1 mb-4">
-              Excel (.xlsx, .csv), PDF, ZIP archives, source folders, documents, and more
+              Excel (.xlsx, .csv), PDF, ZIP archives, project folders, documents, and more
             </p>
 
             <div className="flex flex-wrap items-center justify-center gap-3">
@@ -532,23 +542,22 @@ export default function AdminTempUploadsPage() {
         </div>
       )}
 
-      {/* Filter & Repository Table */}
+      {/* Repository Table */}
       <div className="bg-white rounded-2xl border border-slate-200 shadow-xs overflow-hidden">
         <div className="p-4 border-b border-slate-100 flex flex-wrap items-center justify-between gap-3">
           <div className="flex flex-wrap items-center gap-1.5">
             {(
               [
                 { id: 'all', label: 'All Uploads' },
-                { id: 'student', label: 'Students' },
-                { id: 'admin', label: 'Admin / Staff' },
+                { id: 'mine', label: 'My Uploads' },
                 { id: 'folders', label: 'Folders' },
               ] as const
             ).map((tab) => (
               <button
                 key={tab.id}
-                onClick={() => setRoleFilter(tab.id)}
+                onClick={() => setViewFilter(tab.id)}
                 className={`px-3 py-1.5 rounded-xl text-xs font-semibold transition-colors ${
-                  roleFilter === tab.id
+                  viewFilter === tab.id
                     ? 'bg-[#EEF2FF] text-[#3760F8]'
                     : 'text-slate-600 hover:bg-slate-100'
                 }`}
@@ -562,7 +571,7 @@ export default function AdminTempUploadsPage() {
             <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
             <input
               type="text"
-              placeholder="Search filename, folder, email..."
+              placeholder="Search filename, role, email..."
               value={search}
               onChange={(e) => setSearch(e.target.value)}
               className="w-full pl-9 pr-3 py-2 text-xs rounded-xl border border-slate-200 focus:outline-none focus:ring-2 focus:ring-[#3760F8]/30 focus:border-[#3760F8]"
@@ -580,11 +589,11 @@ export default function AdminTempUploadsPage() {
           </div>
         ) : (
           <div className="divide-y divide-slate-100">
-            {/* Grouped Folders */}
             {folders.map((grp) => {
               const first = grp.files[0];
               const totalFolderBytes = grp.files.reduce((a, b) => a + (b.sizeBytes || 0), 0);
               const isOpen = Boolean(expandedFolders[grp.folderGroupId]);
+              const canDl = canDownloadItem(first.uploadedBy);
               return (
                 <div key={grp.folderGroupId} className="bg-slate-50/40">
                   <div className="px-5 py-3.5 flex flex-wrap items-center justify-between gap-3">
@@ -614,14 +623,14 @@ export default function AdminTempUploadsPage() {
                           </span>
                         </p>
                         <p className="text-xs text-slate-500 truncate">
-                          Uploaded by <span className="font-semibold text-slate-700">{first.uploaderName}</span> (
-                          {first.uploaderRole}) · {new Date(first.createdAt).toLocaleString()}
+                          Uploaded by <span className="font-semibold text-slate-700">{first.uploaderName}</span> ({first.uploaderRole}) ·{' '}
+                          {new Date(first.createdAt).toLocaleString()}
                         </p>
                       </div>
                     </button>
 
                     <div className="flex items-center gap-2 shrink-0">
-                      {canDownload && (
+                      {canDl && (
                         <Button
                           variant="outline"
                           size="sm"
@@ -664,7 +673,7 @@ export default function AdminTempUploadsPage() {
                             <span className="text-slate-400 shrink-0">{formatBytes(f.sizeBytes)}</span>
                           </div>
                           <div className="flex items-center gap-2 shrink-0">
-                            {canDownload && (
+                            {canDownloadItem(f.uploadedBy) && (
                               <button
                                 onClick={() => tempUploadsApi.downloadFile(f.id, f.filename)}
                                 className="text-[#3760F8] hover:underline font-semibold"
@@ -691,7 +700,6 @@ export default function AdminTempUploadsPage() {
               );
             })}
 
-            {/* Standalone Files */}
             {standaloneFiles.map((file) => (
               <div key={file.id} className="px-5 py-3.5 flex flex-wrap items-center justify-between gap-3 hover:bg-slate-50/70">
                 <div className="flex items-center gap-3 min-w-0 flex-1">
@@ -701,13 +709,7 @@ export default function AdminTempUploadsPage() {
                   <div className="min-w-0">
                     <div className="flex flex-wrap items-center gap-2">
                       <p className="text-sm font-bold text-slate-900 truncate">{file.filename}</p>
-                      <span
-                        className={`inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold border ${
-                          file.uploaderRoleType === 'student'
-                            ? 'bg-blue-50 text-blue-700 border-blue-200'
-                            : 'bg-emerald-50 text-emerald-700 border-emerald-200'
-                        }`}
-                      >
+                      <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold border bg-indigo-50 text-indigo-700 border-indigo-200">
                         {file.uploaderRole}
                       </span>
                     </div>
@@ -720,7 +722,7 @@ export default function AdminTempUploadsPage() {
                 </div>
 
                 <div className="flex items-center gap-2 shrink-0">
-                  {canDownload && (
+                  {canDownloadItem(file.uploadedBy) && (
                     <Button
                       variant="outline"
                       size="sm"

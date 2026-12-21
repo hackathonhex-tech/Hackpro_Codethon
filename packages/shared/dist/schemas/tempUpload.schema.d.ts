@@ -1,20 +1,23 @@
 import { z } from 'zod';
 export declare const updateSiteSettingsSchema: z.ZodObject<{
     tempUploadEnabled: z.ZodOptional<z.ZodBoolean>;
-    tempUploadAllowStudentUploads: z.ZodOptional<z.ZodBoolean>;
-    tempUploadAllowStudentDelete: z.ZodOptional<z.ZodBoolean>;
+    tempUploadAllowAllCreatedRoles: z.ZodOptional<z.ZodBoolean>;
+    tempUploadAllowedRoleIds: z.ZodOptional<z.ZodArray<z.ZodString, "many">>;
+    tempUploadAllowRoleDownload: z.ZodOptional<z.ZodBoolean>;
     tempUploadMaxFileSizeMb: z.ZodOptional<z.ZodNumber>;
     tempUploadRetentionDays: z.ZodOptional<z.ZodNumber>;
 }, "strip", z.ZodTypeAny, {
     tempUploadEnabled?: boolean | undefined;
-    tempUploadAllowStudentUploads?: boolean | undefined;
-    tempUploadAllowStudentDelete?: boolean | undefined;
+    tempUploadAllowAllCreatedRoles?: boolean | undefined;
+    tempUploadAllowedRoleIds?: string[] | undefined;
+    tempUploadAllowRoleDownload?: boolean | undefined;
     tempUploadMaxFileSizeMb?: number | undefined;
     tempUploadRetentionDays?: number | undefined;
 }, {
     tempUploadEnabled?: boolean | undefined;
-    tempUploadAllowStudentUploads?: boolean | undefined;
-    tempUploadAllowStudentDelete?: boolean | undefined;
+    tempUploadAllowAllCreatedRoles?: boolean | undefined;
+    tempUploadAllowedRoleIds?: string[] | undefined;
+    tempUploadAllowRoleDownload?: boolean | undefined;
     tempUploadMaxFileSizeMb?: number | undefined;
     tempUploadRetentionDays?: number | undefined;
 }>;

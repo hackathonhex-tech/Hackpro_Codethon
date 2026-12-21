@@ -1,8 +1,9 @@
 import { z } from 'zod';
 export const updateSiteSettingsSchema = z.object({
     tempUploadEnabled: z.boolean().optional(),
-    tempUploadAllowStudentUploads: z.boolean().optional(),
-    tempUploadAllowStudentDelete: z.boolean().optional(),
+    tempUploadAllowAllCreatedRoles: z.boolean().optional(),
+    tempUploadAllowedRoleIds: z.array(z.string().trim().min(1).max(120)).optional(),
+    tempUploadAllowRoleDownload: z.boolean().optional(),
     tempUploadMaxFileSizeMb: z.coerce.number().int().min(1).max(250).optional(),
     tempUploadRetentionDays: z.coerce.number().int().min(1).max(90).optional(),
 });

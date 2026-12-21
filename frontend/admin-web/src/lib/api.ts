@@ -368,8 +368,9 @@ export const mediaApi = {
 export interface SiteSettings {
   id?: string;
   tempUploadEnabled: boolean;
-  tempUploadAllowStudentUploads: boolean;
-  tempUploadAllowStudentDelete: boolean;
+  tempUploadAllowAllCreatedRoles: boolean;
+  tempUploadAllowedRoleIds: string[];
+  tempUploadAllowRoleDownload: boolean;
   tempUploadMaxFileSizeMb: number;
   tempUploadRetentionDays: number;
   updatedAt?: string | null;
@@ -390,7 +391,8 @@ export interface TempUploadItem {
   uploaderName: string;
   uploaderEmail: string;
   uploaderRole: string;
-  uploaderRoleType: 'student' | 'admin';
+  uploaderRoleId?: string | null;
+  uploaderRoleType: 'admin' | 'staff';
   createdAt: string;
   expiresAt: string;
 }

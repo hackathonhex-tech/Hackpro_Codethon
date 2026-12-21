@@ -25,7 +25,6 @@ import {
 import { CONTEST_STATUS, ATTEMPT_STATUS } from '@codeathon/shared';
 import { DashboardSkeleton } from '@/components/ui/Skeleton';
 import { useNavigation } from '@/components/ui/NavigationLoader';
-import { TempUploadFooter } from '@/components/ui/TempUploadFooter';
 
 function StatusBadge({ status }: { status: string }) {
   const map: Record<string, { label: string; cls: string; dot: string }> = {
@@ -632,7 +631,6 @@ export default function DashboardPage() {
           </div>
         </div>
       </main>
-      <TempUploadFooter />
     </div>
   );
 }

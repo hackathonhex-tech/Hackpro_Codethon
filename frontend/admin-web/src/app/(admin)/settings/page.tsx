@@ -1,9 +1,9 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { settingsApi, type SiteSettings } from '@/lib/api';
+import { rolesApi, settingsApi, type SiteSettings } from '@/lib/api';
 import { getErrorMessage } from '@/lib/apiClient';
 import { useAdminAuthStore } from '@/store/adminAuthStore';
 import { Button } from '@/components/ui/Button';
@@ -18,7 +18,15 @@ import {
   ArrowRight,
   Save,
   Lock,
+  Users,
 } from 'lucide-react';
+
+interface RoleOption {
+  id: string;
+  _id?: string;
+  name: string;
+  description?: string;
+}
 
 export default function AdminSettingsPage() {
   const qc = useQueryClient();
@@ -30,10 +38,24 @@ export default function AdminSettingsPage() {
     queryFn: settingsApi.get,
   });
 
+  const { data: rolesData } = useQuery({
+    queryKey: ['roles'],
+    queryFn: rolesApi.list,
+  });
+
+  const staffRoles: RoleOption[] = useMemo(() => {
+    const raw: RoleOption[] = Array.isArray(rolesData) ? rolesData : (rolesData as any)?.data || [];
+    return raw.filter((r) => {
+      const id = String(r.id || r._id || '').toLowerCase();
+      return id !== 'student' && id !== 'super_admin' && id !== 'admin';
+    });
+  }, [rolesData]);
+
   const [form, setForm] = useState<SiteSettings>({
     tempUploadEnabled: false,
-    tempUploadAllowStudentUploads: true,
-    tempUploadAllowStudentDelete: false,
+    tempUploadAllowAllCreatedRoles: true,
+    tempUploadAllowedRoleIds: [],
+    tempUploadAllowRoleDownload: false,
     tempUploadMaxFileSizeMb: 50,
     tempUploadRetentionDays: 7,
   });
@@ -43,8 +65,11 @@ export default function AdminSettingsPage() {
     if (settings) {
       setForm({
         tempUploadEnabled: Boolean(settings.tempUploadEnabled),
-        tempUploadAllowStudentUploads: Boolean(settings.tempUploadAllowStudentUploads),
-        tempUploadAllowStudentDelete: Boolean(settings.tempUploadAllowStudentDelete),
+        tempUploadAllowAllCreatedRoles: settings.tempUploadAllowAllCreatedRoles !== false,
+        tempUploadAllowedRoleIds: Array.isArray(settings.tempUploadAllowedRoleIds)
+          ? settings.tempUploadAllowedRoleIds
+          : [],
+        tempUploadAllowRoleDownload: Boolean(settings.tempUploadAllowRoleDownload),
         tempUploadMaxFileSizeMb: Number(settings.tempUploadMaxFileSizeMb) || 50,
         tempUploadRetentionDays: Number(settings.tempUploadRetentionDays) || 7,
       });
@@ -59,8 +84,8 @@ export default function AdminSettingsPage() {
       setFeedback({
         type: 'success',
         text: updated.tempUploadEnabled
-          ? 'Settings saved — Temporary File Upload pages are now VISIBLE across Admin & Student portals.'
-          : 'Settings saved — Temporary File Upload pages are now HIDDEN across portals.',
+          ? 'Settings saved — Temp File Hub is now VISIBLE to Admin and authorized staff roles.'
+          : 'Settings saved — Temp File Hub is now HIDDEN across the Admin Console.',
       });
     },
     onError: (err) => {
@@ -76,6 +101,18 @@ export default function AdminSettingsPage() {
     saveMutation.mutate({ ...form, tempUploadEnabled: nextVal });
   };
 
+  const toggleAllowedRole = (roleId: string) => {
+    setForm((prev) => {
+      const exists = prev.tempUploadAllowedRoleIds.includes(roleId);
+      return {
+        ...prev,
+        tempUploadAllowedRoleIds: exists
+          ? prev.tempUploadAllowedRoleIds.filter((id) => id !== roleId)
+          : [...prev.tempUploadAllowedRoleIds, roleId],
+      };
+    });
+  };
+
   if (isLoading) {
     return (
       <div className="p-8 flex items-center justify-center min-h-[60vh]">
@@ -88,21 +125,19 @@ export default function AdminSettingsPage() {
     <div className="p-6 md:p-8 max-w-4xl mx-auto space-y-6">
       {/* Header */}
       <div className="flex flex-wrap items-center justify-between gap-4">
-        <div>
-          <div className="flex items-center gap-2.5">
-            <div className="w-10 h-10 rounded-xl bg-[#EEF2FF] text-[#3760F8] flex items-center justify-center">
-              <Settings className="w-5 h-5" />
-            </div>
-            <div>
-              <h1 className="text-2xl font-extrabold text-slate-900 tracking-tight">Platform Settings</h1>
-              <p className="text-sm text-slate-500">
-                Control temporary features, upload limits, and role-based portal visibility.
-              </p>
-            </div>
+        <div className="flex items-center gap-2.5">
+          <div className="w-10 h-10 rounded-xl bg-[#EEF2FF] text-[#3760F8] flex items-center justify-center">
+            <Settings className="w-5 h-5" />
+          </div>
+          <div>
+            <h1 className="text-2xl font-extrabold text-slate-900 tracking-tight">Platform Settings</h1>
+            <p className="text-sm text-slate-500">
+              Turn temporary features on/off and choose which created staff roles can upload files.
+            </p>
           </div>
         </div>
 
-        {form.tempUploadEnabled && hasPermission('temp_uploads.view') && (
+        {form.tempUploadEnabled && (
           <Link
             href="/temp-uploads"
             className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-[#3760F8] hover:bg-[#254EDB] text-white text-sm font-semibold shadow-xs transition-all"
@@ -165,7 +200,7 @@ export default function AdminSettingsPage() {
                 </span>
               </div>
               <p className="text-xs text-slate-500 mt-1 max-w-xl">
-                When turned ON, the Temporary Upload page &amp; bottom links are shown in the Student Portal and Admin Sidebar (accepting Excel, PDF, ZIP, folders, and all file formats). Turn OFF to hide the feature completely.
+                When turned ON, the Temp File Hub page appears in the Admin Console (accepting Excel, PDF, ZIP, folders, and all file formats) for Admins and enabled created staff roles. Students never have upload access.
               </p>
             </div>
           </div>
@@ -187,23 +222,23 @@ export default function AdminSettingsPage() {
           </button>
         </div>
 
-        {/* Granular Configuration */}
+        {/* Role-Based Configuration */}
         <div className="p-6 space-y-5">
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             <label className="flex items-start gap-3 p-4 rounded-xl border border-slate-200 bg-slate-50/50 cursor-pointer">
               <input
                 type="checkbox"
                 disabled={!canUpdate}
-                checked={form.tempUploadAllowStudentUploads}
+                checked={form.tempUploadAllowAllCreatedRoles}
                 onChange={(e) =>
-                  setForm((prev) => ({ ...prev, tempUploadAllowStudentUploads: e.target.checked }))
+                  setForm((prev) => ({ ...prev, tempUploadAllowAllCreatedRoles: e.target.checked }))
                 }
                 className="mt-1 h-4 w-4 rounded border-slate-300 text-[#3760F8] focus:ring-[#3760F8]"
               />
               <div>
-                <p className="text-sm font-semibold text-slate-800">Allow Student Uploads</p>
+                <p className="text-sm font-semibold text-slate-800">Allow All Created Staff Roles to Upload</p>
                 <p className="text-xs text-slate-500 mt-0.5">
-                  Logged-in students can upload files &amp; folders from the Student Portal footer and /upload page.
+                  When checked, every staff role you created in Access Roles gets upload access immediately when this feature is ON.
                 </p>
               </div>
             </label>
@@ -212,20 +247,66 @@ export default function AdminSettingsPage() {
               <input
                 type="checkbox"
                 disabled={!canUpdate}
-                checked={form.tempUploadAllowStudentDelete}
+                checked={form.tempUploadAllowRoleDownload}
                 onChange={(e) =>
-                  setForm((prev) => ({ ...prev, tempUploadAllowStudentDelete: e.target.checked }))
+                  setForm((prev) => ({ ...prev, tempUploadAllowRoleDownload: e.target.checked }))
                 }
                 className="mt-1 h-4 w-4 rounded border-slate-300 text-[#3760F8] focus:ring-[#3760F8]"
               />
               <div>
-                <p className="text-sm font-semibold text-slate-800">Allow Students to Delete Own Files</p>
+                <p className="text-sm font-semibold text-slate-800">Allow Staff Roles to Download All Files</p>
                 <p className="text-xs text-slate-500 mt-0.5">
-                  Leave unchecked to restrict deletion strictly to Administrators (temp_uploads.delete role).
+                  Admins &amp; Super Admins can always view, download, and delete all uploaded files.
                 </p>
               </div>
             </label>
           </div>
+
+          {!form.tempUploadAllowAllCreatedRoles && (
+            <div className="rounded-xl border border-slate-200 p-4 bg-slate-50/50 space-y-3">
+              <div className="flex items-center justify-between">
+                <div className="flex items-center gap-2">
+                  <Users className="w-4 h-4 text-[#3760F8]" />
+                  <span className="text-xs font-bold text-slate-800 uppercase tracking-wider">
+                    Select Specific Created Roles Allowed to Upload
+                  </span>
+                </div>
+                <Link href="/roles" className="text-xs font-semibold text-[#3760F8] hover:underline">
+                  Manage Access Roles
+                </Link>
+              </div>
+
+              {staffRoles.length === 0 ? (
+                <p className="text-xs text-slate-500">No custom staff roles found.</p>
+              ) : (
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
+                  {staffRoles.map((role) => {
+                    const id = String(role.id || role._id);
+                    const checked = form.tempUploadAllowedRoleIds.includes(id);
+                    return (
+                      <label
+                        key={id}
+                        className={`flex items-center gap-2.5 px-3 py-2.5 rounded-xl border text-xs font-semibold cursor-pointer transition-colors ${
+                          checked
+                            ? 'bg-[#EEF2FF] border-[#C7D2FE] text-[#3760F8]'
+                            : 'bg-white border-slate-200 text-slate-700 hover:bg-slate-50'
+                        }`}
+                      >
+                        <input
+                          type="checkbox"
+                          disabled={!canUpdate}
+                          checked={checked}
+                          onChange={() => toggleAllowedRole(id)}
+                          className="h-3.5 w-3.5 rounded border-slate-300 text-[#3760F8]"
+                        />
+                        <span className="truncate">{role.name}</span>
+                      </label>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+          )}
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-5">
             <Input
@@ -261,13 +342,13 @@ export default function AdminSettingsPage() {
           <div className="rounded-xl bg-[#EEF2FF]/60 border border-[#C7D2FE] px-4 py-3 flex items-start gap-2.5 text-xs text-slate-700">
             <ShieldCheck className="w-4 h-4 text-[#3760F8] mt-0.5 shrink-0" />
             <div>
-              <span className="font-semibold text-slate-900">Role-Based Access:</span>{' '}
-              Super Admins &amp; Admins have full access. Custom staff sub-roles can be granted granular{' '}
+              <span className="font-semibold text-slate-900">Admin &amp; Role Access:</span>{' '}
+              Super Admins &amp; Admins always have full upload, download, and delete access. You can also fine-tune{' '}
               <code className="px-1 py-0.5 rounded bg-white border border-slate-200 text-[11px]">temp_uploads.view</code>,{' '}
               <code className="px-1 py-0.5 rounded bg-white border border-slate-200 text-[11px]">temp_uploads.upload</code>,{' '}
               <code className="px-1 py-0.5 rounded bg-white border border-slate-200 text-[11px]">temp_uploads.download</code>, and{' '}
               <code className="px-1 py-0.5 rounded bg-white border border-slate-200 text-[11px]">temp_uploads.delete</code>{' '}
-              permissions inside <Link href="/roles" className="text-[#3760F8] font-semibold underline">Access Roles</Link>.
+              per role in <Link href="/roles" className="text-[#3760F8] font-semibold underline">Access Roles</Link>.
             </div>
           </div>
 
