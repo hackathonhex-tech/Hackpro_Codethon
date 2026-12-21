@@ -44,9 +44,19 @@ export class TempUploadsService {
   _assertNotStudent(user) {
     const roleStr = String(user?.role || '').toLowerCase();
     const roleIdStr = String(user?.roleId || '').toLowerCase();
-    if (!user || roleStr === 'student' || roleIdStr === 'student') {
+    const roleNameStr = String(user?.roleName || '').toLowerCase();
+    if (
+      !user ||
+      roleStr === 'student' ||
+      roleStr === 'candidate' ||
+      roleStr === 'participant' ||
+      roleIdStr === 'student' ||
+      roleNameStr.includes('student') ||
+      roleNameStr.includes('candidate') ||
+      roleNameStr.includes('participant')
+    ) {
       throw ApiError.forbidden(
-        'Temporary file uploads are restricted to Administrators and authorized staff roles.'
+        'Students are not permitted to upload or access temporary files.'
       );
     }
   }
@@ -78,6 +88,7 @@ export class TempUploadsService {
       if (!freshUser.isActive) {
         throw ApiError.unauthorized('Account deactivated or deleted');
       }
+      this._assertNotStudent(freshUser);
       const freshRoleStr = String(freshUser.role || '').toLowerCase();
       if (freshRoleStr === 'super_admin' || freshRoleStr === 'superadmin' || freshUser.isSuperAdmin) {
         return { isFullAdmin: true, permissions: [], roleId: SYSTEM_ROLES.SUPER_ADMIN };
