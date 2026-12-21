@@ -5,6 +5,7 @@ import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { contestApi } from '@/lib/api';
 import { getSocket } from '@/lib/socket';
 import { detectBrowserExtensions, type ExtensionDetectionResult } from '@/lib/extensionDetector';
+import { detectPreExamHeadPose, type FacePoseStep } from '@/lib/preExamPose';
 import { Spinner } from '@/components/ui/Spinner';
 import { ContestEntrySkeleton } from '@/components/ui/Skeleton';
 import { useNavigation } from '@/components/ui/NavigationLoader';
@@ -32,36 +33,6 @@ const PRE_MEDIAPIPE_WASM_URL =
   'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@1.4.0/wasm';
 const PRE_FACE_MODEL_URL =
   'https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task';
-
-type FacePoseStep = 'front' | 'left' | 'right';
-
-function detectPreExamHeadPose(
-  landmarks: Array<{ x: number; y: number; z?: number }>
-): { pose: FacePoseStep | 'up_down'; horizRatio: number } | null {
-  if (!landmarks || landmarks.length < 460) return null;
-  const nose = landmarks[1];
-  const leftCheek = landmarks[234];
-  const rightCheek = landmarks[454];
-  const forehead = landmarks[10];
-  const chin = landmarks[152];
-  const leftEye = landmarks[33];
-  const rightEye = landmarks[263];
-  if (!nose || !leftCheek || !rightCheek || !forehead || !chin) return null;
-
-  const faceWidth = Math.max(0.05, Math.abs(rightCheek.x - leftCheek.x));
-  const midX = (leftCheek.x + rightCheek.x) / 2;
-  const horizRatio = (nose.x - midX) / faceWidth;
-
-  const faceHeight = Math.max(0.05, Math.abs(chin.y - forehead.y));
-  const eyeCenterY = leftEye && rightEye ? (leftEye.y + rightEye.y) / 2 : (forehead.y + chin.y) * 0.42;
-  const expectedNoseY = eyeCenterY + faceHeight * 0.22;
-  const vertRatio = (nose.y - expectedNoseY) / faceHeight;
-
-  if (horizRatio >= 0.09) return { pose: 'left', horizRatio };
-  if (horizRatio <= -0.09) return { pose: 'right', horizRatio };
-  if (vertRatio < -0.18 || vertRatio > 0.2) return { pose: 'up_down', horizRatio };
-  return { pose: 'front', horizRatio };
-}
 
 function formatDuration(minutes: number) {
   const h = Math.floor(minutes / 60);

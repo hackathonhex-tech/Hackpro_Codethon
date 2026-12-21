@@ -69,6 +69,11 @@ let isConnected = false;
 export const connectRedis = () => {
   if (redisClient) return redisClient;
 
+  if (env.NODE_ENV === 'test') {
+    redisClient = new InMemoryRedisMock();
+    return redisClient;
+  }
+
   try {
     const client = new Redis(env.REDIS_URL, {
       maxRetriesPerRequest: 1,
@@ -81,7 +86,11 @@ export const connectRedis = () => {
       logger.info('Redis Connected successfully');
     });
 
-    client.on('error', (err) => {
+    client.on('close', () => {
+      isConnected = false;
+    });
+
+    client.on('error', () => {
       if (!isConnected) {
         logger.warn(`Redis not reachable at ${env.REDIS_URL}. Using in-memory Redis mock.`);
         redisClient = new InMemoryRedisMock();
@@ -95,6 +104,22 @@ export const connectRedis = () => {
     redisClient = new InMemoryRedisMock();
     return redisClient;
   }
+};
+
+export const getRedisStatus = () => ({
+  isConnected,
+  mode: isConnected ? 'redis' : 'in-memory-mock',
+});
+
+export const disconnectRedis = async () => {
+  if (!redisClient) return;
+  try {
+    if (typeof redisClient.quit === 'function') {
+      await redisClient.quit().catch(() => redisClient.disconnect?.());
+    }
+  } catch (_) {}
+  isConnected = false;
+  redisClient = null;
 };
 
 export const getRedis = () => {

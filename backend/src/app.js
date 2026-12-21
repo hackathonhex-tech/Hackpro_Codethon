@@ -10,6 +10,8 @@ import { notFoundMiddleware } from './middleware/notFound.middleware.js';
 import { errorMiddleware } from './middleware/error.middleware.js';
 import { swaggerSpec } from './config/swagger.js';
 import { getDbStatus } from './config/db.js';
+import { getRedisStatus } from './config/redis.js';
+import { executionQueue } from './modules/execution/executionQueue.js';
 import apiRoutes from './routes/index.js';
 
 export const createApp = () => {
@@ -27,15 +29,34 @@ export const createApp = () => {
   app.use(requestIdMiddleware);
   app.use(globalRateLimiter);
 
-  // Health check endpoint
+  // Health & readiness endpoints (no sensitive connection URIs exposed)
   app.get('/api/health', (req, res) => {
     const dbStatus = getDbStatus();
+    const redisStatus = getRedisStatus();
+    const mem = process.memoryUsage();
     res.status(200).json({
       success: true,
       status: 'healthy',
       timestamp: new Date().toISOString(),
       database: dbStatus,
+      redis: redisStatus,
+      executionQueue: executionQueue.getStats(),
+      memoryMb: {
+        rss: Math.round(mem.rss / (1024 * 1024)),
+        heapUsed: Math.round(mem.heapUsed / (1024 * 1024)),
+      },
       uptime: process.uptime(),
+    });
+  });
+
+  app.get('/api/health/ready', (req, res) => {
+    const dbStatus = getDbStatus();
+    const isReady = env.NODE_ENV !== 'production' || dbStatus.isConnected;
+    res.status(isReady ? 200 : 503).json({
+      success: isReady,
+      status: isReady ? 'ready' : 'not_ready',
+      database: dbStatus,
+      redis: getRedisStatus(),
     });
   });
 

@@ -63,8 +63,19 @@ export const connectDB = async () => {
   }
 };
 
+export const disconnectDB = async () => {
+  if (!isConnected) return;
+  try {
+    await mongoose.disconnect();
+    isConnected = false;
+    activeUri = '';
+    logger.info('MongoDB disconnected cleanly.');
+  } catch (err) {
+    logger.warn('MongoDB disconnect error:', { error: err.message });
+  }
+};
+
 export const getDbStatus = () => ({
   isConnected,
-  uri: activeUri || env.MONGO_URI,
   mode: isConnected ? (activeUri.includes('cluster0') ? 'mongodb-atlas' : 'mongodb-local') : 'in-memory-fallback',
 });
