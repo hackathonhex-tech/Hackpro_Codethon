@@ -1,4 +1,4 @@
-import { S3Client, PutObjectCommand, GetObjectCommand } from '@aws-sdk/client-s3';
+import { S3Client, PutObjectCommand, GetObjectCommand, DeleteObjectCommand } from '@aws-sdk/client-s3';
 import { getSignedUrl } from '@aws-sdk/s3-request-presigner';
 import { env } from '../config/env.js';
 
@@ -46,7 +46,24 @@ export async function createPresignedUploadUrl({ key, contentType, expiresIn = 1
   };
 }
 
-export async function createPresignedReadUrl({ key, expiresIn = 900 }) {
+export async function createPresignedReadUrl({ key, expiresIn = 900, downloadFilename = null }) {
+  if (!key) return null;
+  const client = getR2Client();
+  if (!client) return null;
+  const commandInput = {
+    Bucket: env.R2_BUCKET_NAME,
+    Key: key,
+  };
+  if (downloadFilename) {
+    const cleanName = String(downloadFilename).replace(/[\r\n"\\]/g, '_');
+    const encoded = encodeURIComponent(String(downloadFilename));
+    commandInput.ResponseContentDisposition = `attachment; filename="${cleanName}"; filename*=UTF-8''${encoded}`;
+  }
+  const command = new GetObjectCommand(commandInput);
+  return getSignedUrl(client, command, { expiresIn });
+}
+
+export async function getObjectBufferFromR2(key) {
   if (!key) return null;
   const client = getR2Client();
   if (!client) return null;
@@ -54,7 +71,25 @@ export async function createPresignedReadUrl({ key, expiresIn = 900 }) {
     Bucket: env.R2_BUCKET_NAME,
     Key: key,
   });
-  return getSignedUrl(client, command, { expiresIn });
+  const response = await client.send(command);
+  if (!response?.Body) return Buffer.alloc(0);
+  const chunks = [];
+  for await (const chunk of response.Body) {
+    chunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk));
+  }
+  return Buffer.concat(chunks);
+}
+
+export async function deleteObjectFromR2(key) {
+  if (!key) return false;
+  const client = getR2Client();
+  if (!client) return false;
+  const command = new DeleteObjectCommand({
+    Bucket: env.R2_BUCKET_NAME,
+    Key: key,
+  });
+  await client.send(command);
+  return true;
 }
 
 export async function uploadBufferToR2({ key, buffer, contentType }) {

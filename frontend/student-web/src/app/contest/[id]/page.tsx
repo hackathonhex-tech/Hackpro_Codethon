@@ -11,6 +11,7 @@ import { ContestEntrySkeleton } from '@/components/ui/Skeleton';
 import { useNavigation } from '@/components/ui/NavigationLoader';
 import { Button } from '@/components/ui/Button';
 import { Badge } from '@/components/ui/Badge';
+import { TempUploadFooter } from '@/components/ui/TempUploadFooter';
 import {
   ArrowLeft,
   Clock,
@@ -1353,6 +1354,7 @@ export default function ContestEntryPage() {
           </div>
         </div>
       )}
+      <TempUploadFooter />
     </div>
   );
 }

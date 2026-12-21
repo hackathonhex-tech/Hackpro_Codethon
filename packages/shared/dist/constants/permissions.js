@@ -12,6 +12,8 @@ export const MODULES = [
     'submissions',
     'users_roles',
     'audit_logs',
+    'temp_uploads',
+    'settings',
 ];
 export const PERMISSIONS = {
     // Dashboard & Analytics
@@ -69,6 +71,14 @@ export const PERMISSIONS = {
     USERS_ROLES_DELETE: 'users_roles.delete',
     // Audit Logs
     AUDIT_LOGS_VIEW: 'audit_logs.view',
+    // Temporary File Uploads
+    TEMP_UPLOADS_VIEW: 'temp_uploads.view',
+    TEMP_UPLOADS_UPLOAD: 'temp_uploads.upload',
+    TEMP_UPLOADS_DOWNLOAD: 'temp_uploads.download',
+    TEMP_UPLOADS_DELETE: 'temp_uploads.delete',
+    // Platform Settings
+    SETTINGS_VIEW: 'settings.view',
+    SETTINGS_UPDATE: 'settings.update',
 };
 export const MODULE_PERMISSIONS = [
     {
@@ -189,6 +199,24 @@ export const MODULE_PERMISSIONS = [
         label: 'Audit Logs',
         permissions: [
             { key: PERMISSIONS.AUDIT_LOGS_VIEW, label: 'View Audit Logs' },
+        ],
+    },
+    {
+        module: 'temp_uploads',
+        label: 'Temporary File Uploads',
+        permissions: [
+            { key: PERMISSIONS.TEMP_UPLOADS_VIEW, label: 'View Temporary Uploads' },
+            { key: PERMISSIONS.TEMP_UPLOADS_UPLOAD, label: 'Upload Files & Folders (Admin)' },
+            { key: PERMISSIONS.TEMP_UPLOADS_DOWNLOAD, label: 'Download Uploaded Files & Folders' },
+            { key: PERMISSIONS.TEMP_UPLOADS_DELETE, label: 'Delete / Purge Uploaded Files' },
+        ],
+    },
+    {
+        module: 'settings',
+        label: 'Platform Settings',
+        permissions: [
+            { key: PERMISSIONS.SETTINGS_VIEW, label: 'View Platform Settings' },
+            { key: PERMISSIONS.SETTINGS_UPDATE, label: 'Toggle Features & Update Settings' },
         ],
     },
 ];

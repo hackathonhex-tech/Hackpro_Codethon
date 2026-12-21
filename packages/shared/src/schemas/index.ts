@@ -8,3 +8,4 @@ export * from './participant.schema.js';
 export * from './submission.schema.js';
 export * from './proctor.schema.js';
 export * from './report.schema.js';
+export * from './tempUpload.schema.js';

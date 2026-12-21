@@ -1,4 +1,4 @@
-export declare const MODULES: readonly ["dashboard", "contests", "sections_questions", "participants", "team_access", "attendance", "proctoring", "leaderboard", "rubrics", "reports", "submissions", "users_roles", "audit_logs"];
+export declare const MODULES: readonly ["dashboard", "contests", "sections_questions", "participants", "team_access", "attendance", "proctoring", "leaderboard", "rubrics", "reports", "submissions", "users_roles", "audit_logs", "temp_uploads", "settings"];
 export type Module = (typeof MODULES)[number];
 export declare const PERMISSIONS: {
     readonly DASHBOARD_VIEW: "dashboard.view";
@@ -43,6 +43,12 @@ export declare const PERMISSIONS: {
     readonly USERS_ROLES_UPDATE: "users_roles.update";
     readonly USERS_ROLES_DELETE: "users_roles.delete";
     readonly AUDIT_LOGS_VIEW: "audit_logs.view";
+    readonly TEMP_UPLOADS_VIEW: "temp_uploads.view";
+    readonly TEMP_UPLOADS_UPLOAD: "temp_uploads.upload";
+    readonly TEMP_UPLOADS_DOWNLOAD: "temp_uploads.download";
+    readonly TEMP_UPLOADS_DELETE: "temp_uploads.delete";
+    readonly SETTINGS_VIEW: "settings.view";
+    readonly SETTINGS_UPDATE: "settings.update";
 };
 export type PermissionKey = (typeof PERMISSIONS)[keyof typeof PERMISSIONS];
 export interface ModulePermissionDefinition {
@@ -55,5 +61,5 @@ export interface ModulePermissionDefinition {
     }[];
 }
 export declare const MODULE_PERMISSIONS: ModulePermissionDefinition[];
-export declare const ALL_PERMISSIONS: ("dashboard.view" | "dashboard.export" | "contests.view" | "contests.create" | "contests.update" | "contests.delete" | "contests.publish" | "contests.adjust_timing" | "sections_questions.view" | "sections_questions.create" | "sections_questions.update" | "sections_questions.delete" | "sections_questions.toggle_fields" | "participants.view" | "participants.create" | "participants.import_csv" | "participants.update" | "participants.delete" | "team_access.view" | "team_access.assign" | "team_access.unassign" | "attendance.view" | "attendance.export" | "proctoring.view" | "proctoring.configure" | "proctoring.act_violations" | "leaderboard.view" | "leaderboard.configure_visibility" | "rubrics.view" | "rubrics.create" | "rubrics.update" | "rubrics.delete" | "reports.view" | "reports.edit_mock" | "reports.export" | "submissions.view" | "submissions.revoke" | "users_roles.view" | "users_roles.create" | "users_roles.update" | "users_roles.delete" | "audit_logs.view")[];
+export declare const ALL_PERMISSIONS: ("dashboard.view" | "dashboard.export" | "contests.view" | "contests.create" | "contests.update" | "contests.delete" | "contests.publish" | "contests.adjust_timing" | "sections_questions.view" | "sections_questions.create" | "sections_questions.update" | "sections_questions.delete" | "sections_questions.toggle_fields" | "participants.view" | "participants.create" | "participants.import_csv" | "participants.update" | "participants.delete" | "team_access.view" | "team_access.assign" | "team_access.unassign" | "attendance.view" | "attendance.export" | "proctoring.view" | "proctoring.configure" | "proctoring.act_violations" | "leaderboard.view" | "leaderboard.configure_visibility" | "rubrics.view" | "rubrics.create" | "rubrics.update" | "rubrics.delete" | "reports.view" | "reports.edit_mock" | "reports.export" | "submissions.view" | "submissions.revoke" | "users_roles.view" | "users_roles.create" | "users_roles.update" | "users_roles.delete" | "audit_logs.view" | "temp_uploads.view" | "temp_uploads.upload" | "temp_uploads.download" | "temp_uploads.delete" | "settings.view" | "settings.update")[];
 //# sourceMappingURL=permissions.d.ts.map

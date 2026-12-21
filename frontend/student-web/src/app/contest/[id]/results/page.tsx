@@ -8,6 +8,7 @@ import { Spinner } from '@/components/ui/Spinner';
 import { ResultsSkeleton } from '@/components/ui/Skeleton';
 import { Badge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
+import { TempUploadFooter } from '@/components/ui/TempUploadFooter';
 import { Trophy, Clock, ArrowLeft, CheckCircle2, Award, Sparkles, Calendar, User } from 'lucide-react';
 
 interface LeaderboardEntry {
@@ -460,6 +461,7 @@ export default function ResultsPage() {
           </Button>
         </div>
       </main>
+      <TempUploadFooter />
     </div>
   );
 }

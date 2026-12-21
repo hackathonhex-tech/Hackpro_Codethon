@@ -364,3 +364,174 @@ export const mediaApi = {
     return res.data.data as { id: string; url: string; contentType: string; byteLength: number };
   },
 };
+
+export interface SiteSettings {
+  id?: string;
+  tempUploadEnabled: boolean;
+  tempUploadAllowStudentUploads: boolean;
+  tempUploadAllowStudentDelete: boolean;
+  tempUploadMaxFileSizeMb: number;
+  tempUploadRetentionDays: number;
+  updatedAt?: string | null;
+}
+
+export interface TempUploadItem {
+  id: string;
+  key: string;
+  storageMode: 'r2' | 'local';
+  filename: string;
+  relativePath: string;
+  folderName?: string | null;
+  folderGroupId?: string | null;
+  contentType: string;
+  sizeBytes: number;
+  note?: string;
+  uploadedBy: string;
+  uploaderName: string;
+  uploaderEmail: string;
+  uploaderRole: string;
+  uploaderRoleType: 'student' | 'admin';
+  createdAt: string;
+  expiresAt: string;
+}
+
+export const settingsApi = {
+  getPublic: async (): Promise<SiteSettings> => {
+    const res = await apiClient.get('/settings/public');
+    return res.data.data;
+  },
+  get: async (): Promise<SiteSettings> => {
+    const res = await apiClient.get('/settings');
+    return res.data.data;
+  },
+  update: async (payload: Partial<SiteSettings>): Promise<SiteSettings> => {
+    const res = await apiClient.patch('/settings', payload);
+    return res.data.data;
+  },
+};
+
+function triggerBlobDownload(blob: Blob, filename: string) {
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = filename;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 5000);
+}
+
+export const tempUploadsApi = {
+  list: async (params?: { search?: string; roleType?: 'student' | 'admin'; includeExpired?: boolean }) => {
+    const res = await apiClient.get('/temp-uploads', { params });
+    return res.data.data as { items: TempUploadItem[]; settings: SiteSettings };
+  },
+  presign: async (payload: {
+    filename: string;
+    relativePath?: string;
+    folderName?: string;
+    folderGroupId?: string;
+    contentType?: string;
+    sizeBytes: number;
+    note?: string;
+  }) => {
+    const res = await apiClient.post('/temp-uploads/presign', payload);
+    return res.data.data as {
+      mode: 'r2' | 'local';
+      uploadId: string;
+      key: string;
+      uploadUrl: string;
+      contentType: string;
+      filename: string;
+      relativePath: string;
+      folderName?: string | null;
+    };
+  },
+  uploadBinary: async (
+    presigned: { mode: 'r2' | 'local'; uploadUrl: string; contentType: string },
+    file: File,
+    onProgress?: (pct: number) => void
+  ) => {
+    if (presigned.mode === 'r2') {
+      await new Promise<void>((resolve, reject) => {
+        const xhr = new XMLHttpRequest();
+        xhr.open('PUT', presigned.uploadUrl, true);
+        xhr.setRequestHeader('Content-Type', presigned.contentType || 'application/octet-stream');
+        xhr.upload.onprogress = (ev) => {
+          if (ev.lengthComputable && onProgress) {
+            onProgress(Math.round((ev.loaded / ev.total) * 100));
+          }
+        };
+        xhr.onload = () => {
+          if (xhr.status >= 200 && xhr.status < 300) resolve();
+          else reject(new Error(`R2 upload failed (${xhr.status})`));
+        };
+        xhr.onerror = () => reject(new Error('Network error during file upload'));
+        xhr.send(file);
+      });
+      return;
+    }
+
+    await apiClient.put(presigned.uploadUrl, file, {
+      headers: { 'Content-Type': 'application/octet-stream' },
+      timeout: 300000,
+      onUploadProgress: (ev) => {
+        if (ev.total && onProgress) {
+          onProgress(Math.round((ev.loaded / ev.total) * 100));
+        }
+      },
+    });
+  },
+  confirm: async (payload: {
+    uploadId: string;
+    key: string;
+    storageMode: 'r2' | 'local';
+    filename: string;
+    relativePath?: string;
+    folderName?: string;
+    folderGroupId?: string;
+    contentType?: string;
+    sizeBytes: number;
+    note?: string;
+  }) => {
+    const res = await apiClient.post('/temp-uploads/confirm', payload);
+    return res.data.data as TempUploadItem;
+  },
+  downloadFile: async (id: string, fallbackName = 'download') => {
+    const res = await apiClient.get(`/temp-uploads/${id}/download`);
+    const info = res.data.data as { mode: 'r2' | 'local'; downloadUrl?: string; downloadPath?: string; filename: string };
+    if (info.mode === 'r2' && info.downloadUrl) {
+      const a = document.createElement('a');
+      a.href = info.downloadUrl;
+      a.download = info.filename || fallbackName;
+      a.rel = 'noopener noreferrer';
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      return;
+    }
+    if (info.downloadPath) {
+      const blobRes = await apiClient.get(info.downloadPath, { responseType: 'blob', timeout: 300000 });
+      triggerBlobDownload(blobRes.data, info.filename || fallbackName);
+    }
+  },
+  downloadFolderZip: async (folderGroupId: string, folderName = 'folder') => {
+    const res = await apiClient.get(`/temp-uploads/folder/${folderGroupId}/download`, {
+      responseType: 'blob',
+      timeout: 300000,
+    });
+    triggerBlobDownload(res.data, `${folderName}.zip`);
+  },
+  deleteFile: async (id: string) => {
+    const res = await apiClient.delete(`/temp-uploads/${id}`);
+    return res.data.data;
+  },
+  deleteFolder: async (folderGroupId: string) => {
+    const res = await apiClient.delete(`/temp-uploads/folder/${folderGroupId}`);
+    return res.data.data;
+  },
+  purgeExpired: async () => {
+    const res = await apiClient.post('/temp-uploads/purge-expired');
+    return res.data.data as { purgedCount: number };
+  },
+};

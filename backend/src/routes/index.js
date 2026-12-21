@@ -19,6 +19,8 @@ import submissionsRoutes from '../modules/submissions/submissions.routes.js';
 import auditRoutes from '../modules/audit/audit.routes.js';
 import invitationsRoutes from '../modules/invitations/invitations.routes.js';
 import mediaRoutes from '../modules/media/media.routes.js';
+import settingsRoutes from '../modules/settings/settings.routes.js';
+import tempUploadsRoutes from '../modules/temp-uploads/tempUploads.routes.js';
 
 const router = Router();
 
@@ -42,5 +44,7 @@ router.use('/reports', reportsRoutes);
 router.use('/submissions', submissionsRoutes);
 router.use('/audit-logs', auditRoutes);
 router.use('/media', mediaRoutes);
+router.use('/settings', settingsRoutes);
+router.use('/temp-uploads', tempUploadsRoutes);
 
 export default router;

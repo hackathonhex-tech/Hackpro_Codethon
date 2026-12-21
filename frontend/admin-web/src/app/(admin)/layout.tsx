@@ -2,9 +2,9 @@
 import { useEffect, useMemo } from 'react';
 import { useRouter, usePathname } from 'next/navigation';
 import Link from 'next/link';
-import { useMutation } from '@tanstack/react-query';
+import { useMutation, useQuery } from '@tanstack/react-query';
 import { useAdminAuthStore } from '@/store/adminAuthStore';
-import { adminAuthApi } from '@/lib/api';
+import { adminAuthApi, settingsApi } from '@/lib/api';
 import { Spinner } from '@/components/ui/Spinner';
 import { useNavigation } from '@/components/ui/NavigationLoader';
 import {
@@ -27,6 +27,8 @@ import {
   ShieldAlert,
   ArrowRight,
   FileQuestion,
+  UploadCloud,
+  Settings,
 } from 'lucide-react';
 
 interface NavItem {
@@ -35,6 +37,7 @@ interface NavItem {
   icon: any;
   permission?: string;
   superAdminOnly?: boolean;
+  requiresTempUploadFeature?: boolean;
 }
 
 const NAV_ITEMS: NavItem[] = [
@@ -51,11 +54,15 @@ const NAV_ITEMS: NavItem[] = [
   { href: '/reports', label: 'Reports & Analytics', icon: BarChart3, permission: 'reports.view' },
   { href: '/users', label: 'Staff Users', icon: UserCog, superAdminOnly: true },
   { href: '/roles', label: 'Access Roles', icon: ShieldCheck, superAdminOnly: true },
+  { href: '/temp-uploads', label: 'Temp File Hub', icon: UploadCloud, permission: 'temp_uploads.view', requiresTempUploadFeature: true },
+  { href: '/settings', label: 'Settings', icon: Settings, permission: 'settings.view' },
 ];
 
 const ROUTE_RULES: { prefix: string; permission?: string; superAdminOnly?: boolean }[] = [
   { prefix: '/users', superAdminOnly: true },
   { prefix: '/roles', superAdminOnly: true },
+  { prefix: '/temp-uploads', permission: 'temp_uploads.view' },
+  { prefix: '/settings', permission: 'settings.view' },
   { prefix: '/contests', permission: 'contests.view' },
   { prefix: '/questions', permission: 'sections_questions.view' },
   { prefix: '/assignments', permission: 'team_access.view' },
@@ -98,22 +105,36 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
     },
   });
 
+  const { data: publicSettings } = useQuery({
+    queryKey: ['public-settings'],
+    queryFn: settingsApi.getPublic,
+    enabled: isAuthenticated,
+    staleTime: 15_000,
+    retry: false,
+  });
+  const tempUploadEnabled = Boolean(publicSettings?.tempUploadEnabled);
+
   const superAdmin = isSuperAdmin();
   const isAdmin = user?.role === 'admin';
 
   // Strict role-based navigation filtering
   const visibleNavItems = useMemo(() => {
-    if (superAdmin) return NAV_ITEMS;
-    if (isAdmin) return NAV_ITEMS.filter((item) => !item.superAdminOnly);
-
-    // Sub-roles (e.g. Proctor Monitor, Question Setter, Evaluator)
     const userPermissions = (user?.permissions as string[]) || [];
     return NAV_ITEMS.filter((item) => {
+      if (item.requiresTempUploadFeature && !tempUploadEnabled) return false;
+      if (superAdmin) return true;
       if (item.superAdminOnly) return false;
+      if (isAdmin) return true;
       if (!item.permission) return true;
       return userPermissions.includes(item.permission);
     });
-  }, [superAdmin, isAdmin, user]);
+  }, [superAdmin, isAdmin, user, tempUploadEnabled]);
+
+  const canViewTempUploads = useMemo(() => {
+    if (!tempUploadEnabled) return false;
+    if (superAdmin || isAdmin) return true;
+    return ((user?.permissions as string[]) || []).includes('temp_uploads.view');
+  }, [tempUploadEnabled, superAdmin, isAdmin, user]);
 
   // Route authorization check
   const isRouteAuthorized = useMemo(() => {
@@ -251,7 +272,26 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
             )}
           </div>
         ) : (
-          children
+          <div className="min-h-full flex flex-col">
+            <div className="flex-1">{children}</div>
+            {canViewTempUploads && pathname !== '/temp-uploads' && (
+              <footer className="mt-8 border-t border-slate-200/80 bg-white/80 px-6 py-3 flex flex-wrap items-center justify-between gap-3 text-xs text-slate-500 print:hidden">
+                <div className="flex items-center gap-2">
+                  <UploadCloud className="w-4 h-4 text-[#3760F8]" />
+                  <span>
+                    <strong className="text-slate-700">Temporary File Upload Hub</strong> is enabled — upload or download student &amp; admin files.
+                  </span>
+                </div>
+                <Link
+                  href="/temp-uploads"
+                  className="inline-flex items-center gap-1.5 font-semibold text-[#3760F8] hover:text-[#254EDB]"
+                >
+                  <span>Open Temp File Hub</span>
+                  <ArrowRight className="w-3.5 h-3.5" />
+                </Link>
+              </footer>
+            )}
+          </div>
         )}
       </main>
     </div>

@@ -66,7 +66,16 @@ export const useAdminAuthStore = create<AdminAuthState>((set, get) => ({
   hasPermission: (permission) => {
     const { user } = get();
     if (!user) return false;
-    if (user.isSuperAdmin) return true;
+    if (user.isSuperAdmin || (user as any)?.role === 'super_admin') return true;
+    const superAdminOnly = [
+      'submissions.revoke',
+      'users_roles.create',
+      'users_roles.update',
+      'users_roles.delete',
+    ];
+    if ((user as any)?.role === 'admin' && !superAdminOnly.includes(permission)) {
+      return true;
+    }
     return (user.permissions ?? []).includes(permission as any);
   },
 
