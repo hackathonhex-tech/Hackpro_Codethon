@@ -378,29 +378,74 @@ export default function AttemptPage() {
   const stopMediaRef = useRef<() => void>(() => {});
   const gatesActiveRef = useRef(false);
 
-  const flushAllAnswers = useCallback(async () => {
+  const lastSavedSnapshotRef = useRef<Map<string, string>>(new Map());
+
+  const serializeAnswerSnapshot = useCallback((ans: AnswerState, isMarked: boolean) => {
+    return JSON.stringify({
+      selectedOptions: ans.selectedOptions || [],
+      textAnswer: ans.textAnswer || '',
+      code: ans.code || '',
+      language: ans.language || 'python',
+      isMarked,
+    });
+  }, []);
+
+  const buildBatchedPayload = useCallback((onlyDirty: boolean) => {
     const entries = Object.entries(answersRef.current);
-    if (entries.length === 0) return;
-    const saves = entries
-      .filter(([, ans]) => (ans.selectedOptions && ans.selectedOptions.length > 0) || Boolean(ans.textAnswer?.trim()) || Boolean(ans.code))
-      .map(([questionId, ans]) =>
-        contestApi
-          .saveAnswer(contestId, {
-            questionId,
-            selectedOptions: ans.selectedOptions || [],
-            textAnswer: ans.textAnswer || '',
-            draftCode: ans.code || '',
-            language: ans.language || 'python',
-            isMarkedForReview: markedForReviewRef.current.has(questionId),
-          })
-          .catch(() => {})
-      );
-    if (saves.length === 0) return;
+    const batch: {
+      questionId: string;
+      selectedOptions: string[];
+      textAnswer: string;
+      draftCode: string;
+      language: string;
+      isMarkedForReview: boolean;
+      _snap: string;
+    }[] = [];
+
+    for (const [questionId, ans] of entries) {
+      const hasContent =
+        (ans.selectedOptions && ans.selectedOptions.length > 0) ||
+        Boolean(ans.textAnswer?.trim()) ||
+        Boolean(ans.code);
+      const isMarked = markedForReviewRef.current.has(questionId);
+      if (!hasContent && !isMarked && !lastSavedSnapshotRef.current.has(questionId)) {
+        continue;
+      }
+      const snap = serializeAnswerSnapshot(ans, isMarked);
+      if (onlyDirty && lastSavedSnapshotRef.current.get(questionId) === snap) {
+        continue;
+      }
+      batch.push({
+        questionId,
+        selectedOptions: ans.selectedOptions || [],
+        textAnswer: ans.textAnswer || '',
+        draftCode: ans.code || '',
+        language: ans.language || 'python',
+        isMarkedForReview: isMarked,
+        _snap: snap,
+      });
+    }
+    return batch;
+  }, [serializeAnswerSnapshot]);
+
+  const flushAllAnswers = useCallback(async () => {
+    const dirtyBatch = buildBatchedPayload(true);
+    const batchToSend = dirtyBatch.length > 0 ? dirtyBatch : buildBatchedPayload(false);
+    if (batchToSend.length === 0) return;
+
+    const payload = batchToSend.map(({ _snap, ...rest }) => rest);
     await Promise.race([
-      Promise.allSettled(saves),
-      new Promise((resolve) => setTimeout(resolve, 2000)),
+      contestApi
+        .saveAnswersBatch(contestId, payload)
+        .then(() => {
+          for (const item of batchToSend) {
+            lastSavedSnapshotRef.current.set(item.questionId, item._snap);
+          }
+        })
+        .catch(() => {}),
+      new Promise((resolve) => setTimeout(resolve, 2500)),
     ]);
-  }, [contestId]);
+  }, [contestId, buildBatchedPayload]);
 
   // Finish Attempt Mutation
   const finishMutation = useMutation({
@@ -462,7 +507,16 @@ export default function AttemptPage() {
       setIsAutoSubmitting(true);
       setExamFinished(true);
       stopMediaRef.current();
-      finishMutateRef.current(reason);
+
+      // Add 0-5s random jitter on automated timer expiry to avoid thundering-herd /finish spikes at 2,000+ users
+      const jitterMs = reason === 'time_expired' ? Math.floor(Math.random() * 5000) : 0;
+      if (jitterMs > 0) {
+        setTimeout(() => {
+          finishMutateRef.current(reason);
+        }, jitterMs);
+      } else {
+        finishMutateRef.current(reason);
+      }
     }
   }, []);
 
@@ -743,7 +797,9 @@ export default function AttemptPage() {
         payload.type !== 'periodic_check' &&
         payload.type !== 'audio_noise' &&
         payload.type !== 'audio_mute' &&
-        payload.type !== 'text_selection';
+        payload.type !== 'text_selection' &&
+        payload.type !== 'poor_lighting' &&
+        payload.type !== 'face_glare';
 
       if (
         payload.autoSubmitted ||
@@ -807,15 +863,20 @@ export default function AttemptPage() {
         attempt.savedAnswers.forEach((sa) => {
           const id = sa.questionId || sa.question?._id || sa.question?.id;
           if (id) {
-            initialAnswers[id] = {
+            const hydrated: AnswerState = {
               selectedOptions: sa.selectedOptions || [],
               textAnswer: sa.textAnswer || '',
               code: sa.draftCode || sa.code || '',
               language: sa.language || 'python',
             };
+            initialAnswers[id] = hydrated;
             if (sa.isMarkedForReview) {
               initialReviews.add(id);
             }
+            lastSavedSnapshotRef.current.set(
+              id,
+              serializeAnswerSnapshot(hydrated, Boolean(sa.isMarkedForReview))
+            );
           }
         });
 
@@ -823,46 +884,37 @@ export default function AttemptPage() {
         setMarkedForReview(initialReviews);
       }
     }
-  }, [attempt?.savedAnswers]);
+  }, [attempt?.savedAnswers, serializeAnswerSnapshot]);
 
-  // Autosave answers every 25 seconds
+  // Batched dirty-only autosave every 25s + 0-5s jitter (replaces per-question write fan-out)
   useEffect(() => {
-    autoSaveRef.current = setInterval(() => {
-      Object.entries(answers).forEach(([questionId, ans]) => {
-        if (ans.selectedOptions && ans.selectedOptions.length > 0) {
-          contestApi
-            .saveAnswer(contestId, {
-              questionId,
-              selectedOptions: ans.selectedOptions,
-              isMarkedForReview: markedForReview.has(questionId),
-            })
-            .catch(() => {});
+    let cancelled = false;
+    const scheduleNextSave = () => {
+      const jitterDelay = 25000 + Math.floor(Math.random() * 5000);
+      autoSaveRef.current = setTimeout(async () => {
+        if (cancelled) return;
+        const dirtyBatch = buildBatchedPayload(true);
+        if (dirtyBatch.length > 0 && attempt?.status === 'in_progress') {
+          const payload = dirtyBatch.map(({ _snap, ...rest }) => rest);
+          try {
+            await contestApi.saveAnswersBatch(contestId, payload);
+            for (const item of dirtyBatch) {
+              lastSavedSnapshotRef.current.set(item.questionId, item._snap);
+            }
+          } catch {}
         }
-        if (ans.textAnswer !== undefined && ans.textAnswer.trim().length > 0) {
-          contestApi
-            .saveAnswer(contestId, {
-              questionId,
-              textAnswer: ans.textAnswer,
-              isMarkedForReview: markedForReview.has(questionId),
-            })
-            .catch(() => {});
+        if (!cancelled) {
+          scheduleNextSave();
         }
-        if (ans.code) {
-          contestApi
-            .saveAnswer(contestId, {
-              questionId,
-              draftCode: ans.code,
-              language: ans.language || 'python',
-              isMarkedForReview: markedForReview.has(questionId),
-            })
-            .catch(() => {});
-        }
-      });
-    }, 25000);
-    return () => {
-      if (autoSaveRef.current) clearInterval(autoSaveRef.current);
+      }, jitterDelay);
     };
-  }, [answers, markedForReview, contestId]);
+
+    scheduleNextSave();
+    return () => {
+      cancelled = true;
+      if (autoSaveRef.current) clearTimeout(autoSaveRef.current);
+    };
+  }, [contestId, attempt?.status, buildBatchedPayload]);
 
   // Sync persisted strike count from backend on load/refresh
   useEffect(() => {

@@ -46,6 +46,12 @@ export class AttemptsController {
     return successResponse(res, result);
   }
 
+  async saveAnswersBatch(req, res) {
+    const contestId = req.params.id;
+    const result = await attemptsService.saveAnswersBatch(contestId, req.user, req.body);
+    return successResponse(res, result);
+  }
+
   async runCode(req, res) {
     const contestId = req.params.id;
     const result = await attemptsService.runCode(contestId, req.user, req.body);

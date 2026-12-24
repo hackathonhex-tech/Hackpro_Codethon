@@ -14,6 +14,9 @@ import {
   getPerformanceBand,
   summarizeProctoringEvents,
   resolveCandidateIdentity,
+  NON_STRIKE_TYPES,
+  SEVERITY_BY_TYPE,
+  EVENT_FRIENDLY_LABELS,
 } from '../src/modules/proctoring/proctorAnalytics.js';
 
 describe('Unit Tests: Attempt Domain Helpers & Proctoring Risk Analytics', () => {
@@ -151,6 +154,15 @@ describe('Unit Tests: Attempt Domain Helpers & Proctoring Risk Analytics', () =>
       const participantsMap = new Map();
       const identity = resolveCandidateIdentity({ userId: 'u1' }, usersMap, participantsMap);
       expect(identity).toEqual({ name: 'Alice', email: 'alice@test.com', rollNumber: '12345' });
+    });
+
+    it('classifies poor_lighting and face_glare as non-strike medium advisories with report labels', () => {
+      expect(NON_STRIKE_TYPES.has('poor_lighting')).toBe(true);
+      expect(NON_STRIKE_TYPES.has('face_glare')).toBe(true);
+      expect(SEVERITY_BY_TYPE.poor_lighting).toBe('medium');
+      expect(SEVERITY_BY_TYPE.face_glare).toBe('medium');
+      expect(EVENT_FRIENDLY_LABELS.poor_lighting).toBeTruthy();
+      expect(EVENT_FRIENDLY_LABELS.face_glare).toBeTruthy();
     });
   });
 });

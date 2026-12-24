@@ -18,9 +18,10 @@ mongoose.connection.on('connected', async () => {
 });
 
 export class BaseRepository {
-  constructor(name, mongooseModel = null) {
+  constructor(name, mongooseModel = null, indexes = []) {
     this.name = name;
     this.mongooseModel = mongooseModel;
+    this.indexes = Array.isArray(indexes) ? indexes : [];
     this.items = new Map(); // id -> item (fast memory cache)
     this.dataDir = path.resolve(process.cwd(), 'data');
     this.filePath = path.join(this.dataDir, `${this.name}.json`);
@@ -122,8 +123,30 @@ export class BaseRepository {
       }
 
       this.saveToFile();
+      await this.ensureIndexes();
     } catch (err) {
       logger.warn(`Error during MongoDB sync for ${this.name}: ${err.message}`);
+    }
+  }
+
+  async ensureIndexes() {
+    if (!mongoose.connection || mongoose.connection.readyState !== 1) return;
+    const col = mongoose.connection.collection(this.name);
+
+    // Ensure unique index on logical id field
+    try {
+      await col.createIndex({ id: 1 }, { unique: true, sparse: true });
+    } catch (err) {
+      logger.warn(`Index {id:1} setup note for ${this.name}: ${err.message}`);
+    }
+
+    // Ensure collection-specific compound/lookup indexes
+    for (const idx of this.indexes) {
+      try {
+        await col.createIndex(idx.keys, idx.options || {});
+      } catch (err) {
+        logger.warn(`Index ${JSON.stringify(idx.keys)} setup note for ${this.name}: ${err.message}`);
+      }
     }
   }
 
@@ -174,10 +197,7 @@ export class BaseRepository {
       createdAt: data.createdAt || now,
       updatedAt: now,
     };
-    this.items.set(String(id), item);
-    this.saveToFile();
-
-    // Async persist to MongoDB
+    // Persist to MongoDB first so write failures never return false success
     if (mongoose.connection && mongoose.connection.readyState === 1) {
       try {
         const col = mongoose.connection.collection(this.name);
@@ -189,9 +209,13 @@ export class BaseRepository {
         }
         await col.updateOne(filter, { $set: item }, { upsert: true });
       } catch (err) {
-        logger.warn(`Failed to persist created ${this.name} to MongoDB: ${err.message}`);
+        logger.error(`Failed to persist created ${this.name} to MongoDB: ${err.message}`);
+        throw new Error(`Database write failed (${this.name}): ${err.message}`);
       }
     }
+
+    this.items.set(String(id), item);
+    this.saveToFile();
 
     return { ...item };
   }
@@ -207,10 +231,8 @@ export class BaseRepository {
       _id: String(id),
       updatedAt: new Date().toISOString(),
     };
-    this.items.set(String(id), updated);
-    this.saveToFile();
 
-    // Async persist to MongoDB
+    // Persist to MongoDB first so write failures never return false success
     if (mongoose.connection && mongoose.connection.readyState === 1) {
       try {
         const col = mongoose.connection.collection(this.name);
@@ -222,9 +244,13 @@ export class BaseRepository {
         }
         await col.updateOne(filter, { $set: updated }, { upsert: true });
       } catch (err) {
-        logger.warn(`Failed to persist updated ${this.name} to MongoDB: ${err.message}`);
+        logger.error(`Failed to persist updated ${this.name} to MongoDB: ${err.message}`);
+        throw new Error(`Database update failed (${this.name}): ${err.message}`);
       }
     }
+
+    this.items.set(String(id), updated);
+    this.saveToFile();
 
     return { ...updated };
   }
@@ -232,16 +258,8 @@ export class BaseRepository {
   async delete(id) {
     if (!id) return false;
     const strId = String(id);
-    let deleted = this.items.delete(strId);
-    for (const [k, v] of this.items.entries()) {
-      if (String(v.id) === strId || String(v._id) === strId) {
-        this.items.delete(k);
-        deleted = true;
-      }
-    }
-    this.saveToFile();
 
-    // Async persist to MongoDB
+    // Persist deletion to MongoDB first so failures never return false success
     if (mongoose.connection && mongoose.connection.readyState === 1) {
       try {
         const col = mongoose.connection.collection(this.name);
@@ -251,9 +269,19 @@ export class BaseRepository {
         }
         await col.deleteOne({ $or: queries });
       } catch (err) {
-        logger.warn(`Failed to delete ${this.name} from MongoDB: ${err.message}`);
+        logger.error(`Failed to delete ${this.name} from MongoDB: ${err.message}`);
+        throw new Error(`Database delete failed (${this.name}): ${err.message}`);
       }
     }
+
+    let deleted = this.items.delete(strId);
+    for (const [k, v] of this.items.entries()) {
+      if (String(v.id) === strId || String(v._id) === strId) {
+        this.items.delete(k);
+        deleted = true;
+      }
+    }
+    this.saveToFile();
 
     return deleted;
   }

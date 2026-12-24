@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState, useCallback } from 'react';
 import { proctorApi } from './api';
+import { analyzeFaceLightingAndGlare } from './preExamPose';
 
 export interface ProctorMonitorConfig {
   enabled?: boolean;
@@ -64,7 +65,17 @@ const FACE_MODEL_URL =
 const OBJECT_MODEL_URL =
   'https://storage.googleapis.com/mediapipe-models/object_detector/efficientdet_lite0/float16/1/efficientdet_lite0.tflite';
 
-const PROHIBITED_LABELS = new Set(['cell phone', 'mobile phone', 'laptop', 'book', 'tablet']);
+const PROHIBITED_LABELS = new Set([
+  'cell phone',
+  'mobile phone',
+  'smartphone',
+  'laptop',
+  'book',
+  'tablet',
+  'ipad',
+  'tv',
+  'monitor',
+]);
 
 const MAX_CLEAN_SNAPSHOTS = 30;
 const PRE_ROTATE_INTERVAL_MS = 20000;
@@ -256,6 +267,9 @@ export function useProctorMonitor({
     cameraBlocked: 0,
     staticImage: 0,
     audioLoud: 0,
+    poorLighting: 0,
+    faceGlare: 0,
+    prohibitedObject: 0,
   });
   const onViolationRef = useRef(onViolationLogged);
   onViolationRef.current = onViolationLogged;
@@ -926,28 +940,28 @@ export function useProctorMonitor({
           vision.FaceLandmarker.createFromOptions(fileset, {
             baseOptions: { modelAssetPath: FACE_MODEL_URL, delegate: 'GPU' },
             runningMode: 'IMAGE',
-            numFaces: 3,
-            minFaceDetectionConfidence: 0.5,
-            minFacePresenceConfidence: 0.5,
+            numFaces: 4,
+            minFaceDetectionConfidence: 0.42,
+            minFacePresenceConfidence: 0.42,
           }).catch(() =>
             vision.FaceLandmarker.createFromOptions(fileset, {
               baseOptions: { modelAssetPath: FACE_MODEL_URL, delegate: 'CPU' },
               runningMode: 'IMAGE',
-              numFaces: 3,
-              minFaceDetectionConfidence: 0.5,
+              numFaces: 4,
+              minFaceDetectionConfidence: 0.42,
             })
           ),
           vision.ObjectDetector.createFromOptions(fileset, {
             baseOptions: { modelAssetPath: OBJECT_MODEL_URL, delegate: 'GPU' },
             runningMode: 'IMAGE',
-            maxResults: 8,
-            scoreThreshold: 0.34,
+            maxResults: 10,
+            scoreThreshold: 0.28,
           }).catch(() =>
             vision.ObjectDetector.createFromOptions(fileset, {
               baseOptions: { modelAssetPath: OBJECT_MODEL_URL, delegate: 'CPU' },
               runningMode: 'IMAGE',
-              maxResults: 8,
-              scoreThreshold: 0.34,
+              maxResults: 10,
+              scoreThreshold: 0.28,
             })
           ),
         ]);
@@ -976,14 +990,14 @@ export function useProctorMonitor({
             canvasRef.current = document.createElement('canvas');
           }
           const canvas = canvasRef.current;
-          canvas.width = 384;
-          canvas.height = 288;
+          canvas.width = 448;
+          canvas.height = 336;
           const ctx = canvas.getContext('2d', { willReadFrequently: true });
           if (!ctx) return;
-          ctx.drawImage(video, 0, 0, 384, 288);
+          ctx.drawImage(video, 0, 0, 448, 336);
 
           // A. Brightness / Camera Blocked / Static Freeze Checks
-          const stats = computeCanvasStats(ctx, 384, 288, prevLumaRef.current);
+          const stats = computeCanvasStats(ctx, 448, 336, prevLumaRef.current);
           prevLumaRef.current = stats.lumaSample;
 
           if (stats.mean < 9 || stats.stdDev < 4) {
@@ -1020,38 +1034,78 @@ export function useProctorMonitor({
             streaksRef.current.staticImage = 0;
           }
 
-          // B. FaceLandmarker: Debounced No Face, Multiple Faces, Looking Away (~25% less strict)
+          let frameHasWarning = false;
+          let detectedFaceCount = 0;
+
+          // B. FaceLandmarker: Individual Face Enforcement, Low Light, Glare & Gaze Checks
           if (faceLandmarkerRef.current) {
             const faceRes = faceLandmarkerRef.current.detect(canvas);
             const faceCount = faceRes?.faceLandmarks?.length || 0;
+            detectedFaceCount = faceCount;
             setStatus((s) => (s.faceCount === faceCount ? s : { ...s, faceCount }));
 
+            const lighting = analyzeFaceLightingAndGlare(
+              ctx,
+              448,
+              336,
+              faceCount >= 1 ? faceRes.faceLandmarks[0] : undefined
+            );
+
             if (faceCount === 0) {
-              streaksRef.current.noFace += 1;
-              streaksRef.current.multiFace = 0;
               streaksRef.current.lookingAway = 0;
-              if (streaksRef.current.noFace >= 2) {
+              streaksRef.current.multiFace = 0;
+              streaksRef.current.faceGlare = 0;
+              if (lighting.status === 'too_dark') {
                 streaksRef.current.noFace = 0;
-                setStatus((s) => ({ ...s, visionWarning: 'WARNING: Face not visible! Stay centered in front of your webcam.' }));
-                await emitEvidenceEvent(
-                  'no_face',
-                  'medium',
-                  'Candidate face was not detected in front of the webcam.',
-                  {},
-                  { captureSnapshot: true, captureClip: true, cooldownMs: 8000 }
-                );
+                streaksRef.current.poorLighting += 1;
+                frameHasWarning = true;
+                if (streaksRef.current.poorLighting >= 2) {
+                  streaksRef.current.poorLighting = 0;
+                  setStatus((s) => ({
+                    ...s,
+                    visionWarning: 'LIGHTING WARNING: Environment is too dark! Move to a brighter place so your face stays visible.',
+                  }));
+                  await emitEvidenceEvent(
+                    'poor_lighting',
+                    'medium',
+                    'Room lighting too dark to reliably verify candidate face.',
+                    { meanLuma: lighting.meanLuma, faceMeanLuma: lighting.faceMeanLuma },
+                    { captureSnapshot: true, captureClip: false, cooldownMs: 15000 }
+                  );
+                }
+              } else {
+                streaksRef.current.poorLighting = 0;
+                streaksRef.current.noFace += 1;
+                frameHasWarning = true;
+                if (streaksRef.current.noFace >= 2) {
+                  streaksRef.current.noFace = 0;
+                  setStatus((s) => ({ ...s, visionWarning: 'WARNING: Face not visible! Stay centered in front of your webcam.' }));
+                  await emitEvidenceEvent(
+                    'no_face',
+                    'medium',
+                    'Candidate face was not detected in front of the webcam.',
+                    {},
+                    { captureSnapshot: true, captureClip: true, cooldownMs: 8000 }
+                  );
+                }
               }
             } else if (faceCount >= 2) {
               streaksRef.current.noFace = 0;
               streaksRef.current.lookingAway = 0;
+              streaksRef.current.poorLighting = 0;
+              streaksRef.current.faceGlare = 0;
               streaksRef.current.multiFace += 1;
+              frameHasWarning = true;
               if (streaksRef.current.multiFace >= 2) {
                 streaksRef.current.multiFace = 0;
-                setStatus((s) => ({ ...s, visionWarning: `CRITICAL: Multiple faces (${faceCount}) detected in camera frame!` }));
+                setStatus((s) => ({
+                  ...s,
+                  visionWarning: `CRITICAL: Multiple faces/heads (${faceCount}) detected! Individual candidate exam only — ask others to leave.`,
+                }));
                 await emitEvidenceEvent(
                   'multiple_faces',
                   'high',
-                  `Multiple faces (${faceCount}) detected in camera frame.`,
+                  `Multiple faces (${faceCount}) detected in camera frame — individual candidate enforcement triggered.`,
                   { faceCount },
                   { captureSnapshot: true, captureClip: true, cooldownMs: 8000 }
                 );
@@ -1059,9 +1113,11 @@ export function useProctorMonitor({
             } else {
               streaksRef.current.noFace = 0;
               streaksRef.current.multiFace = 0;
+
               const direction = detectHeadDirectionFromLandmarks(faceRes.faceLandmarks[0]);
               if (direction) {
                 streaksRef.current.lookingAway += 1;
+                frameHasWarning = true;
                 if (streaksRef.current.lookingAway >= 2) {
                   streaksRef.current.lookingAway = 0;
                   setStatus((s) => ({ ...s, visionWarning: `PROCTOR WARNING: Head turned ${direction}! Look straight at the screen.` }));
@@ -1075,49 +1131,130 @@ export function useProctorMonitor({
                 }
               } else {
                 streaksRef.current.lookingAway = 0;
-                setStatus((s) => (s.visionWarning ? { ...s, visionWarning: null } : s));
+              }
+
+              if (lighting.status === 'too_dark') {
+                streaksRef.current.faceGlare = 0;
+                streaksRef.current.poorLighting += 1;
+                frameHasWarning = true;
+                if (streaksRef.current.poorLighting >= 3) {
+                  streaksRef.current.poorLighting = 0;
+                  setStatus((s) => ({
+                    ...s,
+                    visionWarning: 'LIGHTING WARNING: Room is too dark. Move to a brighter place for clear face proctoring.',
+                  }));
+                  await emitEvidenceEvent(
+                    'poor_lighting',
+                    'medium',
+                    'Low light / dark environment detected around candidate face.',
+                    { meanLuma: lighting.meanLuma, faceMeanLuma: lighting.faceMeanLuma },
+                    { captureSnapshot: true, captureClip: false, cooldownMs: 15000 }
+                  );
+                }
+              } else if (lighting.status === 'glare' || lighting.status === 'backlight') {
+                streaksRef.current.poorLighting = 0;
+                streaksRef.current.faceGlare += 1;
+                frameHasWarning = true;
+                if (streaksRef.current.faceGlare >= 3) {
+                  streaksRef.current.faceGlare = 0;
+                  setStatus((s) => ({
+                    ...s,
+                    visionWarning:
+                      lighting.status === 'backlight'
+                        ? 'GLARE WARNING: Strong backlight behind you! Shift away from bright lights or windows.'
+                        : 'GLARE WARNING: Direct glare detected on your face! Shift your position or adjust lighting.',
+                  }));
+                  await emitEvidenceEvent(
+                    'face_glare',
+                    'medium',
+                    lighting.message,
+                    {
+                      glareMode: lighting.status,
+                      highlightRatio: lighting.highlightRatio,
+                      bgMeanLuma: lighting.bgMeanLuma,
+                      faceMeanLuma: lighting.faceMeanLuma,
+                    },
+                    { captureSnapshot: true, captureClip: false, cooldownMs: 15000 }
+                  );
+                }
+              } else {
+                streaksRef.current.poorLighting = 0;
+                streaksRef.current.faceGlare = 0;
               }
             }
           }
 
-          // C. ObjectDetector: Phone / Prohibited Devices (+10% stricter confidence >= 0.34)
+          // C. Stricter ObjectDetector: Mobile Phones, Handheld Devices & Multi-Person Head Enforcement
           if (objectDetectorRef.current) {
             const objRes = objectDetectorRef.current.detect(canvas);
             const detections = objRes?.detections || [];
             const personCount = detections.filter(
-              (d: any) => String(d.categories?.[0]?.categoryName || '').toLowerCase() === 'person'
+              (d: any) =>
+                String(d.categories?.[0]?.categoryName || '').toLowerCase() === 'person' &&
+                Number(d.categories?.[0]?.score || 0) >= 0.42
             ).length;
 
-            const prohibited = detections.find((d: any) => {
-              const label = String(d.categories?.[0]?.categoryName || '').toLowerCase();
-              const score = Number(d.categories?.[0]?.score || 0);
-              return (
-                (PROHIBITED_LABELS.has(label) && score >= 0.34) ||
-                (label === 'remote' && score >= 0.45)
-              );
-            });
+            const prohibitedMatches = detections
+              .map((d: any) => ({
+                label: String(d.categories?.[0]?.categoryName || '').toLowerCase(),
+                score: Number(d.categories?.[0]?.score || 0),
+              }))
+              .filter(({ label, score }: { label: string; score: number }) => {
+                if (label === 'tv' || label === 'monitor') return score >= 0.45;
+                if (label === 'remote') return score >= 0.35;
+                return PROHIBITED_LABELS.has(label) && score >= 0.28;
+              })
+              .sort((a: { score: number }, b: { score: number }) => b.score - a.score);
+
+            const prohibited = prohibitedMatches[0];
 
             if (prohibited) {
-              const rawLabel = String(prohibited.categories?.[0]?.categoryName || 'cell phone');
-              const label = rawLabel.toLowerCase() === 'remote' ? 'cell phone / handheld device' : rawLabel;
-              const confidence = Number((prohibited.categories?.[0]?.score || 0).toFixed(2));
-              setStatus((s) => ({ ...s, visionWarning: `CRITICAL: Prohibited device (${label}) detected in webcam view!` }));
-              await emitEvidenceEvent(
-                'object_detected',
-                'high',
-                `Prohibited device/object detected: ${label} (${Math.round(confidence * 100)}%).`,
-                { objectLabel: label, confidence },
-                { captureSnapshot: true, captureClip: true, cooldownMs: 6000 }
-              );
-            } else if (personCount >= 2 && !faceLandmarkerRef.current) {
-              await emitEvidenceEvent(
-                'multiple_faces',
-                'high',
-                `Multiple people (${personCount}) detected in webcam view.`,
-                { personCount },
-                { captureSnapshot: true, captureClip: true, cooldownMs: 8000 }
-              );
+              streaksRef.current.prohibitedObject += 1;
+              frameHasWarning = true;
+              const isHighConf = prohibited.score >= 0.32;
+              if (isHighConf || streaksRef.current.prohibitedObject >= 2) {
+                streaksRef.current.prohibitedObject = 0;
+                const label = prohibited.label === 'remote' ? 'cell phone / handheld device' : prohibited.label;
+                const confidence = Number(prohibited.score.toFixed(2));
+                setStatus((s) => ({
+                  ...s,
+                  visionWarning: `CRITICAL: Prohibited device (${label}) detected in webcam view! Remove phones/devices immediately.`,
+                }));
+                await emitEvidenceEvent(
+                  'object_detected',
+                  'high',
+                  `Prohibited device/object detected: ${label} (${Math.round(confidence * 100)}%).`,
+                  { objectLabel: label, confidence },
+                  { captureSnapshot: true, captureClip: true, cooldownMs: 5000 }
+                );
+              }
+            } else {
+              streaksRef.current.prohibitedObject = 0;
             }
+
+            // Catch second person/head even if FaceLandmarker only detects 1 frontal face
+            if (personCount >= 2 && detectedFaceCount < 2) {
+              streaksRef.current.multiFace += 1;
+              frameHasWarning = true;
+              if (streaksRef.current.multiFace >= 2) {
+                streaksRef.current.multiFace = 0;
+                setStatus((s) => ({
+                  ...s,
+                  visionWarning: `CRITICAL: Multiple people/heads (${personCount}) detected! Individual candidate exam only — ask others to leave.`,
+                }));
+                await emitEvidenceEvent(
+                  'multiple_faces',
+                  'high',
+                  `Multiple people/heads (${personCount}) detected in webcam view — individual candidate enforcement triggered.`,
+                  { personCount },
+                  { captureSnapshot: true, captureClip: true, cooldownMs: 8000 }
+                );
+              }
+            }
+          }
+
+          if (!frameHasWarning) {
+            setStatus((s) => (s.visionWarning ? { ...s, visionWarning: null } : s));
           }
         } catch {
           // Never interrupt exam on individual vision frame error

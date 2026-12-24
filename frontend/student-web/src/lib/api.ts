@@ -92,6 +92,21 @@ export const contestApi = {
     return res.data.data;
   },
 
+  saveAnswersBatch: async (
+    contestId: string,
+    answers: {
+      questionId: string;
+      selectedOptions?: string[];
+      textAnswer?: string;
+      isMarkedForReview?: boolean;
+      draftCode?: string;
+      language?: string;
+    }[]
+  ) => {
+    const res = await apiClient.post(`/student/contests/${contestId}/answers/batch`, { answers });
+    return res.data.data as { savedCount: number; savedAt: string };
+  },
+
   runCode: async (
     contestId: string,
     payload: { questionId: string; code: string; language: string; customInput?: string }

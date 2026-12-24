@@ -18,6 +18,21 @@ export class CSharpRunner extends BaseRunner {
   }
 
   async execute({ code, input = '', timeLimitMs = 2000, memoryLimitMb = 256 }) {
+    const [result] = await this.executeBatch({
+      code,
+      testCases: [{ input }],
+      timeLimitMs,
+      memoryLimitMb,
+    });
+    return result;
+  }
+
+  /**
+   * Compile once per submission and execute all test cases inside the same workspace.
+   */
+  async executeBatch({ code, testCases = [], timeLimitMs = 2000, memoryLimitMb = 256 }) {
+    if (!testCases.length) return [];
+
     const workspace = this.createTempWorkspace('codeathon-cs-');
     const sourcePath = path.join(workspace, 'Solution.cs');
     const exeName = 'Solution.exe';
@@ -28,7 +43,6 @@ export class CSharpRunner extends BaseRunner {
       fs.writeFileSync(sourcePath, code, 'utf8');
       const cscPath = this.getCscCompilerPath();
 
-      // Step 1: Compilation Phase (-flag syntax works on both Windows csc.exe and Linux Mono csc)
       const compileResult = await this.runProcess({
         command: cscPath,
         args: ['-nologo', '-optimize+', '-target:exe', `-out:${exeName}`, 'Solution.cs'],
@@ -38,46 +52,49 @@ export class CSharpRunner extends BaseRunner {
       });
 
       if (compileResult.exitCode !== 0 || !fs.existsSync(exePath)) {
-        return {
+        const compileErr = {
           stdout: '',
           stderr: compileResult.stdout || compileResult.stderr || 'C# Compilation failed',
           verdict: SUBMISSION_VERDICT.COMPILE_ERROR,
           timeMs: compileResult.timeMs,
           memoryKb: 0,
         };
+        return testCases.map(() => ({ ...compileErr }));
       }
 
-      // Step 2: Sandboxed Execution Phase (native on Windows, Mono runtime on Linux)
-      const execResult = await this.runProcess({
-        command: isWindows ? exePath : 'mono',
-        args: isWindows ? [] : [exePath],
-        cwd: workspace,
-        input,
-        timeLimitMs,
-        memoryLimitMb,
-      });
+      const results = [];
+      for (const tc of testCases) {
+        const execResult = await this.runProcess({
+          command: isWindows ? exePath : 'mono',
+          args: isWindows ? [] : [exePath],
+          cwd: workspace,
+          input: tc?.input ?? '',
+          timeLimitMs,
+          memoryLimitMb,
+        });
 
-      if (execResult.verdict) {
-        return execResult;
+        if (execResult.verdict) {
+          results.push(execResult);
+        } else if (execResult.exitCode !== 0) {
+          results.push({
+            stdout: execResult.stdout,
+            stderr: execResult.stderr,
+            verdict: SUBMISSION_VERDICT.RUNTIME_ERROR,
+            timeMs: execResult.timeMs,
+            memoryKb: 20000,
+          });
+        } else {
+          results.push({
+            stdout: execResult.stdout,
+            stderr: execResult.stderr,
+            verdict: SUBMISSION_VERDICT.PASSED,
+            timeMs: execResult.timeMs,
+            memoryKb: 18000,
+          });
+        }
       }
 
-      if (execResult.exitCode !== 0) {
-        return {
-          stdout: execResult.stdout,
-          stderr: execResult.stderr,
-          verdict: SUBMISSION_VERDICT.RUNTIME_ERROR,
-          timeMs: execResult.timeMs,
-          memoryKb: 20000,
-        };
-      }
-
-      return {
-        stdout: execResult.stdout,
-        stderr: execResult.stderr,
-        verdict: SUBMISSION_VERDICT.PASSED,
-        timeMs: execResult.timeMs,
-        memoryKb: 18000,
-      };
+      return results;
     } finally {
       this.cleanupWorkspace(workspace);
     }

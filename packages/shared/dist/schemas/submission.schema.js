@@ -7,6 +7,9 @@ export const saveAnswerSchema = z.object({
     draftCode: z.string().optional(), // for coding
     language: z.string().optional(),
 });
+export const saveAnswersBatchSchema = z.object({
+    answers: z.array(saveAnswerSchema).min(1).max(200),
+});
 export const runCodeSchema = z.object({
     questionId: z.string().min(1),
     code: z.string().min(1, 'Code cannot be empty'),

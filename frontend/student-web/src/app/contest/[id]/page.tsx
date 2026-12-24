@@ -5,7 +5,12 @@ import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { contestApi } from '@/lib/api';
 import { getSocket } from '@/lib/socket';
 import { detectBrowserExtensions, type ExtensionDetectionResult } from '@/lib/extensionDetector';
-import { detectPreExamHeadPose, type FacePoseStep } from '@/lib/preExamPose';
+import {
+  detectPreExamHeadPose,
+  analyzeFaceLightingAndGlare,
+  type FacePoseStep,
+  type LightingGlareStatus,
+} from '@/lib/preExamPose';
 import { Spinner } from '@/components/ui/Spinner';
 import { ContestEntrySkeleton } from '@/components/ui/Skeleton';
 import { useNavigation } from '@/components/ui/NavigationLoader';
@@ -66,8 +71,12 @@ export default function ContestEntryPage() {
   }>({ front: null, left: null, right: null });
   const [poseAiReady, setPoseAiReady] = useState(false);
   const [poseAiUnavailable, setPoseAiUnavailable] = useState(false);
+  const [poseAiRetryKey, setPoseAiRetryKey] = useState(0);
   const [poseHint, setPoseHint] = useState<string>('Initializing face verification...');
   const [poseMatched, setPoseMatched] = useState(false);
+  const [preExamFaceCount, setPreExamFaceCount] = useState(0);
+  const [lightingStatus, setLightingStatus] = useState<LightingGlareStatus>('ok');
+  const [lightingMessage, setLightingMessage] = useState<string | null>(null);
   const [cameraError, setCameraError] = useState<string | null>(null);
   const [cameraReady, setCameraReady] = useState(false);
   const [micReady, setMicReady] = useState(false);
@@ -113,6 +122,9 @@ export default function ContestEntryPage() {
     setCameraReady(false);
     setPoseAiReady(false);
     setPoseMatched(false);
+    setPreExamFaceCount(0);
+    setLightingStatus('ok');
+    setLightingMessage(null);
     poseMatchStreakRef.current = 0;
   }, []);
 
@@ -338,14 +350,14 @@ export default function ContestEntryPage() {
           detector = await vision.FaceLandmarker.createFromOptions(fileset, {
             baseOptions: { modelAssetPath: PRE_FACE_MODEL_URL, delegate: 'GPU' },
             runningMode: 'IMAGE',
-            numFaces: 2,
+            numFaces: 3,
             minFaceDetectionConfidence: 0.5,
             minFacePresenceConfidence: 0.5,
           }).catch(() =>
             vision.FaceLandmarker.createFromOptions(fileset, {
               baseOptions: { modelAssetPath: PRE_FACE_MODEL_URL, delegate: 'CPU' },
               runningMode: 'IMAGE',
-              numFaces: 2,
+              numFaces: 3,
               minFaceDetectionConfidence: 0.5,
             })
           );
@@ -358,8 +370,12 @@ export default function ContestEntryPage() {
         } catch {
           if (!cancelled) {
             setPoseAiUnavailable(true);
-            setPoseMatched(true);
-            setPoseHint('AI model unavailable on this network — capture Front, Left & Right manually.');
+            setPoseAiReady(false);
+            setPoseMatched(false);
+            setPreExamFaceCount(0);
+            setPoseHint(
+              'AI face detection model could not load. Check your network and click "Retry Face Detection" before continuing.'
+            );
           }
           return;
         }
@@ -375,23 +391,49 @@ export default function ContestEntryPage() {
         if (cancelled || activePoseStep === 'done') return;
         const video = videoRef.current;
         if (!video || video.readyState < 2 || !video.videoWidth || !video.videoHeight) return;
-        const ctx = workCanvas.getContext('2d');
+        const ctx = workCanvas.getContext('2d', { willReadFrequently: true });
         if (!ctx) return;
         ctx.drawImage(video, 0, 0, 320, 240);
 
         try {
           const res = detector.detect(workCanvas);
           const count = res?.faceLandmarks?.length || 0;
+          setPreExamFaceCount(count);
+
+          const light = analyzeFaceLightingAndGlare(
+            ctx,
+            320,
+            240,
+            count >= 1 ? res.faceLandmarks[0] : undefined
+          );
+          setLightingStatus(light.status);
+          setLightingMessage(light.status === 'ok' ? null : light.message);
+
           if (count === 0) {
             poseMatchStreakRef.current = 0;
             setPoseMatched(false);
-            setPoseHint('No face detected. Center your face inside the oval.');
+            if (light.status === 'too_dark') {
+              setPoseHint('Room is too dark — move to a brighter place so your face can be detected.');
+            } else if (light.status === 'glare' || light.status === 'backlight') {
+              setPoseHint(light.message);
+            } else {
+              setPoseHint('No face detected. Face verification is required — center your face inside the oval.');
+            }
             return;
           }
           if (count > 1) {
             poseMatchStreakRef.current = 0;
             setPoseMatched(false);
-            setPoseHint('Multiple faces detected! Only the candidate should be in frame.');
+            setPoseHint(
+              `Multiple faces/heads (${count}) detected! Individual candidate verification only — ensure others step out of frame.`
+            );
+            return;
+          }
+
+          if (light.status !== 'ok') {
+            poseMatchStreakRef.current = 0;
+            setPoseMatched(false);
+            setPoseHint(light.message);
             return;
           }
 
@@ -438,7 +480,7 @@ export default function ContestEntryPage() {
         poseCheckTimerRef.current = null;
       }
     };
-  }, [preStartStep, cameraReady, allPosesCaptured, activePoseStep, captureCurrentPoseFrame]);
+  }, [preStartStep, cameraReady, allPosesCaptured, activePoseStep, captureCurrentPoseFrame, poseAiRetryKey]);
 
   // 1-second live ticker for dynamic wall-clock updates
   useEffect(() => {
@@ -1194,7 +1236,13 @@ export default function ContestEntryPage() {
                         <div className="pointer-events-none absolute inset-0 flex items-center justify-center">
                           <div
                             className={`w-32 h-40 rounded-full border-2 border-dashed shadow-[0_0_0_9999px_rgba(15,23,42,0.28)] transition-colors ${
-                              poseMatched ? 'border-emerald-400' : 'border-white/75'
+                              preExamFaceCount > 1 || (poseAiReady && preExamFaceCount === 0)
+                                ? 'border-rose-400'
+                                : lightingStatus !== 'ok'
+                                  ? 'border-amber-400'
+                                  : poseMatched
+                                    ? 'border-emerald-400'
+                                    : 'border-white/75'
                             }`}
                           />
                         </div>
@@ -1202,19 +1250,69 @@ export default function ContestEntryPage() {
                           {poseHint}
                         </div>
                       </div>
+
+                      {lightingMessage && (
+                        <div className="max-w-sm mx-auto flex items-center gap-2 px-3 py-2 rounded-xl bg-amber-50 border border-amber-200 text-amber-900 text-xs font-semibold text-left">
+                          <ShieldAlert className="w-4 h-4 shrink-0 text-amber-600" />
+                          <span>{lightingMessage}</span>
+                        </div>
+                      )}
+
+                      {poseAiReady && preExamFaceCount > 1 && (
+                        <div className="max-w-sm mx-auto flex items-center gap-2 px-3 py-2 rounded-xl bg-rose-50 border border-rose-200 text-rose-800 text-xs font-semibold text-left">
+                          <ShieldAlert className="w-4 h-4 shrink-0 text-rose-600" />
+                          <span>
+                            Individual candidate verification only ({preExamFaceCount} faces detected). Ask anyone else to step out of camera view.
+                          </span>
+                        </div>
+                      )}
+
+                      {poseAiUnavailable && (
+                        <div className="max-w-sm mx-auto space-y-2 px-3.5 py-2.5 rounded-xl bg-rose-50 border border-rose-200 text-rose-800 text-xs font-semibold">
+                          <p>Face verification AI failed to initialize. Face detection is mandatory before entering this assessment.</p>
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            onClick={() => setPoseAiRetryKey((k) => k + 1)}
+                            leftIcon={<RotateCcw className="w-3.5 h-3.5" />}
+                          >
+                            Retry Face Detection
+                          </Button>
+                        </div>
+                      )}
+
                       <Button
                         size="md"
                         onClick={() => activePoseStep !== 'done' && captureCurrentPoseFrame(activePoseStep)}
-                        disabled={!cameraReady || (requiresAudioVerify && !micReady) || (poseAiReady && !poseMatched && !poseAiUnavailable)}
+                        disabled={
+                          !cameraReady ||
+                          (requiresAudioVerify && !micReady) ||
+                          !poseAiReady ||
+                          preExamFaceCount !== 1 ||
+                          lightingStatus !== 'ok' ||
+                          !poseMatched
+                        }
                         leftIcon={<Camera className="w-4 h-4" />}
                       >
                         {!cameraReady || (requiresAudioVerify && !micReady)
                           ? 'Allow Camera & Mic First...'
-                          : activePoseStep === 'front'
-                            ? 'Capture Front Pose'
-                            : activePoseStep === 'left'
-                              ? 'Capture Left Pose'
-                              : 'Capture Right Pose'}
+                          : poseAiUnavailable
+                            ? 'Face Verification Required'
+                            : !poseAiReady
+                              ? 'Loading Face Detection...'
+                              : preExamFaceCount === 0
+                                ? 'Waiting for Face Detection...'
+                                : preExamFaceCount > 1
+                                  ? 'Multiple Faces — Only 1 Allowed'
+                                  : lightingStatus === 'too_dark'
+                                    ? 'Too Dark — Move to Brighter Place'
+                                    : lightingStatus === 'glare' || lightingStatus === 'backlight'
+                                      ? 'Glare Detected — Shift Position'
+                                      : activePoseStep === 'front'
+                                        ? 'Capture Front Pose'
+                                        : activePoseStep === 'left'
+                                          ? 'Capture Left Pose'
+                                          : 'Capture Right Pose'}
                       </Button>
                     </div>
                   )}

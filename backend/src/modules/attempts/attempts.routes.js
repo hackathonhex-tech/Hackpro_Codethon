@@ -4,7 +4,7 @@ import { authMiddleware } from '../../middleware/auth.middleware.js';
 import { attemptGuard } from '../../middleware/attemptGuard.middleware.js';
 import { codeRunRateLimiter } from '../../middleware/rateLimit.middleware.js';
 import { validateBody } from '../../middleware/validate.middleware.js';
-import { saveAnswerSchema, runCodeSchema, submitCodeSchema } from '@codeathon/shared';
+import { saveAnswerSchema, saveAnswersBatchSchema, runCodeSchema, submitCodeSchema } from '@codeathon/shared';
 import { asyncHandler } from '../../utils/asyncHandler.js';
 
 const router = Router();
@@ -47,6 +47,14 @@ router.post(
   attemptGuard,
   validateBody(saveAnswerSchema),
   asyncHandler((req, res) => attemptsController.saveAnswer(req, res))
+);
+
+// Batched dirty autosave (cuts client write fan-out at 2,000+ concurrent users)
+router.post(
+  '/:id/answers/batch',
+  attemptGuard,
+  validateBody(saveAnswersBatchSchema),
+  asyncHandler((req, res) => attemptsController.saveAnswersBatch(req, res))
 );
 
 // Test Run code against sample test cases (or custom input)

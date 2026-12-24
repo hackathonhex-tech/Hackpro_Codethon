@@ -14,6 +14,7 @@ import { calculateAttemptTiming } from '../../utils/time.js';
 import { ApiError } from '../../utils/ApiError.js';
 import { ATTEMPT_STATUS, CONTEST_STATUS, SUBMISSION_VERDICT } from '@codeathon/shared';
 import { getSocketServer } from '../../sockets/index.js';
+import { acquireRedisLock, releaseRedisLock } from '../../config/redis.js';
 import { saveDataUrlMedia } from '../media/media.routes.js';
 import { proctorEventRepository } from '../proctoring/proctoring.repository.js';
 import { isR2Configured, uploadBufferToR2, createPresignedReadUrl } from '../../utils/r2Storage.js';
@@ -911,6 +912,56 @@ export class AttemptsService {
     return { savedAt: saved.updatedAt || saved.createdAt };
   }
 
+  async saveAnswersBatch(contestId, user, { answers = [] }) {
+    if (!Array.isArray(answers) || answers.length === 0) {
+      return { savedCount: 0, savedAt: new Date().toISOString() };
+    }
+
+    const contest = await contestRepository.findById(contestId);
+    if (contest?.isTurnedOff) {
+      throw ApiError.badRequest('This assessment has been turned off by the administrator.', 'CONTEST_OFF');
+    }
+
+    const attempt = await attemptRepository.findByContestAndUser(contestId, user.userId);
+    if (!attempt) throw ApiError.notFound('Attempt not found');
+    if (attempt.status === ATTEMPT_STATUS.SUBMITTED) {
+      throw ApiError.attemptLocked();
+    }
+
+    const assignedSet =
+      attempt.assignedQuestionIds && attempt.assignedQuestionIds.length > 0
+        ? new Set(attempt.assignedQuestionIds.map(String))
+        : null;
+
+    // Deduplicate by questionId (last entry wins)
+    const deduped = new Map();
+    for (const item of answers) {
+      if (item && item.questionId) {
+        deduped.set(String(item.questionId), item);
+      }
+    }
+
+    let savedCount = 0;
+    let lastSavedAt = new Date().toISOString();
+
+    for (const [qId, item] of deduped.entries()) {
+      if (assignedSet && !assignedSet.has(qId)) {
+        continue;
+      }
+      const saved = await answerRepository.upsertAnswer(attempt.id, qId, {
+        selectedOptions: item.selectedOptions || [],
+        textAnswer: typeof item.textAnswer === 'string' ? item.textAnswer : '',
+        isMarkedForReview: !!item.isMarkedForReview,
+        draftCode: item.draftCode || '',
+        language: item.language || '',
+      });
+      savedCount++;
+      lastSavedAt = saved.updatedAt || saved.createdAt || lastSavedAt;
+    }
+
+    return { savedCount, savedAt: lastSavedAt };
+  }
+
   async runCode(contestId, user, { questionId, code, language, customInput }) {
     const contest = await contestRepository.findById(contestId);
     if (!contest) throw ApiError.notFound('Contest not found');
@@ -971,19 +1022,25 @@ export class AttemptsService {
       };
     }
 
-    // Otherwise run against sample test cases
+    // Otherwise run against sample test cases (compiled once per run)
     const sampleCases = (cfg.testCases || []).filter((tc) => tc.isSample);
+    const execResults = await executionService.executeBatch({
+      code,
+      language,
+      testCases: sampleCases,
+      timeLimitMs,
+      memoryLimitMb,
+    });
     const caseResults = [];
 
     for (let i = 0; i < sampleCases.length; i++) {
       const tc = sampleCases[i];
-      const execResult = await executionService.executeCode({
-        code,
-        language,
-        input: tc.input,
-        timeLimitMs,
-        memoryLimitMb,
-      });
+      const execResult = execResults[i] || {
+        stdout: '',
+        stderr: 'Execution result missing',
+        verdict: SUBMISSION_VERDICT.RUNTIME_ERROR,
+        timeMs: 0,
+      };
 
       const isMatch = executionService.compareOutput(execResult.stdout, tc.expectedOutput);
       const verdict = execResult.verdict !== SUBMISSION_VERDICT.PASSED ? execResult.verdict : isMatch ? SUBMISSION_VERDICT.PASSED : SUBMISSION_VERDICT.FAILED;
@@ -1058,6 +1115,13 @@ export class AttemptsService {
     const timeLimitMs = cfg.timeLimitMs || 2000;
     const memoryLimitMb = cfg.memoryLimitMb || 256;
 
+    const execResults = await executionService.executeBatch({
+      code,
+      language,
+      testCases,
+      timeLimitMs,
+      memoryLimitMb,
+    });
     const caseResults = [];
     let totalScore = 0;
     let earnedScore = 0;
@@ -1067,13 +1131,12 @@ export class AttemptsService {
       const weight = Number(tc.weight) || 1;
       totalScore += weight;
 
-      const execResult = await executionService.executeCode({
-        code,
-        language,
-        input: tc.input,
-        timeLimitMs,
-        memoryLimitMb,
-      });
+      const execResult = execResults[i] || {
+        stdout: '',
+        stderr: 'Execution result missing',
+        verdict: SUBMISSION_VERDICT.RUNTIME_ERROR,
+        timeMs: 0,
+      };
 
       const isMatch = executionService.compareOutput(execResult.stdout, tc.expectedOutput);
       const verdict = execResult.verdict !== SUBMISSION_VERDICT.PASSED ? execResult.verdict : isMatch ? SUBMISSION_VERDICT.PASSED : SUBMISSION_VERDICT.FAILED;
@@ -1374,56 +1437,63 @@ export class AttemptsService {
   }
 
   async sweepExpiredAttempts() {
-    const inProgress = await attemptRepository.find({ status: ATTEMPT_STATUS.IN_PROGRESS });
-    if (!inProgress || inProgress.length === 0) return 0;
+    const lockToken = await acquireRedisLock('lock:sweep_expired_attempts', 14);
+    if (!lockToken) return 0;
 
-    const contestCache = new Map();
-    const io = getSocketServer();
-    let submittedCount = 0;
+    try {
+      const inProgress = await attemptRepository.find({ status: ATTEMPT_STATUS.IN_PROGRESS });
+      if (!inProgress || inProgress.length === 0) return 0;
 
-    for (const att of inProgress) {
-      try {
-        let contest = contestCache.get(att.contestId);
-        if (contest === undefined) {
-          contest = await contestRepository.findById(att.contestId);
-          contestCache.set(att.contestId, contest || null);
-        }
-        if (!contest) continue;
+      const contestCache = new Map();
+      const io = getSocketServer();
+      let submittedCount = 0;
 
-        const isManual = contest.activationMode === 'manual';
-        const timing = calculateAttemptTiming(
-          att.startedAt,
-          contest.durationMinutes,
-          contest.endTime,
-          contest.gracePeriodMinutes || 0,
-          att.extensionSeconds || 0,
-          isManual
-        );
-
-        if (timing.isExpired || contest.isTurnedOff) {
-          const reason = contest.isTurnedOff ? 'contest_turned_off' : 'time_expired';
-          await this.finishAttempt(
-            contest.id,
-            { userId: att.userId, name: att.userName, rollNumber: att.userRoll },
-            reason
-          );
-          submittedCount++;
-
-          if (io) {
-            const payload = {
-              contestId: contest.id,
-              attemptId: att.id,
-              userId: att.userId,
-              reason,
-            };
-            io.to(`contest:${contest.id}`).emit('attempt:auto-submitted', payload);
-            io.to(`attempt:${att.id}`).emit('attempt:auto-submitted', payload);
+      for (const att of inProgress) {
+        try {
+          let contest = contestCache.get(att.contestId);
+          if (contest === undefined) {
+            contest = await contestRepository.findById(att.contestId);
+            contestCache.set(att.contestId, contest || null);
           }
-        }
-      } catch (_) {}
-    }
+          if (!contest) continue;
 
-    return submittedCount;
+          const isManual = contest.activationMode === 'manual';
+          const timing = calculateAttemptTiming(
+            att.startedAt,
+            contest.durationMinutes,
+            contest.endTime,
+            contest.gracePeriodMinutes || 0,
+            att.extensionSeconds || 0,
+            isManual
+          );
+
+          if (timing.isExpired || contest.isTurnedOff) {
+            const reason = contest.isTurnedOff ? 'contest_turned_off' : 'time_expired';
+            await this.finishAttempt(
+              contest.id,
+              { userId: att.userId, name: att.userName, rollNumber: att.userRoll },
+              reason
+            );
+            submittedCount++;
+
+            if (io) {
+              const payload = {
+                contestId: contest.id,
+                attemptId: att.id,
+                userId: att.userId,
+                reason,
+              };
+              io.to(`contest:${contest.id}`).emit('attempt:auto-submitted', payload);
+              io.to(`attempt:${att.id}`).emit('attempt:auto-submitted', payload);
+            }
+          }
+        } catch (_) {}
+      }
+
+      return submittedCount;
+    } finally {
+      await releaseRedisLock('lock:sweep_expired_attempts', lockToken);
+    }
   }
 }
 

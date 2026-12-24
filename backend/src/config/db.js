@@ -36,7 +36,13 @@ export const connectDB = async () => {
       logger.warn(`💡 Tip for MongoDB Atlas: ensure your current IP (or 0.0.0.0/0) is whitelisted in Atlas Network Access.`);
     }
 
-    // 2. Fallback to Local MongoDB if primary was Atlas
+    // In production, refuse to start without primary MongoDB unless explicitly opted into in-memory mode
+    if (env.NODE_ENV === 'production' && process.env.ALLOW_IN_MEMORY_DB !== 'true') {
+      logger.error('FATAL: Refusing to start in production because MongoDB is unreachable.');
+      throw err;
+    }
+
+    // 2. Fallback to Local MongoDB if primary was Atlas (dev/test only)
     const localUri = 'mongodb://localhost:27017/hackpro';
     if (env.MONGO_URI !== localUri) {
       try {

@@ -78,6 +78,21 @@ function resolvePythonExecutable() {
 
 export class PythonRunner extends BaseRunner {
   async execute({ code, input = '', timeLimitMs = 2000, memoryLimitMb = 256 }) {
+    const [result] = await this.executeBatch({
+      code,
+      testCases: [{ input }],
+      timeLimitMs,
+      memoryLimitMb,
+    });
+    return result;
+  }
+
+  /**
+   * Write source once and execute all test cases inside the same workspace.
+   */
+  async executeBatch({ code, testCases = [], timeLimitMs = 2000, memoryLimitMb = 256 }) {
+    if (!testCases.length) return [];
+
     const workspace = this.createTempWorkspace('codeathon-py-');
     const scriptPath = path.join(workspace, 'solution.py');
 
@@ -85,44 +100,46 @@ export class PythonRunner extends BaseRunner {
       fs.writeFileSync(scriptPath, code, 'utf8');
 
       const { command, prefixArgs } = resolvePythonExecutable();
+      const results = [];
 
-      // Execute Python with -u for unbuffered binary stdout/stderr
-      const result = await this.runProcess({
-        command,
-        args: [...prefixArgs, '-u', 'solution.py'],
-        cwd: workspace,
-        input,
-        timeLimitMs,
-        memoryLimitMb,
-        enforceAddressSpace: true,
-      });
+      for (const tc of testCases) {
+        const result = await this.runProcess({
+          command,
+          args: [...prefixArgs, '-u', 'solution.py'],
+          cwd: workspace,
+          input: tc?.input ?? '',
+          timeLimitMs,
+          memoryLimitMb,
+          enforceAddressSpace: true,
+        });
 
-      if (result.verdict) {
-        return result;
+        if (result.verdict) {
+          results.push(result);
+        } else if (result.exitCode !== 0) {
+          const isSyntax =
+            result.stderr.includes('SyntaxError:') ||
+            result.stderr.includes('IndentationError:') ||
+            result.stderr.includes('TabError:');
+
+          results.push({
+            stdout: result.stdout,
+            stderr: result.stderr,
+            verdict: isSyntax ? SUBMISSION_VERDICT.COMPILE_ERROR : SUBMISSION_VERDICT.RUNTIME_ERROR,
+            timeMs: result.timeMs,
+            memoryKb: result.memoryKb || 18000,
+          });
+        } else {
+          results.push({
+            stdout: result.stdout,
+            stderr: result.stderr,
+            verdict: SUBMISSION_VERDICT.PASSED,
+            timeMs: result.timeMs,
+            memoryKb: result.memoryKb || 16000,
+          });
+        }
       }
 
-      if (result.exitCode !== 0) {
-        const isSyntax =
-          result.stderr.includes('SyntaxError:') ||
-          result.stderr.includes('IndentationError:') ||
-          result.stderr.includes('TabError:');
-
-        return {
-          stdout: result.stdout,
-          stderr: result.stderr,
-          verdict: isSyntax ? SUBMISSION_VERDICT.COMPILE_ERROR : SUBMISSION_VERDICT.RUNTIME_ERROR,
-          timeMs: result.timeMs,
-          memoryKb: result.memoryKb || 18000,
-        };
-      }
-
-      return {
-        stdout: result.stdout,
-        stderr: result.stderr,
-        verdict: SUBMISSION_VERDICT.PASSED,
-        timeMs: result.timeMs,
-        memoryKb: result.memoryKb || 16000,
-      };
+      return results;
     } finally {
       this.cleanupWorkspace(workspace);
     }

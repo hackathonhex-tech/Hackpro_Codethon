@@ -21,6 +21,48 @@ export declare const saveAnswerSchema: z.ZodObject<{
     draftCode?: string | undefined;
     language?: string | undefined;
 }>;
+export declare const saveAnswersBatchSchema: z.ZodObject<{
+    answers: z.ZodArray<z.ZodObject<{
+        questionId: z.ZodString;
+        selectedOptions: z.ZodOptional<z.ZodArray<z.ZodString, "many">>;
+        textAnswer: z.ZodOptional<z.ZodString>;
+        isMarkedForReview: z.ZodDefault<z.ZodOptional<z.ZodBoolean>>;
+        draftCode: z.ZodOptional<z.ZodString>;
+        language: z.ZodOptional<z.ZodString>;
+    }, "strip", z.ZodTypeAny, {
+        questionId: string;
+        isMarkedForReview: boolean;
+        selectedOptions?: string[] | undefined;
+        textAnswer?: string | undefined;
+        draftCode?: string | undefined;
+        language?: string | undefined;
+    }, {
+        questionId: string;
+        selectedOptions?: string[] | undefined;
+        textAnswer?: string | undefined;
+        isMarkedForReview?: boolean | undefined;
+        draftCode?: string | undefined;
+        language?: string | undefined;
+    }>, "many">;
+}, "strip", z.ZodTypeAny, {
+    answers: {
+        questionId: string;
+        isMarkedForReview: boolean;
+        selectedOptions?: string[] | undefined;
+        textAnswer?: string | undefined;
+        draftCode?: string | undefined;
+        language?: string | undefined;
+    }[];
+}, {
+    answers: {
+        questionId: string;
+        selectedOptions?: string[] | undefined;
+        textAnswer?: string | undefined;
+        isMarkedForReview?: boolean | undefined;
+        draftCode?: string | undefined;
+        language?: string | undefined;
+    }[];
+}>;
 export declare const runCodeSchema: z.ZodObject<{
     questionId: z.ZodString;
     code: z.ZodString;
@@ -77,6 +119,7 @@ export declare const revokeSubmissionSchema: z.ZodObject<{
     resetAnswers?: boolean | undefined;
 }>;
 export type SaveAnswerInput = z.infer<typeof saveAnswerSchema>;
+export type SaveAnswersBatchInput = z.infer<typeof saveAnswersBatchSchema>;
 export type RunCodeInput = z.infer<typeof runCodeSchema>;
 export type SubmitCodeInput = z.infer<typeof submitCodeSchema>;
 export type FinishAttemptInput = z.infer<typeof finishAttemptSchema>;

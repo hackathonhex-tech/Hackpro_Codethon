@@ -2,7 +2,10 @@ import { BaseRepository } from '../../utils/baseRepository.js';
 
 class ProctorEventRepository extends BaseRepository {
   constructor() {
-    super('proctor_events');
+    super('proctor_events', null, [
+      { keys: { attemptId: 1, createdAt: 1 } },
+      { keys: { contestId: 1, userId: 1 } },
+    ]);
   }
 
   async findByAttempt(attemptId) {

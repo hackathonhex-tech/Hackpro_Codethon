@@ -12,6 +12,8 @@ export const SEVERITY_BY_TYPE = {
   extension_detected: 'high',
   looking_away: 'medium',
   no_face: 'medium',
+  poor_lighting: 'medium',
+  face_glare: 'medium',
   audio_noise: 'medium',
   audio_mute: 'medium',
   tab_switch: 'medium',
@@ -36,12 +38,14 @@ export const EXT_BY_MIME = {
   'video/webm': 'webm',
 };
 
-// Clean checks and non-strike audio/selection nudges are recorded without triggering strike-limit auto-submit
+// Clean checks and non-strike audio/lighting/selection nudges are recorded without triggering strike-limit auto-submit
 export const NON_STRIKE_TYPES = new Set([
   'periodic_check',
   'audio_noise',
   'audio_mute',
   'text_selection',
+  'poor_lighting',
+  'face_glare',
 ]);
 
 export function isCleanEvent(ev) {
@@ -70,7 +74,7 @@ export const REPORT_PARAMETER_DEFS = [
   { key: 'multiple_login', label: 'Multiple Login', types: ['multiple_login'] },
   { key: 'device', label: 'Device / Phone', types: ['object_detected'] },
   { key: 'audio_activity', label: 'Audio / Noise', types: ['audio_noise', 'audio_mute'] },
-  { key: 'camera_integrity', label: 'Camera Tamper', types: ['camera_blocked', 'static_image'] },
+  { key: 'camera_integrity', label: 'Camera Tamper', types: ['camera_blocked', 'static_image', 'poor_lighting', 'face_glare'] },
   { key: 'face_gaze', label: 'Face Recognition', types: ['no_face', 'looking_away'] },
 ];
 
@@ -89,6 +93,8 @@ export const EVENT_FRIENDLY_LABELS = {
   no_face: 'No Face Detected',
   looking_away: 'Looking Away',
   multiple_faces: 'Multiple Faces',
+  poor_lighting: 'Low Light / Dark Environment',
+  face_glare: 'Facial Glare / Backlight',
   object_detected: 'Prohibited Object / Device',
   camera_blocked: 'Camera Blocked',
   static_image: 'Static Frame Suspected',

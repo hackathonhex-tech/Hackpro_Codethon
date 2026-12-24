@@ -26,38 +26,64 @@ export class ExecutionService {
   }
 
   async executeCode({ code, language = 'python', input = '', timeLimitMs = 2000, memoryLimitMb = 256 }) {
-    const langKey = (language || 'python').toLowerCase().trim();
+    const [res] = await this.executeBatch({
+      code,
+      language,
+      testCases: [{ input }],
+      timeLimitMs,
+      memoryLimitMb,
+    });
+    return res;
+  }
 
+  /**
+   * Compile once per submission and execute all test cases inside one queued sandbox run.
+   */
+  async executeBatch({ code, language = 'python', testCases = [], timeLimitMs = 2000, memoryLimitMb = 256 }) {
+    if (!testCases || testCases.length === 0) return [];
+
+    const langKey = (language || 'python').toLowerCase().trim();
     const runner = this.runners[langKey];
+
     if (!runner) {
-      return {
+      const unsupported = {
         stdout: '',
         stderr: `Language "${language}" is not currently configured in the HACKPRO compiler engine. Supported languages: Java, Python, C#, JavaScript.`,
         verdict: SUBMISSION_VERDICT.COMPILE_ERROR,
         timeMs: 0,
         memoryKb: 0,
       };
+      return testCases.map(() => ({ ...unsupported }));
     }
 
-    // Process through concurrency queue to protect CPU and memory during peak student traffic
     try {
       return await executionQueue.enqueue(async () => {
-        return await runner.execute({
-          code,
-          input,
-          timeLimitMs,
-          memoryLimitMb,
-        });
+        if (typeof runner.executeBatch === 'function') {
+          return await runner.executeBatch({ code, testCases, timeLimitMs, memoryLimitMb });
+        }
+        const results = [];
+        for (const tc of testCases) {
+          results.push(
+            await runner.execute({
+              code,
+              input: tc?.input ?? '',
+              timeLimitMs,
+              memoryLimitMb,
+            })
+          );
+        }
+        return results;
       });
     } catch (err) {
       logger.error(`Execution error for ${language}:`, err);
-      return {
+      const errRes = {
         stdout: '',
         stderr: `Internal Engine Error: ${err.message}`,
         verdict: SUBMISSION_VERDICT.RUNTIME_ERROR,
         timeMs: 0,
         memoryKb: 0,
       };
+      return testCases.map(() => ({ ...errRes }));
     }
   }
 

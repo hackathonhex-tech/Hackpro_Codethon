@@ -2,7 +2,11 @@ import { BaseRepository } from '../../utils/baseRepository.js';
 
 class TempUploadsRepository extends BaseRepository {
   constructor() {
-    super('temp_uploads');
+    super('temp_uploads', null, [
+      { keys: { uploadedBy: 1 } },
+      { keys: { folderGroupId: 1 } },
+      { keys: { expiresAt: 1 } },
+    ]);
   }
 
   async findAll() {

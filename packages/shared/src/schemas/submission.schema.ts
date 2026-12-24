@@ -9,6 +9,10 @@ export const saveAnswerSchema = z.object({
   language: z.string().optional(),
 });
 
+export const saveAnswersBatchSchema = z.object({
+  answers: z.array(saveAnswerSchema).min(1).max(200),
+});
+
 export const runCodeSchema = z.object({
   questionId: z.string().min(1),
   code: z.string().min(1, 'Code cannot be empty'),
@@ -35,6 +39,7 @@ export const revokeSubmissionSchema = z.object({
 });
 
 export type SaveAnswerInput = z.infer<typeof saveAnswerSchema>;
+export type SaveAnswersBatchInput = z.infer<typeof saveAnswersBatchSchema>;
 export type RunCodeInput = z.infer<typeof runCodeSchema>;
 export type SubmitCodeInput = z.infer<typeof submitCodeSchema>;
 export type FinishAttemptInput = z.infer<typeof finishAttemptSchema>;

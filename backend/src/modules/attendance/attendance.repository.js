@@ -2,7 +2,9 @@ import { BaseRepository } from '../../utils/baseRepository.js';
 
 class AttendanceRepository extends BaseRepository {
   constructor() {
-    super('attendance');
+    super('attendance', null, [
+      { keys: { contestId: 1, userId: 1 } },
+    ]);
   }
 
   async findByContestAndUser(contestId, userId) {
