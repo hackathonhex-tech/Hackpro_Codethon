@@ -76,6 +76,10 @@ export function NavigationProvider({ children }: { children: React.ReactNode }) 
         href.startsWith('#') ||
         href.startsWith('mailto:') ||
         href.startsWith('tel:') ||
+        href.startsWith('seb:') ||
+        href.startsWith('sebs:') ||
+        href.startsWith('blob:') ||
+        href.startsWith('data:') ||
         anchor.target === '_blank' ||
         anchor.hasAttribute('download') ||
         e.ctrlKey ||
@@ -99,18 +103,35 @@ export function NavigationProvider({ children }: { children: React.ReactNode }) 
       } catch {}
     };
 
-    const handleBeforeUnload = () => {
-      startNavigation();
+    const handleReturnToPage = () => {
+      stopNavigation();
+    };
+
+    const handleVisibilityChange = () => {
+      if (document.visibilityState === 'visible') {
+        stopNavigation();
+      }
     };
 
     document.addEventListener('click', handleAnchorClick, { capture: true });
-    window.addEventListener('beforeunload', handleBeforeUnload);
+    window.addEventListener('focus', handleReturnToPage);
+    document.addEventListener('visibilitychange', handleVisibilityChange);
 
     return () => {
       document.removeEventListener('click', handleAnchorClick, { capture: true });
-      window.removeEventListener('beforeunload', handleBeforeUnload);
+      window.removeEventListener('focus', handleReturnToPage);
+      document.removeEventListener('visibilitychange', handleVisibilityChange);
     };
-  }, [startNavigation]);
+  }, [startNavigation, stopNavigation]);
+
+  // Safety timeout: never let the floating spinner get stuck indefinitely (e.g. external app prompts)
+  useEffect(() => {
+    if (!isNavigating) return;
+    const safety = setTimeout(() => {
+      stopNavigation();
+    }, 5000);
+    return () => clearTimeout(safety);
+  }, [isNavigating, stopNavigation]);
 
   // Smoothly increment progress bar while navigating
   useEffect(() => {

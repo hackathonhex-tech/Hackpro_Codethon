@@ -101,10 +101,13 @@ apiClient.interceptors.response.use(
       } catch (refreshErr) {
         processQueue(refreshErr, null);
         if (typeof window !== 'undefined') {
-          sessionStorage.removeItem('access_token');
-          sessionStorage.removeItem('user');
-          if (window.location.pathname !== '/login') {
-            window.location.href = '/login';
+          const hasSebHandoff = new URLSearchParams(window.location.search).has('sebToken');
+          if (!hasSebHandoff) {
+            sessionStorage.removeItem('access_token');
+            sessionStorage.removeItem('user');
+            if (window.location.pathname !== '/login') {
+              window.location.href = '/login';
+            }
           }
         }
         return Promise.reject(refreshErr);

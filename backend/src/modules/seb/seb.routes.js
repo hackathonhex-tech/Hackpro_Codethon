@@ -4,9 +4,13 @@ import { authMiddleware } from '../../middleware/auth.middleware.js';
 import { ApiError } from '../../utils/ApiError.js';
 import { asyncHandler } from '../../utils/asyncHandler.js';
 import { successResponse } from '../../utils/response.js';
+import { getCookieOptions } from '../../utils/jwt.js';
+import { sebLaunchTokenRepository } from './sebLaunchToken.repository.js';
 import {
   buildSebPlistDict,
   computeSebConfigKey,
+  exchangeSebLaunchToken,
+  issueSebLaunchSession,
   resolveSebApiBase,
   resolveSebPortalBase,
   serializeSebPlistXml,
@@ -14,6 +18,62 @@ import {
 } from './seb.service.js';
 
 const router = Router();
+
+/**
+ * Authenticated endpoint creating a personalized `.seb` launch URL so the student doesn't have to
+ * log in again inside Safe Exam Browser.
+ */
+router.post(
+  '/launch/:contestId',
+  authMiddleware,
+  asyncHandler(async (req, res) => {
+    const contest = await contestRepository.findById(req.params.contestId);
+    if (!contest) {
+      throw ApiError.notFound('Assessment not found');
+    }
+
+    const portalBase = resolveSebPortalBase(req.body?.portalUrl || req.headers.origin || undefined);
+    const apiBase = resolveSebApiBase(req);
+    const { launchToken, configKey } = await issueSebLaunchSession({
+      contest,
+      user: req.user,
+      portalBaseUrl: portalBase,
+      apiBaseUrl: apiBase,
+    });
+
+    const query = `portalUrl=${encodeURIComponent(portalBase)}&lt=${encodeURIComponent(launchToken)}`;
+    const downloadUrl = `${apiBase}/api/v1/seb/config/${contest.id}?${query}`;
+    const deepLinkUrl = downloadUrl.startsWith('https://')
+      ? downloadUrl.replace(/^https:\/\//i, 'sebs://')
+      : downloadUrl.replace(/^http:\/\//i, 'seb://');
+
+    return successResponse(res, {
+      launchToken,
+      configKey,
+      downloadUrl,
+      deepLinkUrl,
+    });
+  })
+);
+
+/**
+ * Unauthenticated endpoint inside SEB to exchange the short-lived `sebToken` for standard auth tokens.
+ */
+router.post(
+  '/exchange',
+  asyncHandler(async (req, res) => {
+    const { sebToken, contestId } = req.body || {};
+    const result = await exchangeSebLaunchToken({ sebToken, contestId });
+
+    res.cookie('access_token', result.accessToken, getCookieOptions(false));
+    res.cookie('refresh_token', result.refreshToken, getCookieOptions(true));
+
+    return successResponse(res, {
+      user: result.user,
+      accessToken: result.accessToken,
+    });
+  })
+);
 
 /**
  * Unauthenticated endpoint so Safe Exam Browser (`sebs://`) can fetch the `.seb` plist directly.
@@ -26,9 +86,27 @@ router.get(
       throw ApiError.notFound('Assessment not found');
     }
 
+    let launchToken = '';
+    const lt = String(req.query.lt || '').trim();
+    if (lt) {
+      const record = await sebLaunchTokenRepository.findByToken(lt);
+      if (
+        record &&
+        String(record.contestId) === String(contest.id) &&
+        (!record.expiresAt || new Date(record.expiresAt).getTime() > Date.now())
+      ) {
+        launchToken = record.token;
+      }
+    }
+
     const portalBase = resolveSebPortalBase(req.query.portalUrl || undefined);
     const apiBase = resolveSebApiBase(req);
-    const dict = buildSebPlistDict({ contest, portalBaseUrl: portalBase, apiBaseUrl: apiBase });
+    const dict = buildSebPlistDict({
+      contest,
+      portalBaseUrl: portalBase,
+      apiBaseUrl: apiBase,
+      launchToken,
+    });
     const xml = serializeSebPlistXml(dict);
     const configKey = computeSebConfigKey(dict);
 

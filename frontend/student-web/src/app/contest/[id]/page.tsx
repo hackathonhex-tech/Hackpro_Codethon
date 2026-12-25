@@ -4,6 +4,7 @@ import { useParams, useRouter } from 'next/navigation';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { contestApi } from '@/lib/api';
 import { getSocket } from '@/lib/socket';
+import { useAuthStore } from '@/store/authStore';
 import { detectBrowserExtensions, type ExtensionDetectionResult } from '@/lib/extensionDetector';
 import { buildSebLaunchUrls, getSebSecurityProof, type SebProof } from '@/lib/seb';
 import {
@@ -60,7 +61,7 @@ export default function ContestEntryPage() {
   const { id } = useParams<{ id: string }>();
   const router = useRouter();
   const queryClient = useQueryClient();
-  const { startNavigation } = useNavigation();
+  const { startNavigation, stopNavigation } = useNavigation();
 
   const [currentNow, setCurrentNow] = useState<number>(Date.now());
   const [preStartStep, setPreStartStep] = useState<'none' | 'rules' | 'camera'>('none');
@@ -87,6 +88,14 @@ export default function ContestEntryPage() {
   const [extensionCheck, setExtensionCheck] = useState<ExtensionDetectionResult>({ detected: false, reasons: [] });
   const [sebProof, setSebProof] = useState<SebProof>({ detected: false });
   const [checkingSeb, setCheckingSeb] = useState(false);
+  const [sebLaunching, setSebLaunching] = useState<'launch' | 'download' | null>(null);
+  const [sebLaunchError, setSebLaunchError] = useState<string | null>(null);
+  const [sebExchanging, setSebExchanging] = useState(() => {
+    if (typeof window !== 'undefined') {
+      return new URLSearchParams(window.location.search).has('sebToken');
+    }
+    return false;
+  });
 
   const refreshSebCheck = useCallback(async () => {
     setCheckingSeb(true);
@@ -102,6 +111,75 @@ export default function ContestEntryPage() {
   useEffect(() => {
     void refreshSebCheck();
   }, [refreshSebCheck]);
+
+  // Exchange SEB launch handoff token on arrival inside Safe Exam Browser so candidate stays signed in
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const params = new URLSearchParams(window.location.search);
+    const sebToken = params.get('sebToken');
+    if (!sebToken) {
+      setSebExchanging(false);
+      return;
+    }
+    let cancelled = false;
+    setSebExchanging(true);
+    setSebLaunchError(null);
+    contestApi
+      .exchangeSebToken(sebToken, id)
+      .then((res) => {
+        if (cancelled) return;
+        useAuthStore.getState().setAuth(res.user, res.accessToken);
+        const cleanUrl = window.location.pathname;
+        window.history.replaceState(null, '', cleanUrl);
+        queryClient.invalidateQueries({ queryKey: ['contest', id] });
+        queryClient.invalidateQueries({ queryKey: ['attempt-check', id] });
+        void refreshSebCheck();
+      })
+      .catch((err: any) => {
+        if (cancelled) return;
+        setSebLaunchError(
+          err?.response?.data?.error?.message ||
+            err?.response?.data?.message ||
+            'SEB session token expired. Please log in or relaunch from Chrome.'
+        );
+      })
+      .finally(() => {
+        if (!cancelled) {
+          setSebExchanging(false);
+          stopNavigation();
+        }
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [id, queryClient, refreshSebCheck, stopNavigation]);
+
+  const handleSebAction = async (mode: 'launch' | 'download') => {
+    setSebLaunching(mode);
+    setSebLaunchError(null);
+    stopNavigation();
+    try {
+      const data = await contestApi.createSebLaunch(id);
+      const targetUrl = mode === 'launch' ? data.deepLinkUrl : data.downloadUrl;
+      const a = document.createElement('a');
+      a.href = targetUrl;
+      if (mode === 'download') {
+        a.setAttribute('download', '');
+      }
+      a.style.display = 'none';
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+    } catch {
+      const fallbackUrl = mode === 'launch' ? sebUrls.deepLinkUrl : sebUrls.downloadUrl;
+      window.location.href = fallbackUrl;
+    } finally {
+      setTimeout(() => {
+        setSebLaunching(null);
+        stopNavigation();
+      }, 300);
+    }
+  };
 
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const streamRef = useRef<MediaStream | null>(null);
@@ -151,6 +229,7 @@ export default function ContestEntryPage() {
   const { data: contestData, isLoading } = useQuery({
     queryKey: ['contest', id],
     queryFn: () => contestApi.getContest(id).catch(() => null),
+    enabled: !sebExchanging,
     retry: false,
   });
 
@@ -535,6 +614,7 @@ export default function ContestEntryPage() {
   const { data: attemptData } = useQuery({
     queryKey: ['attempt-check', id],
     queryFn: () => contestApi.getAttemptState(id).catch(() => null),
+    enabled: !sebExchanging,
     retry: false,
   });
 
@@ -603,7 +683,7 @@ export default function ContestEntryPage() {
     setCapturedPoses((prev) => ({ ...prev, [pose]: null }));
   }, []);
 
-  if (isLoading || !contestData) {
+  if (sebExchanging || isLoading || !contestData) {
     return <ContestEntrySkeleton />;
   }
 
@@ -910,17 +990,32 @@ export default function ContestEntryPage() {
                   </p>
                 </div>
 
+                {sebLaunchError && (
+                  <p className="text-xs font-semibold text-rose-700 bg-rose-50 border border-rose-200 rounded-xl px-3 py-2">
+                    {sebLaunchError}
+                  </p>
+                )}
+
                 <div className="flex flex-wrap items-center gap-2.5">
-                  <a href={sebUrls.deepLinkUrl}>
-                    <Button size="sm" leftIcon={<Lock className="w-3.5 h-3.5" />}>
-                      Open in Safe Exam Browser
-                    </Button>
-                  </a>
-                  <a href={sebUrls.downloadUrl} download>
-                    <Button size="sm" variant="outline" leftIcon={<Download className="w-3.5 h-3.5 text-[#3760F8]" />}>
-                      Download Exam Config (.seb)
-                    </Button>
-                  </a>
+                  <Button
+                    size="sm"
+                    loading={sebLaunching === 'launch'}
+                    disabled={sebLaunching !== null}
+                    onClick={() => void handleSebAction('launch')}
+                    leftIcon={<Lock className="w-3.5 h-3.5" />}
+                  >
+                    Open in Safe Exam Browser
+                  </Button>
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    loading={sebLaunching === 'download'}
+                    disabled={sebLaunching !== null}
+                    onClick={() => void handleSebAction('download')}
+                    leftIcon={<Download className="w-3.5 h-3.5 text-[#3760F8]" />}
+                  >
+                    Download Exam Config (.seb)
+                  </Button>
                   <Button
                     size="sm"
                     variant="ghost"

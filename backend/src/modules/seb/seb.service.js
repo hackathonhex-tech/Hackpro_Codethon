@@ -1,6 +1,13 @@
 import crypto from 'crypto';
+import { v4 as uuidv4 } from 'uuid';
 import { env } from '../../config/env.js';
 import { ApiError } from '../../utils/ApiError.js';
+import { ALL_PERMISSIONS, SYSTEM_ROLES } from '@codeathon/shared';
+import { signAccessToken, signRefreshToken } from '../../utils/jwt.js';
+import { refreshTokenRepository } from '../auth/refreshToken.repository.js';
+import { userRepository } from '../users/users.repository.js';
+import { roleRepository } from '../roles/roles.repository.js';
+import { sebLaunchTokenRepository } from './sebLaunchToken.repository.js';
 
 const PRODUCTION_PORTAL_BASE = 'https://contest.hackpro.in';
 
@@ -71,11 +78,18 @@ export function computeSebRequestHash(pageUrl, configKey) {
     .toLowerCase();
 }
 
-export function buildSebPlistDict({ contest, portalBaseUrl, apiBaseUrl, r2Endpoint = env.R2_ENDPOINT }) {
+export function buildSebPlistDict({
+  contest,
+  portalBaseUrl,
+  apiBaseUrl,
+  r2Endpoint = env.R2_ENDPOINT,
+  launchToken = '',
+}) {
   const contestId = String(contest?.id || contest?._id || '');
   const sebCfg = contest?.sebConfig || {};
   const resolvedPortal = resolveSebPortalBase(portalBaseUrl);
-  const startUrl = contestId ? `${resolvedPortal}/contest/${contestId}` : `${resolvedPortal}/login`;
+  const query = launchToken ? `?sebToken=${encodeURIComponent(launchToken)}` : '';
+  const startUrl = contestId ? `${resolvedPortal}/contest/${contestId}${query}` : `${resolvedPortal}/login`;
   const quitUrl = `${resolvedPortal}/seb-exit`;
 
   const urlFilterRules = [];
@@ -231,6 +245,7 @@ export function verifySebRequest({
   body = {},
   portalBaseUrl = env.STUDENT_PORTAL_URL,
   apiBaseUrl = `http://localhost:${env.PORT || 5000}`,
+  extraConfigKeys = [],
 }) {
   const sebCfg = contest?.sebConfig || {};
   if (!sebCfg.enabled) {
@@ -243,9 +258,17 @@ export function verifySebRequest({
   const hasJsBridgeProof = Boolean(body.sebDetected);
 
   const dict = buildSebPlistDict({ contest, portalBaseUrl, apiBaseUrl });
-  const expectedConfigKey =
+  const defaultConfigKey =
     (sebCfg.customConfigKey && String(sebCfg.customConfigKey).trim().toLowerCase()) ||
     computeSebConfigKey(dict);
+
+  const candidateKeys = Array.from(
+    new Set(
+      [defaultConfigKey, ...(extraConfigKeys || [])]
+        .map((k) => String(k || '').trim().toLowerCase())
+        .filter(Boolean)
+    )
+  );
 
   const incomingRawConfigKey = String(body.sebConfigKey || '').trim().toLowerCase();
   const incomingRequestHash = String(
@@ -257,18 +280,20 @@ export function verifySebRequest({
     body.sebPageUrl || headers['x-safeexambrowser-pageurl'] || headers.referer || ''
   ).trim();
 
-  if (incomingRawConfigKey && incomingRawConfigKey === expectedConfigKey) {
+  if (incomingRawConfigKey && candidateKeys.includes(incomingRawConfigKey)) {
     return { required: true, verified: true, mode: 'config_key_direct' };
   }
 
   if (incomingRequestHash) {
-    if (incomingRequestHash === expectedConfigKey) {
+    if (candidateKeys.includes(incomingRequestHash)) {
       return { required: true, verified: true, mode: 'config_key_hash_direct' };
     }
     const candidateUrls = buildCandidatePageUrls(contestId, incomingPageUrl, portalBaseUrl);
-    for (const candidateUrl of candidateUrls) {
-      if (computeSebRequestHash(candidateUrl, expectedConfigKey) === incomingRequestHash) {
-        return { required: true, verified: true, mode: 'request_hash_match' };
+    for (const key of candidateKeys) {
+      for (const candidateUrl of candidateUrls) {
+        if (computeSebRequestHash(candidateUrl, key) === incomingRequestHash) {
+          return { required: true, verified: true, mode: 'request_hash_match' };
+        }
       }
     }
   }
@@ -276,11 +301,6 @@ export function verifySebRequest({
   // Fallback when strict cryptographic validation is turned off or JS bridge/UA confirmed inside SEB
   if (sebCfg.strictKeyValidation === false && (isSebUa || hasJsBridgeProof)) {
     return { required: true, verified: true, mode: 'ua_only' };
-  }
-
-  // Allow SEB browsers running older versions without JS security bridge when UA confirms SEB and no tampered key was sent
-  if (isSebUa && !incomingRequestHash && !incomingRawConfigKey && sebCfg.strictKeyValidation === false) {
-    return { required: true, verified: true, mode: 'seb_ua' };
   }
 
   if (isSebUa && (incomingRequestHash || incomingRawConfigKey)) {
@@ -294,4 +314,102 @@ export function verifySebRequest({
     'This assessment requires Safe Exam Browser (SEB). Download and open the exam using Safe Exam Browser.',
     'SEB_REQUIRED'
   );
+}
+
+/**
+ * Create a short-lived authenticated handoff token embedded in the `.seb` startURL so launching
+ * SEB from Chrome/Edge opens directly into the assessment page without asking for login again.
+ */
+export async function issueSebLaunchSession({ contest, user, portalBaseUrl, apiBaseUrl }) {
+  const contestId = String(contest?.id || contest?._id || '');
+  const token = crypto.randomBytes(24).toString('hex');
+  const dict = buildSebPlistDict({
+    contest,
+    portalBaseUrl,
+    apiBaseUrl,
+    launchToken: token,
+  });
+  const configKey = computeSebConfigKey(dict);
+  const now = Date.now();
+
+  await sebLaunchTokenRepository.create({
+    token,
+    contestId,
+    userId: String(user.userId),
+    batchCode: user.batchCode || contest.batchCode || null,
+    configKey,
+    portalBaseUrl: resolveSebPortalBase(portalBaseUrl),
+    apiBaseUrl,
+    expiresAt: new Date(now + 15 * 60 * 1000).toISOString(),
+    createdAt: new Date(now).toISOString(),
+  });
+
+  return { launchToken: token, configKey };
+}
+
+/**
+ * Exchange a valid `.seb` launch token inside SEB for standard user auth tokens.
+ */
+export async function exchangeSebLaunchToken({ sebToken, contestId }) {
+  const cleanToken = String(sebToken || '').trim();
+  if (!cleanToken) {
+    throw ApiError.unauthorized('SEB launch token is required.', 'SEB_TOKEN_REQUIRED');
+  }
+
+  const record = await sebLaunchTokenRepository.findByToken(cleanToken);
+  if (!record) {
+    throw ApiError.unauthorized('SEB launch session expired or invalid. Please relaunch SEB from the portal.', 'SEB_TOKEN_INVALID');
+  }
+
+  if (contestId && String(record.contestId) !== String(contestId)) {
+    throw ApiError.forbidden('SEB launch token does not match this assessment.', 'SEB_TOKEN_CONTEST_MISMATCH');
+  }
+
+  if (record.expiresAt && new Date(record.expiresAt).getTime() <= Date.now()) {
+    throw ApiError.unauthorized('SEB launch session expired. Please click Open in Safe Exam Browser again.', 'SEB_TOKEN_EXPIRED');
+  }
+
+  const user = await userRepository.findById(record.userId);
+  if (!user || user.isActive === false) {
+    throw ApiError.unauthorized('Candidate account is inactive or not found.');
+  }
+
+  let permissions = [];
+  let roleName = user.role || 'student';
+  if (user.roleId) {
+    const role = await roleRepository.findById(user.roleId);
+    if (role) {
+      permissions = role.permissions || [];
+      roleName = role.name;
+    }
+  }
+
+  const isSuper = user.role === SYSTEM_ROLES.SUPER_ADMIN;
+  const tokenPayload = {
+    userId: user.id,
+    name: user.name,
+    email: user.email,
+    rollNumber: user.rollNumber,
+    role: isSuper ? SYSTEM_ROLES.SUPER_ADMIN : user.role,
+    roleId: isSuper ? SYSTEM_ROLES.SUPER_ADMIN : (user.roleId || user.role),
+    roleName: isSuper ? 'Super Admin' : roleName,
+    isSuperAdmin: isSuper,
+    permissions: isSuper ? ALL_PERMISSIONS : permissions,
+    contestScope: user.contestScope || [],
+    batchCode: record.batchCode || user.batchCode || null,
+  };
+
+  const accessToken = signAccessToken(tokenPayload);
+  const refreshToken = signRefreshToken({ userId: user.id, tokenId: uuidv4() });
+  await refreshTokenRepository.create({
+    userId: user.id,
+    token: refreshToken,
+    isRevoked: false,
+  });
+
+  return {
+    user: tokenPayload,
+    accessToken,
+    refreshToken,
+  };
 }

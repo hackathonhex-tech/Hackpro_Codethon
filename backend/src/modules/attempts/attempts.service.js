@@ -17,6 +17,7 @@ import { getSocketServer } from '../../sockets/index.js';
 import { acquireRedisLock, releaseRedisLock } from '../../config/redis.js';
 import { saveDataUrlMedia } from '../media/media.routes.js';
 import { sanitizeSebConfigForStudent, verifySebRequest } from '../seb/seb.service.js';
+import { sebLaunchTokenRepository } from '../seb/sebLaunchToken.repository.js';
 import { proctorEventRepository } from '../proctoring/proctoring.repository.js';
 import { isR2Configured, uploadBufferToR2, createPresignedReadUrl } from '../../utils/r2Storage.js';
 import {
@@ -463,12 +464,17 @@ export class AttemptsService {
     }
 
     if (contest.sebConfig?.enabled && !user.isSuperAdmin) {
+      const activeSebTokens = await sebLaunchTokenRepository.findActiveByContestAndUser(
+        contestId,
+        user.userId
+      );
       verifySebRequest({
         contest,
         headers: startMeta.headers || {},
         body: startMeta,
         portalBaseUrl: startMeta.portalBaseUrl,
         apiBaseUrl: startMeta.apiBaseUrl,
+        extraConfigKeys: activeSebTokens.map((t) => t.configKey).filter(Boolean),
       });
     }
 
@@ -736,12 +742,17 @@ export class AttemptsService {
       attempt.status === ATTEMPT_STATUS.IN_PROGRESS &&
       !user.isSuperAdmin
     ) {
+      const activeSebTokens = await sebLaunchTokenRepository.findActiveByContestAndUser(
+        contestId,
+        user.userId
+      );
       verifySebRequest({
         contest,
         headers: sessionMeta?.headers || {},
         body: sessionMeta || {},
         portalBaseUrl: sessionMeta?.portalBaseUrl,
         apiBaseUrl: sessionMeta?.apiBaseUrl,
+        extraConfigKeys: activeSebTokens.map((t) => t.configKey).filter(Boolean),
       });
     }
 

@@ -287,6 +287,49 @@ describe('Safe Exam Browser (SEB) Integration & Unit Tests', () => {
         .set('X-SafeExamBrowser-ConfigKeyHash', requestHash)
         .set('X-SafeExamBrowser-PageUrl', pageUrl);
       expect(sebStateRes.status).toBe(200);
+
+      // 6. Personalized SEB handoff flow (POST /seb/launch -> GET /seb/config?lt=... -> POST /seb/exchange -> resume with handoff ConfigKeyHash)
+      const launchRes = await request(app)
+        .post(`/api/v1/seb/launch/${contestId}`)
+        .set('Authorization', `Bearer ${studentToken}`)
+        .set('Origin', 'https://contest.hackpro.in')
+        .set('Host', 'api.hackpro.in')
+        .set('X-Forwarded-Proto', 'https')
+        .send({ portalUrl: 'https://contest.hackpro.in' });
+      expect(launchRes.status).toBe(200);
+      const { launchToken, configKey: handoffConfigKey, deepLinkUrl } = launchRes.body.data;
+      expect(launchToken).toBeTruthy();
+      expect(deepLinkUrl).toContain(`sebs://api.hackpro.in/api/v1/seb/config/${contestId}`);
+      expect(deepLinkUrl).toContain(`lt=${launchToken}`);
+
+      const handoffPlistRes = await request(app)
+        .get(`/api/v1/seb/config/${contestId}?portalUrl=https%3A%2F%2Fcontest.hackpro.in&lt=${launchToken}`)
+        .set('Host', 'api.hackpro.in')
+        .set('X-Forwarded-Proto', 'https');
+      expect(handoffPlistRes.status).toBe(200);
+      expect(handoffPlistRes.text).toContain(`sebToken=${launchToken}`);
+      expect(handoffPlistRes.headers['x-hackpro-seb-configkey']).toBe(handoffConfigKey);
+
+      const exchangeRes = await request(app)
+        .post('/api/v1/seb/exchange')
+        .send({ sebToken: launchToken, contestId });
+      expect(exchangeRes.status).toBe(200);
+      const exchangedToken = exchangeRes.body.data.accessToken;
+      expect(exchangedToken).toBeTruthy();
+      expect(exchangeRes.body.data.user.email).toBe('seb.student@hackpro.dev');
+
+      const handoffPageUrl = `https://contest.hackpro.in/contest/${contestId}?sebToken=${launchToken}`;
+      const handoffHash = computeSebRequestHash(handoffPageUrl, handoffConfigKey);
+      const resumeWithHandoff = await request(app)
+        .get(`/api/v1/student/contests/${contestId}/state`)
+        .set('Authorization', `Bearer ${exchangedToken}`)
+        .set('Origin', 'https://contest.hackpro.in')
+        .set('Host', 'api.hackpro.in')
+        .set('X-Forwarded-Proto', 'https')
+        .set('User-Agent', 'Mozilla/5.0 SEB/3.7.0')
+        .set('X-SafeExamBrowser-ConfigKeyHash', handoffHash)
+        .set('X-SafeExamBrowser-PageUrl', handoffPageUrl);
+      expect(resumeWithHandoff.status).toBe(200);
     });
   });
 });

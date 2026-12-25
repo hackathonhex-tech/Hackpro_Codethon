@@ -60,6 +60,22 @@ export const contestApi = {
     return res.data.data;
   },
 
+  createSebLaunch: async (contestId: string) => {
+    const portalUrl = typeof window !== 'undefined' ? window.location.origin : undefined;
+    const res = await apiClient.post(`/seb/launch/${contestId}`, { portalUrl });
+    return res.data.data as {
+      launchToken: string;
+      configKey: string;
+      downloadUrl: string;
+      deepLinkUrl: string;
+    };
+  },
+
+  exchangeSebToken: async (sebToken: string, contestId: string) => {
+    const res = await apiClient.post('/seb/exchange', { sebToken, contestId });
+    return res.data.data as { user: any; accessToken: string };
+  },
+
   startAttempt: async (
     contestId: string,
     payload?: {
