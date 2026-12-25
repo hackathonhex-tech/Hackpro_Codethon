@@ -1,4 +1,5 @@
 import { questionRepository } from './questions.repository.js';
+import { questionBanksRepository } from '../question-banks/questionBanks.repository.js';
 import { contestRepository } from '../contests/contests.repository.js';
 import { sectionRepository } from '../sections/sections.repository.js';
 import { ApiError } from '../../utils/ApiError.js';
@@ -175,6 +176,7 @@ export class QuestionsService {
         negativeMarks: src.negativeMarks ?? 0,
         order: maxOrder++,
         includeInRandomPool: src.includeInRandomPool !== false,
+        ...(src.promptImageUrl ? { promptImageUrl: src.promptImageUrl } : {}),
         ...(src.type === 'mcq' ? { isMultiSelect: Boolean(src.isMultiSelect), mcqOptions: clonedMcqOptions || [] } : {}),
         ...(src.type === 'fill_blank' && clonedFillBlankConfig ? { fillBlankConfig: clonedFillBlankConfig } : {}),
         ...(src.type === 'coding' && clonedCodingConfig ? { codingConfig: clonedCodingConfig } : {}),
@@ -221,6 +223,7 @@ export class QuestionsService {
         marks: q.marks,
         negativeMarks: q.negativeMarks,
         order: q.order,
+        promptImageUrl: q.promptImageUrl || '',
         isMultiSelect: q.isMultiSelect,
         mcqOptions: rawOpts.map((opt, idx) => ({
           id: opt.id || String(idx),
@@ -242,7 +245,7 @@ export class QuestionsService {
         negativeMarks: q.negativeMarks,
         order: q.order,
         fillBlankConfig: {
-          promptImageUrl: fcfg.promptImageUrl || '',
+          promptImageUrl: fcfg.promptImageUrl || q.promptImageUrl || '',
           placeholder: fcfg.placeholder || 'Type the exact expected output or answer...',
         },
       };
@@ -374,7 +377,35 @@ export class QuestionsService {
   async deleteQuestion(id) {
     const q = await questionRepository.findById(id);
     if (!q) throw ApiError.notFound('Question not found');
-    return questionRepository.delete(id);
+    const deleted = await questionRepository.delete(id);
+
+    // Keep saved Question Bank pools clean by removing references to deleted questions
+    const targetId = String(id);
+    const banks = await questionBanksRepository.find({});
+    for (const bank of banks) {
+      const mcqIds = Array.isArray(bank.mcqQuestionIds) ? bank.mcqQuestionIds.map(String) : [];
+      const fillIds = Array.isArray(bank.fillBlankQuestionIds) ? bank.fillBlankQuestionIds.map(String) : [];
+      const codingIds = Array.isArray(bank.codingQuestionIds) ? bank.codingQuestionIds.map(String) : [];
+
+      const nextMcq = mcqIds.filter((qid) => qid !== targetId);
+      const nextFill = fillIds.filter((qid) => qid !== targetId);
+      const nextCoding = codingIds.filter((qid) => qid !== targetId);
+
+      if (
+        nextMcq.length !== mcqIds.length ||
+        nextFill.length !== fillIds.length ||
+        nextCoding.length !== codingIds.length
+      ) {
+        const bankId = bank.id || bank._id;
+        await questionBanksRepository.update(bankId, {
+          mcqQuestionIds: nextMcq,
+          fillBlankQuestionIds: nextFill,
+          codingQuestionIds: nextCoding,
+        });
+      }
+    }
+
+    return deleted;
   }
 }
 

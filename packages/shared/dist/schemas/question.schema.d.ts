@@ -236,6 +236,7 @@ export declare const createQuestionSchema: z.ZodObject<{
     negativeMarks: z.ZodDefault<z.ZodNumber>;
     order: z.ZodDefault<z.ZodNumber>;
     includeInRandomPool: z.ZodOptional<z.ZodBoolean>;
+    promptImageUrl: z.ZodDefault<z.ZodOptional<z.ZodString>>;
     isMultiSelect: z.ZodDefault<z.ZodOptional<z.ZodBoolean>>;
     mcqOptions: z.ZodDefault<z.ZodOptional<z.ZodArray<z.ZodObject<{
         id: z.ZodString;
@@ -393,6 +394,7 @@ export declare const createQuestionSchema: z.ZodObject<{
     title: string;
     contestId: string;
     order: number;
+    promptImageUrl: string;
     sectionId: string;
     statement: string;
     marks: number;
@@ -447,6 +449,7 @@ export declare const createQuestionSchema: z.ZodObject<{
     statement: string;
     contestId?: string | undefined;
     order?: number | undefined;
+    promptImageUrl?: string | undefined;
     sectionId?: string | undefined;
     sourceQuestionId?: string | undefined;
     marks?: number | undefined;
@@ -506,6 +509,7 @@ export declare const updateQuestionSchema: z.ZodObject<{
     negativeMarks: z.ZodOptional<z.ZodDefault<z.ZodNumber>>;
     order: z.ZodOptional<z.ZodDefault<z.ZodNumber>>;
     includeInRandomPool: z.ZodOptional<z.ZodOptional<z.ZodBoolean>>;
+    promptImageUrl: z.ZodOptional<z.ZodDefault<z.ZodOptional<z.ZodString>>>;
     isMultiSelect: z.ZodOptional<z.ZodDefault<z.ZodOptional<z.ZodBoolean>>>;
     mcqOptions: z.ZodOptional<z.ZodDefault<z.ZodOptional<z.ZodArray<z.ZodObject<{
         id: z.ZodString;
@@ -663,6 +667,7 @@ export declare const updateQuestionSchema: z.ZodObject<{
     title?: string | undefined;
     contestId?: string | undefined;
     order?: number | undefined;
+    promptImageUrl?: string | undefined;
     sectionId?: string | undefined;
     sourceQuestionId?: string | undefined;
     statement?: string | undefined;
@@ -716,6 +721,7 @@ export declare const updateQuestionSchema: z.ZodObject<{
     title?: string | undefined;
     contestId?: string | undefined;
     order?: number | undefined;
+    promptImageUrl?: string | undefined;
     sectionId?: string | undefined;
     sourceQuestionId?: string | undefined;
     statement?: string | undefined;
@@ -779,6 +785,7 @@ export declare const bulkImportQuestionsSchema: z.ZodObject<{
         negativeMarks: z.ZodDefault<z.ZodNumber>;
         order: z.ZodDefault<z.ZodNumber>;
         includeInRandomPool: z.ZodOptional<z.ZodBoolean>;
+        promptImageUrl: z.ZodDefault<z.ZodOptional<z.ZodString>>;
         isMultiSelect: z.ZodDefault<z.ZodOptional<z.ZodBoolean>>;
         mcqOptions: z.ZodDefault<z.ZodOptional<z.ZodArray<z.ZodObject<{
             id: z.ZodString;
@@ -935,6 +942,7 @@ export declare const bulkImportQuestionsSchema: z.ZodObject<{
         type: "mcq" | "fill_blank" | "coding";
         title: string;
         order: number;
+        promptImageUrl: string;
         statement: string;
         marks: number;
         negativeMarks: number;
@@ -987,6 +995,7 @@ export declare const bulkImportQuestionsSchema: z.ZodObject<{
         title: string;
         statement: string;
         order?: number | undefined;
+        promptImageUrl?: string | undefined;
         sourceQuestionId?: string | undefined;
         marks?: number | undefined;
         negativeMarks?: number | undefined;
@@ -1041,6 +1050,7 @@ export declare const bulkImportQuestionsSchema: z.ZodObject<{
         type: "mcq" | "fill_blank" | "coding";
         title: string;
         order: number;
+        promptImageUrl: string;
         statement: string;
         marks: number;
         negativeMarks: number;
@@ -1097,6 +1107,7 @@ export declare const bulkImportQuestionsSchema: z.ZodObject<{
         title: string;
         statement: string;
         order?: number | undefined;
+        promptImageUrl?: string | undefined;
         sourceQuestionId?: string | undefined;
         marks?: number | undefined;
         negativeMarks?: number | undefined;

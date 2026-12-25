@@ -75,6 +75,7 @@ interface Question {
   marks: number;
   negativeMarks?: number;
   order?: number;
+  promptImageUrl?: string;
   isMultiSelect?: boolean;
   mcqOptions?: McqOption[];
   fillBlankConfig?: {
@@ -2167,35 +2168,43 @@ export default function AttemptPage() {
                   {activeQuestion.statement}
                 </div>
 
-                {/* Output Reference Image for Fill in the Blanks */}
-                {activeQuestion.type === 'fill_blank' && activeQuestion.fillBlankConfig?.promptImageUrl && (
-                  <div className="rounded-2xl border border-slate-200 bg-white p-3 space-y-2 shadow-2xs">
-                    <div className="flex items-center justify-between text-[11px] font-bold text-slate-500 uppercase tracking-wider">
-                      <span className="flex items-center gap-1.5">
-                        <ImageIcon className="w-3.5 h-3.5 text-[#3760F8]" />
-                        Output Reference Image
-                      </span>
-                      <button
-                        type="button"
-                        onClick={() => setZoomedImageUrl(resolveMediaUrl(activeQuestion.fillBlankConfig?.promptImageUrl))}
-                        className="inline-flex items-center gap-1 text-[#3760F8] hover:underline cursor-pointer normal-case font-semibold"
+                {/* Prompt / Reference Image for Fill in the Blanks & MCQ */}
+                {(() => {
+                  const promptImg =
+                    activeQuestion.type === 'fill_blank'
+                      ? activeQuestion.fillBlankConfig?.promptImageUrl || activeQuestion.promptImageUrl
+                      : activeQuestion.promptImageUrl;
+                  if (!promptImg) return null;
+                  const resolved = resolveMediaUrl(promptImg);
+                  return (
+                    <div className="rounded-2xl border border-slate-200 bg-white p-3 space-y-2 shadow-2xs">
+                      <div className="flex items-center justify-between text-[11px] font-bold text-slate-500 uppercase tracking-wider">
+                        <span className="flex items-center gap-1.5">
+                          <ImageIcon className="w-3.5 h-3.5 text-[#3760F8]" />
+                          {activeQuestion.type === 'fill_blank' ? 'Output Reference Image' : 'Question Reference Image'}
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => setZoomedImageUrl(resolved)}
+                          className="inline-flex items-center gap-1 text-[#3760F8] hover:underline cursor-pointer normal-case font-semibold"
+                        >
+                          <ZoomIn className="w-3.5 h-3.5" />
+                          <span>Click to Zoom</span>
+                        </button>
+                      </div>
+                      <div
+                        onClick={() => setZoomedImageUrl(resolved)}
+                        className="rounded-xl overflow-hidden border border-slate-100 bg-slate-900/5 flex items-center justify-center cursor-zoom-in p-1"
                       >
-                        <ZoomIn className="w-3.5 h-3.5" />
-                        <span>Click to Zoom</span>
-                      </button>
+                        <img
+                          src={resolved}
+                          alt={activeQuestion.title || 'Question reference'}
+                          className="max-h-72 w-auto rounded-lg object-contain"
+                        />
+                      </div>
                     </div>
-                    <div
-                      onClick={() => setZoomedImageUrl(resolveMediaUrl(activeQuestion.fillBlankConfig?.promptImageUrl))}
-                      className="rounded-xl overflow-hidden border border-slate-100 bg-slate-900/5 flex items-center justify-center cursor-zoom-in p-1"
-                    >
-                      <img
-                        src={resolveMediaUrl(activeQuestion.fillBlankConfig.promptImageUrl)}
-                        alt={activeQuestion.title || 'Question output reference'}
-                        className="max-h-72 w-auto rounded-lg object-contain"
-                      />
-                    </div>
-                  </div>
-                )}
+                  );
+                })()}
 
                 {/* Mobile-Friendly Fill in the Blanks Input */}
                 {activeQuestion.type === 'fill_blank' && (

@@ -56,6 +56,7 @@ interface Question {
   marks: number;
   negativeMarks?: number;
   sectionId: string;
+  promptImageUrl?: string;
   isMultiSelect?: boolean;
   mcqOptions?: McqOption[];
   fillBlankConfig?: {
@@ -99,6 +100,7 @@ const EMPTY_MCQ = {
   statement: '',
   marks: 10,
   negativeMarks: 0,
+  promptImageUrl: '',
   isMultiSelect: false,
   options: [
     { text: '', isCorrect: true },
@@ -248,6 +250,7 @@ export default function ContestDetailPage() {
   const [codingForm, setCodingForm] = useState({ ...EMPTY_CODING });
   const [editMcqForm, setEditMcqForm] = useState({ ...EMPTY_MCQ });
   const [editFillBlankForm, setEditFillBlankForm] = useState({ ...EMPTY_FILL_BLANK });
+  const [uploadingMcqImage, setUploadingMcqImage] = useState(false);
   const [editCodingForm, setEditCodingForm] = useState({ ...EMPTY_CODING });
   const [uploadingFillImage, setUploadingFillImage] = useState(false);
   const [deleteQ, setDeleteQ] = useState<string | null>(null);
@@ -509,6 +512,7 @@ export default function ContestDetailPage() {
         statement,
         marks: Number(mcqForm.marks) || 1,
         negativeMarks: Number(mcqForm.negativeMarks) || 0,
+        ...(mcqForm.promptImageUrl.trim() ? { promptImageUrl: mcqForm.promptImageUrl.trim() } : {}),
         isMultiSelect: mcqForm.isMultiSelect,
         mcqOptions,
         order: questions.filter((q) => q.sectionId === sectionId).length,
@@ -653,6 +657,7 @@ export default function ContestDetailPage() {
         statement: q.statement || '',
         marks: Number(q.marks) || 10,
         negativeMarks: Number(q.negativeMarks) || 0,
+        promptImageUrl: q.promptImageUrl || '',
         isMultiSelect: Boolean(q.isMultiSelect),
         options: opts,
       });
@@ -724,6 +729,7 @@ export default function ContestDetailPage() {
           statement,
           marks: Number(editMcqForm.marks) || 10,
           negativeMarks: Number(editMcqForm.negativeMarks) || 0,
+          promptImageUrl: editMcqForm.promptImageUrl.trim(),
           isMultiSelect: editMcqForm.isMultiSelect,
           mcqOptions,
         });
@@ -1185,6 +1191,19 @@ export default function ContestDetailPage() {
             />
           </div>
 
+          <div className="border border-slate-200 rounded-2xl p-3.5 bg-slate-50/70">
+            <PromptImageInput
+              value={mcqForm.promptImageUrl}
+              onChange={(url) => setMcqForm((f) => ({ ...f, promptImageUrl: url }))}
+              purpose="mcq_prompt"
+              label="Prompt Image (Optional — e.g. code snippet or diagram)"
+              hint="Upload a screenshot, paste directly from clipboard (Ctrl+V), drag & drop, or paste an image URL."
+              enableGlobalPaste={addQModal?.type === 'mcq'}
+              onUploadingChange={setUploadingMcqImage}
+              onError={setErrorMsg}
+            />
+          </div>
+
           <div className="grid grid-cols-2 gap-3">
             <Input
               label="Allocated Marks (e.g. 10) *"
@@ -1258,7 +1277,7 @@ export default function ContestDetailPage() {
             <Button
               size="sm"
               onClick={() => addQModal && createMcq.mutate(addQModal.sectionId)}
-              loading={createMcq.isPending}
+              loading={createMcq.isPending || uploadingMcqImage}
               disabled={!mcqForm.title.trim()}
             >
               Add MCQ Question
@@ -1503,6 +1522,19 @@ export default function ContestDetailPage() {
               />
             </div>
 
+            <div className="border border-slate-200 rounded-2xl p-3.5 bg-slate-50/70">
+              <PromptImageInput
+                value={editMcqForm.promptImageUrl}
+                onChange={(url) => setEditMcqForm((f) => ({ ...f, promptImageUrl: url }))}
+                purpose="mcq_prompt"
+                label="Prompt Image (Optional — e.g. code snippet or diagram)"
+                hint="Upload a screenshot, paste directly from clipboard (Ctrl+V), drag & drop, or paste an image URL."
+                enableGlobalPaste={editQModal?.type === 'mcq'}
+                onUploadingChange={setUploadingMcqImage}
+                onError={setErrorMsg}
+              />
+            </div>
+
             <div className="grid grid-cols-2 gap-3">
               <Input
                 label="Allocated Marks (e.g. 10) *"
@@ -1605,7 +1637,7 @@ export default function ContestDetailPage() {
               <Button
                 size="sm"
                 onClick={() => updateQuestionMutation.mutate()}
-                loading={updateQuestionMutation.isPending}
+                loading={updateQuestionMutation.isPending || uploadingMcqImage}
                 disabled={!editMcqForm.title.trim()}
               >
                 Save Changes

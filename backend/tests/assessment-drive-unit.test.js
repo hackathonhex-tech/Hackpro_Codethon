@@ -1,5 +1,6 @@
 import { setupTestDatabase } from './setup.js';
 import { questionRepository } from '../src/modules/questions/questions.repository.js';
+import { questionsService } from '../src/modules/questions/questions.service.js';
 import { questionBanksService } from '../src/modules/question-banks/questionBanks.service.js';
 import { emailTemplatesService } from '../src/modules/email-templates/emailTemplates.service.js';
 import { contestsService } from '../src/modules/contests/contests.service.js';
@@ -267,6 +268,75 @@ describe('Unit Tests: Question Banks, Email Templates, Scheduler, Auth Provision
       expect(summary.violationEventCount).toBe(6);
       // poor_lighting and face_glare are NON_STRIKE_TYPES => 4 strike violations
       expect(summary.strikeCount).toBe(4);
+    });
+  });
+
+  describe('questionsService.deleteQuestion', () => {
+    it('deletes the question and removes its ID from any Question Bank pools', async () => {
+      const fib = await questionRepository.create({
+        contestId: 'global_bank',
+        type: 'fill_blank',
+        title: 'Disposable FIB Question',
+        statement: 'What is printed?',
+        marks: 10,
+        fillBlankConfig: {
+          promptImageUrl: '/api/v1/media/sample',
+          acceptedAnswers: ['42'],
+          caseSensitive: false,
+        },
+      });
+      const fibId = String(fib.id || fib._id);
+      const bank = await questionBanksService.create({
+        code: 'CLEANUP_POOL_1',
+        name: 'Cleanup Pool',
+        enableFillBlank: true,
+        fillBlankQuestionsPerParticipant: 1,
+        fillBlankQuestionIds: [fibId],
+        enableCoding: false,
+        enableMcq: false,
+      });
+
+      await questionsService.deleteQuestion(fibId);
+
+      const deleted = await questionRepository.findById(fibId);
+      expect(deleted).toBeNull();
+
+      const updatedBank = await questionBanksService.getById(bank.id);
+      expect(updatedBank.fillBlankQuestionIds).toEqual([]);
+    });
+
+    it('preserves MCQ promptImageUrl across assignQuestionsToContest and sanitizeForStudent', async () => {
+      const mcqWithImage = await questionsService.createQuestion({
+        contestId: 'global_bank',
+        sectionId: '',
+        type: 'mcq',
+        title: 'MCQ With Diagram',
+        statement: 'Inspect the diagram and choose the output.',
+        marks: 10,
+        promptImageUrl: '/api/v1/media/mcq-diagram-1',
+        mcqOptions: [
+          { text: 'O(log N)', isCorrect: true },
+          { text: 'O(N)', isCorrect: false },
+        ],
+      });
+      const contest = await contestsService.createContest({
+        mode: 'assessment_drive',
+        title: 'MCQ Image Drive',
+        batchCode: 'MCQIMG1',
+        activationMode: 'manual',
+        startTime: new Date().toISOString(),
+        endTime: new Date(Date.now() + 3600000).toISOString(),
+        durationMinutes: 60,
+      });
+
+      const assignRes = await questionsService.assignQuestionsToContest(contest.id, '', [
+        mcqWithImage.id,
+      ]);
+      expect(assignRes.assignedCount).toBe(1);
+      expect(assignRes.assignedQuestions[0].promptImageUrl).toBe('/api/v1/media/mcq-diagram-1');
+
+      const studentView = questionsService.sanitizeForStudent(assignRes.assignedQuestions[0]);
+      expect(studentView.promptImageUrl).toBe('/api/v1/media/mcq-diagram-1');
     });
   });
 });

@@ -69,6 +69,9 @@ export const createQuestionSchema = z.object({
   order: z.number().int().min(0).default(0),
   includeInRandomPool: z.boolean().optional(),
   
+  // Common optional prompt image (used by Fill in the Blanks & MCQ)
+  promptImageUrl: z.string().optional().default(''),
+
   // MCQ specific
   isMultiSelect: z.boolean().optional().default(false),
   mcqOptions: z.array(mcqOptionSchema).optional().default([]),

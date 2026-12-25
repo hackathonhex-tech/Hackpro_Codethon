@@ -11,6 +11,7 @@ import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
 import { Badge } from '@/components/ui/Badge';
 import { Modal } from '@/components/ui/Modal';
+import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
 import { PillTabs } from '@/components/ui/PillTabs';
 import { Spinner } from '@/components/ui/Spinner';
 import {
@@ -46,6 +47,7 @@ interface BankQuestion {
   statement?: string;
   marks: number;
   negativeMarks?: number;
+  promptImageUrl?: string;
   mcqOptions?: Array<{ id?: string; text: string; isCorrect: boolean }>;
   fillBlankConfig?: {
     promptImageUrl?: string;
@@ -92,6 +94,7 @@ function QuestionBankContent() {
   const [successMsg, setSuccessMsg] = useState<string | null>(null);
   const [lastAssignedContestId, setLastAssignedContestId] = useState<string | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [deleteTarget, setDeleteTarget] = useState<{ ids: string[]; label: string } | null>(null);
 
   // Question Bank Pool Builder Modal
   const [bankModalOpen, setBankModalOpen] = useState(false);
@@ -120,6 +123,7 @@ function QuestionBankContent() {
   const [addQError, setAddQError] = useState<string | null>(null);
   const [qType, setQType] = useState<'mcq' | 'fill_blank' | 'coding'>('fill_blank');
   const [qCommon, setQCommon] = useState({ title: '', statement: '', marks: 10, negativeMarks: 0 });
+  const [qMcqImageUrl, setQMcqImageUrl] = useState('');
   const [qMcqOpts, setQMcqOpts] = useState([
     { text: '', isCorrect: true },
     { text: '', isCorrect: false },
@@ -163,6 +167,7 @@ function QuestionBankContent() {
       { text: '', isCorrect: false },
       { text: '', isCorrect: false },
     ]);
+    setQMcqImageUrl('');
     setQFillCfg({
       promptImageUrl: '',
       acceptedAnswersText: '',
@@ -211,6 +216,7 @@ function QuestionBankContent() {
           statement,
           marks: Number(qCommon.marks) || 10,
           negativeMarks: Number(qCommon.negativeMarks) || 0,
+          ...(qMcqImageUrl.trim() ? { promptImageUrl: qMcqImageUrl.trim() } : {}),
           mcqOptions,
         });
       }
@@ -369,6 +375,33 @@ function QuestionBankContent() {
     mutationFn: (id: string) => questionBanksApi.delete(id),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ['question-banks'] });
+    },
+  });
+
+  const deleteQuestionsMutation = useMutation({
+    mutationFn: async (ids: string[]) => {
+      await Promise.all(ids.map((id) => questionsApi.delete(id)));
+      return ids;
+    },
+    onSuccess: (deletedIds) => {
+      const deletedSet = new Set(deletedIds);
+      setSelectedIds((prev) => prev.filter((id) => !deletedSet.has(id)));
+      if (previewQuestion && deletedSet.has(getQId(previewQuestion))) {
+        setPreviewQuestion(null);
+      }
+      setDeleteTarget(null);
+      setErrorMsg(null);
+      setSuccessMsg(
+        `Deleted ${deletedIds.length} question${deletedIds.length === 1 ? '' : 's'} from Question Bank.`
+      );
+      qc.invalidateQueries({ queryKey: ['question-bank'] });
+      qc.invalidateQueries({ queryKey: ['question-bank-library'] });
+      qc.invalidateQueries({ queryKey: ['question-banks'] });
+      qc.invalidateQueries({ queryKey: ['questions'] });
+    },
+    onError: (err: any) => {
+      setDeleteTarget(null);
+      setErrorMsg(getErrorMessage(err, 'Failed to delete question(s)'));
     },
   });
 
@@ -554,14 +587,29 @@ function QuestionBankContent() {
             Create Question Bank
           </Button>
           {selectedIds.length > 0 && (
-            <Button
-              size="sm"
-              variant="outline"
-              onClick={() => openAssignModal(selectedIds)}
-              leftIcon={<SendHorizontal className="w-3.5 h-3.5" />}
-            >
-              Assign Selected to Contest ({selectedIds.length})
-            </Button>
+            <>
+              <Button
+                size="sm"
+                variant="outline"
+                onClick={() => openAssignModal(selectedIds)}
+                leftIcon={<SendHorizontal className="w-3.5 h-3.5" />}
+              >
+                Assign Selected to Contest ({selectedIds.length})
+              </Button>
+              <Button
+                size="sm"
+                variant="danger"
+                onClick={() =>
+                  setDeleteTarget({
+                    ids: [...selectedIds],
+                    label: `${selectedIds.length} selected question${selectedIds.length === 1 ? '' : 's'}`,
+                  })
+                }
+                leftIcon={<Trash2 className="w-3.5 h-3.5" />}
+              >
+                Delete Selected ({selectedIds.length})
+              </Button>
+            </>
           )}
           {filteredQuestions.length > 0 && (
             <Button
@@ -890,7 +938,13 @@ function QuestionBankContent() {
                         </span>
                       )}
                       {q.type === 'mcq' && (
-                        <span className="text-[11px] text-slate-400 font-mono">
+                        <span className="text-[11px] text-slate-400 font-mono inline-flex items-center gap-1">
+                          {q.promptImageUrl && (
+                            <span className="inline-flex items-center gap-1 text-[#3760F8] font-semibold">
+                              <ImageIcon className="w-3 h-3" /> Image
+                            </span>
+                          )}
+                          {q.promptImageUrl && ' • '}
                           {mcqOptionsCount} options
                         </span>
                       )}
@@ -930,6 +984,16 @@ function QuestionBankContent() {
                   >
                     <span>Assign</span>
                     <ArrowRight className="w-3.5 h-3.5 text-[#3760F8] ml-1" />
+                  </Button>
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    className="text-xs h-8 px-2.5 text-rose-600 hover:bg-rose-50 hover:text-rose-700"
+                    onClick={() => setDeleteTarget({ ids: [qid], label: `"${q.title}"` })}
+                    leftIcon={<Trash2 className="w-3.5 h-3.5" />}
+                    title="Delete question from Question Bank"
+                  >
+                    Delete
                   </Button>
                 </div>
               </div>
@@ -1092,24 +1156,44 @@ function QuestionBankContent() {
               </div>
             )}
 
-            {previewQuestion.type === 'mcq' && (previewQuestion.mcqOptions?.length || 0) > 0 && (
-              <div className="space-y-1.5">
-                <h4 className="font-bold text-slate-800">Options</h4>
-                <div className="space-y-1.5">
-                  {previewQuestion.mcqOptions?.map((opt, idx) => (
-                    <div
-                      key={opt.id || idx}
-                      className={`p-2.5 rounded-xl border flex items-center justify-between ${
-                        opt.isCorrect
-                          ? 'border-emerald-300 bg-emerald-50 text-emerald-900 font-semibold'
-                          : 'border-slate-200 bg-white text-slate-700'
-                      }`}
-                    >
-                      <span>{opt.text}</span>
-                      {opt.isCorrect && <Badge color="green">Correct</Badge>}
+            {previewQuestion.type === 'mcq' && (
+              <div className="space-y-3">
+                {previewQuestion.promptImageUrl && (
+                  <div className="space-y-1.5">
+                    <h4 className="font-bold text-slate-800 flex items-center gap-1.5">
+                      <ImageIcon className="w-3.5 h-3.5 text-[#3760F8]" />
+                      <span>Prompt Image</span>
+                    </h4>
+                    <div className="p-3 rounded-xl bg-slate-50 border border-slate-200 flex items-center justify-center">
+                      <img
+                        src={resolveMediaUrl(previewQuestion.promptImageUrl)}
+                        alt={previewQuestion.title || 'MCQ prompt image'}
+                        className="max-h-72 w-auto max-w-full rounded-lg object-contain bg-white border border-slate-200"
+                      />
                     </div>
-                  ))}
-                </div>
+                  </div>
+                )}
+
+                {(previewQuestion.mcqOptions?.length || 0) > 0 && (
+                  <div className="space-y-1.5">
+                    <h4 className="font-bold text-slate-800">Options</h4>
+                    <div className="space-y-1.5">
+                      {previewQuestion.mcqOptions?.map((opt, idx) => (
+                        <div
+                          key={opt.id || idx}
+                          className={`p-2.5 rounded-xl border flex items-center justify-between ${
+                            opt.isCorrect
+                              ? 'border-emerald-300 bg-emerald-50 text-emerald-900 font-semibold'
+                              : 'border-slate-200 bg-white text-slate-700'
+                          }`}
+                        >
+                          <span>{opt.text}</span>
+                          {opt.isCorrect && <Badge color="green">Correct</Badge>}
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                )}
               </div>
             )}
 
@@ -1156,20 +1240,36 @@ function QuestionBankContent() {
               </div>
             )}
 
-            <div className="flex justify-end gap-2 pt-2 border-t border-slate-100">
-              <Button variant="outline" size="sm" onClick={() => setPreviewQuestion(null)}>
-                Close
-              </Button>
+            <div className="flex items-center justify-between gap-2 pt-2 border-t border-slate-100">
               <Button
+                variant="ghost"
                 size="sm"
+                className="text-rose-600 hover:bg-rose-50 hover:text-rose-700"
+                leftIcon={<Trash2 className="w-3.5 h-3.5" />}
                 onClick={() => {
                   const id = getQId(previewQuestion);
-                  setPreviewQuestion(null);
-                  if (id) openAssignModal([id]);
+                  if (id) {
+                    setDeleteTarget({ ids: [id], label: `"${previewQuestion.title}"` });
+                  }
                 }}
               >
-                Assign to Contest
+                Delete Question
               </Button>
+              <div className="flex items-center gap-2">
+                <Button variant="outline" size="sm" onClick={() => setPreviewQuestion(null)}>
+                  Close
+                </Button>
+                <Button
+                  size="sm"
+                  onClick={() => {
+                    const id = getQId(previewQuestion);
+                    setPreviewQuestion(null);
+                    if (id) openAssignModal([id]);
+                  }}
+                >
+                  Assign to Contest
+                </Button>
+              </div>
             </div>
           </div>
         )}
@@ -1498,8 +1598,18 @@ function QuestionBankContent() {
           </div>
 
           {qType === 'mcq' && (
-            <div className="space-y-2.5 bg-slate-50 p-4 rounded-2xl border border-slate-200">
-              <div className="flex items-center justify-between">
+            <div className="space-y-3 bg-slate-50 p-4 rounded-2xl border border-slate-200">
+              <PromptImageInput
+                value={qMcqImageUrl}
+                onChange={setQMcqImageUrl}
+                purpose="mcq_prompt"
+                label="Prompt Image (Optional — e.g. code snippet or diagram)"
+                enableGlobalPaste={addQModalOpen && qType === 'mcq'}
+                onError={(msg) => {
+                  if (msg) setAddQError(msg);
+                }}
+              />
+              <div className="flex items-center justify-between pt-1">
                 <span className="text-xs font-bold text-slate-800">MCQ Options (check correct answer)</span>
                 <Button
                   size="sm"
@@ -1668,6 +1778,25 @@ function QuestionBankContent() {
           </div>
         </div>
       </Modal>
+
+      <ConfirmDialog
+        open={Boolean(deleteTarget)}
+        onClose={() => setDeleteTarget(null)}
+        onConfirm={() => {
+          if (deleteTarget && deleteTarget.ids.length > 0) {
+            deleteQuestionsMutation.mutate(deleteTarget.ids);
+          }
+        }}
+        title="Delete Question"
+        message={
+          deleteTarget
+            ? `Permanently delete ${deleteTarget.label} from the Question Bank? Any saved Question Bank Pool references to it will also be cleaned up.`
+            : ''
+        }
+        confirmLabel="Delete"
+        loading={deleteQuestionsMutation.isPending}
+        danger
+      />
     </div>
   );
 }
