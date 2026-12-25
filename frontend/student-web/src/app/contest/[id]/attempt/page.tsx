@@ -122,6 +122,7 @@ interface ProctorConfig {
   maxViolations?: number;
   violationAction?: 'warn' | 'flag' | 'auto_submit';
   autoSubmitOnLimit?: boolean;
+  headerWarningOnly?: boolean;
 }
 
 interface AttemptState {
@@ -277,6 +278,7 @@ export default function AttemptPage() {
   const [lastViolationReason, setLastViolationReason] = useState('');
   const [disqualified, setDisqualified] = useState(false);
   const [sessionConflictWarning, setSessionConflictWarning] = useState<string | null>(null);
+  const [headerWarningNotice, setHeaderWarningNotice] = useState<string | null>(null);
   const [pipMinimized, setPipMinimized] = useState(false);
   const [screenshotShield, setScreenshotShield] = useState(false);
   const [focusBlurShield, setFocusBlurShield] = useState<string | null>(null);
@@ -824,8 +826,13 @@ export default function AttemptPage() {
         setViolationCount((prev) => Math.max(prev, payload.violationCount!));
       }
       const cfg = attempt?.contest?.proctorConfig;
+      const isHeaderOnly = Boolean(cfg?.headerWarningOnly);
       const maxLimit = payload.maxViolations || cfg?.maxViolations || 5;
-      const autoSubmitEnabled = cfg?.autoSubmitOnLimit !== false || cfg?.violationAction === 'auto_submit';
+      const autoSubmitEnabled =
+        !isHeaderOnly &&
+        cfg?.autoSubmitOnLimit !== false &&
+        cfg?.violationAction !== 'warn' &&
+        cfg?.violationAction !== 'flag';
       const isStrikeEvent =
         payload.type !== 'periodic_check' &&
         payload.type !== 'audio_noise' &&
@@ -835,14 +842,19 @@ export default function AttemptPage() {
         payload.type !== 'face_glare';
 
       if (
-        payload.autoSubmitted ||
-        (isStrikeEvent && autoSubmitEnabled && (payload.violationCount ?? 0) >= maxLimit)
+        !isHeaderOnly &&
+        (payload.autoSubmitted ||
+          (isStrikeEvent && autoSubmitEnabled && (payload.violationCount ?? 0) >= maxLimit))
       ) {
         setDisqualified(true);
         setIsAutoSubmitting(true);
         setExamFinished(true);
         stopMediaRef.current();
         finishMutateRef.current('proctor_violation_limit');
+        return;
+      }
+      if (isHeaderOnly) {
+        setHeaderWarningNotice(payload.reason);
         return;
       }
       // Highlight immediately with prominent security warning modal for vision, head-turn, device, multi-face & session violations
@@ -879,7 +891,12 @@ export default function AttemptPage() {
     (proctorStatus.cameraState === 'denied' ||
       proctorStatus.cameraState === 'unsupported' ||
       (requiresMicGate && (proctorStatus.micState === 'denied' || proctorStatus.micState === 'muted')));
-  const hasActiveAlert = Boolean(proctorStatus.audioWarning || proctorStatus.visionWarning || sessionConflictWarning);
+  const hasActiveAlert = Boolean(
+    proctorStatus.audioWarning ||
+      proctorStatus.visionWarning ||
+      sessionConflictWarning ||
+      headerWarningNotice
+  );
   gatesActiveRef.current = Boolean(needsMediaGate || needsFullscreenGate);
 
   const hasInitializedAnswersRef = useRef(false);
@@ -955,8 +972,13 @@ export default function AttemptPage() {
     if (typeof serverViolCount === 'number' && serverViolCount > 0) {
       setViolationCount((prev) => Math.max(prev, serverViolCount));
       const cfg = attempt?.contest?.proctorConfig;
+      const isHeaderOnly = Boolean(cfg?.headerWarningOnly);
       const maxLimit = cfg?.maxViolations || 5;
-      const autoSubmitEnabled = cfg?.autoSubmitOnLimit !== false || cfg?.violationAction === 'auto_submit';
+      const autoSubmitEnabled =
+        !isHeaderOnly &&
+        cfg?.autoSubmitOnLimit !== false &&
+        cfg?.violationAction !== 'warn' &&
+        cfg?.violationAction !== 'flag';
       if (
         autoSubmitEnabled &&
         serverViolCount >= maxLimit &&
@@ -1024,19 +1046,26 @@ export default function AttemptPage() {
       }
 
       const cfg = attempt?.contest?.proctorConfig;
+      const isHeaderOnly = Boolean(cfg?.headerWarningOnly);
       const maxLimit = cfg?.maxViolations || 5;
-      const autoSubmitEnabled = cfg?.autoSubmitOnLimit !== false || cfg?.violationAction === 'auto_submit';
+      const autoSubmitEnabled =
+        !isHeaderOnly &&
+        cfg?.autoSubmitOnLimit !== false &&
+        cfg?.violationAction !== 'warn' &&
+        cfg?.violationAction !== 'flag';
 
       setViolationCount((prev) => {
         const next = Math.max(prev + 1, serverViolationCount ?? 0);
         setLastViolationReason(reasonDescription);
 
-        if (serverAutoSubmitted || (next >= maxLimit && autoSubmitEnabled)) {
+        if (!isHeaderOnly && (serverAutoSubmitted || (next >= maxLimit && autoSubmitEnabled))) {
           setDisqualified(true);
           setIsAutoSubmitting(true);
           setExamFinished(true);
           stopMediaRef.current();
           finishMutateRef.current('proctoring_disqualified');
+        } else if (isHeaderOnly) {
+          setHeaderWarningNotice(reasonDescription);
         } else {
           setViolationModal(true);
         }
@@ -1094,10 +1123,13 @@ export default function AttemptPage() {
       return chromeGap >= 220;
     };
 
+    const isHeaderOnly = Boolean(cfg.headerWarningOnly);
     const onVisibilityChange = () => {
       if (isSubmittingRef.current || expiredRef.current || gatesActiveRef.current) return;
       if (document.hidden && detectTabSwitchEnabled) {
-        setFocusBlurShield('Tab switch or minimized browser detected! Return to the assessment window immediately.');
+        if (!isHeaderOnly) {
+          setFocusBlurShield('Tab switch or minimized browser detected! Return to the assessment window immediately.');
+        }
         logViolation('tab_switch', 'Switched away to another browser tab.');
       }
     };
@@ -1105,7 +1137,9 @@ export default function AttemptPage() {
     const onWindowBlur = () => {
       if (isSubmittingRef.current || expiredRef.current || gatesActiveRef.current) return;
       if (detectTabSwitchEnabled) {
-        setFocusBlurShield('External window, Alt+Tab, or browser AI sidebar (e.g. Ask Gemini) detected! Click inside the assessment to continue.');
+        if (!isHeaderOnly) {
+          setFocusBlurShield('External window, Alt+Tab, or browser AI sidebar (e.g. Ask Gemini) detected! Click inside the assessment to continue.');
+        }
         logViolation('window_blur', 'Window lost focus (Alt+Tab, external app, or browser sidebar/Ask Gemini).');
       }
     };
@@ -1119,7 +1153,9 @@ export default function AttemptPage() {
     const onWindowResize = () => {
       if (isSubmittingRef.current || expiredRef.current || gatesActiveRef.current) return;
       if (isSidePanelOpen()) {
-        setFocusBlurShield('Browser side panel / AI assistant (e.g. Ask Gemini or DevTools) or split-screen detected! Close all sidebars to continue.');
+        if (!isHeaderOnly) {
+          setFocusBlurShield('Browser side panel / AI assistant (e.g. Ask Gemini or DevTools) or split-screen detected! Close all sidebars to continue.');
+        }
         const now = Date.now();
         if (now - lastSidePanelAtRef.current >= 6000) {
           lastSidePanelAtRef.current = now;
@@ -1146,7 +1182,9 @@ export default function AttemptPage() {
         setExtensionBlockReasons((prev) => (prev ? null : prev));
       }
       if (isSidePanelOpen()) {
-        setFocusBlurShield('Browser side panel / AI assistant (e.g. Ask Gemini or DevTools) or split-screen detected! Close all sidebars to continue.');
+        if (!isHeaderOnly) {
+          setFocusBlurShield('Browser side panel / AI assistant (e.g. Ask Gemini or DevTools) or split-screen detected! Close all sidebars to continue.');
+        }
         const now = Date.now();
         if (now - lastSidePanelAtRef.current >= 8000) {
           lastSidePanelAtRef.current = now;
@@ -1155,7 +1193,9 @@ export default function AttemptPage() {
         return;
       }
       if (detectTabSwitchEnabled && typeof document.hasFocus === 'function' && !document.hasFocus()) {
-        setFocusBlurShield('Assessment window is not focused. Close external popups/sidebars and click inside the exam.');
+        if (!isHeaderOnly) {
+          setFocusBlurShield('Assessment window is not focused. Close external popups/sidebars and click inside the exam.');
+        }
         const now = Date.now();
         if (now - lastFocusViolationAtRef.current >= 7000) {
           logViolation('window_blur', 'Focus remained outside the assessment window.');
@@ -1194,11 +1234,13 @@ export default function AttemptPage() {
     };
 
     const triggerScreenshotBlock = (reason: string) => {
-      setScreenshotShield(true);
+      if (!isHeaderOnly) {
+        setScreenshotShield(true);
+        setTimeout(() => setScreenshotShield(false), 2600);
+      }
       try {
         navigator.clipboard?.writeText?.('Screenshots are disabled during proctored assessments.').catch(() => {});
       } catch {}
-      setTimeout(() => setScreenshotShield(false), 2600);
       logViolation('print_screen', reason);
     };
 
@@ -1221,7 +1263,7 @@ export default function AttemptPage() {
       }
 
       // Immediately black out screen if Windows / Meta key is pressed (e.g. Win+PrintScreen, Win+Shift+S)
-      if (e.key === 'Meta' || e.metaKey) {
+      if (!isHeaderOnly && (e.key === 'Meta' || e.metaKey)) {
         setScreenshotShield(true);
         setTimeout(() => setScreenshotShield(false), 2000);
       }
@@ -1895,7 +1937,7 @@ export default function AttemptPage() {
       )}
 
       {/* ===================== FOCUS / SIDE PANEL / EXTENSION SHIELD ===================== */}
-      {focusBlurShield && !needsMediaGate && !needsFullscreenGate && !isAutoSubmitting && (
+      {!proctorCfg?.headerWarningOnly && focusBlurShield && !needsMediaGate && !needsFullscreenGate && !isAutoSubmitting && (
         <div className="fixed inset-0 z-[72] bg-slate-950/90 backdrop-blur-xl flex items-center justify-center p-6">
           <div className="bg-white border-2 border-rose-500 rounded-3xl p-6 sm:p-8 max-w-md w-full text-center space-y-4 shadow-2xl">
             <div className="w-14 h-14 bg-rose-100 text-rose-600 rounded-2xl flex items-center justify-center mx-auto">
@@ -1904,7 +1946,9 @@ export default function AttemptPage() {
             <h2 className="text-lg font-extrabold text-slate-900">Assessment Focus Required</h2>
             <p className="text-xs text-slate-600 leading-relaxed">{focusBlurShield}</p>
             <div className="p-2.5 bg-rose-50 border border-rose-200 rounded-xl text-xs font-bold text-rose-800">
-              Strikes: {violationCount} / {attempt?.contest?.proctorConfig?.maxViolations || 5}
+              {proctorCfg?.autoSubmitOnLimit === false
+                ? `Warnings: ${violationCount} (Unlimited)`
+                : `Strikes: ${violationCount} / ${attempt?.contest?.proctorConfig?.maxViolations || 5}`}
             </div>
             <Button
               size="sm"
@@ -2010,7 +2054,9 @@ export default function AttemptPage() {
             </div>
             {violationCount > 0 && (
               <div className="p-3 bg-amber-50 border border-amber-200 rounded-xl text-amber-800 text-xs font-semibold">
-                Violation flags logged: {violationCount} / {attempt?.contest?.proctorConfig?.maxViolations || 5}
+                {proctorCfg?.headerWarningOnly || proctorCfg?.autoSubmitOnLimit === false
+                  ? `Violation warnings logged: ${violationCount} (Unlimited)`
+                  : `Violation flags logged: ${violationCount} / ${attempt?.contest?.proctorConfig?.maxViolations || 5}`}
               </div>
             )}
             <button
@@ -2160,25 +2206,32 @@ export default function AttemptPage() {
       </div>
 
       {/* ===================== REAL-TIME AUDIO / VISION / SESSION WARNINGS ===================== */}
-      {(proctorStatus.audioWarning || proctorStatus.visionWarning || sessionConflictWarning) && (
+      {(proctorStatus.audioWarning || proctorStatus.visionWarning || sessionConflictWarning || headerWarningNotice) && (
         <div
           className={`px-4 sm:px-6 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2 shrink-0 z-30 shadow-md border-b-2 ${
-            proctorStatus.visionWarning || sessionConflictWarning
+            proctorStatus.visionWarning || sessionConflictWarning || headerWarningNotice
               ? 'bg-rose-600 text-white border-rose-800'
               : 'bg-amber-500 text-slate-950 border-amber-700'
           }`}
         >
           <div className="flex items-center gap-3 text-xs sm:text-sm font-extrabold tracking-tight">
-            {proctorStatus.audioWarning && !proctorStatus.visionWarning && !sessionConflictWarning ? (
+            {proctorStatus.audioWarning && !proctorStatus.visionWarning && !sessionConflictWarning && !headerWarningNotice ? (
               <Volume2 className="w-5 h-5 shrink-0 animate-bounce" />
             ) : (
               <ShieldAlert className="w-5 h-5 shrink-0 animate-bounce" />
             )}
-            <span>{sessionConflictWarning || proctorStatus.visionWarning || proctorStatus.audioWarning}</span>
+            <span>
+              {sessionConflictWarning ||
+                headerWarningNotice ||
+                proctorStatus.visionWarning ||
+                proctorStatus.audioWarning}
+            </span>
           </div>
           <div className="flex items-center gap-2 self-end sm:self-auto">
             <span className="text-[11px] font-mono font-bold px-2 py-0.5 rounded bg-black/20">
-              Strikes: {violationCount} / {attempt?.contest?.proctorConfig?.maxViolations || 5}
+              {proctorCfg?.headerWarningOnly || proctorCfg?.autoSubmitOnLimit === false
+                ? `Warnings: ${violationCount} (Unlimited)`
+                : `Strikes: ${violationCount} / ${attempt?.contest?.proctorConfig?.maxViolations || 5}`}
             </span>
             <button
               type="button"
@@ -2186,6 +2239,7 @@ export default function AttemptPage() {
                 clearAudioWarning();
                 clearVisionWarning();
                 setSessionConflictWarning(null);
+                setHeaderWarningNotice(null);
               }}
               className="text-[11px] font-bold px-2.5 py-1 rounded-lg bg-white/20 hover:bg-white/30 cursor-pointer"
             >
@@ -2300,13 +2354,16 @@ export default function AttemptPage() {
                         </button>
                       )}
                     </div>
-                    <input
-                      type="text"
+                    <textarea
+                      rows={4}
                       value={currentAnswer?.textAnswer ?? ''}
                       onChange={(e) => handleFillBlankChange(e.target.value)}
-                      placeholder={activeQuestion.fillBlankConfig?.placeholder || 'Type the exact expected output or answer...'}
-                      className="select-text w-full px-4 py-3 text-sm font-mono bg-white border-2 border-slate-200 focus:border-[#3760F8] rounded-2xl focus:outline-none shadow-2xs"
+                      placeholder={activeQuestion.fillBlankConfig?.placeholder || 'Type your answer (press Enter for next line)...'}
+                      className="select-text w-full px-4 py-3 text-sm font-mono bg-white border-2 border-slate-200 focus:border-[#3760F8] rounded-2xl focus:outline-none shadow-2xs resize-y leading-relaxed"
                     />
+                    <p className="text-[11px] text-slate-500">
+                      Press <strong>Enter</strong> to move to the next line for multi-line outputs.
+                    </p>
                   </div>
                 )}
 
@@ -2580,15 +2637,15 @@ export default function AttemptPage() {
                   <label className="text-xs font-bold text-slate-800 block">
                     Your Answer *
                   </label>
-                  <input
-                    type="text"
+                  <textarea
+                    rows={6}
                     value={currentAnswer?.textAnswer ?? ''}
                     onChange={(e) => handleFillBlankChange(e.target.value)}
-                    placeholder={activeQuestion.fillBlankConfig?.placeholder || 'Type the exact expected output or answer...'}
-                    className="select-text w-full px-4 py-3 text-sm font-mono bg-white border-2 border-slate-200 focus:border-[#3760F8] rounded-xl focus:outline-none shadow-2xs transition-colors"
+                    placeholder={activeQuestion.fillBlankConfig?.placeholder || 'Type your answer here (press Enter for next line)...'}
+                    className="select-text w-full px-4 py-3 text-sm font-mono bg-white border-2 border-slate-200 focus:border-[#3760F8] rounded-xl focus:outline-none shadow-2xs transition-colors resize-y leading-relaxed"
                   />
                   <p className="text-[11px] text-slate-500">
-                    Tip: Enter the exact output text/value without extra commentary.
+                    Tip: Enter the exact output text/value without extra commentary. Press <strong>Enter</strong> to move to the next line.
                   </p>
                 </div>
               </div>
@@ -3615,7 +3672,7 @@ export default function AttemptPage() {
 
       {/* ===================== PROCTORING WARNING MODAL ===================== */}
       <Modal
-        open={violationModal}
+        open={violationModal && !proctorCfg?.headerWarningOnly}
         onClose={() => setViolationModal(false)}
         title="STRICT PROCTORING ALERT"
       >

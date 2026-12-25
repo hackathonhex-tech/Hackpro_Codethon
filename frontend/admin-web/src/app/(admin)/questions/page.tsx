@@ -136,6 +136,7 @@ function QuestionBankContent() {
   const [qFillCfg, setQFillCfg] = useState({
     promptImageUrl: '',
     acceptedAnswersText: '',
+    multiLineAnswer: false,
     caseSensitive: false,
     placeholder: 'Type the exact expected output or answer...',
   });
@@ -175,6 +176,7 @@ function QuestionBankContent() {
     setQFillCfg({
       promptImageUrl: '',
       acceptedAnswersText: '',
+      multiLineAnswer: false,
       caseSensitive: false,
       placeholder: 'Type the exact expected output or answer...',
     });
@@ -231,12 +233,25 @@ function QuestionBankContent() {
       }
 
       if (qType === 'fill_blank') {
-        const acceptedAnswers = qFillCfg.acceptedAnswersText
-          .split(/\r?\n/)
-          .map((s) => s.trim())
-          .filter(Boolean);
+        const acceptedAnswers = qFillCfg.multiLineAnswer
+          ? [
+              qFillCfg.acceptedAnswersText
+                .replace(/\r\n/g, '\n')
+                .split('\n')
+                .map((s) => s.trim())
+                .join('\n')
+                .trim(),
+            ].filter(Boolean)
+          : qFillCfg.acceptedAnswersText
+              .split(/\r?\n/)
+              .map((s) => s.trim())
+              .filter(Boolean);
         if (acceptedAnswers.length === 0) {
-          throw new Error('Enter at least one accepted answer (one per line).');
+          throw new Error(
+            qFillCfg.multiLineAnswer
+              ? 'Enter the expected multi-line answer.'
+              : 'Enter at least one accepted answer (one per line).'
+          );
         }
         return questionsApi.create({
           contestId: 'global_bank',
@@ -1747,12 +1762,25 @@ function QuestionBankContent() {
               />
 
               <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1">
-                  Accepted Exact Answers (One per line) *
-                </label>
+                <div className="flex flex-wrap items-center justify-between gap-2 mb-1">
+                  <label className="block text-xs font-semibold text-slate-700">
+                    {qFillCfg.multiLineAnswer
+                      ? 'Expected Multi-Line Answer *'
+                      : 'Accepted Exact Answers (One per line) *'}
+                  </label>
+                  <label className="flex items-center gap-1.5 text-[11px] font-semibold text-[#3760F8] cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={qFillCfg.multiLineAnswer}
+                      onChange={(e) => setQFillCfg((p) => ({ ...p, multiLineAnswer: e.target.checked }))}
+                      className="w-3.5 h-3.5 accent-[#3760F8]"
+                    />
+                    <span>Multi-line output answer (e.g. dog ↵ cat)</span>
+                  </label>
+                </div>
                 <textarea
-                  rows={3}
-                  placeholder={'42\nforty two'}
+                  rows={4}
+                  placeholder={qFillCfg.multiLineAnswer ? 'dog\ncat' : '42\nforty two'}
                   value={qFillCfg.acceptedAnswersText}
                   onChange={(e) => setQFillCfg((p) => ({ ...p, acceptedAnswersText: e.target.value }))}
                   className="w-full px-3.5 py-2 rounded-xl border border-slate-200 text-xs font-mono text-slate-800 bg-white focus:outline-none focus:ring-2 focus:ring-[#3760F8]/30"

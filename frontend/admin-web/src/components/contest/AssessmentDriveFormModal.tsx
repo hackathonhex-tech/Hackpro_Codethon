@@ -40,6 +40,7 @@ export interface AssessmentDriveFormState {
   recordVideoClips: boolean;
   maxViolations: number;
   autoSubmitOnLimit: boolean;
+  headerWarningOnly: boolean;
   sebEnabled: boolean;
   sebStrictKeyValidation: boolean;
   sebAllowQuitAfterSubmit: boolean;
@@ -75,6 +76,7 @@ export function getDefaultDriveForm(): AssessmentDriveFormState {
     recordVideoClips: true,
     maxViolations: 5,
     autoSubmitOnLimit: true,
+    headerWarningOnly: false,
     sebEnabled: false,
     sebStrictKeyValidation: true,
     sebAllowQuitAfterSubmit: true,
@@ -542,27 +544,79 @@ export function AssessmentDriveFormModal({
                       </div>
                     </div>
 
-                    <div className="space-y-2">
+                    <div className="space-y-3">
                       <label className="block text-xs font-bold text-slate-800">
                         Max Violation Limit before Auto-Submit
                       </label>
                       <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 items-center">
                         <Input
-                          type="number"
+                          type={form.headerWarningOnly ? 'text' : 'number'}
                           min={1}
                           max={50}
-                          value={String(form.maxViolations)}
+                          disabled={form.headerWarningOnly}
+                          value={form.headerWarningOnly ? 'Unlimited' : String(form.maxViolations)}
                           onChange={(e) => setForm((f) => ({ ...f, maxViolations: Math.max(1, Number(e.target.value) || 5) }))}
                         />
-                        <label className="flex items-center gap-2 cursor-pointer text-xs font-semibold text-slate-700">
+                        <label
+                          className={`flex items-center gap-2 text-xs font-semibold ${
+                            form.headerWarningOnly
+                              ? 'text-slate-400 cursor-not-allowed'
+                              : 'text-slate-700 cursor-pointer'
+                          }`}
+                        >
                           <input
                             type="checkbox"
                             className="w-4 h-4 rounded accent-[#3760F8]"
-                            checked={form.autoSubmitOnLimit}
+                            disabled={form.headerWarningOnly}
+                            checked={!form.headerWarningOnly && form.autoSubmitOnLimit}
                             onChange={(e) => setForm((f) => ({ ...f, autoSubmitOnLimit: e.target.checked }))}
                           />
                           <span>Auto-Submit Exam When Limit Reached</span>
                         </label>
+                      </div>
+
+                      {/* Header Warning Only Toggle (No popup card, unlimited warnings, never auto-submits) */}
+                      <div className="rounded-xl border border-amber-200 bg-amber-50/70 p-3 flex items-center justify-between gap-3">
+                        <div className="min-w-0">
+                          <div className="flex items-center gap-2">
+                            <span className="text-xs font-bold text-slate-900">
+                              Header Warning Only (Unlimited &amp; No Auto-Submit)
+                            </span>
+                            <span
+                              className={`px-2 py-0.5 rounded-full text-[10px] font-extrabold border ${
+                                form.headerWarningOnly
+                                  ? 'bg-amber-100 text-amber-800 border-amber-300'
+                                  : 'bg-white text-slate-500 border-slate-200'
+                              }`}
+                            >
+                              {form.headerWarningOnly ? 'ON' : 'OFF'}
+                            </span>
+                          </div>
+                          <p className="text-[11px] text-slate-600 mt-0.5 leading-snug">
+                            Shows warnings only in the top header bar — no popup cards, unlimited warning count, and never submits early until the exam ends.
+                          </p>
+                        </div>
+                        <button
+                          type="button"
+                          role="switch"
+                          aria-checked={form.headerWarningOnly}
+                          onClick={() =>
+                            setForm((f) => ({
+                              ...f,
+                              headerWarningOnly: !f.headerWarningOnly,
+                              autoSubmitOnLimit: !f.headerWarningOnly ? false : f.autoSubmitOnLimit,
+                            }))
+                          }
+                          className={`w-11 h-6 rounded-full transition-colors p-0.5 cursor-pointer shrink-0 ${
+                            form.headerWarningOnly ? 'bg-amber-500' : 'bg-slate-300'
+                          }`}
+                        >
+                          <span
+                            className={`block w-5 h-5 rounded-full bg-white shadow transition-transform ${
+                              form.headerWarningOnly ? 'translate-x-5' : 'translate-x-0'
+                            }`}
+                          />
+                        </button>
                       </div>
                     </div>
                   </>

@@ -153,20 +153,31 @@ export function sanitizeQuestionForStudent(q) {
   };
 }
 
+/** Normalizes single-line or multi-line fill-in-the-blank text for comparison. */
+export function normalizeFillBlankText(val, { trim = true, caseSensitive = false } = {}) {
+  const unifiedNewlines = String(val || '').replace(/\r\n/g, '\n');
+  const trimmed = trim
+    ? unifiedNewlines
+        .split('\n')
+        .map((line) => line.trim())
+        .join('\n')
+        .trim()
+    : unifiedNewlines;
+  return caseSensitive ? trimmed : trimmed.toLowerCase();
+}
+
 /** Evaluates a candidate fill-in-the-blank answer against configured accepted answers. */
 export function isFillBlankAnswerCorrect(question, rawTextAnswer) {
   if (typeof rawTextAnswer !== 'string') return false;
   const fcfg = question.fillBlankConfig || {};
-  const trim = fcfg.trimWhitespace !== false;
-  const caseSensitive = Boolean(fcfg.caseSensitive);
-  const normalize = (val) => {
-    const s = trim ? String(val || '').trim() : String(val || '');
-    return caseSensitive ? s : s.toLowerCase();
+  const opts = {
+    trim: fcfg.trimWhitespace !== false,
+    caseSensitive: Boolean(fcfg.caseSensitive),
   };
-  const studentVal = normalize(rawTextAnswer);
+  const studentVal = normalizeFillBlankText(rawTextAnswer, opts);
   if (!studentVal) return false;
   const accepted = Array.isArray(fcfg.acceptedAnswers) ? fcfg.acceptedAnswers : [];
-  return accepted.some((ans) => normalize(ans) === studentVal);
+  return accepted.some((ans) => normalizeFillBlankText(ans, opts) === studentVal);
 }
 
 /** Computes section progression rank (`0` MCQ, `1` Fill in Blanks, `2` Coding). */

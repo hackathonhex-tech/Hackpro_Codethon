@@ -70,6 +70,7 @@ interface Contest {
     maxViolations?: number;
     violationAction?: 'warn' | 'flag' | 'auto_submit';
     autoSubmitOnLimit?: boolean;
+    headerWarningOnly?: boolean;
   };
   leaderboardConfig?: {
     enabled?: boolean;
@@ -142,6 +143,7 @@ const getDefaultForm = () => {
     recordVideoClips: true,
     maxViolations: 5,
     autoSubmitOnLimit: true,
+    headerWarningOnly: false,
     sebEnabled: false,
     sebStrictKeyValidation: true,
     sebAllowQuitAfterSubmit: true,
@@ -686,26 +688,73 @@ function ContestFormInputs({
               </div>
             </div>
 
-            <div className="pt-1 flex flex-col sm:flex-row sm:items-end gap-4">
-              <div className="w-full sm:max-w-xs">
-                <Input
-                  label="Max Violation Limit Before Auto-Submit"
-                  type="number"
-                  min="1"
-                  max="50"
-                  value={String(form.maxViolations)}
-                  onChange={(e) => setForm((f) => ({ ...f, maxViolations: Number(e.target.value) }))}
-                />
+            <div className="pt-1 space-y-3">
+              <div className="flex flex-col sm:flex-row sm:items-end gap-4">
+                <div className="w-full sm:max-w-xs">
+                  <Input
+                    label="Max Violation Limit Before Auto-Submit"
+                    type={form.headerWarningOnly ? 'text' : 'number'}
+                    min="1"
+                    max="50"
+                    disabled={form.headerWarningOnly}
+                    value={form.headerWarningOnly ? 'Unlimited' : String(form.maxViolations)}
+                    onChange={(e) => setForm((f) => ({ ...f, maxViolations: Number(e.target.value) }))}
+                  />
+                </div>
+                <label
+                  className={`flex items-center gap-2 pb-2 text-xs font-semibold ${
+                    form.headerWarningOnly
+                      ? 'text-slate-400 cursor-not-allowed'
+                      : 'text-slate-800 cursor-pointer'
+                  }`}
+                >
+                  <input
+                    type="checkbox"
+                    className="w-4 h-4 accent-[#3760F8] rounded"
+                    disabled={form.headerWarningOnly}
+                    checked={!form.headerWarningOnly && form.autoSubmitOnLimit !== false}
+                    onChange={(e) => setForm((f) => ({ ...f, autoSubmitOnLimit: e.target.checked }))}
+                  />
+                  <span>Auto-Submit Exam When Limit Reached</span>
+                </label>
               </div>
-              <label className="flex items-center gap-2 cursor-pointer pb-2 text-xs font-semibold text-slate-800">
-                <input
-                  type="checkbox"
-                  className="w-4 h-4 accent-[#3760F8] rounded cursor-pointer"
-                  checked={form.autoSubmitOnLimit !== false}
-                  onChange={(e) => setForm((f) => ({ ...f, autoSubmitOnLimit: e.target.checked }))}
-                />
-                <span>Auto-Submit Exam When Limit Reached</span>
-              </label>
+
+              <div className="rounded-xl border border-amber-200 bg-amber-50/70 p-3 flex items-center justify-between gap-3">
+                <div className="min-w-0">
+                  <div className="flex items-center gap-2">
+                    <span className="text-xs font-bold text-slate-900">
+                      Header Warning Only (Unlimited &amp; No Auto-Submit)
+                    </span>
+                    <Badge color={form.headerWarningOnly ? 'yellow' : 'gray'}>
+                      {form.headerWarningOnly ? 'ON' : 'OFF'}
+                    </Badge>
+                  </div>
+                  <p className="text-[11px] text-slate-600 mt-0.5 leading-snug">
+                    Shows warnings only in the top header bar — no popup cards, unlimited warning count, and never auto-submits until time expires.
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  role="switch"
+                  aria-checked={Boolean(form.headerWarningOnly)}
+                  onClick={() =>
+                    setForm((f) => ({
+                      ...f,
+                      headerWarningOnly: !f.headerWarningOnly,
+                      autoSubmitOnLimit: !f.headerWarningOnly ? false : f.autoSubmitOnLimit,
+                    }))
+                  }
+                  className={`w-11 h-6 rounded-full transition-colors p-0.5 cursor-pointer shrink-0 ${
+                    form.headerWarningOnly ? 'bg-amber-500' : 'bg-slate-300'
+                  }`}
+                >
+                  <span
+                    className={`block w-5 h-5 rounded-full bg-white shadow transition-transform ${
+                      form.headerWarningOnly ? 'translate-x-5' : 'translate-x-0'
+                    }`}
+                  />
+                </button>
+              </div>
             </div>
           </div>
         )}
@@ -870,8 +919,9 @@ export default function ContestsPage() {
           detectMultipleLogin: form.detectMultipleLogin,
           recordVideoClips: form.enableWebcam && form.recordVideoClips,
           maxViolations: Number(form.maxViolations) || 5,
-          violationAction: form.autoSubmitOnLimit === false ? 'warn' : 'auto_submit',
-          autoSubmitOnLimit: form.autoSubmitOnLimit !== false,
+          violationAction: form.headerWarningOnly || form.autoSubmitOnLimit === false ? 'warn' : 'auto_submit',
+          autoSubmitOnLimit: form.headerWarningOnly ? false : form.autoSubmitOnLimit !== false,
+          headerWarningOnly: Boolean(form.headerWarningOnly),
         },
         leaderboardConfig: {
           enabled: form.leaderboardEnabled,
@@ -949,8 +999,9 @@ export default function ContestsPage() {
           detectMultipleLogin: form.detectMultipleLogin,
           recordVideoClips: form.enableWebcam && form.recordVideoClips,
           maxViolations: Number(form.maxViolations) || 5,
-          violationAction: form.autoSubmitOnLimit === false ? 'warn' : 'auto_submit',
-          autoSubmitOnLimit: form.autoSubmitOnLimit !== false,
+          violationAction: form.headerWarningOnly || form.autoSubmitOnLimit === false ? 'warn' : 'auto_submit',
+          autoSubmitOnLimit: form.headerWarningOnly ? false : form.autoSubmitOnLimit !== false,
+          headerWarningOnly: Boolean(form.headerWarningOnly),
         },
         leaderboardConfig: {
           enabled: form.leaderboardEnabled,
@@ -1054,6 +1105,7 @@ export default function ContestsPage() {
         c.proctorConfig?.autoSubmitOnLimit !== undefined
           ? Boolean(c.proctorConfig.autoSubmitOnLimit)
           : true,
+      headerWarningOnly: Boolean(c.proctorConfig?.headerWarningOnly),
       sebEnabled: Boolean(c.sebConfig?.enabled),
       sebStrictKeyValidation: c.sebConfig?.strictKeyValidation !== false,
       sebAllowQuitAfterSubmit: c.sebConfig?.allowQuitAfterSubmit !== false,

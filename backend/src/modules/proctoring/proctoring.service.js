@@ -175,10 +175,13 @@ export class ProctoringService {
 
     const allEvents = await proctorEventRepository.findByAttempt(attempt.id);
     const violationCount = allEvents.filter((e) => !isCleanEvent(e) && !NON_STRIKE_TYPES.has(e.type)).length;
-    const maxViolations = pConfig.maxViolations || 5;
+    const headerWarningOnly = Boolean(pConfig.headerWarningOnly);
+    const maxViolations = headerWarningOnly ? null : (pConfig.maxViolations || 5);
     const action = pConfig.violationAction || PROCTOR_ACTION.AUTO_SUBMIT;
     const shouldAutoSubmitOnLimit =
-      action === PROCTOR_ACTION.AUTO_SUBMIT || pConfig.autoSubmitOnLimit !== false;
+      !headerWarningOnly &&
+      pConfig.autoSubmitOnLimit !== false &&
+      action === PROCTOR_ACTION.AUTO_SUBMIT;
 
     if (cleanFrame) {
       return {
@@ -187,6 +190,7 @@ export class ProctoringService {
         severity: 'clean',
         violationCount,
         maxViolations,
+        headerWarningOnly,
         autoSubmitted: false,
       };
     }
@@ -195,6 +199,7 @@ export class ProctoringService {
 
     if (
       !NON_STRIKE_TYPES.has(type) &&
+      maxViolations !== null &&
       violationCount >= maxViolations &&
       shouldAutoSubmitOnLimit
     ) {
@@ -509,7 +514,17 @@ export class ProctoringService {
         const cfg = q.fillBlankConfig || {};
         const trim = cfg.trimWhitespace !== false;
         const cs = Boolean(cfg.caseSensitive);
-        const norm = (v) => (cs ? (trim ? v.trim() : v) : (trim ? v.trim() : v).toLowerCase());
+        const norm = (v) => {
+          const unified = String(v || '').replace(/\r\n/g, '\n');
+          const trimmed = trim
+            ? unified
+                .split('\n')
+                .map((l) => l.trim())
+                .join('\n')
+                .trim()
+            : unified;
+          return cs ? trimmed : trimmed.toLowerCase();
+        };
         const studentNorm = norm(txt);
         const accepted = Array.isArray(cfg.acceptedAnswers) ? cfg.acceptedAnswers : [];
         if (studentNorm && accepted.some((a) => norm(String(a)) === studentNorm)) {

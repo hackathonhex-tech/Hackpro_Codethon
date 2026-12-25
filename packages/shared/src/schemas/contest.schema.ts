@@ -18,6 +18,7 @@ export const proctorConfigSchema = z.object({
   maxViolations: z.number().int().min(1).default(5),
   violationAction: z.enum([PROCTOR_ACTION.WARN_ONLY, PROCTOR_ACTION.FLAG, PROCTOR_ACTION.AUTO_SUBMIT]).default(PROCTOR_ACTION.AUTO_SUBMIT),
   autoSubmitOnLimit: z.boolean().optional(),
+  headerWarningOnly: z.boolean().optional(),
 });
 
 export const leaderboardConfigSchema = z.object({

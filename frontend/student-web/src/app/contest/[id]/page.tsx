@@ -799,6 +799,8 @@ export default function ContestEntryPage() {
       enableAudioMonitor?: boolean;
       detectMultipleLogin?: boolean;
       maxViolations?: number;
+      autoSubmitOnLimit?: boolean;
+      headerWarningOnly?: boolean;
     };
     sebConfig?: {
       enabled?: boolean;
@@ -1028,11 +1030,15 @@ export default function ContestEntryPage() {
                 </div>
               )}
             </div>
-            {contest.proctorConfig.maxViolations && (
+            {contest.proctorConfig.headerWarningOnly || contest.proctorConfig.autoSubmitOnLimit === false ? (
+              <p className="text-[11px] text-amber-800 pt-1">
+                Note: Security warnings are logged and displayed in the top header without auto-terminating your exam.
+              </p>
+            ) : contest.proctorConfig.maxViolations ? (
               <p className="text-[11px] text-amber-800 pt-1">
                 Note: Exceeding <strong>{contest.proctorConfig.maxViolations} violations</strong> will automatically submit and terminate your test.
               </p>
-            )}
+            ) : null}
           </div>
         )}
 

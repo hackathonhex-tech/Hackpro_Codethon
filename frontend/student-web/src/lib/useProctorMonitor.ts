@@ -196,11 +196,11 @@ function detectHeadDirectionFromLandmarks(landmarks: Array<{ x: number; y: numbe
   const expectedNoseY = eyeCenterY + faceHeight * 0.22;
   const vertRatio = (nose.y - expectedNoseY) / faceHeight;
 
-  // ~10% stricter head-direction bounds
-  if (horizRatio > 0.175) return 'Left';
-  if (horizRatio < -0.175) return 'Right';
-  if (vertRatio < -0.16) return 'Top';
-  if (vertRatio > 0.175) return 'Bottom';
+  // ~75% relaxed head-direction bounds (25% more forgiving on slight posture/gaze shifts while still catching real head turns)
+  if (horizRatio > 0.24) return 'Left';
+  if (horizRatio < -0.24) return 'Right';
+  if (vertRatio < -0.21) return 'Top';
+  if (vertRatio > 0.24) return 'Bottom';
   return null;
 }
 
@@ -955,13 +955,13 @@ export function useProctorMonitor({
             baseOptions: { modelAssetPath: OBJECT_MODEL_URL, delegate: 'GPU' },
             runningMode: 'IMAGE',
             maxResults: 10,
-            scoreThreshold: 0.28,
+            scoreThreshold: 0.25,
           }).catch(() =>
             vision.ObjectDetector.createFromOptions(fileset, {
               baseOptions: { modelAssetPath: OBJECT_MODEL_URL, delegate: 'CPU' },
               runningMode: 'IMAGE',
               maxResults: 10,
-              scoreThreshold: 0.28,
+              scoreThreshold: 0.25,
             })
           ),
         ]);
@@ -1118,7 +1118,7 @@ export function useProctorMonitor({
               if (direction) {
                 streaksRef.current.lookingAway += 1;
                 frameHasWarning = true;
-                if (streaksRef.current.lookingAway >= 2) {
+                if (streaksRef.current.lookingAway >= 3) {
                   streaksRef.current.lookingAway = 0;
                   setStatus((s) => ({ ...s, visionWarning: `PROCTOR WARNING: Head turned ${direction}! Look straight at the screen.` }));
                   await emitEvidenceEvent(
@@ -1126,11 +1126,11 @@ export function useProctorMonitor({
                     'medium',
                     `Candidate turned head / looked away (${direction}).`,
                     { direction },
-                    { captureSnapshot: true, captureClip: true, cooldownMs: 8000 }
+                    { captureSnapshot: true, captureClip: true, cooldownMs: 12000 }
                   );
                 }
               } else {
-                streaksRef.current.lookingAway = 0;
+                streaksRef.current.lookingAway = Math.max(0, streaksRef.current.lookingAway - 1);
               }
 
               if (lighting.status === 'too_dark') {
@@ -1200,9 +1200,12 @@ export function useProctorMonitor({
                 score: Number(d.categories?.[0]?.score || 0),
               }))
               .filter(({ label, score }: { label: string; score: number }) => {
-                if (label === 'tv' || label === 'monitor') return score >= 0.45;
-                if (label === 'remote') return score >= 0.35;
-                return PROHIBITED_LABELS.has(label) && score >= 0.28;
+                if (label === 'tv' || label === 'monitor') return score >= 0.42;
+                if (label === 'remote') return score >= 0.30;
+                if (label === 'cell phone' || label === 'mobile phone' || label === 'smartphone') {
+                  return score >= 0.25;
+                }
+                return PROHIBITED_LABELS.has(label) && score >= 0.26;
               })
               .sort((a: { score: number }, b: { score: number }) => b.score - a.score);
 
@@ -1211,7 +1214,12 @@ export function useProctorMonitor({
             if (prohibited) {
               streaksRef.current.prohibitedObject += 1;
               frameHasWarning = true;
-              const isHighConf = prohibited.score >= 0.32;
+              const isPhoneLabel =
+                prohibited.label === 'cell phone' ||
+                prohibited.label === 'mobile phone' ||
+                prohibited.label === 'smartphone' ||
+                prohibited.label === 'remote';
+              const isHighConf = isPhoneLabel ? prohibited.score >= 0.28 : prohibited.score >= 0.30;
               if (isHighConf || streaksRef.current.prohibitedObject >= 2) {
                 streaksRef.current.prohibitedObject = 0;
                 const label = prohibited.label === 'remote' ? 'cell phone / handheld device' : prohibited.label;

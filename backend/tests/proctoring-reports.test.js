@@ -333,4 +333,85 @@ describe('Proctoring Gate, Clean Frames, 30s Clips, Reports & Revoke', () => {
     expect(csRow?.status).toBe('absent');
     expect(csRow?.testStartTimestamp).toBeNull();
   });
+
+  it('never auto-submits during headerWarningOnly or autoSubmitOnLimit=false even past violation limit', async () => {
+    const contestRes = await request(app)
+      .post('/api/v1/contests')
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({
+        title: 'Header Warning Only Exam',
+        startTime: new Date(Date.now() - 60000).toISOString(),
+        endTime: new Date(Date.now() + 3600000).toISOString(),
+        durationMinutes: 45,
+        status: 'live',
+        activationMode: 'manual',
+        enableMcq: true,
+        proctorConfig: {
+          enabled: true,
+          enableWebcam: false,
+          maxViolations: 3,
+          autoSubmitOnLimit: false,
+          headerWarningOnly: true,
+        },
+      });
+    expect(contestRes.status).toBe(201);
+    const contestId = contestRes.body.data.id;
+
+    const startRes = await request(app)
+      .post(`/api/v1/student/contests/${contestId}/start`)
+      .set('Authorization', `Bearer ${studentToken}`)
+      .send({ rulesAccepted: true });
+    expect(startRes.status).toBe(200);
+    const attemptId = startRes.body.data.id;
+
+    for (let i = 0; i < 6; i++) {
+      const logRes = await request(app)
+        .post('/api/v1/proctor/events')
+        .set('Authorization', `Bearer ${studentToken}`)
+        .send({ contestId, attemptId, type: 'tab_switch', severity: 'medium' });
+      expect(logRes.status).toBe(201);
+      expect(logRes.body.data.autoSubmitted).toBe(false);
+      expect(logRes.body.data.maxViolations).toBeNull();
+    }
+
+    const stateRes = await request(app)
+      .get(`/api/v1/student/contests/${contestId}/state`)
+      .set('Authorization', `Bearer ${studentToken}`);
+    expect(stateRes.status).toBe(200);
+    expect(stateRes.body.data.attempt.status).toBe('in_progress');
+
+    // Also verify autoSubmitOnLimit=false alone prevents auto-submit even if violationAction defaulted to auto_submit
+    const contestRes2 = await request(app)
+      .post('/api/v1/contests')
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({
+        title: 'No AutoSubmit Legacy Test',
+        startTime: new Date(Date.now() - 60000).toISOString(),
+        endTime: new Date(Date.now() + 3600000).toISOString(),
+        durationMinutes: 45,
+        status: 'live',
+        activationMode: 'manual',
+        enableMcq: true,
+        proctorConfig: {
+          enabled: true,
+          enableWebcam: false,
+          maxViolations: 2,
+          autoSubmitOnLimit: false,
+        },
+      });
+    const cid2 = contestRes2.body.data.id;
+    const start2 = await request(app)
+      .post(`/api/v1/student/contests/${cid2}/start`)
+      .set('Authorization', `Bearer ${studentToken}`)
+      .send({ rulesAccepted: true });
+    const aid2 = start2.body.data.id;
+
+    for (let i = 0; i < 4; i++) {
+      const logRes2 = await request(app)
+        .post('/api/v1/proctor/events')
+        .set('Authorization', `Bearer ${studentToken}`)
+        .send({ contestId: cid2, attemptId: aid2, type: 'tab_switch', severity: 'medium' });
+      expect(logRes2.body.data.autoSubmitted).toBe(false);
+    }
+  });
 });

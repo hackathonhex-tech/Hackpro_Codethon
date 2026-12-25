@@ -156,6 +156,20 @@ describe('Unit Tests: Attempt Domain Helpers & Proctoring Risk Analytics', () =>
       expect(identity).toEqual({ name: 'Alice', email: 'alice@test.com', rollNumber: '12345' });
     });
 
+    it('evaluates multi-line fill-in-the-blank answers cleanly across line endings and case rules', () => {
+      const multiLineQ = {
+        type: 'fill_blank',
+        fillBlankConfig: {
+          acceptedAnswers: ['dog\ncat'],
+          caseSensitive: false,
+          trimWhitespace: true,
+        },
+      };
+      expect(isFillBlankAnswerCorrect(multiLineQ, 'dog\ncat')).toBe(true);
+      expect(isFillBlankAnswerCorrect(multiLineQ, '  Dog \r\n cat  ')).toBe(true);
+      expect(isFillBlankAnswerCorrect(multiLineQ, 'dog cat')).toBe(false);
+    });
+
     it('classifies poor_lighting and face_glare as non-strike medium advisories with report labels', () => {
       expect(NON_STRIKE_TYPES.has('poor_lighting')).toBe(true);
       expect(NON_STRIKE_TYPES.has('face_glare')).toBe(true);
