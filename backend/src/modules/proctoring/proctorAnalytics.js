@@ -12,6 +12,7 @@ export const SEVERITY_BY_TYPE = {
   extension_detected: 'high',
   looking_away: 'medium',
   no_face: 'medium',
+  face_covered: 'medium',
   poor_lighting: 'medium',
   face_glare: 'medium',
   audio_noise: 'medium',
@@ -75,7 +76,7 @@ export const REPORT_PARAMETER_DEFS = [
   { key: 'device', label: 'Device / Phone', types: ['object_detected'] },
   { key: 'audio_activity', label: 'Audio / Noise', types: ['audio_noise', 'audio_mute'] },
   { key: 'camera_integrity', label: 'Camera Tamper', types: ['camera_blocked', 'static_image', 'poor_lighting', 'face_glare'] },
-  { key: 'face_gaze', label: 'Face Recognition', types: ['no_face', 'looking_away'] },
+  { key: 'face_gaze', label: 'Face Recognition', types: ['no_face', 'looking_away', 'face_covered'] },
 ];
 
 export const EVENT_FRIENDLY_LABELS = {
@@ -90,12 +91,13 @@ export const EVENT_FRIENDLY_LABELS = {
   devtools_open: 'DevTools Opened',
   print_screen: 'Print Screen',
   text_selection: 'Text Selection',
-  no_face: 'No Face Detected',
+  no_face: 'Face Hidden / Not Visible',
+  face_covered: 'Face Hidden / Covered',
   looking_away: 'Looking Away',
   multiple_faces: 'Multiple Faces',
   poor_lighting: 'Low Light / Dark Environment',
   face_glare: 'Facial Glare / Backlight',
-  object_detected: 'Prohibited Object / Device',
+  object_detected: 'Mobile Phone / Prohibited Device',
   camera_blocked: 'Camera Blocked',
   static_image: 'Static Frame Suspected',
   audio_noise: 'Background Noise / Speech',
@@ -173,7 +175,9 @@ export function summarizeProctoringEvents(signedEvents = []) {
         : 'A high violation rating indicates critical integrity risks (such as prohibited devices, multiple faces, camera tampering, or multiple concurrent logins) requiring strict review.';
 
   const alerts = [];
-  const noFaceOrAway = violationEvents.filter((e) => e.type === 'no_face' || e.type === 'looking_away');
+  const noFaceOrAway = violationEvents.filter(
+    (e) => e.type === 'no_face' || e.type === 'looking_away' || e.type === 'face_covered'
+  );
   const audioNoise = violationEvents.filter((e) => e.type === 'audio_noise');
   const audioMute = violationEvents.filter((e) => e.type === 'audio_mute');
   const multiFace = violationEvents.filter((e) => e.type === 'multiple_faces');

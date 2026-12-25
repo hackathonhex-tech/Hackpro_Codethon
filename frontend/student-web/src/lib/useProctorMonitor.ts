@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState, useCallback } from 'react';
 import { proctorApi } from './api';
 import { analyzeFaceLightingAndGlare } from './preExamPose';
+import { classifyObjectDetections, getFacePixelBox, type PixelBox } from './proctorObjectClassifier';
 
 export interface ProctorMonitorConfig {
   enabled?: boolean;
@@ -270,6 +271,7 @@ export function useProctorMonitor({
     noFace: 0,
     multiFace: 0,
     lookingAway: 0,
+    faceCovered: 0,
     cameraBlocked: 0,
     staticImage: 0,
     audioLoud: 0,
@@ -1046,12 +1048,16 @@ export function useProctorMonitor({
 
           let frameHasWarning = false;
           let detectedFaceCount = 0;
+          let detectedFaceBox: PixelBox | null = null;
 
           // B. FaceLandmarker: Individual Face Enforcement, Low Light, Glare & Gaze Checks
           if (faceLandmarkerRef.current) {
             const faceRes = faceLandmarkerRef.current.detect(canvas);
             const faceCount = faceRes?.faceLandmarks?.length || 0;
             detectedFaceCount = faceCount;
+            if (faceCount >= 1) {
+              detectedFaceBox = getFacePixelBox(faceRes.faceLandmarks[0], 448, 336);
+            }
             setStatus((s) => (s.faceCount === faceCount ? s : { ...s, faceCount }));
 
             const lighting = analyzeFaceLightingAndGlare(
@@ -1089,11 +1095,15 @@ export function useProctorMonitor({
                 frameHasWarning = true;
                 if (streaksRef.current.noFace >= 2) {
                   streaksRef.current.noFace = 0;
-                  setStatus((s) => ({ ...s, visionWarning: 'WARNING: Face not visible! Stay centered in front of your webcam.' }));
+                  setStatus((s) => ({
+                    ...s,
+                    visionWarning:
+                      'WARNING: Your face is hidden or not visible! Keep your full face uncovered in front of your webcam.',
+                  }));
                   await emitEvidenceEvent(
                     'no_face',
                     'medium',
-                    'Candidate face was not detected in front of the webcam.',
+                    'Candidate face was hidden or not clearly visible in front of the webcam.',
                     {},
                     { captureSnapshot: true, captureClip: true, cooldownMs: 8000 }
                   );
@@ -1194,7 +1204,7 @@ export function useProctorMonitor({
             }
           }
 
-          // C. Stricter ObjectDetector: Mobile Phones, Handheld Devices & Multi-Person Head Enforcement
+          // C. ObjectDetector: Mobile Phones vs Hand-Covering-Face & Multi-Person Head Enforcement
           if (objectDetectorRef.current) {
             const objRes = objectDetectorRef.current.detect(canvas);
             const detections = objRes?.detections || [];
@@ -1204,50 +1214,61 @@ export function useProctorMonitor({
                 Number(d.categories?.[0]?.score || 0) >= 0.42
             ).length;
 
-            const prohibitedMatches = detections
-              .map((d: any) => ({
-                label: String(d.categories?.[0]?.categoryName || '').toLowerCase(),
-                score: Number(d.categories?.[0]?.score || 0),
-              }))
-              .filter(({ label, score }: { label: string; score: number }) => {
-                if (label === 'tv' || label === 'monitor') return score >= 0.42;
-                if (label === 'remote') return score >= 0.30;
-                if (label === 'cell phone' || label === 'mobile phone' || label === 'smartphone') {
-                  return score >= 0.25;
-                }
-                return PROHIBITED_LABELS.has(label) && score >= 0.26;
-              })
-              .sort((a: { score: number }, b: { score: number }) => b.score - a.score);
+            const classified = classifyObjectDetections(
+              detections,
+              ctx,
+              448,
+              336,
+              detectedFaceBox
+            );
 
-            const prohibited = prohibitedMatches[0];
-
-            if (prohibited) {
+            if (classified.kind === 'device') {
+              streaksRef.current.faceCovered = 0;
               streaksRef.current.prohibitedObject += 1;
               frameHasWarning = true;
-              const isPhoneLabel =
-                prohibited.label === 'cell phone' ||
-                prohibited.label === 'mobile phone' ||
-                prohibited.label === 'smartphone' ||
-                prohibited.label === 'remote';
-              const isHighConf = isPhoneLabel ? prohibited.score >= 0.28 : prohibited.score >= 0.30;
-              if (isHighConf || streaksRef.current.prohibitedObject >= 2) {
+              if (classified.isHighConf || streaksRef.current.prohibitedObject >= 2) {
                 streaksRef.current.prohibitedObject = 0;
-                const label = prohibited.label === 'remote' ? 'cell phone / handheld device' : prohibited.label;
-                const confidence = Number(prohibited.score.toFixed(2));
+                const label = classified.label;
+                const confidence = Number(classified.score.toFixed(2));
                 setStatus((s) => ({
                   ...s,
-                  visionWarning: `CRITICAL: Prohibited device (${label}) detected in webcam view! Remove phones/devices immediately.`,
+                  visionWarning:
+                    label === 'mobile phone'
+                      ? 'CRITICAL: Mobile phone detected in webcam view! Put your phone away immediately.'
+                      : `CRITICAL: Prohibited device (${label}) detected in webcam view! Remove it immediately.`,
                 }));
                 await emitEvidenceEvent(
                   'object_detected',
                   'high',
-                  `Prohibited device/object detected: ${label} (${Math.round(confidence * 100)}%).`,
+                  label === 'mobile phone'
+                    ? `Mobile phone detected (${Math.round(confidence * 100)}%).`
+                    : `Prohibited device/object detected: ${label} (${Math.round(confidence * 100)}%).`,
                   { objectLabel: label, confidence },
                   { captureSnapshot: true, captureClip: true, cooldownMs: 5000 }
                 );
               }
+            } else if (classified.kind === 'face_covered') {
+              streaksRef.current.prohibitedObject = 0;
+              streaksRef.current.faceCovered += 1;
+              frameHasWarning = true;
+              if (streaksRef.current.faceCovered >= 2) {
+                streaksRef.current.faceCovered = 0;
+                setStatus((s) => ({
+                  ...s,
+                  visionWarning:
+                    'WARNING: Your face appears hidden or covered by something! Keep your full face clearly visible.',
+                }));
+                await emitEvidenceEvent(
+                  'face_covered',
+                  'medium',
+                  'Your face is getting hidden or covered (e.g., by a hand or object).',
+                  { skinRatio: classified.skinRatio },
+                  { captureSnapshot: true, captureClip: false, cooldownMs: 10000 }
+                );
+              }
             } else {
               streaksRef.current.prohibitedObject = 0;
+              streaksRef.current.faceCovered = 0;
             }
 
             // Catch second person/head even if FaceLandmarker only detects 1 frontal face

@@ -881,6 +881,7 @@ export default function AttemptPage() {
         payload.severity === 'high' ||
         payload.type === 'looking_away' ||
         payload.type === 'no_face' ||
+        payload.type === 'face_covered' ||
         payload.type === 'camera_blocked' ||
         payload.type === 'multiple_faces' ||
         payload.type === 'object_detected' ||

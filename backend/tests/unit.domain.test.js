@@ -170,13 +170,23 @@ describe('Unit Tests: Attempt Domain Helpers & Proctoring Risk Analytics', () =>
       expect(isFillBlankAnswerCorrect(multiLineQ, 'dog cat')).toBe(false);
     });
 
-    it('classifies poor_lighting and face_glare as non-strike medium advisories with report labels', () => {
+    it('classifies poor_lighting, face_glare, and face_covered with accurate report buckets and labels', () => {
       expect(NON_STRIKE_TYPES.has('poor_lighting')).toBe(true);
       expect(NON_STRIKE_TYPES.has('face_glare')).toBe(true);
       expect(SEVERITY_BY_TYPE.poor_lighting).toBe('medium');
       expect(SEVERITY_BY_TYPE.face_glare).toBe('medium');
+      expect(SEVERITY_BY_TYPE.face_covered).toBe('medium');
       expect(EVENT_FRIENDLY_LABELS.poor_lighting).toBeTruthy();
       expect(EVENT_FRIENDLY_LABELS.face_glare).toBeTruthy();
+      expect(EVENT_FRIENDLY_LABELS.face_covered).toBe('Face Hidden / Covered');
+
+      const summary = summarizeProctoringEvents([
+        { type: 'face_covered', severity: 'medium' },
+      ]);
+      const deviceParam = summary.parameters.find((p) => p.key === 'device');
+      const faceParam = summary.parameters.find((p) => p.key === 'face_gaze');
+      expect(deviceParam?.count).toBe(0);
+      expect(faceParam?.count).toBe(1);
     });
   });
 });
