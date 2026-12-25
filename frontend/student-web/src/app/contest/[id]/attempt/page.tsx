@@ -2238,7 +2238,9 @@ export default function AttemptPage() {
                   <div className="md:hidden pt-2 space-y-3">
                     <div className="flex items-center justify-between">
                       <span className="text-xs font-bold text-slate-700 uppercase tracking-wider">
-                        Select Answer:
+                        {activeQuestion.isMultiSelect
+                          ? 'Multiple Choice — Select all that apply:'
+                          : 'Single Choice — Select one option:'}
                       </span>
                       {currentAnswer?.selectedOptions && currentAnswer.selectedOptions.length > 0 && (
                         <button
@@ -2407,7 +2409,9 @@ export default function AttemptPage() {
             <div className="flex-1 flex flex-col min-h-0 overflow-hidden">
               <div className="bg-slate-50 px-5 py-3 border-b border-slate-200 flex items-center justify-between shrink-0">
                 <span className="text-xs font-bold text-slate-700 uppercase tracking-wider">
-                  Select Answer:
+                  {activeQuestion.isMultiSelect
+                    ? 'Multiple Choice — Select all that apply:'
+                    : 'Single Choice — Select one option:'}
                 </span>
                 {currentAnswer?.selectedOptions && currentAnswer.selectedOptions.length > 0 && (
                   <button

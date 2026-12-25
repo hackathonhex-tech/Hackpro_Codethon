@@ -31,6 +31,7 @@ import {
   Trash2,
   Edit2,
   Image as ImageIcon,
+  X,
 } from 'lucide-react';
 
 interface BankQuestion {
@@ -48,6 +49,7 @@ interface BankQuestion {
   marks: number;
   negativeMarks?: number;
   promptImageUrl?: string;
+  isMultiSelect?: boolean;
   mcqOptions?: Array<{ id?: string; text: string; isCorrect: boolean }>;
   fillBlankConfig?: {
     promptImageUrl?: string;
@@ -124,6 +126,7 @@ function QuestionBankContent() {
   const [qType, setQType] = useState<'mcq' | 'fill_blank' | 'coding'>('fill_blank');
   const [qCommon, setQCommon] = useState({ title: '', statement: '', marks: 10, negativeMarks: 0 });
   const [qMcqImageUrl, setQMcqImageUrl] = useState('');
+  const [qMcqMultiSelect, setQMcqMultiSelect] = useState(false);
   const [qMcqOpts, setQMcqOpts] = useState([
     { text: '', isCorrect: true },
     { text: '', isCorrect: false },
@@ -168,6 +171,7 @@ function QuestionBankContent() {
       { text: '', isCorrect: false },
     ]);
     setQMcqImageUrl('');
+    setQMcqMultiSelect(false);
     setQFillCfg({
       promptImageUrl: '',
       acceptedAnswersText: '',
@@ -207,7 +211,11 @@ function QuestionBankContent() {
             isCorrect: Boolean(o.isCorrect),
           }));
         if (mcqOptions.length < 2) throw new Error('Provide at least 2 MCQ options.');
-        if (!mcqOptions.some((o) => o.isCorrect)) throw new Error('Mark at least 1 option as correct.');
+        const correctCount = mcqOptions.filter((o) => o.isCorrect).length;
+        if (correctCount === 0) throw new Error('Mark at least 1 option as correct.');
+        if (!qMcqMultiSelect && correctCount > 1) {
+          throw new Error('Single Choice questions can only have 1 correct answer.');
+        }
         return questionsApi.create({
           contestId: 'global_bank',
           sectionId: '',
@@ -216,6 +224,7 @@ function QuestionBankContent() {
           statement,
           marks: Number(qCommon.marks) || 10,
           negativeMarks: Number(qCommon.negativeMarks) || 0,
+          isMultiSelect: qMcqMultiSelect,
           ...(qMcqImageUrl.trim() ? { promptImageUrl: qMcqImageUrl.trim() } : {}),
           mcqOptions,
         });
@@ -939,6 +948,10 @@ function QuestionBankContent() {
                       )}
                       {q.type === 'mcq' && (
                         <span className="text-[11px] text-slate-400 font-mono inline-flex items-center gap-1">
+                          <span className="text-slate-600 font-semibold">
+                            {q.isMultiSelect ? 'Multiple Choice' : 'Single Choice'}
+                          </span>
+                          {' • '}
                           {q.promptImageUrl && (
                             <span className="inline-flex items-center gap-1 text-[#3760F8] font-semibold">
                               <ImageIcon className="w-3 h-3" /> Image
@@ -1176,7 +1189,12 @@ function QuestionBankContent() {
 
                 {(previewQuestion.mcqOptions?.length || 0) > 0 && (
                   <div className="space-y-1.5">
-                    <h4 className="font-bold text-slate-800">Options</h4>
+                    <div className="flex items-center justify-between">
+                      <h4 className="font-bold text-slate-800">Options</h4>
+                      <Badge color="gray">
+                        {previewQuestion.isMultiSelect ? 'Multiple Choice' : 'Single Choice'}
+                      </Badge>
+                    </div>
                     <div className="space-y-1.5">
                       {previewQuestion.mcqOptions?.map((opt, idx) => (
                         <div
@@ -1609,8 +1627,50 @@ function QuestionBankContent() {
                   if (msg) setAddQError(msg);
                 }}
               />
+
+              <div className="space-y-1.5 pt-1">
+                <span className="block text-xs font-semibold text-slate-700">Question Answer Mode *</span>
+                <div className="grid grid-cols-2 gap-2">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setQMcqMultiSelect(false);
+                      setQMcqOpts((opts) => {
+                        const firstIdx = opts.findIndex((o) => o.isCorrect);
+                        const targetIdx = firstIdx >= 0 ? firstIdx : 0;
+                        return opts.map((o, i) => ({ ...o, isCorrect: i === targetIdx }));
+                      });
+                    }}
+                    className={`px-3 py-2 rounded-xl border text-left transition-all cursor-pointer ${
+                      !qMcqMultiSelect
+                        ? 'border-[#3760F8] bg-[#EEF2FF] text-[#254EDB]'
+                        : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50'
+                    }`}
+                  >
+                    <div className="text-xs font-bold">Single Choice</div>
+                    <div className="text-[10px] opacity-80">Candidate selects 1 correct answer</div>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setQMcqMultiSelect(true)}
+                    className={`px-3 py-2 rounded-xl border text-left transition-all cursor-pointer ${
+                      qMcqMultiSelect
+                        ? 'border-[#3760F8] bg-[#EEF2FF] text-[#254EDB]'
+                        : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50'
+                    }`}
+                  >
+                    <div className="text-xs font-bold">Multiple Choice</div>
+                    <div className="text-[10px] opacity-80">Candidate can select multiple answers</div>
+                  </button>
+                </div>
+              </div>
+
               <div className="flex items-center justify-between pt-1">
-                <span className="text-xs font-bold text-slate-800">MCQ Options (check correct answer)</span>
+                <span className="text-xs font-bold text-slate-800">
+                  {qMcqMultiSelect
+                    ? 'MCQ Options (check all correct answers)'
+                    : 'MCQ Options (select the single correct answer)'}
+                </span>
                 <Button
                   size="sm"
                   variant="outline"
@@ -1623,25 +1683,52 @@ function QuestionBankContent() {
               {qMcqOpts.map((opt, idx) => (
                 <div key={idx} className="flex items-center gap-2">
                   <input
-                    type="checkbox"
+                    type={qMcqMultiSelect ? 'checkbox' : 'radio'}
+                    name="qBankMcqCorrect"
                     checked={opt.isCorrect}
                     onChange={(e) =>
                       setQMcqOpts((p) =>
-                        p.map((o, i) => (i === idx ? { ...o, isCorrect: e.target.checked } : o))
+                        p.map((o, i) =>
+                          qMcqMultiSelect
+                            ? i === idx
+                              ? { ...o, isCorrect: e.target.checked }
+                              : o
+                            : { ...o, isCorrect: i === idx }
+                        )
                       )
                     }
-                    className="w-4 h-4 accent-[#3760F8] cursor-pointer"
-                    title="Mark as correct"
+                    className="w-4 h-4 accent-[#3760F8] cursor-pointer shrink-0"
+                    title={qMcqMultiSelect ? 'Mark as correct' : 'Select single correct option'}
                   />
-                  <Input
-                    placeholder={`Option ${idx + 1}`}
-                    value={opt.text}
-                    onChange={(e) =>
-                      setQMcqOpts((p) =>
-                        p.map((o, i) => (i === idx ? { ...o, text: e.target.value } : o))
-                      )
-                    }
-                  />
+                  <div className="flex-1">
+                    <Input
+                      placeholder={`Option ${String.fromCharCode(65 + idx)}`}
+                      value={opt.text}
+                      onChange={(e) =>
+                        setQMcqOpts((p) =>
+                          p.map((o, i) => (i === idx ? { ...o, text: e.target.value } : o))
+                        )
+                      }
+                    />
+                  </div>
+                  {qMcqOpts.length > 2 && (
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setQMcqOpts((p) => {
+                          const filtered = p.filter((_, i) => i !== idx);
+                          if (!qMcqMultiSelect && !filtered.some((o) => o.isCorrect) && filtered[0]) {
+                            filtered[0] = { ...filtered[0], isCorrect: true };
+                          }
+                          return filtered;
+                        })
+                      }
+                      className="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-white cursor-pointer"
+                      title="Remove option"
+                    >
+                      <X className="w-3.5 h-3.5" />
+                    </button>
+                  )}
                 </div>
               ))}
             </div>

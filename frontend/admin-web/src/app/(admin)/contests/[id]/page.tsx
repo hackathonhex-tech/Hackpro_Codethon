@@ -1221,19 +1221,51 @@ export default function ContestDetailPage() {
             />
           </div>
 
-          <label className="flex items-center gap-2 text-xs font-semibold text-slate-700 cursor-pointer">
-            <input
-              type="checkbox"
-              className="w-4 h-4 accent-[#3760F8] rounded"
-              checked={mcqForm.isMultiSelect}
-              onChange={(e) => setMcqForm((f) => ({ ...f, isMultiSelect: e.target.checked }))}
-            />
-            <span>Multiple Choice (Multiple Correct Options Allowed)</span>
-          </label>
+          <div className="space-y-1.5">
+            <span className="block text-xs font-semibold text-slate-700">Question Answer Mode *</span>
+            <div className="grid grid-cols-2 gap-2">
+              <button
+                type="button"
+                onClick={() =>
+                  setMcqForm((f) => {
+                    const firstIdx = f.options.findIndex((o) => o.isCorrect);
+                    const targetIdx = firstIdx >= 0 ? firstIdx : 0;
+                    return {
+                      ...f,
+                      isMultiSelect: false,
+                      options: f.options.map((o, i) => ({ ...o, isCorrect: i === targetIdx })),
+                    };
+                  })
+                }
+                className={`px-3 py-2 rounded-xl border text-left transition-all cursor-pointer ${
+                  !mcqForm.isMultiSelect
+                    ? 'border-[#3760F8] bg-[#EEF2FF] text-[#254EDB]'
+                    : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50'
+                }`}
+              >
+                <div className="text-xs font-bold">Single Choice</div>
+                <div className="text-[10px] opacity-80">1 correct answer only</div>
+              </button>
+              <button
+                type="button"
+                onClick={() => setMcqForm((f) => ({ ...f, isMultiSelect: true }))}
+                className={`px-3 py-2 rounded-xl border text-left transition-all cursor-pointer ${
+                  mcqForm.isMultiSelect
+                    ? 'border-[#3760F8] bg-[#EEF2FF] text-[#254EDB]'
+                    : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50'
+                }`}
+              >
+                <div className="text-xs font-bold">Multiple Choice</div>
+                <div className="text-[10px] opacity-80">Multiple correct answers allowed</div>
+              </button>
+            </div>
+          </div>
 
           <div className="space-y-2.5 pt-1">
             <label className="text-xs font-bold text-slate-800 block">
-              Options &amp; Correct Answer Checkbox (Check the correct answer)
+              {mcqForm.isMultiSelect
+                ? 'Options (Check all correct answers)'
+                : 'Options (Select the single correct answer)'}
             </label>
             {mcqForm.options.map((opt, oi) => (
               <div key={oi} className="flex items-center gap-2.5">
@@ -1552,20 +1584,52 @@ export default function ContestDetailPage() {
               />
             </div>
 
-            <label className="flex items-center gap-2 text-xs font-semibold text-slate-700 cursor-pointer">
-              <input
-                type="checkbox"
-                className="w-4 h-4 accent-[#3760F8] rounded"
-                checked={editMcqForm.isMultiSelect}
-                onChange={(e) => setEditMcqForm((f) => ({ ...f, isMultiSelect: e.target.checked }))}
-              />
-              <span>Multiple Choice (Multiple Correct Options Allowed)</span>
-            </label>
+            <div className="space-y-1.5">
+              <span className="block text-xs font-semibold text-slate-700">Question Answer Mode *</span>
+              <div className="grid grid-cols-2 gap-2">
+                <button
+                  type="button"
+                  onClick={() =>
+                    setEditMcqForm((f) => {
+                      const firstIdx = f.options.findIndex((o) => o.isCorrect);
+                      const targetIdx = firstIdx >= 0 ? firstIdx : 0;
+                      return {
+                        ...f,
+                        isMultiSelect: false,
+                        options: f.options.map((o, i) => ({ ...o, isCorrect: i === targetIdx })),
+                      };
+                    })
+                  }
+                  className={`px-3 py-2 rounded-xl border text-left transition-all cursor-pointer ${
+                    !editMcqForm.isMultiSelect
+                      ? 'border-[#3760F8] bg-[#EEF2FF] text-[#254EDB]'
+                      : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50'
+                  }`}
+                >
+                  <div className="text-xs font-bold">Single Choice</div>
+                  <div className="text-[10px] opacity-80">1 correct answer only</div>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setEditMcqForm((f) => ({ ...f, isMultiSelect: true }))}
+                  className={`px-3 py-2 rounded-xl border text-left transition-all cursor-pointer ${
+                    editMcqForm.isMultiSelect
+                      ? 'border-[#3760F8] bg-[#EEF2FF] text-[#254EDB]'
+                      : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50'
+                  }`}
+                >
+                  <div className="text-xs font-bold">Multiple Choice</div>
+                  <div className="text-[10px] opacity-80">Multiple correct answers allowed</div>
+                </button>
+              </div>
+            </div>
 
             <div className="space-y-2.5 pt-1">
               <div className="flex items-center justify-between">
                 <label className="text-xs font-bold text-slate-800 block">
-                  Options &amp; Correct Answer Checkbox
+                  {editMcqForm.isMultiSelect
+                    ? 'Options (Check all correct answers)'
+                    : 'Options (Select the single correct answer)'}
                 </label>
                 <button
                   type="button"

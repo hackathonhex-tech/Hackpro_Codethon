@@ -93,7 +93,8 @@ export function sanitizeQuestionForStudent(q) {
       marks: q.marks,
       negativeMarks: q.negativeMarks,
       order: q.order,
-      isMultiSelect: q.isMultiSelect,
+      promptImageUrl: q.promptImageUrl || '',
+      isMultiSelect: Boolean(q.isMultiSelect),
       mcqOptions: rawOpts.map((o, idx) => ({ id: o.id || String(idx), text: o.text || o.title || '' })),
     };
   }
@@ -109,7 +110,7 @@ export function sanitizeQuestionForStudent(q) {
       negativeMarks: q.negativeMarks,
       order: q.order,
       fillBlankConfig: {
-        promptImageUrl: fcfg.promptImageUrl || '',
+        promptImageUrl: fcfg.promptImageUrl || q.promptImageUrl || '',
         placeholder: fcfg.placeholder || 'Type the exact expected output or answer...',
       },
     };

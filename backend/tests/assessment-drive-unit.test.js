@@ -9,6 +9,7 @@ import { assignmentsService } from '../src/modules/assignments/assignments.servi
 import { participantRepository } from '../src/modules/participants/participants.repository.js';
 import { userRepository } from '../src/modules/users/users.repository.js';
 import { summarizeProctoringEvents } from '../src/modules/proctoring/proctorAnalytics.js';
+import { sanitizeQuestionForStudent } from '../src/modules/attempts/attemptHelpers.js';
 import { comparePassword } from '../src/utils/password.js';
 import { env } from '../src/config/env.js';
 
@@ -337,6 +338,30 @@ describe('Unit Tests: Question Banks, Email Templates, Scheduler, Auth Provision
 
       const studentView = questionsService.sanitizeForStudent(assignRes.assignedQuestions[0]);
       expect(studentView.promptImageUrl).toBe('/api/v1/media/mcq-diagram-1');
+      expect(Boolean(studentView.isMultiSelect)).toBe(false);
+
+      const attemptSanitizedSingle = sanitizeQuestionForStudent(assignRes.assignedQuestions[0]);
+      expect(attemptSanitizedSingle.promptImageUrl).toBe('/api/v1/media/mcq-diagram-1');
+      expect(attemptSanitizedSingle.isMultiSelect).toBe(false);
+
+      const multiMcq = await questionsService.createQuestion({
+        contestId: 'global_bank',
+        sectionId: '',
+        type: 'mcq',
+        title: 'Multi-Select MCQ',
+        statement: 'Select all true statements.',
+        marks: 10,
+        isMultiSelect: true,
+        promptImageUrl: '/api/v1/media/mcq-multi-1',
+        mcqOptions: [
+          { text: 'True 1', isCorrect: true },
+          { text: 'False 1', isCorrect: false },
+          { text: 'True 2', isCorrect: true },
+        ],
+      });
+      const attemptSanitizedMulti = sanitizeQuestionForStudent(multiMcq);
+      expect(attemptSanitizedMulti.isMultiSelect).toBe(true);
+      expect(attemptSanitizedMulti.promptImageUrl).toBe('/api/v1/media/mcq-multi-1');
     });
   });
 });
