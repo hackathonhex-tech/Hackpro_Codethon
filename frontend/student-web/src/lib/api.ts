@@ -70,6 +70,9 @@ export const contestApi = {
       baselineFaceRightDataUrl?: string;
       baselineFaceUrl?: string;
       mediaVerified?: boolean;
+      sebDetected?: boolean;
+      sebConfigKeyHash?: string;
+      sebPageUrl?: string;
     }
   ) => {
     const res = await apiClient.post(`/student/contests/${contestId}/start`, payload || {});

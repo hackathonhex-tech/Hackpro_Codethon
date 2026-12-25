@@ -1,0 +1,297 @@
+import crypto from 'crypto';
+import { env } from '../../config/env.js';
+import { ApiError } from '../../utils/ApiError.js';
+
+const PRODUCTION_PORTAL_BASE = 'https://contest.hackpro.in';
+
+export function resolveSebPortalBase(configuredUrl = env.STUDENT_PORTAL_URL) {
+  const raw = String(configuredUrl || '').trim().replace(/\/+$/, '');
+  if (!raw || /^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/i.test(raw)) {
+    return PRODUCTION_PORTAL_BASE;
+  }
+  return raw;
+}
+
+export function resolveSebApiBase(reqLike = null) {
+  if (reqLike && typeof reqLike.get === 'function') {
+    const host = reqLike.get('x-forwarded-host') || reqLike.get('host');
+    const proto = (reqLike.get('x-forwarded-proto') || reqLike.protocol || 'https').split(',')[0].trim();
+    if (host && !/^(localhost|127\.0\.0\.1)(:\d+)?$/i.test(host)) {
+      return `${proto}://${host}`;
+    }
+  }
+  return `http://localhost:${env.PORT || 5000}`;
+}
+
+function normalizeUrlOriginPattern(rawUrl) {
+  if (!rawUrl) return null;
+  try {
+    const u = new URL(String(rawUrl).trim());
+    return `${u.protocol}//${u.host}/*`;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Recursively sort dictionary keys alphabetically as required by the official SEB-JSON Config Key spec.
+ */
+function sortSebValue(val) {
+  if (Array.isArray(val)) {
+    return val.map((item) => sortSebValue(item));
+  }
+  if (val && typeof val === 'object') {
+    const sorted = {};
+    for (const key of Object.keys(val).sort()) {
+      if (key === 'originatorVersion' || val[key] === undefined) continue;
+      sorted[key] = sortSebValue(val[key]);
+    }
+    return sorted;
+  }
+  return val;
+}
+
+/**
+ * Compute official SEB-JSON SHA-256 Config Key from a configuration dictionary.
+ */
+export function computeSebConfigKey(dict) {
+  const sorted = sortSebValue(dict);
+  const compactJson = JSON.stringify(sorted);
+  return crypto.createHash('sha256').update(compactJson, 'utf8').digest('hex').toLowerCase();
+}
+
+/**
+ * Compute expected X-SafeExamBrowser-ConfigKeyHash = SHA256(url + configKey).
+ */
+export function computeSebRequestHash(pageUrl, configKey) {
+  return crypto
+    .createHash('sha256')
+    .update(`${String(pageUrl || '')}${String(configKey || '')}`, 'utf8')
+    .digest('hex')
+    .toLowerCase();
+}
+
+export function buildSebPlistDict({ contest, portalBaseUrl, apiBaseUrl, r2Endpoint = env.R2_ENDPOINT }) {
+  const contestId = String(contest?.id || contest?._id || '');
+  const sebCfg = contest?.sebConfig || {};
+  const resolvedPortal = resolveSebPortalBase(portalBaseUrl);
+  const startUrl = contestId ? `${resolvedPortal}/contest/${contestId}` : `${resolvedPortal}/login`;
+  const quitUrl = `${resolvedPortal}/seb-exit`;
+
+  const urlFilterRules = [];
+  const addRule = (expression) => {
+    if (!expression) return;
+    urlFilterRules.push({
+      action: 1,
+      active: true,
+      expression,
+      regex: false,
+    });
+  };
+
+  addRule(normalizeUrlOriginPattern(resolvedPortal) || `${resolvedPortal}/*`);
+  addRule(normalizeUrlOriginPattern(apiBaseUrl));
+  addRule(normalizeUrlOriginPattern(r2Endpoint));
+  // Required for AI face/object detection WASM & model loading
+  addRule('https://cdn.jsdelivr.net/*');
+  addRule('https://storage.googleapis.com/*');
+
+  if (Array.isArray(sebCfg.allowedUrls)) {
+    for (const extra of sebCfg.allowedUrls) {
+      const trimmed = String(extra || '').trim();
+      if (trimmed) addRule(trimmed);
+    }
+  }
+
+  const dict = {
+    allowBrowsingBackForward: false,
+    allowDeveloperConsole: false,
+    allowDisplayMirroring: false,
+    allowQuit: true,
+    allowScreenCapture: false,
+    allowScreenSharing: false,
+    allowSwitchToApplications: false,
+    allowVirtualMachine: false,
+    browserMediaCaptureCamera: true,
+    browserMediaCaptureMicrophone: true,
+    createNewDesktop: true,
+    enableAppSwitcherCheck: true,
+    enablePrivateClipboard: true,
+    enableURLContentFilter: false,
+    enableURLFilter: true,
+    examSessionClearCookiesOnEnd: true,
+    examSessionClearCookiesOnStart: true,
+    killExplorerShell: false,
+    quitURL: quitUrl,
+    quitURLConfirm: false,
+    sendBrowserExamKey: true,
+    showReloadButton: true,
+    showTaskBar: true,
+    startURL: startUrl,
+    URLFilterRules: urlFilterRules,
+  };
+
+  if (sebCfg.quitPassword && String(sebCfg.quitPassword).trim()) {
+    dict.hashedQuitPassword = crypto
+      .createHash('sha256')
+      .update(String(sebCfg.quitPassword).trim(), 'utf8')
+      .digest('hex')
+      .toLowerCase();
+  }
+
+  return dict;
+}
+
+function escapeXml(str) {
+  return String(str)
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&apos;');
+}
+
+function serializePlistValue(val, indent = '  ') {
+  if (typeof val === 'boolean') {
+    return `${indent}${val ? '<true/>' : '<false/>'}`;
+  }
+  if (typeof val === 'number') {
+    return Number.isInteger(val)
+      ? `${indent}<integer>${val}</integer>`
+      : `${indent}<real>${val}</real>`;
+  }
+  if (typeof val === 'string') {
+    return `${indent}<string>${escapeXml(val)}</string>`;
+  }
+  if (Array.isArray(val)) {
+    if (val.length === 0) return `${indent}<array/>`;
+    const items = val.map((item) => serializePlistValue(item, `${indent}  `)).join('\n');
+    return `${indent}<array>\n${items}\n${indent}</array>`;
+  }
+  if (val && typeof val === 'object') {
+    const entries = Object.keys(val)
+      .sort()
+      .filter((k) => val[k] !== undefined)
+      .map((k) => `${indent}  <key>${escapeXml(k)}</key>\n${serializePlistValue(val[k], `${indent}  `)}`)
+      .join('\n');
+    return entries ? `${indent}<dict>\n${entries}\n${indent}</dict>` : `${indent}<dict/>`;
+  }
+  return `${indent}<string/>`;
+}
+
+export function serializeSebPlistXml(dict) {
+  return [
+    '<?xml version="1.0" encoding="UTF-8"?>',
+    '<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">',
+    '<plist version="1.0">',
+    serializePlistValue(dict, ''),
+    '</plist>',
+    '',
+  ].join('\n');
+}
+
+export function sanitizeSebConfigForStudent(contest) {
+  const seb = contest?.sebConfig || {};
+  return {
+    enabled: Boolean(seb.enabled),
+    strictKeyValidation: seb.strictKeyValidation !== false,
+    allowQuitAfterSubmit: seb.allowQuitAfterSubmit !== false,
+  };
+}
+
+function buildCandidatePageUrls(contestId, incomingPageUrl, portalBaseUrl) {
+  const candidates = new Set();
+  const addVariants = (u) => {
+    const clean = String(u || '').trim();
+    if (!clean) return;
+    candidates.add(clean);
+    candidates.add(clean.replace(/\/+$/, ''));
+    if (!clean.endsWith('/')) candidates.add(`${clean}/`);
+    try {
+      const parsed = new URL(clean);
+      candidates.add(`${parsed.origin}${parsed.pathname}`);
+      candidates.add(`${parsed.origin}${parsed.pathname.replace(/\/+$/, '')}`);
+    } catch {}
+  };
+
+  addVariants(incomingPageUrl);
+  const base = resolveSebPortalBase(portalBaseUrl);
+  addVariants(`${base}/contest/${contestId}`);
+  addVariants(`${base}/contest/${contestId}/attempt`);
+  addVariants(`${base}/login`);
+  return Array.from(candidates);
+}
+
+/**
+ * Validate whether an incoming attempt request satisfies Safe Exam Browser requirements.
+ */
+export function verifySebRequest({
+  contest,
+  headers = {},
+  body = {},
+  portalBaseUrl = env.STUDENT_PORTAL_URL,
+  apiBaseUrl = `http://localhost:${env.PORT || 5000}`,
+}) {
+  const sebCfg = contest?.sebConfig || {};
+  if (!sebCfg.enabled) {
+    return { required: false, verified: true, mode: 'disabled' };
+  }
+
+  const contestId = String(contest?.id || contest?._id || '');
+  const userAgent = String(headers['user-agent'] || body.userAgent || '');
+  const isSebUa = /\bSEB\b|SafeExamBrowser/i.test(userAgent);
+  const hasJsBridgeProof = Boolean(body.sebDetected);
+
+  const dict = buildSebPlistDict({ contest, portalBaseUrl, apiBaseUrl });
+  const expectedConfigKey =
+    (sebCfg.customConfigKey && String(sebCfg.customConfigKey).trim().toLowerCase()) ||
+    computeSebConfigKey(dict);
+
+  const incomingRawConfigKey = String(body.sebConfigKey || '').trim().toLowerCase();
+  const incomingRequestHash = String(
+    headers['x-safeexambrowser-configkeyhash'] || body.sebConfigKeyHash || ''
+  )
+    .trim()
+    .toLowerCase();
+  const incomingPageUrl = String(
+    body.sebPageUrl || headers['x-safeexambrowser-pageurl'] || headers.referer || ''
+  ).trim();
+
+  if (incomingRawConfigKey && incomingRawConfigKey === expectedConfigKey) {
+    return { required: true, verified: true, mode: 'config_key_direct' };
+  }
+
+  if (incomingRequestHash) {
+    if (incomingRequestHash === expectedConfigKey) {
+      return { required: true, verified: true, mode: 'config_key_hash_direct' };
+    }
+    const candidateUrls = buildCandidatePageUrls(contestId, incomingPageUrl, portalBaseUrl);
+    for (const candidateUrl of candidateUrls) {
+      if (computeSebRequestHash(candidateUrl, expectedConfigKey) === incomingRequestHash) {
+        return { required: true, verified: true, mode: 'request_hash_match' };
+      }
+    }
+  }
+
+  // Fallback when strict cryptographic validation is turned off or JS bridge/UA confirmed inside SEB
+  if (sebCfg.strictKeyValidation === false && (isSebUa || hasJsBridgeProof)) {
+    return { required: true, verified: true, mode: 'ua_only' };
+  }
+
+  // Allow SEB browsers running older versions without JS security bridge when UA confirms SEB and no tampered key was sent
+  if (isSebUa && !incomingRequestHash && !incomingRawConfigKey && sebCfg.strictKeyValidation === false) {
+    return { required: true, verified: true, mode: 'seb_ua' };
+  }
+
+  if (isSebUa && (incomingRequestHash || incomingRawConfigKey)) {
+    throw ApiError.forbidden(
+      'Safe Exam Browser configuration mismatch. Please relaunch the exam using the official .seb file from HACKPRO.',
+      'SEB_CONFIG_MISMATCH'
+    );
+  }
+
+  throw ApiError.forbidden(
+    'This assessment requires Safe Exam Browser (SEB). Download and open the exam using Safe Exam Browser.',
+    'SEB_REQUIRED'
+  );
+}

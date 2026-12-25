@@ -1,4 +1,5 @@
 import axios from 'axios';
+import { getCachedSebHeaders } from './seb';
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:5000/api/v1';
 
@@ -33,6 +34,10 @@ apiClient.interceptors.request.use((config) => {
       if (sid) {
         config.headers['x-exam-session-id'] = sid;
       }
+      const sebHeaders = getCachedSebHeaders();
+      Object.entries(sebHeaders).forEach(([k, v]) => {
+        if (v) config.headers[k] = v;
+      });
     }
   }
   return config;

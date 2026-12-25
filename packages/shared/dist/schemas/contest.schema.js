@@ -24,6 +24,14 @@ export const leaderboardConfigSchema = z.object({
     topN: z.number().int().min(1).max(500).default(50),
     freezeMinutesBeforeEnd: z.number().int().min(0).default(0),
 });
+export const sebConfigSchema = z.object({
+    enabled: z.boolean().default(false),
+    strictKeyValidation: z.boolean().default(true),
+    allowQuitAfterSubmit: z.boolean().default(true),
+    quitPassword: z.string().max(64).optional().default(''),
+    allowedUrls: z.array(z.string()).optional().default([]),
+    customConfigKey: z.string().max(128).optional().default(''),
+});
 const baseContestSchema = z.object({
     mode: z.enum(['contest', 'assessment_drive']).optional().default('contest'),
     title: z.string().min(3, 'Title must be at least 3 characters'),
@@ -65,6 +73,7 @@ const baseContestSchema = z.object({
     maxCodeSubmissions: z.number().int().min(1).default(3),
     proctorConfig: proctorConfigSchema.default({}),
     leaderboardConfig: leaderboardConfigSchema.default({}),
+    sebConfig: sebConfigSchema.default({}),
 });
 export const createContestSchema = baseContestSchema.superRefine((val, ctx) => {
     if (val.activationMode !== 'manual') {

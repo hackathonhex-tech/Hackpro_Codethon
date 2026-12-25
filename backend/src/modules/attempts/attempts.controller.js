@@ -1,5 +1,6 @@
 import { attemptsService } from './attempts.service.js';
 import { successResponse } from '../../utils/response.js';
+import { resolveSebApiBase, resolveSebPortalBase } from '../seb/seb.service.js';
 
 export class AttemptsController {
   async joinByBatchCode(req, res) {
@@ -25,6 +26,9 @@ export class AttemptsController {
     const attempt = await attemptsService.startAttempt(contestId, req.user, {
       ...(req.body || {}),
       clientSessionId: String(clientSessionId || ''),
+      headers: req.headers,
+      portalBaseUrl: resolveSebPortalBase(req.headers.origin || undefined),
+      apiBaseUrl: resolveSebApiBase(req),
     });
     return successResponse(res, attempt);
   }
@@ -36,6 +40,9 @@ export class AttemptsController {
       clientSessionId,
       ip: req.ip,
       userAgent: req.headers['user-agent'] || '',
+      headers: req.headers,
+      portalBaseUrl: resolveSebPortalBase(req.headers.origin || undefined),
+      apiBaseUrl: resolveSebApiBase(req),
     });
     return successResponse(res, state);
   }

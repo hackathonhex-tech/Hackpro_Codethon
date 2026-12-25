@@ -13,6 +13,7 @@ import {
   Save,
   Plus,
   Layers,
+  Lock,
 } from 'lucide-react';
 import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
@@ -39,6 +40,10 @@ export interface AssessmentDriveFormState {
   recordVideoClips: boolean;
   maxViolations: number;
   autoSubmitOnLimit: boolean;
+  sebEnabled: boolean;
+  sebStrictKeyValidation: boolean;
+  sebAllowQuitAfterSubmit: boolean;
+  sebQuitPassword: string;
 }
 
 export function getDefaultDriveForm(): AssessmentDriveFormState {
@@ -70,6 +75,10 @@ export function getDefaultDriveForm(): AssessmentDriveFormState {
     recordVideoClips: true,
     maxViolations: 5,
     autoSubmitOnLimit: true,
+    sebEnabled: false,
+    sebStrictKeyValidation: true,
+    sebAllowQuitAfterSubmit: true,
+    sebQuitPassword: '',
   };
 }
 
@@ -489,13 +498,75 @@ export function AssessmentDriveFormModal({
                     </div>
                   </>
                 )}
+
+                {/* Safe Exam Browser (SEB) OS Lockdown */}
+                <div className="rounded-2xl border border-indigo-200/80 bg-indigo-50/40 p-4 space-y-3">
+                  <div className="flex items-center justify-between gap-2">
+                    <label className="flex items-center gap-2 cursor-pointer text-xs font-bold text-slate-900">
+                      <input
+                        type="checkbox"
+                        className="w-4 h-4 rounded accent-[#3760F8]"
+                        checked={form.sebEnabled}
+                        onChange={(e) => setForm((f) => ({ ...f, sebEnabled: e.target.checked }))}
+                      />
+                      <Lock className="w-3.5 h-3.5 text-[#3760F8]" />
+                      <span>Require Safe Exam Browser (SEB)</span>
+                    </label>
+                    <span
+                      className={`px-2.5 py-0.5 rounded-full text-[10px] font-extrabold border ${
+                        form.sebEnabled
+                          ? 'bg-[#EEF2FF] text-[#3760F8] border-indigo-300'
+                          : 'bg-white text-slate-500 border-slate-200'
+                      }`}
+                    >
+                      {form.sebEnabled ? 'SEB Locked' : 'Browser Mode'}
+                    </span>
+                  </div>
+                  <p className="text-[11px] text-slate-600 leading-relaxed">
+                    Locks the candidate&apos;s Windows/macOS desktop at OS level — blocks Alt+Tab, screenshots (Win+PrintScreen), browser extensions, and external apps. Free &amp; unlimited for 2,000+ users.
+                  </p>
+
+                  {form.sebEnabled && (
+                    <div className="space-y-2.5 pt-1 border-t border-indigo-200/60">
+                      <label className="flex items-center gap-2 cursor-pointer text-xs font-semibold text-slate-700 pt-1">
+                        <input
+                          type="checkbox"
+                          className="w-4 h-4 rounded accent-[#3760F8]"
+                          checked={form.sebStrictKeyValidation}
+                          onChange={(e) => setForm((f) => ({ ...f, sebStrictKeyValidation: e.target.checked }))}
+                        />
+                        <span>Strict Cryptographic Config Key Verification</span>
+                      </label>
+                      <label className="flex items-center gap-2 cursor-pointer text-xs font-semibold text-slate-700">
+                        <input
+                          type="checkbox"
+                          className="w-4 h-4 rounded accent-[#3760F8]"
+                          checked={form.sebAllowQuitAfterSubmit}
+                          onChange={(e) => setForm((f) => ({ ...f, sebAllowQuitAfterSubmit: e.target.checked }))}
+                        />
+                        <span>Auto-exit SEB safely after exam submission</span>
+                      </label>
+                      <Input
+                        label="Emergency Invigilator Quit Password (Optional)"
+                        type="password"
+                        placeholder="Leave blank for submit-only quit"
+                        value={form.sebQuitPassword}
+                        onChange={(e) => setForm((f) => ({ ...f, sebQuitPassword: e.target.value }))}
+                      />
+                    </div>
+                  )}
+                </div>
               </div>
 
               <div className="rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 flex items-center gap-2 text-xs font-semibold text-slate-700">
-                <span className={`w-2 h-2 rounded-full ${form.proctorEnabled ? 'bg-emerald-500' : 'bg-slate-400'}`} />
+                <span className={`w-2 h-2 rounded-full ${form.proctorEnabled || form.sebEnabled ? 'bg-emerald-500' : 'bg-slate-400'}`} />
                 <ShieldCheck className="w-4 h-4 text-[#3760F8]" />
                 <span>
-                  {form.proctorEnabled ? 'Strict Lock Active • Ready to Launch' : 'Standard Unproctored Mode'}
+                  {form.sebEnabled
+                    ? 'SEB Kiosk + Proctoring Active'
+                    : form.proctorEnabled
+                      ? 'Strict Lock Active • Ready to Launch'
+                      : 'Standard Unproctored Mode'}
                 </span>
               </div>
             </div>

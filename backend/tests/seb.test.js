@@ -1,0 +1,292 @@
+import request from 'supertest';
+import { createApp } from '../src/app.js';
+import { setupTestDatabase } from './setup.js';
+import { env } from '../src/config/env.js';
+import { userRepository } from '../src/modules/users/users.repository.js';
+import { participantRepository } from '../src/modules/participants/participants.repository.js';
+import { assignmentRepository } from '../src/modules/assignments/assignments.repository.js';
+import { questionRepository } from '../src/modules/questions/questions.repository.js';
+import { hashPassword } from '../src/utils/password.js';
+import {
+  buildSebPlistDict,
+  computeSebConfigKey,
+  computeSebRequestHash,
+  sanitizeSebConfigForStudent,
+  serializeSebPlistXml,
+  verifySebRequest,
+} from '../src/modules/seb/seb.service.js';
+
+describe('Safe Exam Browser (SEB) Integration & Unit Tests', () => {
+  let app;
+  let adminToken;
+  let studentToken;
+  let studentId;
+
+  beforeAll(async () => {
+    app = createApp();
+    await setupTestDatabase();
+
+    const adminLogin = await request(app)
+      .post('/api/v1/auth/login')
+      .send({
+        identifier: env.SUPER_ADMIN_EMAIL,
+        password: env.SUPER_ADMIN_PASSWORD,
+      });
+    adminToken = adminLogin.body.data.accessToken;
+
+    const studentPass = 'SebPass@123';
+    const passwordHash = await hashPassword(studentPass);
+    const stuUser = await userRepository.create({
+      email: 'seb.student@hackpro.dev',
+      name: 'SEB Candidate',
+      rollNumber: 'SEB001',
+      role: 'student',
+      roleId: 'student',
+      isSuperAdmin: false,
+      password: passwordHash,
+      isActive: true,
+    });
+    studentId = String(stuUser.id || stuUser._id);
+    await participantRepository.create({
+      id: studentId,
+      userId: studentId,
+      email: 'seb.student@hackpro.dev',
+      name: 'SEB Candidate',
+      rollNumber: 'SEB001',
+    });
+
+    const stuLogin = await request(app)
+      .post('/api/v1/auth/login')
+      .send({
+        identifier: 'seb.student@hackpro.dev',
+        password: studentPass,
+      });
+    expect(stuLogin.status).toBe(200);
+    studentToken = stuLogin.body.data.accessToken;
+  });
+
+  describe('seb.service unit checks', () => {
+    it('builds SEB plist XML, hashes quitPassword, and strips originatorVersion from Config Key', () => {
+      const contest = {
+        id: 'drive_123',
+        title: 'SEB Exam',
+        sebConfig: {
+          enabled: true,
+          strictKeyValidation: true,
+          allowQuitAfterSubmit: true,
+          quitPassword: 'ExitNow@99',
+        },
+      };
+
+      const dict = buildSebPlistDict({
+        contest,
+        portalBaseUrl: 'https://contest.hackpro.in',
+        apiBaseUrl: 'https://api.hackpro.in',
+      });
+
+      expect(dict.startURL).toBe('https://contest.hackpro.in/contest/drive_123');
+      expect(dict.quitURL).toBe('https://contest.hackpro.in/seb-exit');
+      expect(dict.allowSwitchToApplications).toBe(false);
+      expect(dict.browserMediaCaptureCamera).toBe(true);
+      expect(dict.browserMediaCaptureMicrophone).toBe(true);
+      expect(dict.hashedQuitPassword).toMatch(/^[a-f0-9]{64}$/);
+      expect(dict.hashedQuitPassword).not.toBe('ExitNow@99');
+
+      const xml = serializeSebPlistXml(dict);
+      expect(xml).toContain('<?xml version="1.0" encoding="UTF-8"?>');
+      expect(xml).toContain('<key>startURL</key>');
+      expect(xml).toContain('<string>https://contest.hackpro.in/contest/drive_123</string>');
+
+      const key1 = computeSebConfigKey(dict);
+      const key2 = computeSebConfigKey({ ...dict, originatorVersion: 'SEB_Win_3.7.0' });
+      expect(key1).toMatch(/^[a-f0-9]{64}$/);
+      expect(key2).toBe(key1);
+    });
+
+    it('sanitizes student sebConfig without leaking quitPassword or customConfigKey', () => {
+      const sanitized = sanitizeSebConfigForStudent({
+        sebConfig: {
+          enabled: true,
+          strictKeyValidation: true,
+          allowQuitAfterSubmit: false,
+          quitPassword: 'SuperSecretQuitPassword',
+          customConfigKey: 'abc123customkey',
+        },
+      });
+      expect(sanitized).toEqual({
+        enabled: true,
+        strictKeyValidation: true,
+        allowQuitAfterSubmit: false,
+      });
+      expect(sanitized.quitPassword).toBeUndefined();
+      expect(sanitized.customConfigKey).toBeUndefined();
+    });
+
+    it('verifies ConfigKeyHash cleanly and rejects missing or mismatched SEB proofs', () => {
+      const contest = {
+        id: 'drive_verify_1',
+        sebConfig: {
+          enabled: true,
+          strictKeyValidation: true,
+          allowQuitAfterSubmit: true,
+        },
+      };
+      const dict = buildSebPlistDict({
+        contest,
+        portalBaseUrl: 'https://contest.hackpro.in',
+        apiBaseUrl: 'https://api.hackpro.in',
+      });
+      const configKey = computeSebConfigKey(dict);
+      const pageUrl = 'https://contest.hackpro.in/contest/drive_verify_1';
+      const reqHash = computeSebRequestHash(pageUrl, configKey);
+
+      const okRes = verifySebRequest({
+        contest,
+        headers: {
+          'user-agent': 'Mozilla/5.0 SEB/3.7.0',
+          'x-safeexambrowser-configkeyhash': reqHash,
+        },
+        body: { sebPageUrl: pageUrl },
+        portalBaseUrl: 'https://contest.hackpro.in',
+        apiBaseUrl: 'https://api.hackpro.in',
+      });
+      expect(okRes.verified).toBe(true);
+      expect(okRes.mode).toBe('request_hash_match');
+
+      expect(() =>
+        verifySebRequest({
+          contest,
+          headers: { 'user-agent': 'Mozilla/5.0 Chrome/120.0' },
+          body: {},
+          portalBaseUrl: 'https://contest.hackpro.in',
+          apiBaseUrl: 'https://api.hackpro.in',
+        })
+      ).toThrow(/Safe Exam Browser/);
+
+      expect(() =>
+        verifySebRequest({
+          contest,
+          headers: {
+            'user-agent': 'Mozilla/5.0 SEB/3.7.0',
+            'x-safeexambrowser-configkeyhash': 'deadbeef'.repeat(8),
+          },
+          body: { sebPageUrl: pageUrl },
+          portalBaseUrl: 'https://contest.hackpro.in',
+          apiBaseUrl: 'https://api.hackpro.in',
+        })
+      ).toThrow(/mismatch/i);
+    });
+  });
+
+  describe('SEB API & Exam Start Enforcement', () => {
+    it('serves downloadable .seb config and blocks Chrome while permitting verified SEB attempts', async () => {
+      const createRes = await request(app)
+        .post('/api/v1/contests')
+        .set('Authorization', `Bearer ${adminToken}`)
+        .send({
+          mode: 'assessment_drive',
+          title: 'SEB Locked Drive',
+          batchCode: 'SEBDRIVE26',
+          activationMode: 'manual',
+          status: 'live',
+          isTurnedOff: false,
+          startTime: new Date().toISOString(),
+          endTime: new Date(Date.now() + 3600000).toISOString(),
+          durationMinutes: 60,
+          proctorConfig: {
+            enabled: true,
+            enableWebcam: false,
+          },
+          sebConfig: {
+            enabled: true,
+            strictKeyValidation: true,
+            allowQuitAfterSubmit: true,
+            quitPassword: 'AdminExit2026',
+          },
+        });
+      expect(createRes.status).toBe(201);
+      const contestId = createRes.body.data.id;
+
+      await questionRepository.create({
+        contestId,
+        type: 'mcq',
+        title: 'SEB Q1',
+        statement: 'Pick A',
+        marks: 10,
+        mcqOptions: [
+          { text: 'A', isCorrect: true },
+          { text: 'B', isCorrect: false },
+        ],
+      });
+
+      await assignmentRepository.create({
+        contestId,
+        participantId: studentId,
+        assignedAt: new Date().toISOString(),
+      });
+
+      // 1. Unauthenticated .seb config download works for sebs:// launchers
+      const sebFileRes = await request(app)
+        .get(`/api/v1/seb/config/${contestId}?portalUrl=https%3A%2F%2Fcontest.hackpro.in`)
+        .set('Host', 'api.hackpro.in');
+      expect(sebFileRes.status).toBe(200);
+      expect(sebFileRes.headers['content-type']).toContain('application/seb');
+      expect(sebFileRes.text).toContain('https://contest.hackpro.in/contest/');
+      const configKey = sebFileRes.headers['x-hackpro-seb-configkey'];
+      expect(configKey).toMatch(/^[a-f0-9]{64}$/);
+
+      // 2. Student overview hides quitPassword
+      const overviewRes = await request(app)
+        .get(`/api/v1/student/contests/${contestId}`)
+        .set('Authorization', `Bearer ${studentToken}`);
+      expect(overviewRes.status).toBe(200);
+      expect(overviewRes.body.data.sebConfig.enabled).toBe(true);
+      expect(overviewRes.body.data.sebConfig.quitPassword).toBeUndefined();
+
+      // 3. Regular Chrome attempt start is blocked with 403
+      const chromeStartRes = await request(app)
+        .post(`/api/v1/student/contests/${contestId}/start`)
+        .set('Authorization', `Bearer ${studentToken}`)
+        .set('User-Agent', 'Mozilla/5.0 Chrome/120.0.0.0')
+        .send({ rulesAccepted: true, privacyAccepted: true });
+      expect(chromeStartRes.status).toBe(403);
+
+      // 4. Verified SEB attempt start succeeds
+      const pageUrl = `https://contest.hackpro.in/contest/${contestId}`;
+      const requestHash = computeSebRequestHash(pageUrl, configKey);
+      const sebStartRes = await request(app)
+        .post(`/api/v1/student/contests/${contestId}/start`)
+        .set('Authorization', `Bearer ${studentToken}`)
+        .set('Origin', 'https://contest.hackpro.in')
+        .set('Host', 'api.hackpro.in')
+        .set('User-Agent', 'Mozilla/5.0 SEB/3.7.0')
+        .send({
+          rulesAccepted: true,
+          privacyAccepted: true,
+          sebDetected: true,
+          sebConfigKeyHash: requestHash,
+          sebPageUrl: pageUrl,
+        });
+      expect(sebStartRes.status).toBe(200);
+
+      // 5. Resuming live attempt in Chrome without SEB header fails; with SEB header succeeds
+      const chromeStateRes = await request(app)
+        .get(`/api/v1/student/contests/${contestId}/state`)
+        .set('Authorization', `Bearer ${studentToken}`)
+        .set('Origin', 'https://contest.hackpro.in')
+        .set('Host', 'api.hackpro.in')
+        .set('User-Agent', 'Mozilla/5.0 Chrome/120.0.0.0');
+      expect(chromeStateRes.status).toBe(403);
+
+      const sebStateRes = await request(app)
+        .get(`/api/v1/student/contests/${contestId}/state`)
+        .set('Authorization', `Bearer ${studentToken}`)
+        .set('Origin', 'https://contest.hackpro.in')
+        .set('Host', 'api.hackpro.in')
+        .set('User-Agent', 'Mozilla/5.0 SEB/3.7.0')
+        .set('X-SafeExamBrowser-ConfigKeyHash', requestHash)
+        .set('X-SafeExamBrowser-PageUrl', pageUrl);
+      expect(sebStateRes.status).toBe(200);
+    });
+  });
+});

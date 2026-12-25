@@ -23,6 +23,7 @@ import settingsRoutes from '../modules/settings/settings.routes.js';
 import tempUploadsRoutes from '../modules/temp-uploads/tempUploads.routes.js';
 import questionBanksRoutes from '../modules/question-banks/questionBanks.routes.js';
 import emailTemplatesRoutes from '../modules/email-templates/emailTemplates.routes.js';
+import sebRoutes from '../modules/seb/seb.routes.js';
 
 const router = Router();
 
@@ -51,5 +52,6 @@ router.use('/temp-uploads', tempUploadsRoutes);
 router.use('/question-banks', questionBanksRoutes);
 router.use('/email-templates', emailTemplatesRoutes);
 router.use('/invitations/templates', emailTemplatesRoutes);
+router.use('/seb', sebRoutes);
 
 export default router;

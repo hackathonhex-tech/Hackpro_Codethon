@@ -52,6 +52,7 @@ interface AssessmentDrive {
   expectedCodingCount?: number;
   questionsPerParticipant?: number;
   proctorConfig?: any;
+  sebConfig?: any;
   activationMode?: 'scheduled' | 'manual';
   isTurnedOff?: boolean;
 }
@@ -137,6 +138,12 @@ export default function AssessmentDrivesPage() {
         autoSubmitOnLimit: form.autoSubmitOnLimit,
       },
       leaderboardConfig: { enabled: false, displayMode: 'with_names', topN: 50, freezeMinutesBeforeEnd: 0 },
+      sebConfig: {
+        enabled: form.sebEnabled,
+        strictKeyValidation: form.sebStrictKeyValidation,
+        allowQuitAfterSubmit: form.sebAllowQuitAfterSubmit,
+        quitPassword: form.sebQuitPassword.trim(),
+      },
     };
   };
 
@@ -278,6 +285,10 @@ export default function AssessmentDrivesPage() {
       recordVideoClips: d.proctorConfig?.recordVideoClips ?? true,
       maxViolations: d.proctorConfig?.maxViolations ?? 5,
       autoSubmitOnLimit: d.proctorConfig?.autoSubmitOnLimit !== false,
+      sebEnabled: Boolean(d.sebConfig?.enabled),
+      sebStrictKeyValidation: d.sebConfig?.strictKeyValidation !== false,
+      sebAllowQuitAfterSubmit: d.sebConfig?.allowQuitAfterSubmit !== false,
+      sebQuitPassword: d.sebConfig?.quitPassword || '',
     });
   };
 
@@ -374,9 +385,12 @@ export default function AssessmentDrivesPage() {
       key: 'security',
       header: 'Proctoring',
       render: (c: AssessmentDrive) => (
-        <Badge color={c.proctorConfig?.enabled ? 'neon' : 'gray'}>
-          {c.proctorConfig?.enabled ? 'Strict Lock' : 'Standard'}
-        </Badge>
+        <div className="flex flex-wrap gap-1">
+          <Badge color={c.proctorConfig?.enabled ? 'neon' : 'gray'}>
+            {c.proctorConfig?.enabled ? 'Strict Lock' : 'Standard'}
+          </Badge>
+          {c.sebConfig?.enabled && <Badge color="blue">SEB Locked</Badge>}
+        </div>
       ),
     },
     {

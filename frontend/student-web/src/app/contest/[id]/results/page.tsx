@@ -4,11 +4,12 @@ import { useParams, useRouter } from 'next/navigation';
 import { useQuery } from '@tanstack/react-query';
 import { contestApi, leaderboardApi } from '@/lib/api';
 import { getSocket } from '@/lib/socket';
+import { isRunningInSeb } from '@/lib/seb';
 import { Spinner } from '@/components/ui/Spinner';
 import { ResultsSkeleton } from '@/components/ui/Skeleton';
 import { Badge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
-import { Trophy, Clock, ArrowLeft, CheckCircle2, Award, Sparkles, Calendar, User } from 'lucide-react';
+import { Trophy, Clock, ArrowLeft, CheckCircle2, Award, Sparkles, Calendar, User, Lock } from 'lucide-react';
 
 interface LeaderboardEntry {
   rank: number;
@@ -35,9 +36,12 @@ export default function ResultsPage() {
   const { id } = useParams<{ id: string }>();
   const router = useRouter();
   const [mounted, setMounted] = useState(false);
+  const [inSeb, setInSeb] = useState(false);
+  const [sebExitSeconds, setSebExitSeconds] = useState<number | null>(null);
 
   useEffect(() => {
     setMounted(true);
+    setInSeb(isRunningInSeb());
     if (typeof document !== 'undefined' && document.fullscreenElement) {
       document.exitFullscreen().catch(() => {});
     }
@@ -57,6 +61,31 @@ export default function ResultsPage() {
 
   const rawAttempt: any = (attemptData as any)?.attempt || attemptData;
   const contestInfo: any = (attemptData as any)?.contest || attemptData || {};
+  const allowSebAutoQuit =
+    inSeb &&
+    Boolean(contestInfo?.sebConfig?.enabled) &&
+    contestInfo?.sebConfig?.allowQuitAfterSubmit !== false &&
+    (rawAttempt?.status === 'submitted' || rawAttempt?.status === 'graded');
+
+  useEffect(() => {
+    if (!allowSebAutoQuit) {
+      setSebExitSeconds(null);
+      return;
+    }
+    setSebExitSeconds(6);
+    const interval = setInterval(() => {
+      setSebExitSeconds((prev) => {
+        if (prev === null) return null;
+        if (prev <= 1) {
+          clearInterval(interval);
+          window.location.href = '/seb-exit';
+          return 0;
+        }
+        return prev - 1;
+      });
+    }, 1000);
+    return () => clearInterval(interval);
+  }, [allowSebAutoQuit]);
 
   // If attempt was revoked/unlocked, redirect student directly to attempt page
   useEffect(() => {
@@ -235,6 +264,31 @@ export default function ResultsPage() {
       </header>
 
       <main className="max-w-3xl mx-auto px-4 py-8 sm:py-10 space-y-6">
+        {inSeb && contestInfo?.sebConfig?.enabled && (
+          <div className="bg-[#EEF2FF] border border-indigo-200 rounded-2xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div className="flex items-start gap-2.5 text-xs text-slate-800">
+              <Lock className="w-4 h-4 text-[#3760F8] shrink-0 mt-0.5" />
+              <div>
+                <p className="font-bold text-slate-900">Safe Exam Browser Session Complete</p>
+                <p className="text-slate-600 mt-0.5">
+                  {sebExitSeconds !== null
+                    ? `Closing Safe Exam Browser automatically in ${sebExitSeconds}s...`
+                    : 'Your submission is saved. Click below to exit Safe Exam Browser.'}
+                </p>
+              </div>
+            </div>
+            <div className="flex items-center gap-2 shrink-0">
+              {sebExitSeconds !== null && (
+                <Button size="sm" variant="outline" onClick={() => setSebExitSeconds(null)}>
+                  Stay to Review Score
+                </Button>
+              )}
+              <Button size="sm" onClick={() => { window.location.href = '/seb-exit'; }}>
+                Exit SEB Now
+              </Button>
+            </div>
+          </div>
+        )}
         {/* Score Hero Card */}
         <div className="bg-white rounded-3xl border border-slate-200/80 p-8 text-center shadow-xs relative overflow-hidden">
           <div className="inline-flex items-center gap-1.5 bg-[#EEF2FF] text-[#3760F8] px-3.5 py-1 rounded-full text-xs font-semibold mb-4">

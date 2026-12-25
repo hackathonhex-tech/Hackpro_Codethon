@@ -16,6 +16,7 @@ import { ATTEMPT_STATUS, CONTEST_STATUS, SUBMISSION_VERDICT } from '@codeathon/s
 import { getSocketServer } from '../../sockets/index.js';
 import { acquireRedisLock, releaseRedisLock } from '../../config/redis.js';
 import { saveDataUrlMedia } from '../media/media.routes.js';
+import { sanitizeSebConfigForStudent, verifySebRequest } from '../seb/seb.service.js';
 import { proctorEventRepository } from '../proctoring/proctoring.repository.js';
 import { isR2Configured, uploadBufferToR2, createPresignedReadUrl } from '../../utils/r2Storage.js';
 import {
@@ -187,6 +188,7 @@ export class AttemptsService {
           resultVisibility: contest.resultVisibility || 'immediate',
           proctorConfig: contest.proctorConfig || {},
           leaderboardConfig: contest.leaderboardConfig || {},
+          sebConfig: sanitizeSebConfigForStudent(contest),
           attempt: attempt
             ? {
                 id: attempt.id,
@@ -336,6 +338,7 @@ export class AttemptsService {
       questionsPerParticipant: contest.questionsPerParticipant ?? 2,
       proctorConfig: contest.proctorConfig || {},
       leaderboardConfig: contest.leaderboardConfig || {},
+      sebConfig: sanitizeSebConfigForStudent(contest),
       attempt: attempt
         ? {
             id: attempt.id,
@@ -457,6 +460,16 @@ export class AttemptsService {
           throw ApiError.badRequest('Contest timeline is not configured.', 'CONTEST_NOT_CONFIGURED');
         }
       }
+    }
+
+    if (contest.sebConfig?.enabled && !user.isSuperAdmin) {
+      verifySebRequest({
+        contest,
+        headers: startMeta.headers || {},
+        body: startMeta,
+        portalBaseUrl: startMeta.portalBaseUrl,
+        apiBaseUrl: startMeta.apiBaseUrl,
+      });
     }
 
     // Auto-assign student if not assigned
@@ -718,6 +731,20 @@ export class AttemptsService {
       attempt = await this.finishAttempt(contestId, user, 'time_expired');
     }
 
+    if (
+      contest.sebConfig?.enabled &&
+      attempt.status === ATTEMPT_STATUS.IN_PROGRESS &&
+      !user.isSuperAdmin
+    ) {
+      verifySebRequest({
+        contest,
+        headers: sessionMeta?.headers || {},
+        body: sessionMeta || {},
+        portalBaseUrl: sessionMeta?.portalBaseUrl,
+        apiBaseUrl: sessionMeta?.apiBaseUrl,
+      });
+    }
+
     // Fetch questions sanitized for student (strictly adhering to assigned questions & section pools)
     let questions = filterContestEnabledQuestions(contest, await questionRepository.findByContest(contestId));
 
@@ -824,6 +851,7 @@ export class AttemptsService {
         expectedFillBlankCount: contest.expectedFillBlankCount || 0,
         durationMinutes: contest.durationMinutes || 30,
         proctorConfig: contest.proctorConfig || {},
+        sebConfig: sanitizeSebConfigForStudent(contest),
         showTotalPointsEarned: contest.showTotalPointsEarned !== false,
         resultVisibility: contest.resultVisibility || 'immediate',
         activationMode: contest.activationMode || 'scheduled',

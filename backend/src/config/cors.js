@@ -25,7 +25,17 @@ export const corsOptions = {
   },
   credentials: true,
   methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
-  allowedHeaders: ['Content-Type', 'Authorization', 'X-Requested-With', 'X-Request-Id', 'X-Exam-Session-Id'],
+  allowedHeaders: [
+    'Content-Type',
+    'Authorization',
+    'X-Requested-With',
+    'X-Request-Id',
+    'X-Exam-Session-Id',
+    'X-SafeExamBrowser-ConfigKeyHash',
+    'X-SafeExamBrowser-RequestHash',
+    'X-SafeExamBrowser-PageUrl',
+  ],
+  exposedHeaders: ['X-HACKPRO-SEB-ConfigKey'],
 };
 
 export const corsMiddleware = cors(corsOptions);

@@ -5,6 +5,7 @@ import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { contestApi } from '@/lib/api';
 import { getSocket } from '@/lib/socket';
 import { detectBrowserExtensions, type ExtensionDetectionResult } from '@/lib/extensionDetector';
+import { buildSebLaunchUrls, getSebSecurityProof, type SebProof } from '@/lib/seb';
 import {
   detectPreExamHeadPose,
   analyzeFaceLightingAndGlare,
@@ -32,6 +33,8 @@ import {
   Mic,
   MicOff,
   Lock,
+  Download,
+  ExternalLink,
 } from 'lucide-react';
 
 const PRE_MEDIAPIPE_WASM_URL =
@@ -82,6 +85,23 @@ export default function ContestEntryPage() {
   const [micReady, setMicReady] = useState(false);
   const [ambientNoiseAvg, setAmbientNoiseAvg] = useState<number | null>(null);
   const [extensionCheck, setExtensionCheck] = useState<ExtensionDetectionResult>({ detected: false, reasons: [] });
+  const [sebProof, setSebProof] = useState<SebProof>({ detected: false });
+  const [checkingSeb, setCheckingSeb] = useState(false);
+
+  const refreshSebCheck = useCallback(async () => {
+    setCheckingSeb(true);
+    try {
+      const res = await getSebSecurityProof();
+      setSebProof(res);
+      return res;
+    } finally {
+      setCheckingSeb(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    void refreshSebCheck();
+  }, [refreshSebCheck]);
 
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const streamRef = useRef<MediaStream | null>(null);
@@ -524,21 +544,27 @@ export default function ContestEntryPage() {
     const computedSt = (contestData as any)?.computedStatus || (contestData as any)?.status;
     const isLive = !isOff && computedSt === 'live';
 
+    const sebRequired = Boolean((contestData as any)?.sebConfig?.enabled);
     if (raw) {
       const a = (raw as any)?.attempt || raw;
       if (a?.status === 'submitted' || a?.status === 'graded') {
         startNavigation('Opening results...');
         router.replace(`/contest/${id}/results`);
-      } else if (a?.status === 'in_progress' && isLive) {
+      } else if (a?.status === 'in_progress' && isLive && (!sebRequired || sebProof.detected)) {
         startNavigation('Resuming active assessment...');
         router.replace(`/contest/${id}/attempt`);
       }
     }
-  }, [contestData, attemptData, id, router, startNavigation]);
+  }, [contestData, attemptData, sebProof.detected, id, router, startNavigation]);
 
   const startMutation = useMutation({
     mutationFn: async () => {
-      if (requiresProctorCheck) {
+      const sebRequired = Boolean(contestData?.sebConfig?.enabled);
+      const latestSeb = await refreshSebCheck();
+      if (sebRequired && !latestSeb.detected) {
+        throw new Error('This assessment must be opened inside Safe Exam Browser (SEB).');
+      }
+      if (requiresProctorCheck && !latestSeb.detected) {
         const extRes = runExtensionCheck();
         if (extRes.detected) {
           throw new Error('Active Chrome/Edge browser extensions detected. Disable all extensions (or use Incognito/InPrivate) and refresh to start.');
@@ -558,6 +584,9 @@ export default function ContestEntryPage() {
         mediaVerified: requiresFaceCapture
           ? Boolean(capturedPoses.front && capturedPoses.left && capturedPoses.right && (!requiresAudioVerify || micReady))
           : true,
+        sebDetected: latestSeb.detected,
+        ...(latestSeb.sebConfigKeyHash ? { sebConfigKeyHash: latestSeb.sebConfigKeyHash } : {}),
+        ...(latestSeb.sebPageUrl ? { sebPageUrl: latestSeb.sebPageUrl } : {}),
       });
     },
     onSuccess: () => {
@@ -607,7 +636,15 @@ export default function ContestEntryPage() {
       detectMultipleLogin?: boolean;
       maxViolations?: number;
     };
+    sebConfig?: {
+      enabled?: boolean;
+      strictKeyValidation?: boolean;
+      allowQuitAfterSubmit?: boolean;
+    };
   };
+
+  const sebRequired = Boolean(contest.sebConfig?.enabled);
+  const sebUrls = buildSebLaunchUrls(id);
 
   const requiresFaceCapture = Boolean(contest.proctorConfig?.enabled && contest.proctorConfig?.enableWebcam !== false);
 
@@ -675,6 +712,11 @@ export default function ContestEntryPage() {
           <h1 className="text-base font-bold text-slate-900 tracking-tight">{contest?.title || 'Contest Overview'}</h1>
         </div>
         <div className="flex items-center gap-2">
+          {sebRequired && (
+            <Badge color={sebProof.detected ? 'green' : 'blue'}>
+              {sebProof.detected ? 'SEB Verified' : 'SEB Required'}
+            </Badge>
+          )}
           {isLive && <Badge color="green" dot>Live Session</Badge>}
           {isUpcoming && <Badge color="yellow" dot>Starts Soon</Badge>}
           {isOver && <Badge color="gray">Ended</Badge>}
@@ -833,7 +875,64 @@ export default function ContestEntryPage() {
         {/* Action Button */}
         <div className="flex flex-col items-center justify-center pt-2">
           {isLive ? (
-            contest?.proctorConfig?.enabled && extensionCheck.detected ? (
+            sebRequired && !sebProof.detected ? (
+              <div className="w-full bg-[#EEF2FF]/70 border-2 border-[#3760F8]/30 rounded-3xl p-6 shadow-xs space-y-4 text-left">
+                <div className="flex items-start gap-3">
+                  <div className="w-10 h-10 rounded-2xl bg-[#3760F8] text-white flex items-center justify-center shrink-0">
+                    <Lock className="w-5 h-5" />
+                  </div>
+                  <div className="min-w-0 flex-1">
+                    <h4 className="text-sm font-extrabold text-slate-900">
+                      Safe Exam Browser (SEB) Required to Start
+                    </h4>
+                    <p className="text-xs text-slate-600 mt-1 leading-relaxed">
+                      This assessment enforces OS-level lockdown using <strong>Safe Exam Browser</strong> (free &amp; open-source). You cannot take it in Chrome or Edge.
+                    </p>
+                  </div>
+                </div>
+
+                <div className="bg-white border border-slate-200 rounded-2xl p-4 space-y-2.5 text-xs text-slate-700">
+                  <p className="font-bold text-slate-900">Follow these 2 quick steps:</p>
+                  <p>
+                    <strong>1. Install SEB (if not installed):</strong>{' '}
+                    <a
+                      href="https://safeexambrowser.org/download_en.html"
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="text-[#3760F8] font-semibold hover:underline inline-flex items-center gap-1"
+                    >
+                      Download Safe Exam Browser (Windows / macOS)
+                      <ExternalLink className="w-3 h-3" />
+                    </a>
+                  </p>
+                  <p>
+                    <strong>2. Launch Exam Locked Down:</strong> Click <strong>Open in Safe Exam Browser</strong> below (or download the <code>.seb</code> file and double-click it).
+                  </p>
+                </div>
+
+                <div className="flex flex-wrap items-center gap-2.5">
+                  <a href={sebUrls.deepLinkUrl}>
+                    <Button size="sm" leftIcon={<Lock className="w-3.5 h-3.5" />}>
+                      Open in Safe Exam Browser
+                    </Button>
+                  </a>
+                  <a href={sebUrls.downloadUrl} download>
+                    <Button size="sm" variant="outline" leftIcon={<Download className="w-3.5 h-3.5 text-[#3760F8]" />}>
+                      Download Exam Config (.seb)
+                    </Button>
+                  </a>
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    loading={checkingSeb}
+                    onClick={() => void refreshSebCheck()}
+                    leftIcon={<RotateCcw className="w-3.5 h-3.5" />}
+                  >
+                    Re-check SEB
+                  </Button>
+                </div>
+              </div>
+            ) : contest?.proctorConfig?.enabled && !sebProof.detected && extensionCheck.detected ? (
               <div className="w-full bg-rose-50 border-2 border-rose-300 rounded-3xl p-6 shadow-xs space-y-3 text-left">
                 <div className="flex items-start gap-3">
                   <div className="w-10 h-10 rounded-2xl bg-rose-100 text-rose-600 flex items-center justify-center shrink-0">

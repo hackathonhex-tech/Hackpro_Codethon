@@ -31,6 +31,7 @@ import {
   Code2,
   CheckCircle2,
   HelpCircle,
+  Lock,
 } from 'lucide-react';
 
 interface Contest {
@@ -74,6 +75,12 @@ interface Contest {
     enabled?: boolean;
     displayMode?: string;
     topN?: number;
+  };
+  sebConfig?: {
+    enabled?: boolean;
+    strictKeyValidation?: boolean;
+    allowQuitAfterSubmit?: boolean;
+    quitPassword?: string;
   };
   showTotalPointsEarned?: boolean;
   codeRunCooldownSeconds?: number;
@@ -135,6 +142,10 @@ const getDefaultForm = () => {
     recordVideoClips: true,
     maxViolations: 5,
     autoSubmitOnLimit: true,
+    sebEnabled: false,
+    sebStrictKeyValidation: true,
+    sebAllowQuitAfterSubmit: true,
+    sebQuitPassword: '',
     leaderboardEnabled: true,
     leaderboardAnonymous: false,
     leaderboardTopN: 50,
@@ -640,6 +651,57 @@ function ContestFormInputs({
         )}
       </div>
 
+      {/* Safe Exam Browser (SEB) OS Lockdown */}
+      <div className="border border-indigo-200/80 rounded-2xl p-4 space-y-2.5 bg-indigo-50/40">
+        <div className="flex items-center justify-between gap-2">
+          <label className="flex items-center gap-2 text-xs font-bold text-slate-900 cursor-pointer">
+            <input
+              type="checkbox"
+              className="w-4 h-4 accent-[#3760F8] rounded"
+              checked={Boolean(form.sebEnabled)}
+              onChange={(e) => setForm((f) => ({ ...f, sebEnabled: e.target.checked }))}
+            />
+            <Lock className="w-3.5 h-3.5 text-[#3760F8]" />
+            <span>Require Safe Exam Browser (SEB)</span>
+          </label>
+          <Badge color={form.sebEnabled ? 'blue' : 'gray'}>
+            {form.sebEnabled ? 'SEB Locked' : 'Browser Mode'}
+          </Badge>
+        </div>
+        <p className="text-[11px] text-slate-600 leading-relaxed">
+          Enforces OS-level kiosk lockdown (blocks Alt+Tab, screenshots, extensions, and external apps).
+        </p>
+        {form.sebEnabled && (
+          <div className="space-y-2 pt-1.5 border-t border-indigo-200/60">
+            <label className="flex items-center gap-2 text-xs font-semibold text-slate-700 cursor-pointer">
+              <input
+                type="checkbox"
+                className="accent-[#3760F8]"
+                checked={form.sebStrictKeyValidation !== false}
+                onChange={(e) => setForm((f) => ({ ...f, sebStrictKeyValidation: e.target.checked }))}
+              />
+              <span>Strict Cryptographic Config Key Verification</span>
+            </label>
+            <label className="flex items-center gap-2 text-xs font-semibold text-slate-700 cursor-pointer">
+              <input
+                type="checkbox"
+                className="accent-[#3760F8]"
+                checked={form.sebAllowQuitAfterSubmit !== false}
+                onChange={(e) => setForm((f) => ({ ...f, sebAllowQuitAfterSubmit: e.target.checked }))}
+              />
+              <span>Auto-exit SEB safely after exam submission</span>
+            </label>
+            <Input
+              label="Emergency Invigilator Quit Password (Optional)"
+              type="password"
+              placeholder="Leave blank for submit-only quit"
+              value={form.sebQuitPassword || ''}
+              onChange={(e) => setForm((f) => ({ ...f, sebQuitPassword: e.target.value }))}
+            />
+          </div>
+        )}
+      </div>
+
       {/* Leaderboard Settings */}
       <div className="border border-slate-200 rounded-2xl p-4 space-y-2.5 bg-slate-50/50">
         <p className="text-xs font-bold text-slate-800">Leaderboard Configuration</p>
@@ -808,6 +870,12 @@ export default function ContestsPage() {
           topN: Number(form.leaderboardTopN) || 50,
           freezeMinutesBeforeEnd: 0,
         },
+        sebConfig: {
+          enabled: Boolean(form.sebEnabled),
+          strictKeyValidation: form.sebStrictKeyValidation !== false,
+          allowQuitAfterSubmit: form.sebAllowQuitAfterSubmit !== false,
+          quitPassword: String(form.sebQuitPassword || '').trim(),
+        },
         showTotalPointsEarned: form.showTotalPointsEarned,
         codeRunCooldownSeconds: Number(form.codeRunCooldownSeconds) ?? 30,
         maxCodeSubmissions: Number(form.maxCodeSubmissions) ?? 3,
@@ -880,6 +948,12 @@ export default function ContestsPage() {
           displayMode: form.leaderboardAnonymous ? 'anonymous' : 'with_names',
           topN: Number(form.leaderboardTopN) || 50,
           freezeMinutesBeforeEnd: 0,
+        },
+        sebConfig: {
+          enabled: Boolean(form.sebEnabled),
+          strictKeyValidation: form.sebStrictKeyValidation !== false,
+          allowQuitAfterSubmit: form.sebAllowQuitAfterSubmit !== false,
+          quitPassword: String(form.sebQuitPassword || '').trim(),
         },
         showTotalPointsEarned: form.showTotalPointsEarned,
         codeRunCooldownSeconds: Number(form.codeRunCooldownSeconds) ?? 30,
@@ -971,6 +1045,10 @@ export default function ContestsPage() {
         c.proctorConfig?.autoSubmitOnLimit !== undefined
           ? Boolean(c.proctorConfig.autoSubmitOnLimit)
           : true,
+      sebEnabled: Boolean(c.sebConfig?.enabled),
+      sebStrictKeyValidation: c.sebConfig?.strictKeyValidation !== false,
+      sebAllowQuitAfterSubmit: c.sebConfig?.allowQuitAfterSubmit !== false,
+      sebQuitPassword: c.sebConfig?.quitPassword || '',
       leaderboardEnabled: c.leaderboardConfig?.enabled ?? true,
       leaderboardAnonymous: c.leaderboardConfig?.displayMode === 'anonymous',
       leaderboardTopN: c.leaderboardConfig?.topN ?? 50,
@@ -1079,9 +1157,12 @@ export default function ContestsPage() {
       key: 'security',
       header: 'Proctoring',
       render: (c: Contest) => (
-        <Badge color={c.proctorConfig?.enabled ? 'neon' : 'gray'}>
-          {c.proctorConfig?.enabled ? 'Strict Lock' : 'Standard'}
-        </Badge>
+        <div className="flex flex-wrap gap-1">
+          <Badge color={c.proctorConfig?.enabled ? 'neon' : 'gray'}>
+            {c.proctorConfig?.enabled ? 'Strict Lock' : 'Standard'}
+          </Badge>
+          {c.sebConfig?.enabled && <Badge color="blue">SEB Locked</Badge>}
+        </div>
       ),
     },
     {

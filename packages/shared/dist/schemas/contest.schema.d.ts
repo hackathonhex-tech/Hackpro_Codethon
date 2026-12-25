@@ -67,6 +67,28 @@ export declare const leaderboardConfigSchema: z.ZodObject<{
     topN?: number | undefined;
     freezeMinutesBeforeEnd?: number | undefined;
 }>;
+export declare const sebConfigSchema: z.ZodObject<{
+    enabled: z.ZodDefault<z.ZodBoolean>;
+    strictKeyValidation: z.ZodDefault<z.ZodBoolean>;
+    allowQuitAfterSubmit: z.ZodDefault<z.ZodBoolean>;
+    quitPassword: z.ZodDefault<z.ZodOptional<z.ZodString>>;
+    allowedUrls: z.ZodDefault<z.ZodOptional<z.ZodArray<z.ZodString, "many">>>;
+    customConfigKey: z.ZodDefault<z.ZodOptional<z.ZodString>>;
+}, "strip", z.ZodTypeAny, {
+    enabled: boolean;
+    strictKeyValidation: boolean;
+    allowQuitAfterSubmit: boolean;
+    quitPassword: string;
+    allowedUrls: string[];
+    customConfigKey: string;
+}, {
+    enabled?: boolean | undefined;
+    strictKeyValidation?: boolean | undefined;
+    allowQuitAfterSubmit?: boolean | undefined;
+    quitPassword?: string | undefined;
+    allowedUrls?: string[] | undefined;
+    customConfigKey?: string | undefined;
+}>;
 export declare const createContestSchema: z.ZodEffects<z.ZodObject<{
     mode: z.ZodDefault<z.ZodOptional<z.ZodEnum<["contest", "assessment_drive"]>>>;
     title: z.ZodString;
@@ -168,6 +190,28 @@ export declare const createContestSchema: z.ZodEffects<z.ZodObject<{
         topN?: number | undefined;
         freezeMinutesBeforeEnd?: number | undefined;
     }>>;
+    sebConfig: z.ZodDefault<z.ZodObject<{
+        enabled: z.ZodDefault<z.ZodBoolean>;
+        strictKeyValidation: z.ZodDefault<z.ZodBoolean>;
+        allowQuitAfterSubmit: z.ZodDefault<z.ZodBoolean>;
+        quitPassword: z.ZodDefault<z.ZodOptional<z.ZodString>>;
+        allowedUrls: z.ZodDefault<z.ZodOptional<z.ZodArray<z.ZodString, "many">>>;
+        customConfigKey: z.ZodDefault<z.ZodOptional<z.ZodString>>;
+    }, "strip", z.ZodTypeAny, {
+        enabled: boolean;
+        strictKeyValidation: boolean;
+        allowQuitAfterSubmit: boolean;
+        quitPassword: string;
+        allowedUrls: string[];
+        customConfigKey: string;
+    }, {
+        enabled?: boolean | undefined;
+        strictKeyValidation?: boolean | undefined;
+        allowQuitAfterSubmit?: boolean | undefined;
+        quitPassword?: string | undefined;
+        allowedUrls?: string[] | undefined;
+        customConfigKey?: string | undefined;
+    }>>;
 }, "strip", z.ZodTypeAny, {
     batchCode: string;
     status: "draft" | "scheduled" | "live" | "ended" | "archived";
@@ -210,6 +254,14 @@ export declare const createContestSchema: z.ZodEffects<z.ZodObject<{
         displayMode: "anonymous" | "with_names";
         topN: number;
         freezeMinutesBeforeEnd: number;
+    };
+    sebConfig: {
+        enabled: boolean;
+        strictKeyValidation: boolean;
+        allowQuitAfterSubmit: boolean;
+        quitPassword: string;
+        allowedUrls: string[];
+        customConfigKey: string;
     };
     questionBankId?: string | undefined;
     questionBankCode?: string | undefined;
@@ -281,6 +333,14 @@ export declare const createContestSchema: z.ZodEffects<z.ZodObject<{
         displayMode?: "anonymous" | "with_names" | undefined;
         topN?: number | undefined;
         freezeMinutesBeforeEnd?: number | undefined;
+    } | undefined;
+    sebConfig?: {
+        enabled?: boolean | undefined;
+        strictKeyValidation?: boolean | undefined;
+        allowQuitAfterSubmit?: boolean | undefined;
+        quitPassword?: string | undefined;
+        allowedUrls?: string[] | undefined;
+        customConfigKey?: string | undefined;
     } | undefined;
 }>, {
     batchCode: string;
@@ -325,6 +385,14 @@ export declare const createContestSchema: z.ZodEffects<z.ZodObject<{
         topN: number;
         freezeMinutesBeforeEnd: number;
     };
+    sebConfig: {
+        enabled: boolean;
+        strictKeyValidation: boolean;
+        allowQuitAfterSubmit: boolean;
+        quitPassword: string;
+        allowedUrls: string[];
+        customConfigKey: string;
+    };
     questionBankId?: string | undefined;
     questionBankCode?: string | undefined;
     rubricId?: string | undefined;
@@ -395,6 +463,14 @@ export declare const createContestSchema: z.ZodEffects<z.ZodObject<{
         displayMode?: "anonymous" | "with_names" | undefined;
         topN?: number | undefined;
         freezeMinutesBeforeEnd?: number | undefined;
+    } | undefined;
+    sebConfig?: {
+        enabled?: boolean | undefined;
+        strictKeyValidation?: boolean | undefined;
+        allowQuitAfterSubmit?: boolean | undefined;
+        quitPassword?: string | undefined;
+        allowedUrls?: string[] | undefined;
+        customConfigKey?: string | undefined;
     } | undefined;
 }>;
 export declare const updateContestSchema: z.ZodEffects<z.ZodObject<{
@@ -498,6 +574,28 @@ export declare const updateContestSchema: z.ZodEffects<z.ZodObject<{
         topN?: number | undefined;
         freezeMinutesBeforeEnd?: number | undefined;
     }>>>;
+    sebConfig: z.ZodOptional<z.ZodDefault<z.ZodObject<{
+        enabled: z.ZodDefault<z.ZodBoolean>;
+        strictKeyValidation: z.ZodDefault<z.ZodBoolean>;
+        allowQuitAfterSubmit: z.ZodDefault<z.ZodBoolean>;
+        quitPassword: z.ZodDefault<z.ZodOptional<z.ZodString>>;
+        allowedUrls: z.ZodDefault<z.ZodOptional<z.ZodArray<z.ZodString, "many">>>;
+        customConfigKey: z.ZodDefault<z.ZodOptional<z.ZodString>>;
+    }, "strip", z.ZodTypeAny, {
+        enabled: boolean;
+        strictKeyValidation: boolean;
+        allowQuitAfterSubmit: boolean;
+        quitPassword: string;
+        allowedUrls: string[];
+        customConfigKey: string;
+    }, {
+        enabled?: boolean | undefined;
+        strictKeyValidation?: boolean | undefined;
+        allowQuitAfterSubmit?: boolean | undefined;
+        quitPassword?: string | undefined;
+        allowedUrls?: string[] | undefined;
+        customConfigKey?: string | undefined;
+    }>>>;
 }, "strip", z.ZodTypeAny, {
     batchCode?: string | undefined;
     status?: "draft" | "scheduled" | "live" | "ended" | "archived" | undefined;
@@ -555,6 +653,14 @@ export declare const updateContestSchema: z.ZodEffects<z.ZodObject<{
         topN: number;
         freezeMinutesBeforeEnd: number;
     } | undefined;
+    sebConfig?: {
+        enabled: boolean;
+        strictKeyValidation: boolean;
+        allowQuitAfterSubmit: boolean;
+        quitPassword: string;
+        allowedUrls: string[];
+        customConfigKey: string;
+    } | undefined;
 }, {
     batchCode?: string | undefined;
     status?: "draft" | "scheduled" | "live" | "ended" | "archived" | undefined;
@@ -611,6 +717,14 @@ export declare const updateContestSchema: z.ZodEffects<z.ZodObject<{
         displayMode?: "anonymous" | "with_names" | undefined;
         topN?: number | undefined;
         freezeMinutesBeforeEnd?: number | undefined;
+    } | undefined;
+    sebConfig?: {
+        enabled?: boolean | undefined;
+        strictKeyValidation?: boolean | undefined;
+        allowQuitAfterSubmit?: boolean | undefined;
+        quitPassword?: string | undefined;
+        allowedUrls?: string[] | undefined;
+        customConfigKey?: string | undefined;
     } | undefined;
 }>, {
     batchCode?: string | undefined;
@@ -669,6 +783,14 @@ export declare const updateContestSchema: z.ZodEffects<z.ZodObject<{
         topN: number;
         freezeMinutesBeforeEnd: number;
     } | undefined;
+    sebConfig?: {
+        enabled: boolean;
+        strictKeyValidation: boolean;
+        allowQuitAfterSubmit: boolean;
+        quitPassword: string;
+        allowedUrls: string[];
+        customConfigKey: string;
+    } | undefined;
 }, {
     batchCode?: string | undefined;
     status?: "draft" | "scheduled" | "live" | "ended" | "archived" | undefined;
@@ -725,6 +847,14 @@ export declare const updateContestSchema: z.ZodEffects<z.ZodObject<{
         displayMode?: "anonymous" | "with_names" | undefined;
         topN?: number | undefined;
         freezeMinutesBeforeEnd?: number | undefined;
+    } | undefined;
+    sebConfig?: {
+        enabled?: boolean | undefined;
+        strictKeyValidation?: boolean | undefined;
+        allowQuitAfterSubmit?: boolean | undefined;
+        quitPassword?: string | undefined;
+        allowedUrls?: string[] | undefined;
+        customConfigKey?: string | undefined;
     } | undefined;
 }>;
 export declare const adjustTimingSchema: z.ZodObject<{

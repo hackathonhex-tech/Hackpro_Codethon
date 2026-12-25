@@ -26,6 +26,8 @@ import {
   PowerOff,
   BarChart3,
   Layers,
+  Lock,
+  Download,
 } from 'lucide-react';
 
 export default function AssessmentDriveHubPage() {
@@ -122,6 +124,12 @@ export default function AssessmentDriveHubPage() {
           violationAction: form.autoSubmitOnLimit ? 'auto_submit' : 'warn',
           autoSubmitOnLimit: form.autoSubmitOnLimit,
         },
+        sebConfig: {
+          enabled: form.sebEnabled,
+          strictKeyValidation: form.sebStrictKeyValidation,
+          allowQuitAfterSubmit: form.sebAllowQuitAfterSubmit,
+          quitPassword: form.sebQuitPassword.trim(),
+        },
       });
     },
     onSuccess: () => {
@@ -168,6 +176,10 @@ export default function AssessmentDriveHubPage() {
       recordVideoClips: drive.proctorConfig?.recordVideoClips ?? true,
       maxViolations: drive.proctorConfig?.maxViolations ?? 5,
       autoSubmitOnLimit: drive.proctorConfig?.autoSubmitOnLimit !== false,
+      sebEnabled: Boolean(drive.sebConfig?.enabled),
+      sebStrictKeyValidation: drive.sebConfig?.strictKeyValidation !== false,
+      sebAllowQuitAfterSubmit: drive.sebConfig?.allowQuitAfterSubmit !== false,
+      sebQuitPassword: drive.sebConfig?.quitPassword || '',
     });
     setShowEditModal(true);
   };
@@ -212,6 +224,12 @@ export default function AssessmentDriveHubPage() {
                   QB: {drive.questionBankCode}
                 </span>
               )}
+              {drive?.sebConfig?.enabled && (
+                <span className="text-xs font-bold px-2.5 py-0.5 rounded-md bg-[#EEF2FF] text-[#3760F8] border border-indigo-200 inline-flex items-center gap-1">
+                  <Lock className="w-3.5 h-3.5" />
+                  SEB Locked
+                </span>
+              )}
             </div>
             <p className="text-xs text-slate-500 mt-0.5">
               Centralized Hub &bull; Assignments, Invitations, Attendance &amp; Unified Candidate Reports
@@ -242,6 +260,13 @@ export default function AssessmentDriveHubPage() {
           >
             Edit Assessment
           </Button>
+          {drive?.sebConfig?.enabled && (
+            <a href={contestsApi.getSebConfigUrl(contestId)} download>
+              <Button variant="outline" size="sm" leftIcon={<Download className="w-3.5 h-3.5 text-[#3760F8]" />}>
+                Download .seb Config
+              </Button>
+            </a>
+          )}
           <Link href={`/reports/${contestId}`}>
             <Button variant="outline" size="sm" leftIcon={<BarChart3 className="w-3.5 h-3.5 text-slate-500" />}>
               Analytics Report

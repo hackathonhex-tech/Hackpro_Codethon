@@ -46,6 +46,10 @@ export const contestsApi = {
   delete: async (id: string) => {
     await apiClient.delete(`/contests/${id}`);
   },
+  getSebConfigUrl: (id: string) => {
+    const base = String(apiClient.defaults.baseURL || 'http://localhost:5000/api/v1').replace(/\/+$/, '');
+    return `${base}/seb/config/${id}`;
+  },
 };
 
 export const participantsApi = {
