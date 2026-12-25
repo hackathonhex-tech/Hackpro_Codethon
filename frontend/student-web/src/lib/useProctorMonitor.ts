@@ -29,6 +29,11 @@ interface UseProctorMonitorParams {
   attemptId: string;
   config?: ProctorMonitorConfig;
   isActiveAttempt: boolean;
+  onWarningShown?: (payload: {
+    type: string;
+    severity: 'low' | 'medium' | 'high';
+    reason: string;
+  }) => void;
   onViolationLogged?: (payload: {
     type: string;
     severity: 'low' | 'medium' | 'high';
@@ -209,6 +214,7 @@ export function useProctorMonitor({
   attemptId,
   config,
   isActiveAttempt,
+  onWarningShown,
   onViolationLogged,
 }: UseProctorMonitorParams) {
   const isEnabled = Boolean(config?.enabled && isActiveAttempt && contestId);
@@ -271,6 +277,8 @@ export function useProctorMonitor({
     faceGlare: 0,
     prohibitedObject: 0,
   });
+  const onWarningShownRef = useRef(onWarningShown);
+  onWarningShownRef.current = onWarningShown;
   const onViolationRef = useRef(onViolationLogged);
   onViolationRef.current = onViolationLogged;
   const stopAllMediaRef = useRef<() => void>(() => {});
@@ -554,6 +562,8 @@ export function useProctorMonitor({
       const lastSent = cooldownsRef.current[type] || 0;
       if (now - lastSent < cooldownMs) return;
       cooldownsRef.current[type] = now;
+
+      onWarningShownRef.current?.({ type, severity, reason });
 
       let evidenceKey: string | undefined;
       let evidenceUrl: string | undefined;

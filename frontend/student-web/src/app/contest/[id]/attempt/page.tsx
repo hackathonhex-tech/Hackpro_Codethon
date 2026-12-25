@@ -274,6 +274,7 @@ export default function AttemptPage() {
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [needsFullscreenGate, setNeedsFullscreenGate] = useState(false);
   const [violationCount, setViolationCount] = useState(0);
+  const [warningCount, setWarningCount] = useState(0);
   const [violationModal, setViolationModal] = useState(false);
   const [lastViolationReason, setLastViolationReason] = useState('');
   const [disqualified, setDisqualified] = useState(false);
@@ -293,6 +294,8 @@ export default function AttemptPage() {
   const prevCodeValueRef = useRef<string>('');
   const prevFillValueRef = useRef<string>('');
   const prevFillQIdRef = useRef<string>('');
+  const fillBlankMobileRef = useRef<HTMLTextAreaElement | null>(null);
+  const fillBlankDesktopRef = useRef<HTMLTextAreaElement | null>(null);
 
   // Drawer / Modals
   const [showQuestionDrawer, setShowQuestionDrawer] = useState(false);
@@ -821,6 +824,22 @@ export default function AttemptPage() {
       !disqualified &&
       Boolean(attempt?.contest?.proctorConfig?.enabled) &&
       (attempt?.status === 'in_progress' || (attempt as any)?.attempt?.status === 'in_progress'),
+    onWarningShown: (payload) => {
+      const isStrikeEvent =
+        payload.type !== 'periodic_check' &&
+        payload.type !== 'audio_noise' &&
+        payload.type !== 'audio_mute' &&
+        payload.type !== 'text_selection' &&
+        payload.type !== 'poor_lighting' &&
+        payload.type !== 'face_glare';
+      setWarningCount((c) => c + 1);
+      if (isStrikeEvent) {
+        setViolationCount((v) => v + 1);
+      }
+      if (attempt?.contest?.proctorConfig?.headerWarningOnly) {
+        setHeaderWarningNotice(payload.reason);
+      }
+    },
     onViolationLogged: (payload) => {
       if (payload.violationCount !== undefined) {
         setViolationCount((prev) => Math.max(prev, payload.violationCount!));
@@ -897,6 +916,11 @@ export default function AttemptPage() {
       sessionConflictWarning ||
       headerWarningNotice
   );
+  useEffect(() => {
+    if (hasActiveAlert) {
+      setWarningCount((c) => (c < 1 ? 1 : c));
+    }
+  }, [hasActiveAlert]);
   gatesActiveRef.current = Boolean(needsMediaGate || needsFullscreenGate);
 
   const hasInitializedAnswersRef = useRef(false);
@@ -1009,6 +1033,18 @@ export default function AttemptPage() {
         lastFocusViolationAtRef.current = now;
       }
 
+      const isAdvisoryOnly =
+        type === 'periodic_check' ||
+        type === 'audio_noise' ||
+        type === 'audio_mute' ||
+        type === 'text_selection' ||
+        type === 'poor_lighting' ||
+        type === 'face_glare';
+      setWarningCount((c) => c + 1);
+      if (!isAdvisoryOnly) {
+        setViolationCount((prev) => prev + 1);
+      }
+
       const realAttemptId =
         (attempt as any)?.attempt?.id ||
         (attempt as any)?.attempt?._id ||
@@ -1055,7 +1091,7 @@ export default function AttemptPage() {
         cfg?.violationAction !== 'flag';
 
       setViolationCount((prev) => {
-        const next = Math.max(prev + 1, serverViolationCount ?? 0);
+        const next = Math.max(prev, serverViolationCount ?? 0);
         setLastViolationReason(reasonDescription);
 
         if (!isHeaderOnly && (serverAutoSubmitted || (next >= maxLimit && autoSubmitEnabled))) {
@@ -1315,6 +1351,15 @@ export default function AttemptPage() {
       if (!cfg.blockCopyPaste) return;
       const inputEv = e as InputEvent;
       const inputType = inputEv.inputType || '';
+      const targetEl = e.target as HTMLElement | null;
+      const isFillBlankTarget = Boolean(targetEl?.closest?.('[data-fill-blank="true"]'));
+      if (
+        isFillBlankTarget &&
+        inputEv.isTrusted &&
+        (inputType === 'insertLineBreak' || inputType === 'insertParagraph')
+      ) {
+        return;
+      }
       if (!inputEv.isTrusted) {
         e.preventDefault();
         e.stopPropagation();
@@ -1528,6 +1573,26 @@ export default function AttemptPage() {
     }, 500);
   };
 
+  const insertNewLineInFillBlank = (targetRef: React.RefObject<HTMLTextAreaElement | null>) => {
+    const el = targetRef.current;
+    const currentVal = currentAnswer?.textAnswer ?? '';
+    if (!el) {
+      handleFillBlankChange(`${currentVal}\n`);
+      return;
+    }
+    const start = el.selectionStart ?? currentVal.length;
+    const end = el.selectionEnd ?? currentVal.length;
+    const nextVal = `${currentVal.slice(0, start)}\n${currentVal.slice(end)}`;
+    handleFillBlankChange(nextVal);
+    requestAnimationFrame(() => {
+      el.focus();
+      const caret = start + 1;
+      try {
+        el.setSelectionRange(caret, caret);
+      } catch {}
+    });
+  };
+
   // Clear Response
   const handleClearResponse = () => {
     if (!qId) return;
@@ -1581,6 +1646,7 @@ export default function AttemptPage() {
         .saveAnswer(contestId, {
           questionId: qId,
           selectedOptions: currentAnswer.selectedOptions || [],
+          textAnswer: currentAnswer.textAnswer ?? '',
           draftCode: currentAnswer.code || '',
           language: currentAnswer.language || 'python',
           isMarkedForReview: markedForReview.has(qId),
@@ -1604,6 +1670,7 @@ export default function AttemptPage() {
         .saveAnswer(contestId, {
           questionId: qId,
           selectedOptions: currentAnswer?.selectedOptions || [],
+          textAnswer: currentAnswer?.textAnswer ?? '',
           draftCode: currentAnswer?.code || '',
           language: currentAnswer?.language || 'python',
           isMarkedForReview: !isCurrentlyMarked,
@@ -1947,8 +2014,8 @@ export default function AttemptPage() {
             <p className="text-xs text-slate-600 leading-relaxed">{focusBlurShield}</p>
             <div className="p-2.5 bg-rose-50 border border-rose-200 rounded-xl text-xs font-bold text-rose-800">
               {proctorCfg?.autoSubmitOnLimit === false
-                ? `Warnings: ${violationCount} (Unlimited)`
-                : `Strikes: ${violationCount} / ${attempt?.contest?.proctorConfig?.maxViolations || 5}`}
+                ? `Warnings: ${Math.max(1, warningCount, violationCount)} (Unlimited)`
+                : `Warning #${Math.max(1, warningCount)} • Strikes: ${violationCount} / ${attempt?.contest?.proctorConfig?.maxViolations || 5}`}
             </div>
             <Button
               size="sm"
@@ -2052,10 +2119,10 @@ export default function AttemptPage() {
                 This assessment enforces strict fullscreen proctoring. Exiting fullscreen mode, switching tabs, or minimizing the browser is recorded as a security violation.
               </p>
             </div>
-            {violationCount > 0 && (
+            {(violationCount > 0 || warningCount > 0) && (
               <div className="p-3 bg-amber-50 border border-amber-200 rounded-xl text-amber-800 text-xs font-semibold">
                 {proctorCfg?.headerWarningOnly || proctorCfg?.autoSubmitOnLimit === false
-                  ? `Violation warnings logged: ${violationCount} (Unlimited)`
+                  ? `Violation warnings logged: ${Math.max(1, warningCount, violationCount)} (Unlimited)`
                   : `Violation flags logged: ${violationCount} / ${attempt?.contest?.proctorConfig?.maxViolations || 5}`}
               </div>
             )}
@@ -2230,8 +2297,10 @@ export default function AttemptPage() {
           <div className="flex items-center gap-2 self-end sm:self-auto">
             <span className="text-[11px] font-mono font-bold px-2 py-0.5 rounded bg-black/20">
               {proctorCfg?.headerWarningOnly || proctorCfg?.autoSubmitOnLimit === false
-                ? `Warnings: ${violationCount} (Unlimited)`
-                : `Strikes: ${violationCount} / ${attempt?.contest?.proctorConfig?.maxViolations || 5}`}
+                ? `Warnings: ${Math.max(1, warningCount, violationCount)} (Unlimited)`
+                : violationCount > 0
+                  ? `Strikes: ${violationCount} / ${attempt?.contest?.proctorConfig?.maxViolations || 5}`
+                  : `Warning #${Math.max(1, warningCount)} • Strikes: 0 / ${attempt?.contest?.proctorConfig?.maxViolations || 5}`}
             </span>
             <button
               type="button"
@@ -2355,15 +2424,35 @@ export default function AttemptPage() {
                       )}
                     </div>
                     <textarea
+                      ref={fillBlankMobileRef}
+                      data-fill-blank="true"
                       rows={4}
+                      wrap="soft"
+                      spellCheck={false}
+                      autoComplete="off"
                       value={currentAnswer?.textAnswer ?? ''}
                       onChange={(e) => handleFillBlankChange(e.target.value)}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter' && !e.ctrlKey && !e.metaKey && !e.altKey) {
+                          e.stopPropagation();
+                        }
+                      }}
                       placeholder={activeQuestion.fillBlankConfig?.placeholder || 'Type your answer (press Enter for next line)...'}
+                      style={{ userSelect: 'text', WebkitUserSelect: 'text' }}
                       className="select-text w-full px-4 py-3 text-sm font-mono bg-white border-2 border-slate-200 focus:border-[#3760F8] rounded-2xl focus:outline-none shadow-2xs resize-y leading-relaxed"
                     />
-                    <p className="text-[11px] text-slate-500">
-                      Press <strong>Enter</strong> to move to the next line for multi-line outputs.
-                    </p>
+                    <div className="flex items-center justify-between gap-2">
+                      <p className="text-[11px] text-slate-500">
+                        Press <strong>Enter</strong> to move to the next line.
+                      </p>
+                      <button
+                        type="button"
+                        onClick={() => insertNewLineInFillBlank(fillBlankMobileRef)}
+                        className="px-2.5 py-1 rounded-lg bg-[#EEF2FF] text-[#3760F8] border border-indigo-200 text-[11px] font-bold hover:bg-[#E0E7FF] cursor-pointer shrink-0"
+                      >
+                        + Next Line (&crarr;)
+                      </button>
+                    </div>
                   </div>
                 )}
 
@@ -2634,18 +2723,38 @@ export default function AttemptPage() {
                 </div>
 
                 <div className="bg-slate-50 border border-slate-200 rounded-2xl p-4 space-y-2.5">
-                  <label className="text-xs font-bold text-slate-800 block">
-                    Your Answer *
-                  </label>
+                  <div className="flex items-center justify-between gap-2">
+                    <label className="text-xs font-bold text-slate-800 block">
+                      Your Answer *
+                    </label>
+                    <button
+                      type="button"
+                      onClick={() => insertNewLineInFillBlank(fillBlankDesktopRef)}
+                      className="px-2.5 py-1 rounded-lg bg-[#EEF2FF] text-[#3760F8] border border-indigo-200 text-[11px] font-bold hover:bg-[#E0E7FF] cursor-pointer"
+                    >
+                      + Next Line (&crarr; Enter)
+                    </button>
+                  </div>
                   <textarea
+                    ref={fillBlankDesktopRef}
+                    data-fill-blank="true"
                     rows={6}
+                    wrap="soft"
+                    spellCheck={false}
+                    autoComplete="off"
                     value={currentAnswer?.textAnswer ?? ''}
                     onChange={(e) => handleFillBlankChange(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter' && !e.ctrlKey && !e.metaKey && !e.altKey) {
+                        e.stopPropagation();
+                      }
+                    }}
                     placeholder={activeQuestion.fillBlankConfig?.placeholder || 'Type your answer here (press Enter for next line)...'}
+                    style={{ userSelect: 'text', WebkitUserSelect: 'text' }}
                     className="select-text w-full px-4 py-3 text-sm font-mono bg-white border-2 border-slate-200 focus:border-[#3760F8] rounded-xl focus:outline-none shadow-2xs transition-colors resize-y leading-relaxed"
                   />
                   <p className="text-[11px] text-slate-500">
-                    Tip: Enter the exact output text/value without extra commentary. Press <strong>Enter</strong> to move to the next line.
+                    Tip: Enter the exact output text/value without extra commentary. Press <strong>Enter</strong> (or click <strong>+ Next Line</strong>) anytime to jump straight to line 2 without filling line 1.
                   </p>
                 </div>
               </div>
@@ -3687,7 +3796,7 @@ export default function AttemptPage() {
           <div className="p-3 bg-rose-50 border border-rose-200 rounded-xl text-xs text-rose-900 font-semibold flex items-center justify-between">
             <span>Recorded Violations:</span>
             <span className="font-mono font-extrabold text-sm text-rose-700">
-              {violationCount} / {attempt?.contest?.proctorConfig?.maxViolations || 5}
+              {Math.max(1, violationCount)} / {attempt?.contest?.proctorConfig?.maxViolations || 5}
             </span>
           </div>
           <p className="text-[11px] text-slate-500">
