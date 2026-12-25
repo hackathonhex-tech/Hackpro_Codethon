@@ -43,6 +43,7 @@ interface NavItem {
 const NAV_ITEMS: NavItem[] = [
   { href: '/dashboard', label: 'Dashboard', icon: LayoutDashboard, permission: 'dashboard.view' },
   { href: '/contests', label: 'Contests', icon: Trophy, permission: 'contests.view' },
+  { href: '/assessment-drives', label: 'Assessment Drive', icon: Code2, permission: 'contests.view' },
   { href: '/questions', label: 'Question Bank', icon: FileQuestion, permission: 'sections_questions.view' },
   { href: '/attendance', label: 'Attendance', icon: UserCheck, permission: 'attendance.view' },
   { href: '/invitations', label: 'Invitations', icon: Mail, permission: 'contests.view' },
@@ -64,6 +65,7 @@ const ROUTE_RULES: { prefix: string; permission?: string; superAdminOnly?: boole
   { prefix: '/temp-uploads', permission: 'temp_uploads.view' },
   { prefix: '/settings', permission: 'settings.view' },
   { prefix: '/contests', permission: 'contests.view' },
+  { prefix: '/assessment-drives', permission: 'contests.view' },
   { prefix: '/questions', permission: 'sections_questions.view' },
   { prefix: '/assignments', permission: 'team_access.view' },
   { prefix: '/attendance', permission: 'attendance.view' },

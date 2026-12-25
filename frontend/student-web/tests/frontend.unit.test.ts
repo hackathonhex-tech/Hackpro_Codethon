@@ -1,7 +1,7 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { escapeHtml, highlightCode } from '../src/lib/codeHighlight.ts';
-import { detectPreExamHeadPose } from '../src/lib/preExamPose.ts';
+import { detectPreExamHeadPose, analyzeFaceLightingAndGlare } from '../src/lib/preExamPose.ts';
 import { detectBrowserExtensions } from '../src/lib/extensionDetector.ts';
 import { isClientRunnable, runJsInBrowser } from '../src/lib/clientRunner.ts';
 
@@ -50,6 +50,44 @@ describe('Student Frontend Unit Tests', () => {
       assert.equal(detectPreExamHeadPose(makeLandmarks(0.58, 0.53))?.pose, 'left');
       assert.equal(detectPreExamHeadPose(makeLandmarks(0.42, 0.53))?.pose, 'right');
       assert.equal(detectPreExamHeadPose(makeLandmarks(0.5, 0.3))?.pose, 'up_down');
+    });
+
+    it('detects dark environment, facial glare, harsh backlight, and balanced lighting', () => {
+      const makeCtx = (fillFn: (x: number, y: number) => [number, number, number]) => {
+        const w = 100;
+        const h = 100;
+        const data = new Uint8ClampedArray(w * h * 4);
+        for (let y = 0; y < h; y++) {
+          for (let x = 0; x < w; x++) {
+            const idx = (y * w + x) * 4;
+            const [r, g, b] = fillFn(x, y);
+            data[idx] = r;
+            data[idx + 1] = g;
+            data[idx + 2] = b;
+            data[idx + 3] = 255;
+          }
+        }
+        return { getImageData: () => ({ data }) } as unknown as CanvasRenderingContext2D;
+      };
+
+      const darkRes = analyzeFaceLightingAndGlare(makeCtx(() => [20, 20, 20]), 100, 100);
+      assert.equal(darkRes.status, 'too_dark');
+
+      const glareRes = analyzeFaceLightingAndGlare(makeCtx(() => [250, 250, 250]), 100, 100);
+      assert.equal(glareRes.status, 'glare');
+
+      const backlightRes = analyzeFaceLightingAndGlare(
+        makeCtx((x, y) => {
+          const inFace = x >= 28 && x < 72 && y >= 18 && y < 78;
+          return inFace ? [75, 75, 75] : [220, 220, 220];
+        }),
+        100,
+        100
+      );
+      assert.equal(backlightRes.status, 'backlight');
+
+      const okRes = analyzeFaceLightingAndGlare(makeCtx(() => [125, 125, 125]), 100, 100);
+      assert.equal(okRes.status, 'ok');
     });
   });
 

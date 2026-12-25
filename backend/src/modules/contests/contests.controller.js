@@ -8,6 +8,7 @@ export class ContestsController {
     const all = await contestsService.getAllContests({
       status: req.query.status,
       search: req.query.search,
+      mode: req.query.mode,
     });
     const items = all.slice(skip, skip + limit);
     return res.status(200).json({

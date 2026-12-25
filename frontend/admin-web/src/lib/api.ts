@@ -15,7 +15,7 @@ export const adminAuthApi = {
 };
 
 export const contestsApi = {
-  list: async (params?: { status?: string; page?: number; limit?: number; search?: string }) => {
+  list: async (params?: { status?: string; page?: number; limit?: number; search?: string; mode?: 'contest' | 'assessment_drive' }) => {
     const res = await apiClient.get('/contests', { params });
     return res.data;
   },
@@ -116,8 +116,19 @@ export const assignmentsApi = {
     const res = await apiClient.get(`/assignments/${contestId}`);
     return res.data.data;
   },
-  assign: async (contestId: string, participantIds: string[], teamIds: string[]) => {
-    const res = await apiClient.post('/assignments/assign', { contestId, participantIds, teamIds });
+  assign: async (
+    contestId: string,
+    participantIds: string[],
+    teamIds: string[],
+    options?: { sendInvitation?: boolean; templateId?: string }
+  ) => {
+    const res = await apiClient.post('/assignments/assign', {
+      contestId,
+      participantIds,
+      teamIds,
+      ...(options?.sendInvitation ? { sendInvitation: true } : {}),
+      ...(options?.templateId ? { templateId: options.templateId } : {}),
+    });
     return res.data.data;
   },
   unassign: async (contestId: string, participantId?: string, teamId?: string) => {
@@ -200,13 +211,56 @@ export const rubricsApi = {
   },
 };
 
+export const questionBanksApi = {
+  list: async () => {
+    const res = await apiClient.get('/question-banks');
+    return res.data.data;
+  },
+  get: async (id: string) => {
+    const res = await apiClient.get(`/question-banks/${id}`);
+    return res.data.data;
+  },
+  create: async (data: any) => {
+    const res = await apiClient.post('/question-banks', data);
+    return res.data.data;
+  },
+  update: async (id: string, data: any) => {
+    const res = await apiClient.patch(`/question-banks/${id}`, data);
+    return res.data.data;
+  },
+  delete: async (id: string) => {
+    await apiClient.delete(`/question-banks/${id}`);
+  },
+};
+
+export const emailTemplatesApi = {
+  list: async () => {
+    const res = await apiClient.get('/email-templates');
+    return res.data.data;
+  },
+  create: async (data: { templateId: string; subject: string; content: string }) => {
+    const res = await apiClient.post('/email-templates', data);
+    return res.data.data;
+  },
+  update: async (id: string, data: Partial<{ templateId: string; subject: string; content: string }>) => {
+    const res = await apiClient.patch(`/email-templates/${id}`, data);
+    return res.data.data;
+  },
+  delete: async (id: string) => {
+    await apiClient.delete(`/email-templates/${id}`);
+  },
+};
+
 export const invitationsApi = {
   getStatus: async (contestId: string) => {
     const res = await apiClient.get(`/contests/${contestId}/invitations`);
     return res.data.data;
   },
-  send: async (contestId: string, participantIds?: string[]) => {
-    const res = await apiClient.post(`/contests/${contestId}/invitations/send`, { participantIds });
+  send: async (contestId: string, participantIds?: string[], templateId?: string) => {
+    const res = await apiClient.post(`/contests/${contestId}/invitations/send`, {
+      participantIds,
+      ...(templateId ? { templateId } : {}),
+    });
     return res.data;
   },
   resendFailed: async (contestId: string) => {

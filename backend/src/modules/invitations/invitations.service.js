@@ -1,22 +1,78 @@
+import crypto from 'crypto';
 import { invitationLogRepository } from './invitationLog.repository.js';
 import { contestRepository } from '../contests/contests.repository.js';
 import { participantRepository } from '../participants/participants.repository.js';
 import { assignmentRepository } from '../assignments/assignments.repository.js';
 import { teamRepository } from '../teams/teams.repository.js';
+import { userRepository } from '../users/users.repository.js';
 import { auditRepository } from '../audit/audit.repository.js';
+import { emailTemplatesService } from '../email-templates/emailTemplates.service.js';
+import { hashPassword } from '../../utils/password.js';
+import { SYSTEM_ROLES } from '@codeathon/shared';
 import { env } from '../../config/env.js';
 import { ApiError } from '../../utils/ApiError.js';
 import { logger } from '../../utils/logger.js';
 
+function generatePortalPassword() {
+  const alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghjkmnpqrstuvwxyz23456789';
+  const bytes = crypto.randomBytes(8);
+  let token = '';
+  for (let i = 0; i < 8; i++) {
+    token += alphabet[bytes[i] % alphabet.length];
+  }
+  return `HP@${token}`;
+}
+
 export class InvitationsService {
+  async provisionCandidatePortalPassword(participant) {
+    const email = String(participant?.email || '').trim().toLowerCase();
+    if (!email) return null;
+
+    let user = await userRepository.findByEmail(email);
+    const isStaff =
+      user &&
+      user.role !== SYSTEM_ROLES.STUDENT &&
+      user.role !== 'candidate' &&
+      user.role !== 'participant';
+    if (isStaff) {
+      return null;
+    }
+
+    const plainPassword = generatePortalPassword();
+    const passwordHash = await hashPassword(plainPassword);
+
+    if (user) {
+      await userRepository.update(user.id || user._id, {
+        password: passwordHash,
+        isActive: true,
+      });
+    } else {
+      await userRepository.create({
+        id: participant.userId || participant.participantId || participant.id,
+        name: participant.name || email.split('@')[0],
+        email,
+        rollNumber: participant.rollNumber && participant.rollNumber !== '—'
+          ? participant.rollNumber
+          : `EMP${Math.floor(100000 + Math.random() * 900000)}`,
+        password: passwordHash,
+        role: SYSTEM_ROLES.STUDENT,
+        roleId: SYSTEM_ROLES.STUDENT,
+        roleName: 'Student',
+        isActive: true,
+      });
+    }
+
+    return plainPassword;
+  }
+
   /**
    * Generate an improvised, high-impact, bulletproof HTML email for candidate contest invitations.
    * Uses 100% inline CSS and table layout for full compatibility across Gmail, Outlook, Apple Mail, and mobile clients.
+   * NOTE: Never includes batchCode — batch codes are shared live right before the assessment starts.
    */
-  generateInvitationHtml({ candidateName, email, batchCode, contestTitle, portalUrl, durationMinutes }) {
+  generateInvitationHtml({ candidateName, email, portalPassword, contestTitle, portalUrl, durationMinutes }) {
     const cleanName = candidateName || 'Candidate';
     const cleanContest = contestTitle || 'Technical Assessment';
-    const cleanBatch = batchCode || '—';
     const cleanUrl = portalUrl || env.STUDENT_PORTAL_URL;
     const cleanDuration = Number(durationMinutes) || 60;
     const year = new Date().getFullYear();
@@ -94,7 +150,7 @@ export class InvitationsService {
                   </td>
                 </tr>
                 <tr>
-                  <td style="padding: 14px 20px;">
+                  <td style="padding: 14px 20px; border-bottom: 1px solid #EDF2F7;">
                     <table width="100%" cellpadding="0" cellspacing="0" border="0">
                       <tr>
                         <td width="38%" style="font-size: 12px; font-weight: 600; color: #64748B; text-transform: uppercase; letter-spacing: 0.5px;">Registered Email:</td>
@@ -103,6 +159,22 @@ export class InvitationsService {
                     </table>
                   </td>
                 </tr>
+                ${
+                  portalPassword
+                    ? `<tr>
+                  <td style="padding: 14px 20px;">
+                    <table width="100%" cellpadding="0" cellspacing="0" border="0">
+                      <tr>
+                        <td width="38%" style="font-size: 12px; font-weight: 600; color: #64748B; text-transform: uppercase; letter-spacing: 0.5px;">Unique Portal Password:</td>
+                        <td style="font-size: 14px; font-weight: 800; color: #3730A3; font-family: monospace;">
+                          <span style="display: inline-block; background-color: #EEF2FF; padding: 3px 10px; border-radius: 6px;">${portalPassword}</span>
+                        </td>
+                      </tr>
+                    </table>
+                  </td>
+                </tr>`
+                    : ''
+                }
               </table>
 
               <!-- Assessment Access Key Notice -->
@@ -110,13 +182,13 @@ export class InvitationsService {
                 <tr>
                   <td align="center" style="padding: 22px 20px;">
                     <span style="font-size: 11px; text-transform: uppercase; font-weight: 800; letter-spacing: 1.5px; color: #4338CA; display: block; margin-bottom: 8px;">
-                      ASSESSMENT ACCESS KEY
+                      LIVE BATCH ACCESS KEY
                     </span>
-                    <span style="font-size: 18px; font-weight: 800; color: #1E293B; display: block; margin-bottom: 6px;">
-                      Your Access Key will be provided at the event.
+                    <span style="font-size: 17px; font-weight: 800; color: #1E293B; display: block; margin-bottom: 6px;">
+                      Your Batch Code will be announced right before the assessment starts.
                     </span>
                     <span style="font-size: 12px; color: #6366F1; font-weight: 500;">
-                      (You will enter this key along with your registered email to begin)
+                      Use your Registered Email + Unique Password above + the Batch Code to sign in.
                     </span>
                   </td>
                 </tr>
@@ -161,7 +233,7 @@ export class InvitationsService {
                           <span style="display: inline-block; width: 22px; height: 22px; line-height: 22px; text-align: center; border-radius: 50%; background-color: #3760F8; color: #FFFFFF; font-weight: 700; font-size: 11px;">3</span>
                         </td>
                         <td style="font-size: 13px; color: #334155; line-height: 1.5;">
-                          Enter the Access Key provided to you at the event.
+                          Enter your <strong>Unique Portal Password</strong> from this email and the <strong>Batch Code</strong> announced at the start of your assessment.
                         </td>
                       </tr>
                     </table>
@@ -236,7 +308,7 @@ export class InvitationsService {
   /**
    * Send single invitation via Brevo SMTP API
    */
-  async sendSingleEmail({ toEmail, toName, batchCode, contestTitle, portalUrl, durationMinutes }) {
+  async sendSingleEmail({ toEmail, toName, portalPassword, contestTitle, portalUrl, durationMinutes, customTemplate = null }) {
     const apiKey = env.BREVO_API_KEY;
     const senderEmail = env.BREVO_SENDER_EMAIL;
 
@@ -244,14 +316,30 @@ export class InvitationsService {
       throw ApiError.badRequest('Email service is not configured. Set BREVO_API_KEY and BREVO_SENDER_EMAIL in backend/.env.');
     }
 
-    const htmlContent = this.generateInvitationHtml({
-      candidateName: toName,
-      email: toEmail,
-      batchCode,
-      contestTitle,
-      portalUrl,
-      durationMinutes,
-    });
+    let subject = `[Invitation] Assessment Access: ${contestTitle}`;
+    let htmlContent = '';
+
+    if (customTemplate) {
+      const rendered = emailTemplatesService.renderTemplate(customTemplate, {
+        candidateName: toName,
+        assessmentTitle: contestTitle,
+        email: toEmail,
+        password: portalPassword || '',
+        portalUrl,
+        durationMinutes,
+      });
+      subject = rendered.subject;
+      htmlContent = rendered.htmlContent;
+    } else {
+      htmlContent = this.generateInvitationHtml({
+        candidateName: toName,
+        email: toEmail,
+        portalPassword,
+        contestTitle,
+        portalUrl,
+        durationMinutes,
+      });
+    }
 
     const payload = {
       sender: {
@@ -264,7 +352,7 @@ export class InvitationsService {
           name: toName || 'Candidate',
         },
       ],
-      subject: `[Invitation] Assessment Access: ${contestTitle}`,
+      subject,
       htmlContent,
     };
 
@@ -385,9 +473,13 @@ export class InvitationsService {
   /**
    * Send invitations to all or selected participants for a contest
    */
-  async sendInvitations(contestId, user, { participantIds = null } = {}) {
+  async sendInvitations(contestId, user, { participantIds = null, templateId = null } = {}) {
     const contest = await contestRepository.findById(contestId);
     if (!contest) throw ApiError.notFound('Contest not found');
+
+    const customTemplate = templateId
+      ? await emailTemplatesService.findByTemplateIdOrId(templateId)
+      : null;
 
     const data = await this.getContestParticipantsWithInvitationStatus(contestId);
     let targets = data.participants;
@@ -413,13 +505,15 @@ export class InvitationsService {
       await Promise.all(
         chunk.map(async (p) => {
           try {
+            const portalPassword = await this.provisionCandidatePortalPassword(p);
             const messageId = await this.sendSingleEmail({
               toEmail: p.email,
               toName: p.name,
-              batchCode: contest.batchCode || '—',
+              portalPassword,
               contestTitle: contest.title,
               portalUrl,
               durationMinutes: contest.durationMinutes,
+              customTemplate,
             });
 
             await invitationLogRepository.upsertLog(contestId, p.participantId, {
@@ -427,6 +521,7 @@ export class InvitationsService {
               name: p.name,
               rollNumber: p.rollNumber,
               batchCode: contest.batchCode || '—',
+              templateId: customTemplate?.templateId || 'DEFAULT',
               status: 'delivered',
               messageId,
               errorMsg: null,
@@ -444,6 +539,7 @@ export class InvitationsService {
               name: p.name,
               rollNumber: p.rollNumber,
               batchCode: contest.batchCode || '—',
+              templateId: customTemplate?.templateId || 'DEFAULT',
               status: 'failed',
               messageId: null,
               errorMsg,

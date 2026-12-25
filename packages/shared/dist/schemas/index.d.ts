@@ -9,4 +9,6 @@ export * from './submission.schema.js';
 export * from './proctor.schema.js';
 export * from './report.schema.js';
 export * from './tempUpload.schema.js';
+export * from './questionBank.schema.js';
+export * from './emailTemplate.schema.js';
 //# sourceMappingURL=index.d.ts.map

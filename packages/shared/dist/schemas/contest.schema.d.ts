@@ -68,10 +68,13 @@ export declare const leaderboardConfigSchema: z.ZodObject<{
     freezeMinutesBeforeEnd?: number | undefined;
 }>;
 export declare const createContestSchema: z.ZodObject<{
+    mode: z.ZodDefault<z.ZodOptional<z.ZodEnum<["contest", "assessment_drive"]>>>;
     title: z.ZodString;
     description: z.ZodDefault<z.ZodOptional<z.ZodString>>;
     instructions: z.ZodDefault<z.ZodOptional<z.ZodString>>;
     batchCode: z.ZodDefault<z.ZodOptional<z.ZodString>>;
+    questionBankId: z.ZodOptional<z.ZodString>;
+    questionBankCode: z.ZodOptional<z.ZodString>;
     startTime: z.ZodString;
     endTime: z.ZodString;
     durationMinutes: z.ZodNumber;
@@ -80,7 +83,7 @@ export declare const createContestSchema: z.ZodObject<{
     rubricId: z.ZodOptional<z.ZodString>;
     activationMode: z.ZodDefault<z.ZodEnum<["scheduled", "manual"]>>;
     showTotalPointsEarned: z.ZodDefault<z.ZodBoolean>;
-    isTurnedOff: z.ZodDefault<z.ZodBoolean>;
+    isTurnedOff: z.ZodOptional<z.ZodBoolean>;
     shuffleQuestions: z.ZodDefault<z.ZodBoolean>;
     shuffleOptions: z.ZodDefault<z.ZodBoolean>;
     randomizeQuestions: z.ZodDefault<z.ZodBoolean>;
@@ -166,18 +169,18 @@ export declare const createContestSchema: z.ZodObject<{
         freezeMinutesBeforeEnd?: number | undefined;
     }>>;
 }, "strip", z.ZodTypeAny, {
+    batchCode: string;
     status: "draft" | "scheduled" | "live" | "ended" | "archived";
     description: string;
+    mode: "contest" | "assessment_drive";
     title: string;
     instructions: string;
-    batchCode: string;
     startTime: string;
     endTime: string;
     durationMinutes: number;
     gracePeriodMinutes: number;
     activationMode: "scheduled" | "manual";
     showTotalPointsEarned: boolean;
-    isTurnedOff: boolean;
     shuffleQuestions: boolean;
     shuffleOptions: boolean;
     randomizeQuestions: boolean;
@@ -208,7 +211,10 @@ export declare const createContestSchema: z.ZodObject<{
         topN: number;
         freezeMinutesBeforeEnd: number;
     };
+    questionBankId?: string | undefined;
+    questionBankCode?: string | undefined;
     rubricId?: string | undefined;
+    isTurnedOff?: boolean | undefined;
     enableMcq?: boolean | undefined;
     expectedMcqCount?: number | undefined;
     mcqQuestionsPerParticipant?: number | undefined;
@@ -224,10 +230,13 @@ export declare const createContestSchema: z.ZodObject<{
     startTime: string;
     endTime: string;
     durationMinutes: number;
+    batchCode?: string | undefined;
     status?: "draft" | "scheduled" | "live" | "ended" | "archived" | undefined;
     description?: string | undefined;
+    mode?: "contest" | "assessment_drive" | undefined;
     instructions?: string | undefined;
-    batchCode?: string | undefined;
+    questionBankId?: string | undefined;
+    questionBankCode?: string | undefined;
     gracePeriodMinutes?: number | undefined;
     rubricId?: string | undefined;
     activationMode?: "scheduled" | "manual" | undefined;
@@ -275,10 +284,13 @@ export declare const createContestSchema: z.ZodObject<{
     } | undefined;
 }>;
 export declare const updateContestSchema: z.ZodObject<{
+    mode: z.ZodOptional<z.ZodDefault<z.ZodOptional<z.ZodEnum<["contest", "assessment_drive"]>>>>;
     title: z.ZodOptional<z.ZodString>;
     description: z.ZodOptional<z.ZodDefault<z.ZodOptional<z.ZodString>>>;
     instructions: z.ZodOptional<z.ZodDefault<z.ZodOptional<z.ZodString>>>;
     batchCode: z.ZodOptional<z.ZodDefault<z.ZodOptional<z.ZodString>>>;
+    questionBankId: z.ZodOptional<z.ZodOptional<z.ZodString>>;
+    questionBankCode: z.ZodOptional<z.ZodOptional<z.ZodString>>;
     startTime: z.ZodOptional<z.ZodString>;
     endTime: z.ZodOptional<z.ZodString>;
     durationMinutes: z.ZodOptional<z.ZodNumber>;
@@ -287,7 +299,7 @@ export declare const updateContestSchema: z.ZodObject<{
     rubricId: z.ZodOptional<z.ZodOptional<z.ZodString>>;
     activationMode: z.ZodOptional<z.ZodDefault<z.ZodEnum<["scheduled", "manual"]>>>;
     showTotalPointsEarned: z.ZodOptional<z.ZodDefault<z.ZodBoolean>>;
-    isTurnedOff: z.ZodOptional<z.ZodDefault<z.ZodBoolean>>;
+    isTurnedOff: z.ZodOptional<z.ZodOptional<z.ZodBoolean>>;
     shuffleQuestions: z.ZodOptional<z.ZodDefault<z.ZodBoolean>>;
     shuffleOptions: z.ZodOptional<z.ZodDefault<z.ZodBoolean>>;
     randomizeQuestions: z.ZodOptional<z.ZodDefault<z.ZodBoolean>>;
@@ -373,11 +385,14 @@ export declare const updateContestSchema: z.ZodObject<{
         freezeMinutesBeforeEnd?: number | undefined;
     }>>>;
 }, "strip", z.ZodTypeAny, {
+    batchCode?: string | undefined;
     status?: "draft" | "scheduled" | "live" | "ended" | "archived" | undefined;
     description?: string | undefined;
+    mode?: "contest" | "assessment_drive" | undefined;
     title?: string | undefined;
     instructions?: string | undefined;
-    batchCode?: string | undefined;
+    questionBankId?: string | undefined;
+    questionBankCode?: string | undefined;
     startTime?: string | undefined;
     endTime?: string | undefined;
     durationMinutes?: number | undefined;
@@ -427,11 +442,14 @@ export declare const updateContestSchema: z.ZodObject<{
         freezeMinutesBeforeEnd: number;
     } | undefined;
 }, {
+    batchCode?: string | undefined;
     status?: "draft" | "scheduled" | "live" | "ended" | "archived" | undefined;
     description?: string | undefined;
+    mode?: "contest" | "assessment_drive" | undefined;
     title?: string | undefined;
     instructions?: string | undefined;
-    batchCode?: string | undefined;
+    questionBankId?: string | undefined;
+    questionBankCode?: string | undefined;
     startTime?: string | undefined;
     endTime?: string | undefined;
     durationMinutes?: number | undefined;

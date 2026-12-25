@@ -25,10 +25,13 @@ export const leaderboardConfigSchema = z.object({
     freezeMinutesBeforeEnd: z.number().int().min(0).default(0),
 });
 export const createContestSchema = z.object({
+    mode: z.enum(['contest', 'assessment_drive']).optional().default('contest'),
     title: z.string().min(3, 'Title must be at least 3 characters'),
     description: z.string().optional().default(''),
     instructions: z.string().optional().default(''),
     batchCode: z.string().optional().default(''),
+    questionBankId: z.string().optional(),
+    questionBankCode: z.string().optional(),
     startTime: z.string().datetime({ message: 'Invalid start time' }),
     endTime: z.string().datetime({ message: 'Invalid end time' }),
     durationMinutes: z.number().int().min(5, 'Duration must be at least 5 minutes'),
@@ -43,7 +46,7 @@ export const createContestSchema = z.object({
     rubricId: z.string().optional(),
     activationMode: z.enum(['scheduled', 'manual']).default('scheduled'),
     showTotalPointsEarned: z.boolean().default(true),
-    isTurnedOff: z.boolean().default(false),
+    isTurnedOff: z.boolean().optional(),
     shuffleQuestions: z.boolean().default(false),
     shuffleOptions: z.boolean().default(false),
     randomizeQuestions: z.boolean().default(false),

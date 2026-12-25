@@ -127,14 +127,20 @@ export declare const assignParticipantsSchema: z.ZodObject<{
     contestId: z.ZodString;
     participantIds: z.ZodDefault<z.ZodOptional<z.ZodArray<z.ZodString, "many">>>;
     teamIds: z.ZodDefault<z.ZodOptional<z.ZodArray<z.ZodString, "many">>>;
+    sendInvitation: z.ZodDefault<z.ZodOptional<z.ZodBoolean>>;
+    templateId: z.ZodOptional<z.ZodString>;
 }, "strip", z.ZodTypeAny, {
     contestId: string;
     participantIds: string[];
     teamIds: string[];
+    sendInvitation: boolean;
+    templateId?: string | undefined;
 }, {
     contestId: string;
     participantIds?: string[] | undefined;
     teamIds?: string[] | undefined;
+    sendInvitation?: boolean | undefined;
+    templateId?: string | undefined;
 }>;
 export type CreateParticipantInput = z.infer<typeof createParticipantSchema>;
 export type UpdateParticipantInput = z.infer<typeof updateParticipantSchema>;

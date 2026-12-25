@@ -2,13 +2,14 @@
 import { useState, useMemo } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import Link from 'next/link';
-import { assignmentsApi, participantsApi, teamsApi } from '@/lib/api';
+import { assignmentsApi, participantsApi, teamsApi, emailTemplatesApi } from '@/lib/api';
 import { getErrorMessage } from '@/lib/apiClient';
 import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
 import { Spinner } from '@/components/ui/Spinner';
 import { Badge } from '@/components/ui/Badge';
 import { PillTabs } from '@/components/ui/PillTabs';
+import { Modal } from '@/components/ui/Modal';
 import {
   Users,
   Network,
@@ -21,6 +22,9 @@ import {
   ArrowRight,
   Filter,
   UploadCloud,
+  Mail,
+  FileText,
+  Send,
 } from 'lucide-react';
 
 interface Participant {
@@ -49,14 +53,23 @@ interface RawAssignment {
   team?: Team | null;
 }
 
-export function ContestAssignmentsTab({ contestId }: { contestId: string }) {
+export function ContestAssignmentsTab({
+  contestId,
+  isAssessmentDrive = false,
+}: {
+  contestId: string;
+  isAssessmentDrive?: boolean;
+}) {
   const qc = useQueryClient();
 
-  // Mode: 'individual' or 'team'
-  const [mode, setMode] = useState<'individual' | 'team'>('individual');
+  // Mode: 'individual' or 'team' (Contests) / 'email_draft' (Assessment Drives)
+  const [mode, setMode] = useState<'individual' | 'team' | 'email_draft'>('individual');
   const [candidateSearch, setCandidateSearch] = useState('');
   const [teamSearch, setTeamSearch] = useState('');
   const [selectedCandidates, setSelectedCandidates] = useState<string[]>([]);
+  const [selectedTemplateId, setSelectedTemplateId] = useState<string>('');
+  const [assignPopupTargets, setAssignPopupTargets] = useState<string[] | null>(null);
+  const [statusBanner, setStatusBanner] = useState<string | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
   const { data: assignmentsData, isLoading: aLoading } = useQuery({
@@ -100,21 +113,49 @@ export function ContestAssignmentsTab({ contestId }: { contestId: string }) {
   const { data: teamsData, isLoading: tLoading } = useQuery({
     queryKey: ['teams'],
     queryFn: teamsApi.list,
+    enabled: !isAssessmentDrive,
   });
   const teams: Team[] = (teamsData as Team[]) || [];
 
+  const { data: templatesRaw } = useQuery({
+    queryKey: ['email-templates'],
+    queryFn: emailTemplatesApi.list,
+    enabled: isAssessmentDrive,
+  });
+  const emailTemplates: any[] = Array.isArray(templatesRaw) ? templatesRaw : [];
+
   const assignMutation = useMutation({
-    mutationFn: (payload: { participantIds: string[]; teamIds: string[] }) => {
+    mutationFn: (payload: {
+      participantIds: string[];
+      teamIds: string[];
+      sendInvitation?: boolean;
+      templateId?: string;
+    }) => {
       setErrorMsg(null);
-      return assignmentsApi.assign(contestId, payload.participantIds, payload.teamIds);
+      setStatusBanner(null);
+      return assignmentsApi.assign(contestId, payload.participantIds, payload.teamIds, {
+        sendInvitation: payload.sendInvitation,
+        templateId: payload.templateId,
+      });
     },
-    onSuccess: () => {
+    onSuccess: (res: any) => {
       qc.invalidateQueries({ queryKey: ['assignments', contestId] });
       qc.invalidateQueries({ queryKey: ['attendance', contestId] });
+      qc.invalidateQueries({ queryKey: ['contest-invitations', contestId] });
       setSelectedCandidates([]);
+      setAssignPopupTargets(null);
+      if (res?.invitationResult) {
+        const sent = res.invitationResult.successful ?? 0;
+        const failed = res.invitationResult.failed ?? 0;
+        setStatusBanner(
+          `Assigned candidate(s) and dispatched ${sent} invitation email(s)${
+            failed > 0 ? ` (${failed} failed — check Invitations tab)` : ' with unique portal passwords (Batch Code withheld).'
+          }`
+        );
+      }
     },
     onError: (err: any) => {
-      setErrorMsg(getErrorMessage(err, 'Failed to assign to contest'));
+      setErrorMsg(getErrorMessage(err, 'Failed to assign candidates'));
     },
   });
 
@@ -208,7 +249,16 @@ export function ContestAssignmentsTab({ contestId }: { contestId: string }) {
     assignMutation.mutate({ participantIds: selectedCandidates, teamIds: [] });
   };
 
-  const isLoading = aLoading || pLoading || tLoading;
+  const triggerCandidateAssign = (ids: string[]) => {
+    if (ids.length === 0) return;
+    if (isAssessmentDrive) {
+      setAssignPopupTargets(ids);
+    } else {
+      assignMutation.mutate({ participantIds: ids, teamIds: [] });
+    }
+  };
+
+  const isLoading = aLoading || pLoading || (!isAssessmentDrive && tLoading);
 
   return (
     <div className="space-y-6">
@@ -217,29 +267,57 @@ export function ContestAssignmentsTab({ contestId }: { contestId: string }) {
         <div>
           <h2 className="text-lg font-bold text-slate-900 tracking-tight flex items-center gap-2">
             <Users className="w-5 h-5 text-[#3760F8]" />
-            <span>Contest Participant Assignment</span>
+            <span>{isAssessmentDrive ? 'Assessment Participant Assignment' : 'Contest Participant Assignment'}</span>
           </h2>
           <p className="text-xs text-slate-500 mt-0.5">
-            Choose whether to allocate only individual candidates or only teams for this contest.
+            {isAssessmentDrive
+              ? 'Assign individual candidates and choose an Email Draft template to dispatch unique portal passwords automatically.'
+              : 'Choose whether to allocate only individual candidates or only teams for this contest.'}
           </p>
         </div>
 
         {/* Modern Pill Mode Selector */}
         <div className="flex items-center gap-2.5">
           <span className="text-xs font-bold text-slate-500 whitespace-nowrap">Allocation Target:</span>
-          <PillTabs<'individual' | 'team'>
-            items={[
-              { id: 'individual', label: 'Individual Participants', icon: <User className="w-3.5 h-3.5" /> },
-              { id: 'team', label: 'Teams Only', icon: <Users className="w-3.5 h-3.5" /> },
-            ]}
-            activeId={mode}
-            onChange={(m) => {
-              setMode(m);
-              setSelectedCandidates([]);
-            }}
-          />
+          {isAssessmentDrive ? (
+            <PillTabs<'individual' | 'email_draft'>
+              items={[
+                { id: 'individual', label: 'Individual Participants', icon: <User className="w-3.5 h-3.5" /> },
+                { id: 'email_draft', label: 'Email Draft', icon: <Mail className="w-3.5 h-3.5" /> },
+              ]}
+              activeId={mode === 'email_draft' ? 'email_draft' : 'individual'}
+              onChange={(m) => {
+                setMode(m);
+                setSelectedCandidates([]);
+              }}
+            />
+          ) : (
+            <PillTabs<'individual' | 'team'>
+              items={[
+                { id: 'individual', label: 'Individual Participants', icon: <User className="w-3.5 h-3.5" /> },
+                { id: 'team', label: 'Teams Only', icon: <Users className="w-3.5 h-3.5" /> },
+              ]}
+              activeId={mode === 'team' ? 'team' : 'individual'}
+              onChange={(m) => {
+                setMode(m);
+                setSelectedCandidates([]);
+              }}
+            />
+          )}
         </div>
       </div>
+
+      {statusBanner && (
+        <div className="p-3.5 bg-emerald-50 border border-emerald-200 text-emerald-800 rounded-xl text-xs font-semibold flex items-center justify-between gap-2">
+          <div className="flex items-center gap-2">
+            <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
+            <span>{statusBanner}</span>
+          </div>
+          <button type="button" onClick={() => setStatusBanner(null)} className="text-emerald-700 underline text-[11px] cursor-pointer">
+            Dismiss
+          </button>
+        </div>
+      )}
 
       {errorMsg && (
         <div className="p-3.5 bg-rose-50 border border-rose-200 text-rose-700 rounded-xl text-xs flex items-center gap-2">
@@ -251,6 +329,65 @@ export function ContestAssignmentsTab({ contestId }: { contestId: string }) {
       {isLoading ? (
         <div className="flex justify-center py-20">
           <Spinner size="lg" />
+        </div>
+      ) : mode === 'email_draft' && isAssessmentDrive ? (
+        /* ================== EMAIL DRAFT TEMPLATES VIEW ================== */
+        <div className="bg-white rounded-2xl border border-slate-200/80 p-6 shadow-xs space-y-4">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-slate-100 pb-4">
+            <div>
+              <h3 className="text-sm font-bold text-slate-900 flex items-center gap-2">
+                <FileText className="w-4 h-4 text-[#3760F8]" />
+                <span>Saved Email Invitation Templates</span>
+              </h3>
+              <p className="text-xs text-slate-500 mt-0.5">
+                Select a default template code here or pick one in the popup whenever assigning candidates. Candidates receive a unique password automatically (Batch Code is excluded).
+              </p>
+            </div>
+            <Link href={`/invitations?contestId=${contestId}`}>
+              <Button size="sm" variant="outline" leftIcon={<Mail className="w-3.5 h-3.5" />}>
+                Create / Manage Templates &rarr;
+              </Button>
+            </Link>
+          </div>
+
+          {emailTemplates.length === 0 ? (
+            <div className="text-center py-12 space-y-3 border border-dashed border-slate-200 rounded-xl bg-slate-50/50">
+              <p className="text-xs text-slate-500">
+                No custom email templates created yet. The system default invitation template will be used, or you can create custom templates in Invitations.
+              </p>
+              <Link href={`/invitations?contestId=${contestId}`}>
+                <Button size="sm" leftIcon={<Plus className="w-3.5 h-3.5" />}>
+                  Create Email Template in Invitations
+                </Button>
+              </Link>
+            </div>
+          ) : (
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
+              {emailTemplates.map((tpl: any) => {
+                const isDefault = selectedTemplateId === tpl.templateId;
+                return (
+                  <div
+                    key={tpl.id}
+                    onClick={() => setSelectedTemplateId(isDefault ? '' : tpl.templateId)}
+                    className={`p-4 rounded-xl border cursor-pointer transition-all space-y-2 ${
+                      isDefault
+                        ? 'border-[#3760F8] bg-[#EEF2FF]/70 ring-2 ring-[#3760F8]/15'
+                        : 'border-slate-200 bg-slate-50/60 hover:border-slate-300'
+                    }`}
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="font-mono text-[11px] font-extrabold px-2 py-0.5 rounded bg-white border border-indigo-200 text-[#3760F8]">
+                        {tpl.templateId}
+                      </span>
+                      {isDefault && <Badge color="green">Selected Default</Badge>}
+                    </div>
+                    <p className="text-xs font-bold text-slate-900 truncate">{tpl.subject}</p>
+                    <p className="text-[11px] text-slate-500 line-clamp-3 whitespace-pre-line">{tpl.content}</p>
+                  </div>
+                );
+              })}
+            </div>
+          )}
         </div>
       ) : mode === 'individual' ? (
         /* ================== INDIVIDUAL PARTICIPANTS VIEW ================== */
@@ -291,7 +428,7 @@ export function ContestAssignmentsTab({ contestId }: { contestId: string }) {
                       loading={assignMutation.isPending}
                       onClick={() => {
                         const targets = selectedCandidates.length > 0 ? selectedCandidates : unassignedCandidates.map(getPId);
-                        assignMutation.mutate({ participantIds: targets, teamIds: [] });
+                        triggerCandidateAssign(targets);
                       }}
                     >
                       {selectedCandidates.length > 0
@@ -365,7 +502,7 @@ export function ContestAssignmentsTab({ contestId }: { contestId: string }) {
                         variant="outline"
                         className="text-xs h-7 px-2.5"
                         disabled={assignMutation.isPending}
-                        onClick={() => assignMutation.mutate({ participantIds: [pid], teamIds: [] })}
+                        onClick={() => triggerCandidateAssign([pid])}
                       >
                         Assign &rarr;
                       </Button>
@@ -555,6 +692,73 @@ export function ContestAssignmentsTab({ contestId }: { contestId: string }) {
           </div>
         </div>
       )}
+
+      {/* Email Template Selection Popup on Student Assignment (Assessment Drive) */}
+      <Modal
+        open={Boolean(assignPopupTargets && assignPopupTargets.length > 0)}
+        onClose={() => setAssignPopupTargets(null)}
+        title={`Assign ${assignPopupTargets?.length || 0} Candidate(s) & Send Email Invitation`}
+        size="md"
+      >
+        <div className="space-y-4">
+          <p className="text-xs text-slate-600 leading-relaxed">
+            Select an Email Invitation Template to dispatch right after assigning{' '}
+            <strong>{assignPopupTargets?.length || 0} candidate(s)</strong>. Each candidate will receive their registered email and a unique portal password automatically (Batch Code is not included in the email).
+          </p>
+
+          <div>
+            <label className="block text-xs font-semibold text-slate-700 mb-1.5">
+              Select Email Template ID
+            </label>
+            <select
+              value={selectedTemplateId}
+              onChange={(e) => setSelectedTemplateId(e.target.value)}
+              className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-xs font-semibold text-slate-800 bg-white focus:outline-none focus:ring-2 focus:ring-[#3760F8]"
+            >
+              <option value="">Default HACKPRO Assessment Invitation</option>
+              {emailTemplates.map((tpl: any) => (
+                <option key={tpl.id} value={tpl.templateId}>
+                  {tpl.templateId} — {tpl.subject}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          <div className="flex flex-wrap items-center justify-end gap-2 pt-3 border-t border-slate-100">
+            <Button
+              variant="outline"
+              size="sm"
+              disabled={assignMutation.isPending}
+              onClick={() =>
+                assignPopupTargets &&
+                assignMutation.mutate({
+                  participantIds: assignPopupTargets,
+                  teamIds: [],
+                  sendInvitation: false,
+                })
+              }
+            >
+              Assign Without Email
+            </Button>
+            <Button
+              size="sm"
+              loading={assignMutation.isPending}
+              leftIcon={<Send className="w-3.5 h-3.5" />}
+              onClick={() =>
+                assignPopupTargets &&
+                assignMutation.mutate({
+                  participantIds: assignPopupTargets,
+                  teamIds: [],
+                  sendInvitation: true,
+                  templateId: selectedTemplateId || undefined,
+                })
+              }
+            >
+              Assign &amp; Send Email
+            </Button>
+          </div>
+        </div>
+      </Modal>
     </div>
   );
 }

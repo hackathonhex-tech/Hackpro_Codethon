@@ -8,8 +8,12 @@ export class AssignmentsController {
   }
 
   async assign(req, res) {
-    const { contestId, participantIds, teamIds } = req.body;
-    const result = await assignmentsService.assign(contestId, participantIds, teamIds);
+    const { contestId, participantIds, teamIds, sendInvitation, templateId } = req.body;
+    const result = await assignmentsService.assign(contestId, participantIds, teamIds, {
+      sendInvitation: Boolean(sendInvitation),
+      templateId,
+      user: req.user,
+    });
     return successResponse(res, result, 201);
   }
 

@@ -10,8 +10,11 @@ export class InvitationsController {
 
   async send(req, res) {
     const { contestId } = req.params;
-    const { participantIds } = req.body || {};
-    const result = await invitationsService.sendInvitations(contestId, req.user, { participantIds });
+    const { participantIds, templateId } = req.body || {};
+    const result = await invitationsService.sendInvitations(contestId, req.user, {
+      participantIds,
+      templateId,
+    });
     return successResponse(res, result, 200);
   }
 

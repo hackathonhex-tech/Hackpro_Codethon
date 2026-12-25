@@ -5,6 +5,7 @@ import { attemptRepository } from '../attempts/attempts.repository.js';
 import { answerRepository } from '../attempts/answers.repository.js';
 import { submissionRepository } from '../submissions/submissions.repository.js';
 import { attendanceRepository } from '../attendance/attendance.repository.js';
+import { invitationsService } from '../invitations/invitations.service.js';
 
 export class AssignmentsService {
   async getAssignmentsByContest(contestId) {
@@ -37,7 +38,7 @@ export class AssignmentsService {
     return validList;
   }
 
-  async assign(contestId, participantIds = [], teamIds = []) {
+  async assign(contestId, participantIds = [], teamIds = [], options = {}) {
     const created = [];
     const existingAssignments = await assignmentRepository.findByContest(contestId);
     const existingParticipantSet = new Set(
@@ -88,7 +89,24 @@ export class AssignmentsService {
       }
     }
 
-    return created;
+    let invitationResult = null;
+    if (options.sendInvitation && participantIds.length > 0) {
+      try {
+        invitationResult = await invitationsService.sendInvitations(contestId, options.user, {
+          participantIds,
+          templateId: options.templateId || null,
+        });
+      } catch (err) {
+        invitationResult = {
+          total: participantIds.length,
+          successful: 0,
+          failed: participantIds.length,
+          error: err.message || 'Failed to dispatch invitation emails',
+        };
+      }
+    }
+
+    return options.sendInvitation ? { assignments: created, invitationResult } : created;
   }
 
   async unassign(contestId, participantId = null, teamId = null) {

@@ -1,0 +1,258 @@
+import { setupTestDatabase } from './setup.js';
+import { questionRepository } from '../src/modules/questions/questions.repository.js';
+import { questionBanksService } from '../src/modules/question-banks/questionBanks.service.js';
+import { emailTemplatesService } from '../src/modules/email-templates/emailTemplates.service.js';
+import { contestsService } from '../src/modules/contests/contests.service.js';
+import { invitationsService } from '../src/modules/invitations/invitations.service.js';
+import { assignmentsService } from '../src/modules/assignments/assignments.service.js';
+import { participantRepository } from '../src/modules/participants/participants.repository.js';
+import { userRepository } from '../src/modules/users/users.repository.js';
+import { summarizeProctoringEvents } from '../src/modules/proctoring/proctorAnalytics.js';
+import { comparePassword } from '../src/utils/password.js';
+import { env } from '../src/config/env.js';
+
+describe('Unit Tests: Question Banks, Email Templates, Scheduler, Auth Provisioning & Analytics', () => {
+  beforeAll(async () => {
+    await setupTestDatabase();
+  });
+
+  describe('questionBanksService', () => {
+    it('creates, deduplicates, normalizes codes, rejects duplicates, updates, enriches getAll, and deletes pools', async () => {
+      const mcq = await questionRepository.create({
+        contestId: 'global_bank',
+        type: 'mcq',
+        title: 'Unit MCQ',
+        statement: 'Pick 1',
+        marks: 10,
+      });
+      const coding = await questionRepository.create({
+        contestId: 'global_bank',
+        type: 'coding',
+        title: 'Unit Coding',
+        statement: 'Print hello',
+        marks: 50,
+      });
+
+      const created = await questionBanksService.create({
+        code: ' qb-unit-01 ',
+        name: 'Unit Pool',
+        description: 'Testing pool',
+        enableMcq: true,
+        mcqQuestionsPerParticipant: 1,
+        mcqQuestionIds: [String(mcq.id), String(mcq.id)],
+        enableFillBlank: false,
+        fillBlankQuestionIds: [String(mcq.id)], // disabled section should discard IDs
+        enableCoding: true,
+        questionsPerParticipant: 1,
+        codingQuestionIds: [String(coding.id)],
+      });
+
+      expect(created.code).toBe('QB-UNIT-01');
+      expect(created.mcqQuestionIds).toHaveLength(1);
+      expect(created.fillBlankQuestionIds).toEqual([]);
+      expect(created.fillBlankQuestionsPerParticipant).toBe(0);
+
+      await expect(
+        questionBanksService.create({
+          code: 'qb-unit-01',
+          name: 'Dup Pool',
+          enableCoding: true,
+          questionsPerParticipant: 1,
+        })
+      ).rejects.toThrow(/already exists/i);
+
+      const byCode = await questionBanksService.getByCode('qb-unit-01');
+      expect(byCode.name).toBe('Unit Pool');
+
+      const all = await questionBanksService.getAll();
+      const enriched = all.find((b) => b.code === 'QB-UNIT-01');
+      expect(enriched.mcqCount).toBe(1);
+      expect(enriched.codingCount).toBe(1);
+      expect(enriched.totalQuestions).toBe(2);
+
+      const updated = await questionBanksService.update(created.id, { name: 'Updated Pool' });
+      expect(updated.name).toBe('Updated Pool');
+
+      await questionBanksService.delete(created.id);
+      await expect(questionBanksService.getById(created.id)).rejects.toThrow(/not found/i);
+    });
+  });
+
+  describe('emailTemplatesService', () => {
+    it('manages template CRUD, escapes XSS, substitutes placeholders, and excludes batchCode', async () => {
+      const created = await emailTemplatesService.create({
+        templateId: ' unit_tpl_01 ',
+        subject: 'Assessment {{assessmentTitle}} for {{candidateName}}',
+        content: 'Hi {{candidateName}},\nUse {{email}} on {{portalUrl}} ({{durationMinutes}} mins).',
+      });
+      expect(created.templateId).toBe('UNIT_TPL_01');
+
+      await expect(
+        emailTemplatesService.create({
+          templateId: 'unit_tpl_01',
+          subject: 'Dup',
+          content: 'Dup body text',
+        })
+      ).rejects.toThrow(/already exists/i);
+
+      const found = await emailTemplatesService.findByTemplateIdOrId('unit_tpl_01');
+      expect(found.subject).toContain('{{assessmentTitle}}');
+
+      const rendered = emailTemplatesService.renderTemplate(created, {
+        candidateName: '<Alice>',
+        assessmentTitle: 'Drive A',
+        email: 'alice@unit.com',
+        password: 'HP@Pass12',
+        portalUrl: 'https://contest.hackpro.in',
+        durationMinutes: 75,
+        batchCode: 'TOPSECRET99',
+      });
+
+      expect(rendered.subject).toBe('Assessment Drive A for <Alice>');
+      expect(rendered.htmlContent).toContain('&lt;Alice&gt;');
+      expect(rendered.htmlContent).toContain('<br />');
+      expect(rendered.htmlContent).toContain('HP@Pass12');
+      expect(rendered.htmlContent).not.toContain('TOPSECRET99');
+
+      // When template already contains {{password}}, avoid duplicating credential box
+      const customWithPass = await emailTemplatesService.create({
+        templateId: 'UNIT_TPL_02',
+        subject: 'Creds',
+        content: '<p>Password: {{password}}</p>',
+      });
+      const renderedCustom = emailTemplatesService.renderTemplate(customWithPass, {
+        email: 'bob@unit.com',
+        password: 'HP@Bob77',
+      });
+      expect(renderedCustom.htmlContent).toContain('<p>Password: HP@Bob77</p>');
+      expect(renderedCustom.htmlContent).not.toContain('Candidate Portal Credentials');
+
+      await emailTemplatesService.update(created.id, { subject: 'New Subject' });
+      const all = await emailTemplatesService.getAll();
+      expect(all.some((t) => t.templateId === 'UNIT_TPL_01' && t.subject === 'New Subject')).toBe(true);
+
+      await emailTemplatesService.delete(created.id);
+      await emailTemplatesService.delete(customWithPass.id);
+    });
+  });
+
+  describe('contestsService status & scheduler', () => {
+    it('auto-resolves future/active/past scheduled drives and preserves scheduled vs manual mode on toggle', async () => {
+      const future = await contestsService.createContest({
+        mode: 'assessment_drive',
+        title: 'Future Scheduled Drive',
+        batchCode: 'SCHEDFUT',
+        activationMode: 'scheduled',
+        startTime: new Date(Date.now() + 3600000).toISOString(),
+        endTime: new Date(Date.now() + 7200000).toISOString(),
+        durationMinutes: 60,
+      });
+      expect(future.isTurnedOff).toBe(false);
+      expect(future.status).toBe('scheduled');
+
+      // Pausing scheduled drive keeps activationMode = 'scheduled'
+      const paused = await contestsService.toggleContestStatus(future.id, true);
+      expect(paused.isTurnedOff).toBe(true);
+      expect(paused.activationMode).toBe('scheduled');
+
+      const resumed = await contestsService.toggleContestStatus(future.id, false);
+      expect(resumed.isTurnedOff).toBe(false);
+      expect(resumed.activationMode).toBe('scheduled');
+      expect(resumed.status).toBe('scheduled');
+
+      // Manual drive defaults to OFF, then flips LIVE / ENDED on toggle
+      const manual = await contestsService.createContest({
+        mode: 'assessment_drive',
+        title: 'Manual Unit Drive',
+        batchCode: 'MANUNIT',
+        activationMode: 'manual',
+        startTime: new Date().toISOString(),
+        endTime: new Date(Date.now() + 3600000).toISOString(),
+        durationMinutes: 60,
+      });
+      expect(manual.isTurnedOff).toBe(true);
+      const turnedOn = await contestsService.toggleContestStatus(manual.id, false);
+      expect(turnedOn.isTurnedOff).toBe(false);
+      expect(turnedOn.status).toBe('live');
+    });
+  });
+
+  describe('invitationsService & assignmentsService', () => {
+    it('provisions hashed unique portal passwords for students, ignores staff, and assigns cleanly even without Brevo', async () => {
+      const p = await participantRepository.create({
+        name: 'Unit Student',
+        email: 'unit.student@test.com',
+        rollNumber: 'UNIT101',
+      });
+
+      const plainPass = await invitationsService.provisionCandidatePortalPassword(p);
+      expect(plainPass).toMatch(/^HP@[A-Za-z0-9]{8}$/);
+
+      const createdUser = await userRepository.findByEmail('unit.student@test.com');
+      expect(createdUser).toBeTruthy();
+      expect(await comparePassword(plainPass, createdUser.password)).toBe(true);
+
+      // Must never overwrite staff/super-admin password
+      const staffRes = await invitationsService.provisionCandidatePortalPassword({
+        email: env.SUPER_ADMIN_EMAIL,
+        name: 'Super Admin',
+      });
+      expect(staffRes).toBeNull();
+
+      // HTML output includes password and omits batchCode
+      const html = invitationsService.generateInvitationHtml({
+        candidateName: 'Unit Student',
+        email: 'unit.student@test.com',
+        portalPassword: plainPass,
+        contestTitle: 'Unit Drive',
+        portalUrl: 'https://contest.hackpro.in',
+        durationMinutes: 60,
+        batchCode: 'DONOTSEND',
+      });
+      expect(html).toContain(plainPass);
+      expect(html).not.toContain('DONOTSEND');
+
+      const drive = await contestsService.createContest({
+        mode: 'assessment_drive',
+        title: 'Assign + Invite Unit Drive',
+        batchCode: 'UNITASSIGN',
+        activationMode: 'manual',
+        startTime: new Date().toISOString(),
+        endTime: new Date(Date.now() + 3600000).toISOString(),
+        durationMinutes: 60,
+      });
+
+      const assignRes = await assignmentsService.assign(drive.id, [p.id], [], {
+        sendInvitation: true,
+        templateId: 'NON_EXISTENT',
+        user: { userId: 'admin', name: 'Admin' },
+      });
+      expect(assignRes.assignments).toHaveLength(1);
+      expect(assignRes.invitationResult).toBeDefined();
+    });
+  });
+
+  describe('proctorAnalytics.js violationCountsByType', () => {
+    it('computes exact per-violation-type counts and excludes non-strike types from strikeCount', () => {
+      const summary = summarizeProctoringEvents([
+        { type: 'periodic_check', severity: 'clean' },
+        { type: 'looking_away', severity: 'medium' },
+        { type: 'looking_away', severity: 'medium' },
+        { type: 'tab_switch', severity: 'medium' },
+        { type: 'object_detected', severity: 'high' },
+        { type: 'poor_lighting', severity: 'medium' },
+        { type: 'face_glare', severity: 'medium' },
+      ]);
+
+      expect(summary.violationCountsByType.looking_away).toBe(2);
+      expect(summary.violationCountsByType.tab_switch).toBe(1);
+      expect(summary.violationCountsByType.object_detected).toBe(1);
+      expect(summary.violationCountsByType.poor_lighting).toBe(1);
+      expect(summary.violationCountsByType.face_glare).toBe(1);
+      expect(summary.violationCountsByType.multiple_faces).toBe(0);
+      expect(summary.violationEventCount).toBe(6);
+      // poor_lighting and face_glare are NON_STRIKE_TYPES => 4 strike violations
+      expect(summary.strikeCount).toBe(4);
+    });
+  });
+});

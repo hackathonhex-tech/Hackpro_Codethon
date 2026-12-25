@@ -10,8 +10,12 @@ export function resolveMediaUrl(url?: string | null): string {
 }
 
 export const authApi = {
-  login: async (identifier: string, password: string) => {
-    const res = await apiClient.post('/auth/login', { identifier, password });
+  login: async (identifier: string, password: string, batchCode?: string) => {
+    const res = await apiClient.post('/auth/login', {
+      identifier,
+      password,
+      ...(batchCode && batchCode.trim() ? { batchCode: batchCode.trim() } : {}),
+    });
     return res.data.data;
   },
 

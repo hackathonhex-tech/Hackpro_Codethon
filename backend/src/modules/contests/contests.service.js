@@ -1,92 +1,145 @@
 import { contestRepository } from './contests.repository.js';
 import { sectionRepository } from '../sections/sections.repository.js';
 import { questionRepository } from '../questions/questions.repository.js';
+import { questionBanksRepository } from '../question-banks/questionBanks.repository.js';
+import { questionsService } from '../questions/questions.service.js';
+import { rubricRepository } from '../rubrics/rubrics.repository.js';
 import { attemptRepository } from '../attempts/attempts.repository.js';
 import { ApiError } from '../../utils/ApiError.js';
 import { ATTEMPT_STATUS, CONTEST_STATUS } from '@codeathon/shared';
 import { getSocketServer } from '../../sockets/index.js';
 import { calculateAttemptTiming } from '../../utils/time.js';
 
+function resolveContestComputedStatus(c, now = Date.now()) {
+  const isManual = c.activationMode === 'manual';
+  if (c.isTurnedOff) {
+    return CONTEST_STATUS.ENDED;
+  }
+  if (isManual) {
+    return c.status === CONTEST_STATUS.LIVE || c.status === 'live'
+      ? CONTEST_STATUS.LIVE
+      : c.status || CONTEST_STATUS.DRAFT;
+  }
+  if (c.status === CONTEST_STATUS.ARCHIVED) {
+    return CONTEST_STATUS.ARCHIVED;
+  }
+  const start = c.startTime ? new Date(c.startTime).getTime() : 0;
+  const end = c.endTime ? new Date(c.endTime).getTime() + (c.gracePeriodMinutes || 0) * 60 * 1000 : 0;
+  if (start && now < start) return CONTEST_STATUS.SCHEDULED;
+  if (start && end && now >= start && now <= end) return CONTEST_STATUS.LIVE;
+  if (end && now > end) return CONTEST_STATUS.ENDED;
+  return c.status || CONTEST_STATUS.SCHEDULED;
+}
+
 export class ContestsService {
   async getAllContests(query = {}) {
     let list = await contestRepository.find({});
-    if (query.status) {
-      list = list.filter((c) => c.status === query.status);
+    if (query.mode === 'assessment_drive') {
+      list = list.filter((c) => c.mode === 'assessment_drive');
+    } else if (query.mode === 'contest') {
+      list = list.filter((c) => !c.mode || c.mode === 'contest');
     }
     if (query.search) {
       const q = query.search.toLowerCase();
       list = list.filter((c) => c.title.toLowerCase().includes(q) || (c.description && c.description.toLowerCase().includes(q)));
     }
-    // Update live/ended status automatically based on current wall clock & activation mode
     const now = Date.now();
-    return list.map((c) => {
-      let resolvedStatus = c.status;
-      const isManual = c.activationMode === 'manual';
-
-      if (c.isTurnedOff) {
-        resolvedStatus = CONTEST_STATUS.ENDED;
-      } else if (isManual) {
-        resolvedStatus = c.status === CONTEST_STATUS.LIVE ? CONTEST_STATUS.LIVE : c.status;
-      } else if (c.status !== CONTEST_STATUS.DRAFT && c.status !== CONTEST_STATUS.ARCHIVED) {
-        const start = new Date(c.startTime).getTime();
-        const end = new Date(c.endTime).getTime() + (c.gracePeriodMinutes || 0) * 60 * 1000;
-        if (now < start) resolvedStatus = CONTEST_STATUS.SCHEDULED;
-        else if (now >= start && now <= end) resolvedStatus = CONTEST_STATUS.LIVE;
-        else if (now > end) resolvedStatus = CONTEST_STATUS.ENDED;
-      }
-      return { ...c, computedStatus: resolvedStatus };
-    });
+    let enriched = list.map((c) => ({
+      ...c,
+      mode: c.mode || 'contest',
+      computedStatus: resolveContestComputedStatus(c, now),
+    }));
+    if (query.status) {
+      enriched = enriched.filter((c) => c.computedStatus === query.status || c.status === query.status);
+    }
+    return enriched;
   }
 
   async getContestById(id) {
     const contest = await contestRepository.findById(id);
     if (!contest) throw ApiError.notFound('Contest not found');
     const sections = await sectionRepository.findByContest(id);
-    const now = Date.now();
-    let resolvedStatus = contest.status;
-    const isManual = contest.activationMode === 'manual';
-
-    if (contest.isTurnedOff) {
-      resolvedStatus = CONTEST_STATUS.ENDED;
-    } else if (isManual) {
-      resolvedStatus = (contest.status === CONTEST_STATUS.LIVE || contest.status === 'live')
-        ? CONTEST_STATUS.LIVE
-        : (contest.status || CONTEST_STATUS.DRAFT);
-    } else if (contest.status !== CONTEST_STATUS.DRAFT && contest.status !== CONTEST_STATUS.ARCHIVED) {
-      const start = contest.startTime ? new Date(contest.startTime).getTime() : 0;
-      const end = contest.endTime ? new Date(contest.endTime).getTime() + (contest.gracePeriodMinutes || 0) * 60 * 1000 : 0;
-      if (start && now < start) resolvedStatus = CONTEST_STATUS.SCHEDULED;
-      else if (start && end && now >= start && now <= end) resolvedStatus = CONTEST_STATUS.LIVE;
-      else if (end && now > end) resolvedStatus = CONTEST_STATUS.ENDED;
-      else resolvedStatus = contest.status || CONTEST_STATUS.DRAFT;
-    }
+    const resolvedStatus = resolveContestComputedStatus(contest, Date.now());
 
     return {
       ...contest,
+      mode: contest.mode || 'contest',
       computedStatus: resolvedStatus,
       sections,
     };
   }
 
   async createContest(data) {
-    const enableMcq = data.enableMcq === true;
-    const expectedMcqCount = Number(data.expectedMcqCount) || 0;
+    const mode = data.mode === 'assessment_drive' ? 'assessment_drive' : 'contest';
+
+    let bank = null;
+    if (data.questionBankId) {
+      bank = await questionBanksRepository.findById(data.questionBankId);
+    } else if (data.questionBankCode) {
+      bank = await questionBanksRepository.findByCode(data.questionBankCode);
+    }
+
+    const enableMcq = bank ? Boolean(bank.enableMcq) : data.enableMcq === true;
+    const mcqIds = bank ? bank.mcqQuestionIds || [] : [];
+    const expectedMcqCount = bank ? mcqIds.length : Number(data.expectedMcqCount) || 0;
     const mcqQuestionsPerParticipant = enableMcq
-      ? Math.max(1, Number(data.mcqQuestionsPerParticipant) || expectedMcqCount || 1)
+      ? Math.max(1, Number(bank ? bank.mcqQuestionsPerParticipant : data.mcqQuestionsPerParticipant) || expectedMcqCount || 1)
       : 0;
 
-    const enableFillBlank = data.enableFillBlank === true;
-    const expectedFillBlankCount = Number(data.expectedFillBlankCount) || 0;
+    const enableFillBlank = bank ? Boolean(bank.enableFillBlank) : data.enableFillBlank === true;
+    const fillIds = bank ? bank.fillBlankQuestionIds || [] : [];
+    const expectedFillBlankCount = bank ? fillIds.length : Number(data.expectedFillBlankCount) || 0;
     const fillBlankQuestionsPerParticipant = enableFillBlank
-      ? Math.max(1, Number(data.fillBlankQuestionsPerParticipant) || expectedFillBlankCount || 1)
+      ? Math.max(1, Number(bank ? bank.fillBlankQuestionsPerParticipant : data.fillBlankQuestionsPerParticipant) || expectedFillBlankCount || 1)
       : 0;
 
-    const enableCoding = data.enableCoding !== false;
-    const expectedCodingCount = enableCoding ? Math.max(1, Number(data.expectedCodingCount) || 2) : 0;
-    const questionsPerParticipant = enableCoding ? Math.max(1, Number(data.questionsPerParticipant) || 2) : 0;
+    const enableCoding = bank ? Boolean(bank.enableCoding) : data.enableCoding !== false;
+    const codingIds = bank ? bank.codingQuestionIds || [] : [];
+    const expectedCodingCount = enableCoding
+      ? Math.max(1, (bank ? codingIds.length : Number(data.expectedCodingCount)) || 2)
+      : 0;
+    const questionsPerParticipant = enableCoding
+      ? Math.max(1, Number(bank ? bank.questionsPerParticipant : data.questionsPerParticipant) || 2)
+      : 0;
+
+    let resolvedRubricId = data.rubricId;
+    if (mode === 'assessment_drive' && !resolvedRubricId) {
+      try {
+        const allRubrics = await rubricRepository.find({});
+        const def = allRubrics.find((r) => r.isDefault) || allRubrics[0];
+        resolvedRubricId = def ? String(def.id || def._id) : 'default_standard';
+      } catch {
+        resolvedRubricId = 'default_standard';
+      }
+    }
+
+    const activationMode = data.activationMode === 'manual' ? 'manual' : 'scheduled';
+    const explicitLive = data.status === CONTEST_STATUS.LIVE;
+    const isTurnedOff =
+      data.isTurnedOff !== undefined
+        ? Boolean(data.isTurnedOff)
+        : explicitLive
+          ? false
+          : activationMode === 'manual';
+    const initialStatus =
+      activationMode === 'scheduled'
+        ? resolveContestComputedStatus(
+            { activationMode: 'scheduled', startTime: data.startTime, endTime: data.endTime, gracePeriodMinutes: data.gracePeriodMinutes || 0, isTurnedOff: false },
+            Date.now()
+          )
+        : isTurnedOff
+          ? CONTEST_STATUS.DRAFT
+          : CONTEST_STATUS.LIVE;
 
     const contest = await contestRepository.create({
       ...data,
+      mode,
+      rubricId: resolvedRubricId,
+      questionBankId: bank ? String(bank.id || bank._id) : data.questionBankId || undefined,
+      questionBankCode: bank ? bank.code : data.questionBankCode || undefined,
+      activationMode,
+      isTurnedOff,
+      status: initialStatus,
       enableMcq,
       expectedMcqCount,
       mcqQuestionsPerParticipant,
@@ -96,7 +149,7 @@ export class ContestsService {
       enableCoding,
       expectedCodingCount,
       questionsPerParticipant,
-      questionAllocationMethod: data.questionAllocationMethod || 'round_robin',
+      questionAllocationMethod: bank?.questionAllocationMethod || data.questionAllocationMethod || 'round_robin',
       randomizeQuestions: data.randomizeQuestions ?? true,
       extensionSeconds: 0,
       createdAt: new Date().toISOString(),
@@ -106,8 +159,12 @@ export class ContestsService {
     // 1. MCQ -> 2. Fill in the Blanks -> 3. Coding
     const cid = contest.id || contest._id;
     let orderIdx = 0;
+    let mcqSectionId = null;
+    let fillSectionId = null;
+    let codingSectionId = null;
+
     if (enableMcq) {
-      await sectionRepository.create({
+      const sec = await sectionRepository.create({
         contestId: cid,
         title: 'MCQ Assessment',
         description: 'Multiple choice questions section',
@@ -115,9 +172,10 @@ export class ContestsService {
         order: orderIdx++,
         canRevisit: true,
       });
+      mcqSectionId = String(sec.id || sec._id);
     }
     if (enableFillBlank) {
-      await sectionRepository.create({
+      const sec = await sectionRepository.create({
         contestId: cid,
         title: 'Fill in the Blanks',
         description: 'Output prediction and image-based fill in the blanks section',
@@ -125,9 +183,10 @@ export class ContestsService {
         order: orderIdx++,
         canRevisit: true,
       });
+      fillSectionId = String(sec.id || sec._id);
     }
     if (enableCoding) {
-      await sectionRepository.create({
+      const sec = await sectionRepository.create({
         contestId: cid,
         title: 'Coding Assessment',
         description: 'Programming challenges section',
@@ -135,6 +194,19 @@ export class ContestsService {
         order: orderIdx++,
         canRevisit: true,
       });
+      codingSectionId = String(sec.id || sec._id);
+    }
+
+    if (bank) {
+      if (mcqSectionId && mcqIds.length > 0) {
+        await questionsService.assignQuestionsToContest(cid, mcqSectionId, mcqIds);
+      }
+      if (fillSectionId && fillIds.length > 0) {
+        await questionsService.assignQuestionsToContest(cid, fillSectionId, fillIds);
+      }
+      if (codingSectionId && codingIds.length > 0) {
+        await questionsService.assignQuestionsToContest(cid, codingSectionId, codingIds);
+      }
     }
 
     return contest;
@@ -217,12 +289,20 @@ export class ContestsService {
     if (!contest) throw ApiError.notFound('Contest not found');
 
     const willBeOff = isTurnedOff !== undefined ? Boolean(isTurnedOff) : !contest.isTurnedOff;
-    const newStatus = willBeOff ? CONTEST_STATUS.ENDED : CONTEST_STATUS.LIVE;
+    const isScheduledMode = contest.activationMode === 'scheduled';
+    const newStatus = willBeOff
+      ? CONTEST_STATUS.ENDED
+      : isScheduledMode
+        ? resolveContestComputedStatus(
+            { ...contest, isTurnedOff: false, status: CONTEST_STATUS.SCHEDULED },
+            Date.now()
+          )
+        : CONTEST_STATUS.LIVE;
 
     const updated = await contestRepository.update(id, {
       isTurnedOff: willBeOff,
       status: newStatus,
-      activationMode: 'manual',
+      activationMode: contest.activationMode || 'manual',
     });
 
     const io = getSocketServer();
@@ -231,7 +311,7 @@ export class ContestsService {
         contestId: id,
         isTurnedOff: willBeOff,
         status: newStatus,
-        activationMode: 'manual',
+        activationMode: updated.activationMode,
       };
       io.to(`contest:${id}`).emit('contest:status-changed', payload);
       io.emit('contest:status-changed', payload);

@@ -5,8 +5,8 @@ import { participantRepository } from '../participants/participants.repository.j
 
 export class AuthController {
   async login(req, res) {
-    const { identifier, password } = req.body;
-    const result = await authService.login(identifier, password);
+    const { identifier, password, batchCode } = req.body;
+    const result = await authService.login(identifier, password, batchCode);
 
     res.cookie('access_token', result.accessToken, getCookieOptions(false));
     res.cookie('refresh_token', result.refreshToken, getCookieOptions(true));

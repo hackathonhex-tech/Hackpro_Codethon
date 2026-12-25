@@ -1,5 +1,6 @@
 import mongoose from 'mongoose';
 import dns from 'dns';
+import tls from 'tls';
 import { env } from './env.js';
 import { logger } from '../utils/logger.js';
 
@@ -8,6 +9,22 @@ try {
   dns.setServers(['8.8.8.8', '1.1.1.1']);
 } catch (e) {
   // Ignore if custom dns servers cannot be set
+}
+
+// Merge OS trusted root certificates on Node runtimes that support it (e.g., Windows + Node 22.15+/24)
+try {
+  if (
+    env.NODE_ENV !== 'test' &&
+    typeof tls.getCACertificates === 'function' &&
+    typeof tls.setDefaultCACertificates === 'function'
+  ) {
+    tls.setDefaultCACertificates([
+      ...tls.getCACertificates('default'),
+      ...tls.getCACertificates('system'),
+    ]);
+  }
+} catch (e) {
+  // Ignore if system CA certificates cannot be loaded
 }
 
 let isConnected = false;

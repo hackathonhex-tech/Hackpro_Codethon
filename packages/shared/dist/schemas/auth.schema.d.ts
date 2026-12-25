@@ -2,12 +2,15 @@ import { z } from 'zod';
 export declare const loginSchema: z.ZodObject<{
     identifier: z.ZodString;
     password: z.ZodString;
+    batchCode: z.ZodOptional<z.ZodString>;
 }, "strip", z.ZodTypeAny, {
     identifier: string;
     password: string;
+    batchCode?: string | undefined;
 }, {
     identifier: string;
     password: string;
+    batchCode?: string | undefined;
 }>;
 export declare const forgotPasswordSchema: z.ZodObject<{
     email: z.ZodString;

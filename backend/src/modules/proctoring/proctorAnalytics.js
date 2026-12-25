@@ -116,11 +116,18 @@ export function getPerformanceBand(pct) {
 export function summarizeProctoringEvents(signedEvents = []) {
   const violationEvents = signedEvents.filter((ev) => !isCleanEvent(ev));
   const cleanCount = signedEvents.length - violationEvents.length;
+  const countsByType = {};
+  for (const key of Object.keys(SEVERITY_BY_TYPE)) {
+    if (key !== 'periodic_check') countsByType[key] = 0;
+  }
   const counts = { high: 0, medium: 0, low: 0, clean: cleanCount, total: violationEvents.length };
   for (const ev of violationEvents) {
     if (ev.severity === 'high') counts.high += 1;
     else if (ev.severity === 'low') counts.low += 1;
     else counts.medium += 1;
+    if (ev.type) {
+      countsByType[ev.type] = (countsByType[ev.type] || 0) + 1;
+    }
   }
 
   const parameters = REPORT_PARAMETER_DEFS.map((def) => {
@@ -203,6 +210,8 @@ export function summarizeProctoringEvents(signedEvents = []) {
     flaggedMinutes: Number((violationEvents.length * 0.5).toFixed(1)),
     cleanSnapshotCount: cleanCount,
     violationEventCount: violationEvents.length,
+    violationCountsByType: countsByType,
+    strikeCount: violationEvents.filter((ev) => !NON_STRIKE_TYPES.has(ev.type)).length,
     parameters,
     alerts,
   };

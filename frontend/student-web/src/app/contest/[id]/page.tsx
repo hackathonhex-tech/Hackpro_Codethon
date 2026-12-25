@@ -752,6 +752,11 @@ export default function ContestEntryPage() {
             <Info className="w-5 h-5 text-[#3760F8]" />
             <h3 className="text-base font-bold tracking-tight">Instructions &amp; Code of Conduct</h3>
           </div>
+          {contest?.instructions && contest.instructions.trim().length > 0 && (
+            <div className="p-4 rounded-2xl bg-slate-50 border border-slate-200/80 text-xs sm:text-sm text-slate-700 leading-relaxed whitespace-pre-line">
+              {contest.instructions}
+            </div>
+          )}
           <ul className="grid gap-2.5 text-xs sm:text-sm text-slate-600 leading-relaxed">
             <li className="flex items-start gap-2.5">
               <CheckCircle className="w-4 h-4 text-emerald-500 flex-shrink-0 mt-0.5" />

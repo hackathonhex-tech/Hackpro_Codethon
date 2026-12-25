@@ -8,7 +8,7 @@ import { loginSchema, type LoginInput } from '@codeathon/shared';
 import { authApi } from '@/lib/api';
 import { useAuthStore } from '@/store/authStore';
 import { useNavigation } from '@/components/ui/NavigationLoader';
-import { Eye, EyeOff, Loader2, User, Lock, AlertCircle, ArrowRight } from 'lucide-react';
+import { Eye, EyeOff, Loader2, User, Lock, AlertCircle, ArrowRight, KeyRound } from 'lucide-react';
 
 export default function LoginPage() {
   const router = useRouter();
@@ -51,7 +51,7 @@ export default function LoginPage() {
     setIsLoading(true);
     setServerError('');
     try {
-      const result = await authApi.login(data.identifier, data.password);
+      const result = await authApi.login(data.identifier, data.password, data.batchCode);
       
       // Role-based portal navigation
       if (result.targetPortal === 'admin' || (result.user.role !== 'student' && result.user.role !== 'candidate')) {
@@ -95,7 +95,7 @@ export default function LoginPage() {
           <div className="space-y-1">
             <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-slate-900">Candidate Login</h1>
             <p className="text-xs text-slate-500 font-medium max-w-xs mx-auto leading-relaxed">
-              Enter your registered email / Employee ID and batch access key to begin your test.
+              Enter your registered email, unique portal password from your invitation email, and the live batch code.
             </p>
           </div>
         </div>
@@ -136,10 +136,10 @@ export default function LoginPage() {
             )}
           </div>
 
-          {/* Password / Batch Code Input */}
+          {/* Portal Password Input */}
           <div className="space-y-1.5">
             <label htmlFor="password" className="block text-xs font-semibold text-slate-700">
-              Batch Code / Access Key
+              Unique Portal Password
             </label>
             <div className="relative">
               <div className="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-slate-400">
@@ -149,7 +149,7 @@ export default function LoginPage() {
                 id="password"
                 type={showPassword ? 'text' : 'password'}
                 autoComplete="current-password"
-                placeholder="e.g. BATCH2026"
+                placeholder="Password from invitation email"
                 {...register('password')}
                 className={`w-full pl-10 pr-11 h-11 sm:h-12 rounded-xl border text-sm text-slate-900 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-[#3760F8]/20 transition-all ${
                   errors.password ? 'border-rose-400 bg-rose-50/20' : 'border-slate-200 bg-white focus:border-[#3760F8]'
@@ -167,6 +167,29 @@ export default function LoginPage() {
             {errors.password && (
               <p className="text-[11px] text-rose-500 font-medium">{errors.password.message}</p>
             )}
+          </div>
+
+          {/* Batch Code Input */}
+          <div className="space-y-1.5">
+            <label htmlFor="batchCode" className="block text-xs font-semibold text-slate-700">
+              Assessment Batch Code
+            </label>
+            <div className="relative">
+              <div className="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-slate-400">
+                <KeyRound className="w-4 h-4" />
+              </div>
+              <input
+                id="batchCode"
+                type="text"
+                autoComplete="off"
+                placeholder="Announced live before assessment (e.g. DRIVE2026)"
+                {...register('batchCode')}
+                className="w-full pl-10 pr-4 h-11 sm:h-12 rounded-xl border border-slate-200 bg-white text-sm text-slate-900 uppercase placeholder:normal-case placeholder:text-slate-400 focus:outline-none focus:border-[#3760F8] focus:ring-2 focus:ring-[#3760F8]/20 transition-all"
+              />
+            </div>
+            <p className="text-[10px] text-slate-400">
+              Candidates: enter the Batch Code announced right before the assessment starts.
+            </p>
           </div>
 
           {/* Submit Button */}

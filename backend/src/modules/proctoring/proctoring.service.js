@@ -388,6 +388,16 @@ export class ProctoringService {
           baselineFaceUrl,
           violationScale: proctorSummary.violationScale,
           violationRating: proctorSummary.violationRating,
+          integrityPercentage: proctorSummary.integrityPercentage,
+          plagiarismStatus:
+            proctorSummary.violationRating === 'High'
+              ? 'Flagged'
+              : proctorSummary.violationRating === 'Medium'
+                ? 'Review'
+                : 'Clean',
+          strikeCount: proctorSummary.strikeCount,
+          violationEventCount: proctorSummary.violationEventCount,
+          violationCountsByType: proctorSummary.violationCountsByType,
           severityCounts: proctorSummary.severityCounts,
           latestSnapshots,
         };

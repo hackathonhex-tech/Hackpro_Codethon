@@ -4,7 +4,7 @@ import { useState, useMemo, useRef, useEffect, Suspense } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { useSearchParams } from 'next/navigation';
 import Link from 'next/link';
-import { questionsApi, contestsApi, sectionsApi } from '@/lib/api';
+import { questionsApi, contestsApi, sectionsApi, questionBanksApi } from '@/lib/api';
 import { getErrorMessage } from '@/lib/apiClient';
 import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
@@ -25,6 +25,9 @@ import {
   AlertCircle,
   Layers,
   SendHorizontal,
+  Plus,
+  Trash2,
+  Edit2,
 } from 'lucide-react';
 
 interface BankQuestion {
@@ -81,6 +84,27 @@ function QuestionBankContent() {
   const [lastAssignedContestId, setLastAssignedContestId] = useState<string | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
+  // Question Bank Pool Builder Modal
+  const [bankModalOpen, setBankModalOpen] = useState(false);
+  const [editingBankId, setEditingBankId] = useState<string | null>(null);
+  const [bankForm, setBankForm] = useState({
+    code: '',
+    name: '',
+    description: '',
+    enableMcq: false,
+    mcqQuestionsPerParticipant: 5,
+    mcqQuestionIds: [] as string[],
+    enableFillBlank: false,
+    fillBlankQuestionsPerParticipant: 3,
+    fillBlankQuestionIds: [] as string[],
+    enableCoding: true,
+    questionsPerParticipant: 2,
+    codingQuestionIds: [] as string[],
+    questionAllocationMethod: 'round_robin' as 'round_robin' | 'all' | 'random',
+  });
+  const [bankError, setBankError] = useState<string | null>(null);
+  const [bankPickerSearch, setBankPickerSearch] = useState({ mcq: '', fill_blank: '', coding: '' });
+
   useEffect(() => {
     const handleClickOutside = (e: MouseEvent) => {
       if (dropdownRef.current && !dropdownRef.current.contains(e.target as Node)) {
@@ -107,6 +131,92 @@ function QuestionBankContent() {
       }),
   });
   const allQuestions: BankQuestion[] = Array.isArray(questionsRaw) ? questionsRaw : [];
+
+  const { data: allLibraryRaw } = useQuery({
+    queryKey: ['question-bank-library'],
+    queryFn: () => questionsApi.listAll(),
+  });
+  const libraryQuestions: BankQuestion[] = Array.isArray(allLibraryRaw) ? allLibraryRaw : allQuestions;
+
+  const { data: savedBanksRaw } = useQuery({
+    queryKey: ['question-banks'],
+    queryFn: () => questionBanksApi.list(),
+  });
+  const savedBanks: any[] = Array.isArray(savedBanksRaw) ? savedBanksRaw : [];
+
+  const saveBankMutation = useMutation({
+    mutationFn: () => {
+      const payload = {
+        ...bankForm,
+        code: bankForm.code.trim().toUpperCase(),
+        name: bankForm.name.trim(),
+      };
+      return editingBankId
+        ? questionBanksApi.update(editingBankId, payload)
+        : questionBanksApi.create(payload);
+    },
+    onSuccess: (saved: any) => {
+      setBankError(null);
+      setBankModalOpen(false);
+      setEditingBankId(null);
+      setSuccessMsg(`Question Bank Pool "${saved?.code || bankForm.code}" saved and ready for Assessment Drives.`);
+      qc.invalidateQueries({ queryKey: ['question-banks'] });
+    },
+    onError: (err: any) => {
+      setBankError(getErrorMessage(err, 'Failed to save Question Bank Pool'));
+    },
+  });
+
+  const deleteBankMutation = useMutation({
+    mutationFn: (id: string) => questionBanksApi.delete(id),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ['question-banks'] });
+    },
+  });
+
+  const openCreateBankModal = () => {
+    setEditingBankId(null);
+    setBankError(null);
+    setBankPickerSearch({ mcq: '', fill_blank: '', coding: '' });
+    setBankForm({
+      code: '',
+      name: '',
+      description: '',
+      enableMcq: false,
+      mcqQuestionsPerParticipant: 5,
+      mcqQuestionIds: [],
+      enableFillBlank: false,
+      fillBlankQuestionsPerParticipant: 3,
+      fillBlankQuestionIds: [],
+      enableCoding: true,
+      questionsPerParticipant: 2,
+      codingQuestionIds: [],
+      questionAllocationMethod: 'round_robin',
+    });
+    setBankModalOpen(true);
+  };
+
+  const openEditBankModal = (bank: any) => {
+    setEditingBankId(String(bank.id || bank._id));
+    setBankError(null);
+    setBankPickerSearch({ mcq: '', fill_blank: '', coding: '' });
+    setBankForm({
+      code: bank.code || '',
+      name: bank.name || '',
+      description: bank.description || '',
+      enableMcq: Boolean(bank.enableMcq),
+      mcqQuestionsPerParticipant: Number(bank.mcqQuestionsPerParticipant) || 5,
+      mcqQuestionIds: Array.isArray(bank.mcqQuestionIds) ? bank.mcqQuestionIds.map(String) : [],
+      enableFillBlank: Boolean(bank.enableFillBlank),
+      fillBlankQuestionsPerParticipant: Number(bank.fillBlankQuestionsPerParticipant) || 3,
+      fillBlankQuestionIds: Array.isArray(bank.fillBlankQuestionIds) ? bank.fillBlankQuestionIds.map(String) : [],
+      enableCoding: bank.enableCoding !== false,
+      questionsPerParticipant: Number(bank.questionsPerParticipant) || 2,
+      codingQuestionIds: Array.isArray(bank.codingQuestionIds) ? bank.codingQuestionIds.map(String) : [],
+      questionAllocationMethod: bank.questionAllocationMethod || 'round_robin',
+    });
+    setBankModalOpen(true);
+  };
 
   const { data: targetSectionsRaw } = useQuery({
     queryKey: ['sections', targetContestId],
@@ -230,9 +340,17 @@ function QuestionBankContent() {
         </div>
 
         <div className="flex items-center gap-2.5 flex-wrap">
+          <Button
+            size="sm"
+            onClick={openCreateBankModal}
+            leftIcon={<Plus className="w-4 h-4" />}
+          >
+            Create Question Bank
+          </Button>
           {selectedIds.length > 0 && (
             <Button
               size="sm"
+              variant="outline"
               onClick={() => openAssignModal(selectedIds)}
               leftIcon={<SendHorizontal className="w-3.5 h-3.5" />}
             >
@@ -249,6 +367,88 @@ function QuestionBankContent() {
             </Button>
           )}
         </div>
+      </div>
+
+      {/* Saved Question Bank Pools (Ready for Assessment Drives) */}
+      <div className="bg-white p-5 rounded-2xl border border-slate-200/80 shadow-xs space-y-3">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+          <div>
+            <h2 className="text-sm font-bold text-slate-900 flex items-center gap-2">
+              <Layers className="w-4 h-4 text-[#3760F8]" />
+              <span>Saved Question Bank Pools</span>
+              <Badge color="primary">{savedBanks.length}</Badge>
+            </h2>
+            <p className="text-xs text-slate-500 mt-0.5">
+              Build structured section pools (MCQ, Fill in the Blanks, Coding) with a Question Bank Code to attach directly when creating an Assessment Drive.
+            </p>
+          </div>
+          <Button size="sm" variant="outline" onClick={openCreateBankModal} leftIcon={<Plus className="w-3.5 h-3.5" />}>
+            New Pool Blueprint
+          </Button>
+        </div>
+
+        {savedBanks.length === 0 ? (
+          <div className="rounded-xl border border-dashed border-slate-200 bg-slate-50/70 px-4 py-5 text-center text-xs text-slate-500">
+            No Question Bank Pools saved yet. Click <strong>Create Question Bank</strong> above to configure section pools and assign questions with a reusable code.
+          </div>
+        ) : (
+          <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3">
+            {savedBanks.map((bank: any) => (
+              <div
+                key={bank.id}
+                className="p-4 rounded-xl border border-slate-200 bg-slate-50/60 hover:border-[#3760F8]/40 transition-colors space-y-2.5"
+              >
+                <div className="flex items-start justify-between gap-2">
+                  <div className="min-w-0">
+                    <span className="inline-block font-mono text-[11px] font-extrabold px-2 py-0.5 rounded-md bg-[#EEF2FF] text-[#3760F8] border border-indigo-200">
+                      {bank.code}
+                    </span>
+                    <h3 className="text-sm font-bold text-slate-900 mt-1.5 truncate">{bank.name}</h3>
+                    {bank.description && (
+                      <p className="text-[11px] text-slate-500 line-clamp-1">{bank.description}</p>
+                    )}
+                  </div>
+                  <div className="flex items-center gap-1 shrink-0">
+                    <button
+                      type="button"
+                      onClick={() => openEditBankModal(bank)}
+                      className="p-1.5 rounded-lg text-slate-500 hover:text-[#3760F8] hover:bg-white cursor-pointer"
+                      title="Edit Question Bank Pool"
+                    >
+                      <Edit2 className="w-3.5 h-3.5" />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => deleteBankMutation.mutate(bank.id)}
+                      className="p-1.5 rounded-lg text-slate-500 hover:text-rose-600 hover:bg-white cursor-pointer"
+                      title="Delete Question Bank Pool"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
+                </div>
+
+                <div className="flex flex-wrap gap-1.5 text-[11px]">
+                  {bank.enableMcq && (
+                    <Badge color="neon">
+                      MCQ: {bank.mcqCount ?? bank.mcqQuestionIds?.length ?? 0} pool ({bank.mcqQuestionsPerParticipant}/user)
+                    </Badge>
+                  )}
+                  {bank.enableFillBlank && (
+                    <Badge color="yellow">
+                      Fill-in: {bank.fillBlankCount ?? bank.fillBlankQuestionIds?.length ?? 0} pool ({bank.fillBlankQuestionsPerParticipant}/user)
+                    </Badge>
+                  )}
+                  {bank.enableCoding && (
+                    <Badge color="primary">
+                      Coding: {bank.codingCount ?? bank.codingQuestionIds?.length ?? 0} pool ({bank.questionsPerParticipant}/user)
+                    </Badge>
+                  )}
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
       </div>
 
       {/* Success Toast Banner */}
@@ -705,6 +905,234 @@ function QuestionBankContent() {
             </div>
           </div>
         )}
+      </Modal>
+
+      {/* Structured Section Pools & Round Robin Question Bank Builder Modal */}
+      <Modal
+        open={bankModalOpen}
+        onClose={() => setBankModalOpen(false)}
+        title={editingBankId ? `Edit Question Bank (${bankForm.code})` : 'Create Question Bank Pool'}
+        size="xl"
+      >
+        <div className="space-y-4">
+          {bankError && (
+            <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs font-semibold flex items-center gap-2">
+              <AlertCircle className="w-4 h-4 shrink-0" />
+              <span>{bankError}</span>
+            </div>
+          )}
+
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+            <div>
+              <label className="block text-xs font-semibold text-slate-700 mb-1">Question Bank Code *</label>
+              <Input
+                placeholder="e.g. QB-JAVA-2026"
+                value={bankForm.code}
+                onChange={(e) => setBankForm((p) => ({ ...p, code: e.target.value.toUpperCase() }))}
+              />
+            </div>
+            <div className="sm:col-span-2">
+              <label className="block text-xs font-semibold text-slate-700 mb-1">Question Bank Name *</label>
+              <Input
+                placeholder="e.g. Java Full-Stack Hiring Pool"
+                value={bankForm.name}
+                onChange={(e) => setBankForm((p) => ({ ...p, name: e.target.value }))}
+              />
+            </div>
+          </div>
+
+          <div>
+            <label className="block text-xs font-semibold text-slate-700 mb-1">Description (Optional)</label>
+            <Input
+              placeholder="Brief summary of topics or difficulty level..."
+              value={bankForm.description}
+              onChange={(e) => setBankForm((p) => ({ ...p, description: e.target.value }))}
+            />
+          </div>
+
+          {/* Structured Section Pools & Round Robin Allocation */}
+          <div className="rounded-2xl border border-slate-200 bg-slate-50/70 p-4 space-y-3">
+            <div className="flex items-center justify-between gap-2">
+              <div>
+                <h4 className="text-sm font-bold text-slate-900 flex items-center gap-2">
+                  <Code2 className="w-4 h-4 text-[#3760F8]" />
+                  <span>Structured Section Pools &amp; Round Robin Allocation</span>
+                </h4>
+                <p className="text-[11px] text-slate-500 mt-0.5">
+                  Configure pools in exact exam order: MCQ &rarr; Fill in the Blanks &rarr; Coding. Select questions from your Question Bank for each enabled section.
+                </p>
+              </div>
+              <Badge color="primary">Pool Blueprint</Badge>
+            </div>
+
+            {(
+              [
+                {
+                  key: 'mcq' as const,
+                  title: '1. Multiple Choice Questions (MCQ Pool)',
+                  enabledField: 'enableMcq' as const,
+                  perCandidateField: 'mcqQuestionsPerParticipant' as const,
+                  idsField: 'mcqQuestionIds' as const,
+                  qType: 'mcq' as const,
+                },
+                {
+                  key: 'fill_blank' as const,
+                  title: '2. Fill in the Blanks (Image Output Pool)',
+                  enabledField: 'enableFillBlank' as const,
+                  perCandidateField: 'fillBlankQuestionsPerParticipant' as const,
+                  idsField: 'fillBlankQuestionIds' as const,
+                  qType: 'fill_blank' as const,
+                },
+                {
+                  key: 'coding' as const,
+                  title: '3. Coding Assessment (Compiler Pool)',
+                  enabledField: 'enableCoding' as const,
+                  perCandidateField: 'questionsPerParticipant' as const,
+                  idsField: 'codingQuestionIds' as const,
+                  qType: 'coding' as const,
+                },
+              ] as const
+            ).map((sec) => {
+              const isEnabled = bankForm[sec.enabledField];
+              const selectedSet = new Set(bankForm[sec.idsField]);
+              const typePool = libraryQuestions.filter((q) => q.type === sec.qType);
+              const qSearch = bankPickerSearch[sec.key].trim().toLowerCase();
+              const visiblePool = qSearch
+                ? typePool.filter(
+                    (q) =>
+                      (q.title || '').toLowerCase().includes(qSearch) ||
+                      (q.contestTitle || '').toLowerCase().includes(qSearch)
+                  )
+                : typePool;
+
+              return (
+                <div key={sec.key} className="rounded-xl border border-slate-200 bg-white p-3.5 space-y-3">
+                  <div className="flex items-center justify-between gap-2">
+                    <label className="flex items-center gap-2.5 cursor-pointer text-xs font-bold text-slate-900">
+                      <input
+                        type="checkbox"
+                        checked={isEnabled}
+                        onChange={(e) =>
+                          setBankForm((p) => ({ ...p, [sec.enabledField]: e.target.checked }))
+                        }
+                        className="w-4 h-4 rounded accent-[#3760F8]"
+                      />
+                      <span>{sec.title}</span>
+                    </label>
+                    <span
+                      className={`text-[11px] font-bold px-2.5 py-0.5 rounded-full ${
+                        isEnabled ? 'bg-indigo-50 text-[#3760F8]' : 'bg-slate-100 text-slate-500'
+                      }`}
+                    >
+                      {isEnabled ? `Enabled (${selectedSet.size} selected)` : 'Disabled'}
+                    </span>
+                  </div>
+
+                  {isEnabled && (
+                    <div className="space-y-3 pt-1 border-t border-slate-100">
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 items-end">
+                        <div>
+                          <label className="block text-[11px] font-semibold text-slate-600 mb-1">
+                            Questions per Candidate (Round Robin) *
+                          </label>
+                          <Input
+                            type="number"
+                            min={1}
+                            value={bankForm[sec.perCandidateField]}
+                            onChange={(e) =>
+                              setBankForm((p) => ({
+                                ...p,
+                                [sec.perCandidateField]: Math.max(1, Number(e.target.value) || 1),
+                              }))
+                            }
+                          />
+                        </div>
+                        <div>
+                          <label className="block text-[11px] font-semibold text-slate-600 mb-1">
+                            Filter Available {sec.qType.replace('_', ' ').toUpperCase()} Questions
+                          </label>
+                          <Input
+                            placeholder="Search questions..."
+                            value={bankPickerSearch[sec.key]}
+                            onChange={(e) =>
+                              setBankPickerSearch((p) => ({ ...p, [sec.key]: e.target.value }))
+                            }
+                          />
+                        </div>
+                      </div>
+
+                      <div className="max-h-40 overflow-y-auto rounded-xl border border-slate-200 divide-y divide-slate-100 bg-slate-50/40">
+                        {visiblePool.length === 0 ? (
+                          <p className="p-3 text-center text-[11px] text-slate-400">
+                            No {sec.qType.replace('_', ' ')} questions found in Question Bank.
+                          </p>
+                        ) : (
+                          visiblePool.map((q) => {
+                            const qid = getQId(q);
+                            const checked = selectedSet.has(qid);
+                            return (
+                              <label
+                                key={qid}
+                                className={`flex items-center justify-between gap-2 px-3 py-2 text-xs cursor-pointer hover:bg-white ${
+                                  checked ? 'bg-indigo-50/60 font-semibold text-slate-900' : 'text-slate-700'
+                                }`}
+                              >
+                                <div className="flex items-center gap-2 min-w-0">
+                                  <input
+                                    type="checkbox"
+                                    checked={checked}
+                                    onChange={() => {
+                                      setBankForm((p) => {
+                                        const cur = p[sec.idsField];
+                                        const next = checked
+                                          ? cur.filter((id) => id !== qid)
+                                          : [...cur, qid];
+                                        return { ...p, [sec.idsField]: next };
+                                      });
+                                    }}
+                                    className="w-3.5 h-3.5 rounded accent-[#3760F8]"
+                                  />
+                                  <span className="truncate">{q.title}</span>
+                                </div>
+                                <span className="text-[10px] font-mono text-slate-400 shrink-0">
+                                  {q.marks}m &bull; {q.contestTitle || 'Bank'}
+                                </span>
+                              </label>
+                            );
+                          })
+                        )}
+                      </div>
+                    </div>
+                  )}
+                </div>
+              );
+            })}
+
+            <div className="rounded-xl border border-indigo-200 bg-indigo-50/60 px-3.5 py-2 text-xs font-semibold text-indigo-800 flex flex-wrap items-center gap-2">
+              <CheckCircle2 className="w-4 h-4 text-[#3760F8]" />
+              <span>
+                Round Robin Allocation:
+                {bankForm.enableMcq ? ` ${bankForm.mcqQuestionsPerParticipant}/${bankForm.mcqQuestionIds.length} MCQ` : ''}
+                {bankForm.enableFillBlank ? ` • ${bankForm.fillBlankQuestionsPerParticipant}/${bankForm.fillBlankQuestionIds.length} Fill-in` : ''}
+                {bankForm.enableCoding ? ` • ${bankForm.questionsPerParticipant}/${bankForm.codingQuestionIds.length} Coding` : ''}
+              </span>
+            </div>
+          </div>
+
+          <div className="flex justify-end gap-2 pt-2 border-t border-slate-100">
+            <Button variant="outline" size="sm" onClick={() => setBankModalOpen(false)}>
+              Cancel
+            </Button>
+            <Button
+              size="sm"
+              loading={saveBankMutation.isPending}
+              disabled={!bankForm.code.trim() || !bankForm.name.trim()}
+              onClick={() => saveBankMutation.mutate()}
+            >
+              {editingBankId ? 'Update Question Bank' : 'Save Question Bank'}
+            </Button>
+          </div>
+        </div>
       </Modal>
     </div>
   );

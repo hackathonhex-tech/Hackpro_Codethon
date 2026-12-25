@@ -4,6 +4,7 @@ import { useState, useMemo, useEffect } from 'react';
 import { useSearchParams, useRouter } from 'next/navigation';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { proctoringApi, resolveMediaUrl } from '@/lib/api';
+import { exportCandidateReports } from '@/lib/exportExcel';
 import { Spinner } from '@/components/ui/Spinner';
 import { Input } from '@/components/ui/Input';
 import { Badge } from '@/components/ui/Badge';
@@ -16,9 +17,17 @@ import {
   ShieldCheck,
   Clock,
   Trash2,
+  Download,
+  FileSpreadsheet,
 } from 'lucide-react';
 
-export function ContestReportsTab({ contestId }: { contestId: string }) {
+export function ContestReportsTab({
+  contestId,
+  driveMeta,
+}: {
+  contestId: string;
+  driveMeta?: any;
+}) {
   const router = useRouter();
   const qc = useQueryClient();
   const searchParams = useSearchParams();
@@ -111,6 +120,37 @@ export function ContestReportsTab({ contestId }: { contestId: string }) {
           <Button
             variant="outline"
             size="sm"
+            disabled={filtered.length === 0}
+            onClick={() =>
+              exportCandidateReports({
+                contestTitle: (data as any)?.contestTitle || driveMeta?.title || 'Assessment Report',
+                batchCode: driveMeta?.batchCode || '—',
+                reports: filtered,
+                format: 'csv',
+              })
+            }
+            leftIcon={<Download className="w-3.5 h-3.5 text-slate-600" />}
+          >
+            Export CSV
+          </Button>
+          <Button
+            size="sm"
+            disabled={filtered.length === 0}
+            onClick={() =>
+              exportCandidateReports({
+                contestTitle: (data as any)?.contestTitle || driveMeta?.title || 'Assessment Report',
+                batchCode: driveMeta?.batchCode || '—',
+                reports: filtered,
+                format: 'xlsx',
+              })
+            }
+            leftIcon={<FileSpreadsheet className="w-3.5 h-3.5" />}
+          >
+            Export Excel
+          </Button>
+          <Button
+            variant="outline"
+            size="sm"
             onClick={() => refetch()}
             leftIcon={<RefreshCw className={`w-3.5 h-3.5 text-slate-500 ${isFetching ? 'animate-spin' : ''}`} />}
           >
@@ -147,11 +187,12 @@ export function ContestReportsTab({ contestId }: { contestId: string }) {
               <thead className="bg-slate-50/80">
                 <tr>
                   {[
+                    'Rank',
                     'Candidate',
-                    'Overall Score',
-                    'Violation Scale',
-                    'High / Med / Low',
-                    'Captured Snapshots Preview',
+                    'Scores & Sections',
+                    'Plagiarism / Risk',
+                    'Violation Breakdown',
+                    'Captured Snapshots',
                     'Action',
                   ].map((h) => (
                     <th key={h} className="px-5 py-3.5 text-left text-[11px] font-semibold text-slate-500 uppercase tracking-wider">
@@ -161,8 +202,11 @@ export function ContestReportsTab({ contestId }: { contestId: string }) {
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100 bg-white">
-                {filtered.map((row) => (
+                {filtered.map((row, idx) => (
                   <tr key={row.attemptId} className="hover:bg-slate-50/70 transition-colors">
+                    <td className="px-4 py-3.5 text-xs font-extrabold font-mono text-slate-700">
+                      #{idx + 1}
+                    </td>
                     <td className="px-5 py-3.5">
                       <div className="flex items-center gap-3">
                         {row.baselineFaceUrl ? (
@@ -186,16 +230,18 @@ export function ContestReportsTab({ contestId }: { contestId: string }) {
                     </td>
 
                     <td className="px-5 py-3.5">
-                      <div className="space-y-0.5">
+                      <div className="space-y-1">
                         <span className="text-xs font-extrabold font-mono text-[#3760F8]">
                           {row.totalScore} / {row.maxScore} ({row.overallPct}%)
                         </span>
-                        <div className="text-[10px] font-semibold text-slate-500">{row.overallBand}</div>
+                        <div className="text-[10px] font-semibold text-slate-500">
+                          {row.overallBand} &bull; MCQ:{row.mcqScore ?? 0} Fill:{row.fillBlankScore ?? 0} Code:{row.codingScore ?? 0}
+                        </div>
                       </div>
                     </td>
 
                     <td className="px-5 py-3.5">
-                      <div className="flex items-center gap-2">
+                      <div className="space-y-1">
                         <Badge
                           color={
                             row.violationRating === 'High'
@@ -206,22 +252,32 @@ export function ContestReportsTab({ contestId }: { contestId: string }) {
                           }
                           dot
                         >
-                          {row.violationRating} ({row.violationScale}/5)
+                          {row.plagiarismStatus || row.violationRating} ({row.violationScale}/5)
                         </Badge>
+                        <div className="text-[10px] text-slate-500 font-medium">
+                          Integrity: {row.integrityPercentage ?? 100}%
+                        </div>
                       </div>
                     </td>
 
                     <td className="px-5 py-3.5">
-                      <div className="flex items-center gap-1.5 text-[10px] font-mono font-bold">
-                        <span className="px-1.5 py-0.5 rounded bg-rose-50 text-rose-700 border border-rose-200">
-                          H:{row.severityCounts?.high ?? 0}
-                        </span>
-                        <span className="px-1.5 py-0.5 rounded bg-amber-50 text-amber-800 border border-amber-200">
-                          M:{row.severityCounts?.medium ?? 0}
-                        </span>
-                        <span className="px-1.5 py-0.5 rounded bg-slate-100 text-slate-600 border border-slate-200">
-                          L:{row.severityCounts?.low ?? 0}
-                        </span>
+                      <div className="space-y-1">
+                        <div className="flex items-center gap-1.5 text-[10px] font-mono font-bold">
+                          <span className="px-1.5 py-0.5 rounded bg-rose-50 text-rose-700 border border-rose-200">
+                            H:{row.severityCounts?.high ?? 0}
+                          </span>
+                          <span className="px-1.5 py-0.5 rounded bg-amber-50 text-amber-800 border border-amber-200">
+                            M:{row.severityCounts?.medium ?? 0}
+                          </span>
+                          <span className="px-1.5 py-0.5 rounded bg-slate-100 text-slate-600 border border-slate-200">
+                            L:{row.severityCounts?.low ?? 0}
+                          </span>
+                        </div>
+                        {row.violationCountsByType && (
+                          <div className="text-[10px] text-slate-500 font-mono">
+                            Tab:{row.violationCountsByType.tab_switch ?? 0} Head:{row.violationCountsByType.looking_away ?? 0} Phone:{row.violationCountsByType.object_detected ?? 0} Multi:{row.violationCountsByType.multiple_faces ?? 0}
+                          </div>
+                        )}
                       </div>
                     </td>
 

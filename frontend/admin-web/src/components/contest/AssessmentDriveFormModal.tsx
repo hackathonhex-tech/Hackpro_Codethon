@@ -1,0 +1,503 @@
+'use client';
+import React from 'react';
+import Link from 'next/link';
+import {
+  Calendar,
+  Power,
+  AlertCircle,
+  ShieldCheck,
+  Volume2,
+  Users,
+  Video,
+  X,
+  Save,
+  Plus,
+  Layers,
+} from 'lucide-react';
+import { Button } from '@/components/ui/Button';
+import { Input } from '@/components/ui/Input';
+
+export interface AssessmentDriveFormState {
+  title: string;
+  batchCode: string;
+  questionBankId: string;
+  questionBankCode: string;
+  activationMode: 'scheduled' | 'manual';
+  startTime: string;
+  endTime: string;
+  durationMinutes: number;
+  description: string;
+  instructions: string;
+  proctorEnabled: boolean;
+  detectTabSwitch: boolean;
+  blockCopyPaste: boolean;
+  enforceFullscreen: boolean;
+  blockRightClick: boolean;
+  enableWebcam: boolean;
+  enableAudioMonitor: boolean;
+  detectMultipleLogin: boolean;
+  recordVideoClips: boolean;
+  maxViolations: number;
+  autoSubmitOnLimit: boolean;
+}
+
+export function getDefaultDriveForm(): AssessmentDriveFormState {
+  const now = new Date();
+  const later = new Date(now.getTime() + 24 * 60 * 60 * 1000);
+  const pad = (n: number) => String(n).padStart(2, '0');
+  const formatLocal = (d: Date) =>
+    `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+
+  return {
+    title: '',
+    batchCode: '',
+    questionBankId: '',
+    questionBankCode: '',
+    activationMode: 'scheduled',
+    startTime: formatLocal(now),
+    endTime: formatLocal(later),
+    durationMinutes: 180,
+    description: '',
+    instructions: '',
+    proctorEnabled: true,
+    detectTabSwitch: true,
+    blockCopyPaste: true,
+    enforceFullscreen: true,
+    blockRightClick: true,
+    enableWebcam: true,
+    enableAudioMonitor: true,
+    detectMultipleLogin: true,
+    recordVideoClips: true,
+    maxViolations: 5,
+    autoSubmitOnLimit: true,
+  };
+}
+
+interface Props {
+  open: boolean;
+  onClose: () => void;
+  title: string;
+  form: AssessmentDriveFormState;
+  setForm: React.Dispatch<React.SetStateAction<AssessmentDriveFormState>>;
+  questionBanks: any[];
+  onSubmit: (asDraft?: boolean) => void;
+  loading?: boolean;
+  errorMsg?: string | null;
+  submitLabel?: string;
+}
+
+export function AssessmentDriveFormModal({
+  open,
+  onClose,
+  title,
+  form,
+  setForm,
+  questionBanks,
+  onSubmit,
+  loading = false,
+  errorMsg = null,
+  submitLabel = 'Create Assessment',
+}: Props) {
+  if (!open) return null;
+
+  const selectedBank = questionBanks.find(
+    (b: any) =>
+      String(b.id || b._id) === String(form.questionBankId) ||
+      (form.questionBankCode && b.code === form.questionBankCode)
+  );
+
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-6" role="dialog" aria-modal="true">
+      <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-xs" onClick={onClose} />
+      <div className="relative bg-white rounded-3xl shadow-2xl border border-slate-200 w-full max-w-5xl max-h-[92vh] overflow-hidden flex flex-col animate-in fade-in zoom-in-95 duration-200">
+        {/* Top Header */}
+        <div className="px-6 py-4 border-b border-slate-100 flex items-center justify-between gap-4 bg-white">
+          <div>
+            <h2 className="text-lg font-extrabold text-slate-900 tracking-tight">{title}</h2>
+            <p className="text-xs text-slate-500 mt-0.5">
+              Configure schedule, activation mode, Question Bank pool, and proctoring security rules
+            </p>
+          </div>
+          <div className="flex items-center gap-2.5">
+            <span className="hidden sm:inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-slate-100 text-slate-600 text-[11px] font-semibold">
+              <span className="w-1.5 h-1.5 rounded-full bg-slate-400" />
+              {form.activationMode === 'manual' ? 'Manual (Default OFF)' : 'Auto-Scheduled'}
+            </span>
+            <button
+              type="button"
+              onClick={onClose}
+              className="p-1.5 rounded-xl text-slate-400 hover:text-slate-700 hover:bg-slate-100 cursor-pointer"
+            >
+              <X className="w-4 h-4" />
+            </button>
+          </div>
+        </div>
+
+        {/* Scrollable Two-Column Body */}
+        <div className="p-6 overflow-y-auto space-y-4 bg-slate-50/40">
+          {errorMsg && (
+            <div className="flex items-center gap-2.5 p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs font-medium">
+              <AlertCircle className="w-4 h-4 shrink-0" />
+              <span>{errorMsg}</span>
+            </div>
+          )}
+
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
+            {/* LEFT PANEL: Activation Mode & Schedule */}
+            <div className="bg-white rounded-2xl border border-slate-200/90 p-5 space-y-4 shadow-2xs">
+              <h3 className="text-sm font-bold text-slate-900">Activation Mode &amp; Schedule</h3>
+
+              <div>
+                <span className="block text-[10px] font-extrabold text-slate-500 uppercase tracking-wider mb-2">
+                  Activation Mode *
+                </span>
+                <div className="grid grid-cols-2 gap-2.5">
+                  <button
+                    type="button"
+                    onClick={() => setForm((f) => ({ ...f, activationMode: 'scheduled' }))}
+                    className={`p-3 rounded-xl border text-left transition-all cursor-pointer ${
+                      form.activationMode === 'scheduled'
+                        ? 'border-[#3760F8] bg-blue-50/60 ring-2 ring-[#3760F8]/15'
+                        : 'border-slate-200 bg-white hover:border-slate-300'
+                    }`}
+                  >
+                    <div className="flex items-center gap-1.5 text-xs font-bold text-[#3760F8]">
+                      <Calendar className="w-3.5 h-3.5" />
+                      <span>Scheduled Timer</span>
+                    </div>
+                    <p className="text-[11px] text-slate-500 mt-1 leading-snug">
+                      Auto-turns ON at start time and closes at end time.
+                    </p>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => setForm((f) => ({ ...f, activationMode: 'manual' }))}
+                    className={`p-3 rounded-xl border text-left transition-all cursor-pointer ${
+                      form.activationMode === 'manual'
+                        ? 'border-emerald-600 bg-emerald-50/60 ring-2 ring-emerald-600/15'
+                        : 'border-slate-200 bg-white hover:border-slate-300'
+                    }`}
+                  >
+                    <div className="flex items-center gap-1.5 text-xs font-bold text-emerald-700">
+                      <Power className="w-3.5 h-3.5" />
+                      <span>Manual Control</span>
+                    </div>
+                    <p className="text-[11px] text-slate-500 mt-1 leading-snug">
+                      Defaults to OFF; turn assessment ON/OFF manually.
+                    </p>
+                  </button>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <Input
+                  label="Assessment Title *"
+                  placeholder="e.g. Campus Hiring Drive 2026"
+                  value={form.title}
+                  onChange={(e) => setForm((f) => ({ ...f, title: e.target.value }))}
+                />
+                <Input
+                  label="Batch Code *"
+                  placeholder="e.g. DRIVE2026A"
+                  value={form.batchCode}
+                  onChange={(e) => setForm((f) => ({ ...f, batchCode: e.target.value.toUpperCase() }))}
+                />
+              </div>
+
+              {form.activationMode === 'scheduled' && (
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-700 mb-1">Start Window *</label>
+                    <input
+                      type="datetime-local"
+                      value={form.startTime}
+                      onChange={(e) => setForm((f) => ({ ...f, startTime: e.target.value }))}
+                      className="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs text-slate-800 bg-white focus:outline-none focus:ring-2 focus:ring-[#3760F8]/30"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-700 mb-1">End Window *</label>
+                    <input
+                      type="datetime-local"
+                      value={form.endTime}
+                      onChange={(e) => setForm((f) => ({ ...f, endTime: e.target.value }))}
+                      className="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs text-slate-800 bg-white focus:outline-none focus:ring-2 focus:ring-[#3760F8]/30"
+                    />
+                  </div>
+                </div>
+              )}
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <Input
+                  label="Duration (Minutes) *"
+                  type="number"
+                  min={5}
+                  value={String(form.durationMinutes)}
+                  onChange={(e) => setForm((f) => ({ ...f, durationMinutes: Math.max(5, Number(e.target.value) || 60) }))}
+                />
+
+                <div>
+                  <div className="flex items-center justify-between mb-1">
+                    <label className="text-xs font-semibold text-slate-700">Question Bank Pool *</label>
+                    <Link href="/questions" className="text-[10px] font-bold text-[#3760F8] hover:underline">
+                      Manage Pools
+                    </Link>
+                  </div>
+                  <select
+                    value={form.questionBankId}
+                    onChange={(e) => {
+                      const picked = questionBanks.find((b: any) => String(b.id || b._id) === e.target.value);
+                      setForm((f) => ({
+                        ...f,
+                        questionBankId: e.target.value,
+                        questionBankCode: picked?.code || '',
+                      }));
+                    }}
+                    className="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs font-semibold text-slate-800 bg-white focus:outline-none focus:ring-2 focus:ring-[#3760F8]/30"
+                  >
+                    <option value="">Select Question Bank Code...</option>
+                    {questionBanks.map((qb: any) => (
+                      <option key={qb.id || qb._id} value={String(qb.id || qb._id)}>
+                        {qb.code} — {qb.name} ({qb.totalQuestions ?? 0} Qs)
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              </div>
+
+              {selectedBank && (
+                <div className="rounded-xl border border-indigo-200 bg-indigo-50/50 px-3 py-2 text-[11px] text-indigo-900 flex items-center gap-2 flex-wrap">
+                  <Layers className="w-3.5 h-3.5 text-[#3760F8] shrink-0" />
+                  <span className="font-bold">{selectedBank.code}:</span>
+                  {selectedBank.enableMcq && <span>MCQ {selectedBank.mcqQuestionsPerParticipant}/{selectedBank.mcqCount}</span>}
+                  {selectedBank.enableFillBlank && <span>• Fill-in {selectedBank.fillBlankQuestionsPerParticipant}/{selectedBank.fillBlankCount}</span>}
+                  {selectedBank.enableCoding && <span>• Coding {selectedBank.questionsPerParticipant}/{selectedBank.codingCount}</span>}
+                </div>
+              )}
+
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">Description (Optional)</label>
+                <textarea
+                  rows={2}
+                  placeholder="Brief overview or eligibility criteria"
+                  value={form.description}
+                  onChange={(e) => setForm((f) => ({ ...f, description: e.target.value }))}
+                  className="w-full px-3.5 py-2 rounded-xl border border-slate-200 text-xs text-slate-800 bg-white focus:outline-none focus:ring-2 focus:ring-[#3760F8]/30 resize-none"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">Instructions for Candidates (Optional)</label>
+                <textarea
+                  rows={3}
+                  placeholder="e.g. All questions are mandatory. Ensure fullscreen mode and keep your webcam clear."
+                  value={form.instructions}
+                  onChange={(e) => setForm((f) => ({ ...f, instructions: e.target.value }))}
+                  className="w-full px-3.5 py-2 rounded-xl border border-slate-200 text-xs text-slate-800 bg-white focus:outline-none focus:ring-2 focus:ring-[#3760F8]/30"
+                />
+              </div>
+            </div>
+
+            {/* RIGHT PANEL: Proctoring & Security */}
+            <div className="bg-white rounded-2xl border border-slate-200/90 p-5 space-y-4 shadow-2xs flex flex-col justify-between">
+              <div className="space-y-4">
+                <h3 className="text-sm font-bold text-slate-900">Proctoring &amp; Security</h3>
+
+                <div className="flex items-center justify-between gap-3">
+                  <span className="text-xs font-bold text-slate-800">Enable Assessment Proctoring</span>
+                  <button
+                    type="button"
+                    role="switch"
+                    aria-checked={form.proctorEnabled}
+                    onClick={() => setForm((f) => ({ ...f, proctorEnabled: !f.proctorEnabled }))}
+                    className={`w-11 h-6 rounded-full transition-colors p-0.5 cursor-pointer ${
+                      form.proctorEnabled ? 'bg-[#3760F8]' : 'bg-slate-300'
+                    }`}
+                  >
+                    <span
+                      className={`block w-5 h-5 rounded-full bg-white shadow transition-transform ${
+                        form.proctorEnabled ? 'translate-x-5' : 'translate-x-0'
+                      }`}
+                    />
+                  </button>
+                </div>
+
+                {form.proctorEnabled && (
+                  <>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-xs font-medium text-slate-700">
+                      <label className="flex items-center gap-2 cursor-pointer">
+                        <input
+                          type="checkbox"
+                          className="w-4 h-4 rounded accent-[#3760F8]"
+                          checked={form.detectTabSwitch}
+                          onChange={(e) => setForm((f) => ({ ...f, detectTabSwitch: e.target.checked }))}
+                        />
+                        <span>Detect Tab Switches</span>
+                      </label>
+                      <label className="flex items-center gap-2 cursor-pointer">
+                        <input
+                          type="checkbox"
+                          className="w-4 h-4 rounded accent-[#3760F8]"
+                          checked={form.blockCopyPaste}
+                          onChange={(e) => setForm((f) => ({ ...f, blockCopyPaste: e.target.checked }))}
+                        />
+                        <span>Block Copy, Paste &amp; Screenshots</span>
+                      </label>
+                      <label className="flex items-center gap-2 cursor-pointer">
+                        <input
+                          type="checkbox"
+                          className="w-4 h-4 rounded accent-[#3760F8]"
+                          checked={form.enforceFullscreen}
+                          onChange={(e) => setForm((f) => ({ ...f, enforceFullscreen: e.target.checked }))}
+                        />
+                        <span>Enforce Fullscreen Mode</span>
+                      </label>
+                      <label className="flex items-center gap-2 cursor-pointer">
+                        <input
+                          type="checkbox"
+                          className="w-4 h-4 rounded accent-[#3760F8]"
+                          checked={form.blockRightClick}
+                          onChange={(e) => setForm((f) => ({ ...f, blockRightClick: e.target.checked }))}
+                        />
+                        <span>Block Right Click &amp; Inspect</span>
+                      </label>
+                    </div>
+
+                    {/* AI Image & Webcam Proctoring Nested Box */}
+                    <div className="rounded-2xl border border-slate-200 bg-slate-50/70 p-4 space-y-3">
+                      <p className="text-xs font-bold text-slate-800">AI Image &amp; Webcam Proctoring</p>
+                      <div className="flex items-center justify-between gap-2">
+                        <label className="flex items-center gap-2 cursor-pointer text-xs font-bold text-slate-800">
+                          <input
+                            type="checkbox"
+                            className="w-4 h-4 rounded accent-[#3760F8]"
+                            checked={form.enableWebcam}
+                            onChange={(e) => setForm((f) => ({ ...f, enableWebcam: e.target.checked }))}
+                          />
+                          <span>Enable AI Image &amp; Webcam Proctoring</span>
+                        </label>
+                        <span
+                          className={`px-2.5 py-0.5 rounded-full text-[10px] font-extrabold border ${
+                            form.enableWebcam
+                              ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                              : 'bg-slate-100 text-slate-500 border-slate-200'
+                          }`}
+                        >
+                          {form.enableWebcam ? 'Image Proctor ON' : 'Image Proctor OFF'}
+                        </span>
+                      </div>
+                      <p className="text-[11px] text-slate-500 leading-relaxed">
+                        Verifies single face + lighting/glare before test start and detects head turns, multiple faces, and mobile devices.
+                      </p>
+
+                      <div className="flex flex-wrap gap-2 pt-1">
+                        <button
+                          type="button"
+                          onClick={() => setForm((f) => ({ ...f, enableAudioMonitor: !f.enableAudioMonitor }))}
+                          className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border text-[11px] font-semibold cursor-pointer ${
+                            form.enableAudioMonitor
+                              ? 'bg-white border-indigo-200 text-slate-800'
+                              : 'bg-slate-100 border-slate-200 text-slate-400'
+                          }`}
+                        >
+                          <Volume2 className="w-3 h-3 text-[#3760F8]" />
+                          <span>Audio Noise Warning</span>
+                        </button>
+
+                        <button
+                          type="button"
+                          onClick={() => setForm((f) => ({ ...f, detectMultipleLogin: !f.detectMultipleLogin }))}
+                          className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border text-[11px] font-semibold cursor-pointer ${
+                            form.detectMultipleLogin
+                              ? 'bg-white border-indigo-200 text-slate-800'
+                              : 'bg-slate-100 border-slate-200 text-slate-400'
+                          }`}
+                        >
+                          <Users className="w-3 h-3 text-[#3760F8]" />
+                          <span>Detect Multiple Logins</span>
+                        </button>
+
+                        <button
+                          type="button"
+                          onClick={() => setForm((f) => ({ ...f, recordVideoClips: !f.recordVideoClips }))}
+                          className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border text-[11px] font-semibold cursor-pointer ${
+                            form.recordVideoClips
+                              ? 'bg-white border-indigo-200 text-slate-800'
+                              : 'bg-slate-100 border-slate-200 text-slate-400'
+                          }`}
+                        >
+                          <Video className="w-3 h-3 text-[#3760F8]" />
+                          <span>Record Violation Clips</span>
+                        </button>
+                      </div>
+                    </div>
+
+                    <div className="space-y-2">
+                      <label className="block text-xs font-bold text-slate-800">
+                        Max Violation Limit before Auto-Submit
+                      </label>
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 items-center">
+                        <Input
+                          type="number"
+                          min={1}
+                          max={50}
+                          value={String(form.maxViolations)}
+                          onChange={(e) => setForm((f) => ({ ...f, maxViolations: Math.max(1, Number(e.target.value) || 5) }))}
+                        />
+                        <label className="flex items-center gap-2 cursor-pointer text-xs font-semibold text-slate-700">
+                          <input
+                            type="checkbox"
+                            className="w-4 h-4 rounded accent-[#3760F8]"
+                            checked={form.autoSubmitOnLimit}
+                            onChange={(e) => setForm((f) => ({ ...f, autoSubmitOnLimit: e.target.checked }))}
+                          />
+                          <span>Auto-Submit Exam When Limit Reached</span>
+                        </label>
+                      </div>
+                    </div>
+                  </>
+                )}
+              </div>
+
+              <div className="rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 flex items-center gap-2 text-xs font-semibold text-slate-700">
+                <span className={`w-2 h-2 rounded-full ${form.proctorEnabled ? 'bg-emerald-500' : 'bg-slate-400'}`} />
+                <ShieldCheck className="w-4 h-4 text-[#3760F8]" />
+                <span>
+                  {form.proctorEnabled ? 'Strict Lock Active • Ready to Launch' : 'Standard Unproctored Mode'}
+                </span>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        {/* Footer */}
+        <div className="px-6 py-4 border-t border-slate-100 bg-white flex items-center justify-between gap-3">
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={() => onSubmit(true)}
+            disabled={loading || !form.title.trim()}
+            leftIcon={<Save className="w-3.5 h-3.5" />}
+          >
+            Save Draft
+          </Button>
+          <div className="flex items-center gap-2.5">
+            <Button variant="outline" size="sm" onClick={onClose}>
+              Cancel
+            </Button>
+            <Button
+              size="sm"
+              loading={loading}
+              disabled={!form.title.trim()}
+              onClick={() => onSubmit(false)}
+              leftIcon={<Plus className="w-3.5 h-3.5" />}
+            >
+              {submitLabel}
+            </Button>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}

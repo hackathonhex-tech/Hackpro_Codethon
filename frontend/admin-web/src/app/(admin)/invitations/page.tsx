@@ -3,7 +3,7 @@
 import { useState, useMemo, Suspense, useRef, useEffect } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { useSearchParams } from 'next/navigation';
-import { contestsApi, invitationsApi } from '@/lib/api';
+import { contestsApi, invitationsApi, emailTemplatesApi } from '@/lib/api';
 import { TableSkeleton } from '@/components/ui/Skeleton';
 import {
   Mail,
@@ -21,6 +21,11 @@ import {
   RotateCcw,
   ChevronDown,
   Check,
+  Plus,
+  Edit2,
+  Trash2,
+  FileText,
+  X,
 } from 'lucide-react';
 
 function InvitationsContent() {
@@ -36,6 +41,16 @@ function InvitationsContent() {
   const [statusFilter, setStatusFilter] = useState<'all' | 'delivered' | 'pending' | 'failed'>('all');
   const [showPreviewModal, setShowPreviewModal] = useState(false);
   const [previewCandidate, setPreviewCandidate] = useState<any>(null);
+  const [selectedTemplateId, setSelectedTemplateId] = useState<string>('');
+  const [showTemplatesDrawer, setShowTemplatesDrawer] = useState(false);
+  const [templateModalOpen, setTemplateModalOpen] = useState(false);
+  const [editingTemplateId, setEditingTemplateId] = useState<string | null>(null);
+  const [templateForm, setTemplateForm] = useState({
+    templateId: '',
+    subject: '[Invitation] Your Assessment Drive Login Credentials',
+    content:
+      'Dear {{candidateName}},\n\nYou have been invited to appear for {{assessmentTitle}} ({{durationMinutes}} minutes).\n\nPlease sign in using your Registered Email ({{email}}), your Unique Portal Password ({{password}}), and the Batch Code that will be shared right before the assessment starts.\n\nPortal URL: {{portalUrl}}\n\nBest regards,\nHACKPRO Assessment Team',
+  });
   const [actionSuccessMsg, setActionSuccessMsg] = useState('');
   const [actionErrorMsg, setActionErrorMsg] = useState('');
   const [batchProgress, setBatchProgress] = useState<{
@@ -61,6 +76,37 @@ function InvitationsContent() {
   const { data: contestsRaw } = useQuery({
     queryKey: ['admin-contests-list'],
     queryFn: () => contestsApi.list(),
+  });
+
+  const { data: emailTemplatesRaw } = useQuery({
+    queryKey: ['email-templates'],
+    queryFn: () => emailTemplatesApi.list(),
+  });
+  const emailTemplates: any[] = Array.isArray(emailTemplatesRaw) ? emailTemplatesRaw : [];
+
+  const saveTemplateMutation = useMutation({
+    mutationFn: () =>
+      editingTemplateId
+        ? emailTemplatesApi.update(editingTemplateId, templateForm)
+        : emailTemplatesApi.create(templateForm),
+    onSuccess: (saved: any) => {
+      setTemplateModalOpen(false);
+      setEditingTemplateId(null);
+      setActionSuccessMsg(`Email template "${saved?.templateId || templateForm.templateId}" saved.`);
+      setTimeout(() => setActionSuccessMsg(''), 5000);
+      queryClient.invalidateQueries({ queryKey: ['email-templates'] });
+    },
+    onError: (err: any) => {
+      setActionErrorMsg(err?.response?.data?.error?.message || err?.message || 'Failed to save template');
+      setTimeout(() => setActionErrorMsg(''), 5000);
+    },
+  });
+
+  const deleteTemplateMutation = useMutation({
+    mutationFn: (id: string) => emailTemplatesApi.delete(id),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['email-templates'] });
+    },
   });
 
   const contests: any[] = Array.isArray(contestsRaw)
@@ -166,7 +212,11 @@ function InvitationsContent() {
       });
 
       try {
-        const res: any = await invitationsApi.send(activeContestId, chunk);
+        const res: any = await invitationsApi.send(
+          activeContestId,
+          chunk,
+          selectedTemplateId || undefined
+        );
         const successful = res?.data?.successful ?? res?.successful ?? chunk.length;
         totalDispatched += successful;
         queryClient.invalidateQueries({ queryKey: ['contest-invitations', activeContestId] });
@@ -244,9 +294,34 @@ function InvitationsContent() {
           </p>
         </div>
 
-        {/* Sleek Custom Contest Selector */}
-        <div className="flex items-center gap-2" ref={contestDropdownRef}>
-          <label className="text-xs font-semibold text-slate-500 whitespace-nowrap">Contest:</label>
+        {/* Sleek Custom Contest Selector + Mail Template Actions */}
+        <div className="flex flex-wrap items-center gap-2.5" ref={contestDropdownRef}>
+          <button
+            type="button"
+            onClick={() => setShowTemplatesDrawer((v) => !v)}
+            className="px-3.5 py-2 rounded-xl text-xs font-bold border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 flex items-center gap-1.5 cursor-pointer"
+          >
+            <FileText className="w-3.5 h-3.5 text-[#3760F8]" />
+            <span>Mail Templates ({emailTemplates.length})</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              setEditingTemplateId(null);
+              setTemplateForm({
+                templateId: '',
+                subject: '[Invitation] Assessment Drive Access Credentials',
+                content:
+                  'Dear {{candidateName}},\n\nYou have been enrolled in {{assessmentTitle}} ({{durationMinutes}} minutes).\n\nPortal URL: {{portalUrl}}\nRegistered Email: {{email}}\nUnique Portal Password: {{password}}\n\nNote: Your Batch Code will be announced right before the assessment starts.\n\nBest regards,\nHACKPRO Assessment Team',
+              });
+              setTemplateModalOpen(true);
+            }}
+            className="px-3.5 py-2 rounded-xl text-xs font-bold bg-[#3760F8] hover:bg-[#254EDB] text-white flex items-center gap-1.5 shadow-xs cursor-pointer"
+          >
+            <Plus className="w-3.5 h-3.5" />
+            <span>Create Email Template</span>
+          </button>
+          <label className="text-xs font-semibold text-slate-500 whitespace-nowrap">Assessment:</label>
           <div className="relative">
             {(() => {
               const currentContestObj = contests.find((c: any) => (c.id || c._id) === activeContestId) || contests[0];
@@ -426,6 +501,20 @@ function InvitationsContent() {
 
           {/* Action Buttons */}
           <div className="flex items-center gap-2.5 flex-wrap">
+            <select
+              value={selectedTemplateId}
+              onChange={(e) => setSelectedTemplateId(e.target.value)}
+              className="px-3 py-2 rounded-xl text-xs font-semibold bg-slate-50 border border-slate-200 text-slate-700 focus:outline-none focus:ring-2 focus:ring-[#3760F8]"
+              title="Select Email Template"
+            >
+              <option value="">Default System Invitation</option>
+              {emailTemplates.map((tpl: any) => (
+                <option key={tpl.id} value={tpl.templateId}>
+                  Template: {tpl.templateId}
+                </option>
+              ))}
+            </select>
+
             {selectedParticipantIds.size > 0 && (
               <button
                 onClick={() => handleSendBatches(Array.from(selectedParticipantIds))}
@@ -732,6 +821,154 @@ function InvitationsContent() {
                 className="px-4 py-1.5 rounded-xl bg-slate-900 text-white text-xs font-bold hover:bg-slate-800 transition cursor-pointer"
               >
                 Close Preview
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Saved Mail Templates Drawer / Panel */}
+      {showTemplatesDrawer && (
+        <div className="bg-white p-5 rounded-2xl border border-slate-200/90 shadow-2xs space-y-3">
+          <div className="flex items-center justify-between gap-2">
+            <div>
+              <h3 className="text-sm font-bold text-slate-900 flex items-center gap-2">
+                <FileText className="w-4 h-4 text-[#3760F8]" />
+                <span>Saved Email Templates</span>
+              </h3>
+              <p className="text-[11px] text-slate-500 mt-0.5">
+                Reusable drafts selectable during student assignment or manual invitation dispatch. Batch codes are never exposed in emails.
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => setShowTemplatesDrawer(false)}
+              className="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100 cursor-pointer"
+            >
+              <X className="w-4 h-4" />
+            </button>
+          </div>
+          {emailTemplates.length === 0 ? (
+            <p className="text-xs text-slate-500 py-4 text-center border border-dashed border-slate-200 rounded-xl">
+              No custom email templates created yet. Click <strong>Create Email Template</strong> to add one.
+            </p>
+          ) : (
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
+              {emailTemplates.map((tpl: any) => (
+                <div key={tpl.id} className="p-4 rounded-xl border border-slate-200 bg-slate-50/70 space-y-2">
+                  <div className="flex items-start justify-between gap-2">
+                    <span className="font-mono text-[11px] font-extrabold px-2 py-0.5 rounded bg-[#EEF2FF] text-[#3760F8]">
+                      {tpl.templateId}
+                    </span>
+                    <div className="flex items-center gap-1">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setEditingTemplateId(tpl.id);
+                          setTemplateForm({
+                            templateId: tpl.templateId,
+                            subject: tpl.subject,
+                            content: tpl.content,
+                          });
+                          setTemplateModalOpen(true);
+                        }}
+                        className="p-1 rounded text-slate-500 hover:text-[#3760F8] cursor-pointer"
+                      >
+                        <Edit2 className="w-3.5 h-3.5" />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => deleteTemplateMutation.mutate(tpl.id)}
+                        className="p-1 rounded text-slate-500 hover:text-rose-600 cursor-pointer"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
+                  </div>
+                  <p className="text-xs font-bold text-slate-900 truncate">{tpl.subject}</p>
+                  <p className="text-[11px] text-slate-500 line-clamp-2 whitespace-pre-line">{tpl.content}</p>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* Create / Edit Email Template Modal */}
+      {templateModalOpen && (
+        <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4">
+          <div className="bg-white rounded-3xl border border-slate-200 max-w-2xl w-full shadow-2xl overflow-hidden flex flex-col max-h-[90vh]">
+            <div className="px-6 py-4 border-b border-slate-200 bg-slate-50 flex items-center justify-between">
+              <h3 className="font-bold text-slate-900 text-sm">
+                {editingTemplateId ? `Edit Email Template (${templateForm.templateId})` : 'Create Email Invitation Template'}
+              </h3>
+              <button
+                type="button"
+                onClick={() => setTemplateModalOpen(false)}
+                className="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <div className="p-6 overflow-y-auto space-y-4">
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">Template ID *</label>
+                <input
+                  type="text"
+                  placeholder="e.g. DRIVE_INVITE_2026"
+                  value={templateForm.templateId}
+                  onChange={(e) => setTemplateForm((p) => ({ ...p, templateId: e.target.value.toUpperCase() }))}
+                  className="w-full px-3.5 py-2 rounded-xl text-xs border border-slate-200 bg-white font-mono focus:outline-none focus:ring-2 focus:ring-[#3760F8]"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">Mail Subject *</label>
+                <input
+                  type="text"
+                  placeholder="Subject line..."
+                  value={templateForm.subject}
+                  onChange={(e) => setTemplateForm((p) => ({ ...p, subject: e.target.value }))}
+                  className="w-full px-3.5 py-2 rounded-xl text-xs border border-slate-200 bg-white focus:outline-none focus:ring-2 focus:ring-[#3760F8]"
+                />
+              </div>
+              <div>
+                <div className="flex items-center justify-between mb-1">
+                  <label className="block text-xs font-semibold text-slate-700">Mail Content *</label>
+                  <span className="text-[10px] text-slate-400 font-mono">
+                    Placeholders: {'{{candidateName}} {{assessmentTitle}} {{email}} {{password}} {{portalUrl}} {{durationMinutes}}'}
+                  </span>
+                </div>
+                <textarea
+                  rows={8}
+                  value={templateForm.content}
+                  onChange={(e) => setTemplateForm((p) => ({ ...p, content: e.target.value }))}
+                  className="w-full px-3.5 py-2.5 rounded-xl text-xs border border-slate-200 bg-white font-sans leading-relaxed focus:outline-none focus:ring-2 focus:ring-[#3760F8]"
+                />
+                <p className="text-[11px] text-slate-500 mt-1">
+                  Each student automatically receives a unique portal password in their email. The Batch Code is withheld and never emailed.
+                </p>
+              </div>
+            </div>
+            <div className="px-6 py-3.5 border-t border-slate-200 bg-slate-50 flex justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setTemplateModalOpen(false)}
+                className="px-4 py-1.5 rounded-xl border border-slate-200 bg-white text-slate-700 text-xs font-bold hover:bg-slate-100 cursor-pointer"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                disabled={
+                  saveTemplateMutation.isPending ||
+                  !templateForm.templateId.trim() ||
+                  !templateForm.subject.trim() ||
+                  !templateForm.content.trim()
+                }
+                onClick={() => saveTemplateMutation.mutate()}
+                className="px-4 py-1.5 rounded-xl bg-[#3760F8] text-white text-xs font-bold hover:bg-[#254EDB] disabled:opacity-50 cursor-pointer"
+              >
+                {saveTemplateMutation.isPending ? 'Saving...' : 'Save Template'}
               </button>
             </div>
           </div>

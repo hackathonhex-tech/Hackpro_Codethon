@@ -12,20 +12,25 @@ import { SYSTEM_ROLES, ALL_PERMISSIONS } from '@codeathon/shared';
 import { v4 as uuidv4 } from 'uuid';
 
 export class AuthService {
-  async login(identifier, password) {
+  async login(identifier, password, batchCode = '') {
     const rawPass = String(password || '').trim();
     const cleanId = String(identifier || '').trim();
+    const cleanBatch = String(batchCode || '').trim();
 
-    // Check if the provided password matches any contest's batchCode
     const allContests = await contestRepository.find({});
-    const matchedBatchContest = allContests.find(
-      (c) => c.batchCode && c.batchCode.trim().toLowerCase() === rawPass.toLowerCase()
-    );
+    const matchedBatchContest = cleanBatch
+      ? allContests.find((c) => c.batchCode && c.batchCode.trim().toLowerCase() === cleanBatch.toLowerCase())
+      : allContests.find(
+          (c) =>
+            c.mode !== 'assessment_drive' &&
+            c.batchCode &&
+            c.batchCode.trim().toLowerCase() === rawPass.toLowerCase()
+        );
 
     let user = await userRepository.findByIdentifier(cleanId);
 
-    // If batchCode matches and user doesn't exist yet, auto-create student user and participant
-    if (matchedBatchContest && !user) {
+    // Legacy batch-key auto-create ONLY when logging in without explicit batchCode against non-drive contests
+    if (!cleanBatch && matchedBatchContest && !user) {
       const emailLower = cleanId.toLowerCase();
       let participant = await participantRepository.findByEmail(emailLower);
       const namePart = emailLower.split('@')[0].replace(/[._]/g, ' ');
@@ -81,8 +86,34 @@ export class AuthService {
       user.role !== 'candidate' &&
       user.role !== 'participant';
 
-    // If batchCode matched a contest, authenticate ONLY student/candidate accounts & assign contest (never bypass password for staff/admin!)
-    if (matchedBatchContest && !isStaffAccount) {
+    // When explicit batchCode is passed (Assessment Drive 3-field login), ALWAYS require valid password + valid batchCode
+    if (cleanBatch) {
+      isMatch = await comparePassword(password, user.password);
+      if (!isMatch) {
+        throw ApiError.unauthorized('Invalid email/roll number or password', 'INVALID_CREDENTIALS');
+      }
+      if (!isStaffAccount) {
+        if (!matchedBatchContest) {
+          throw ApiError.unauthorized(
+            'Invalid Batch Code. Enter the batch code announced for your assessment.',
+            'INVALID_BATCH_CODE'
+          );
+        }
+        const assigned = await assignmentRepository.isAssigned(matchedBatchContest.id || matchedBatchContest._id, user.id);
+        if (!assigned) {
+          const p = (await participantRepository.findById(user.id)) || (user.email ? await participantRepository.findByEmail(user.email) : null);
+          const hasContestId = p && Array.isArray(p.contestIds) && p.contestIds.map(String).includes(String(matchedBatchContest.id || matchedBatchContest._id));
+          if (!hasContestId) {
+            throw ApiError.forbidden('You are not enrolled in the assessment matching this batch code.', 'NOT_ENROLLED');
+          }
+          await assignmentRepository.create({
+            contestId: matchedBatchContest.id || matchedBatchContest._id,
+            participantId: user.id,
+            assignedAt: new Date().toISOString(),
+          });
+        }
+      }
+    } else if (matchedBatchContest && !isStaffAccount) {
       isMatch = true;
       const isAssigned = await assignmentRepository.isAssigned(matchedBatchContest.id, user.id);
       if (!isAssigned) {
@@ -105,6 +136,24 @@ export class AuthService {
       } catch (_) {}
     } else {
       isMatch = await comparePassword(password, user.password);
+      if (isMatch && !isStaffAccount) {
+        try {
+          const userAssignments = await assignmentRepository.findByParticipant(user.id);
+          const assignedIds = new Set((userAssignments || []).map((a) => String(a.contestId || a.id)));
+          const assignedContests = allContests.filter((c) => assignedIds.has(String(c.id || c._id)));
+          if (
+            assignedContests.length > 0 &&
+            assignedContests.every((c) => c.mode === 'assessment_drive' && c.batchCode)
+          ) {
+            throw ApiError.unauthorized(
+              'Batch Code is required to sign in for your Assessment Drive.',
+              'BATCH_CODE_REQUIRED'
+            );
+          }
+        } catch (err) {
+          if (err instanceof ApiError) throw err;
+        }
+      }
     }
 
     if (!isMatch) {
