@@ -9,8 +9,10 @@ import { questionRepository } from '../src/modules/questions/questions.repositor
 import { hashPassword } from '../src/utils/password.js';
 import {
   buildSebPlistDict,
+  clearSebInstallerCache,
   computeSebConfigKey,
   computeSebRequestHash,
+  resolveOfficialSebInstallers,
   sanitizeSebConfigForStudent,
   serializeSebPlistXml,
   verifySebRequest,
@@ -343,6 +345,80 @@ describe('Safe Exam Browser (SEB) Integration & Unit Tests', () => {
         .set('X-SafeExamBrowser-ConfigKeyHash', 'f'.repeat(64))
         .set('X-SafeExamBrowser-PageUrl', `https://contest.hackpro.in/contest/${contestId}`);
       expect(resumeWithPlatformVariantHash.status).toBe(200);
+    });
+
+    it('resolves official SEB installer links and serves in-portal download endpoints', async () => {
+      clearSebInstallerCache();
+      const mockFetch = async (url) => {
+        if (String(url).includes('seb-win-refactoring')) {
+          return {
+            ok: true,
+            json: async () => ({
+              tag_name: 'v3.10.3',
+              assets: [
+                {
+                  name: 'SEB_3.10.3.960_SetupBundle.exe',
+                  size: 110_000_000,
+                  browser_download_url:
+                    'https://github.com/SafeExamBrowser/seb-win-refactoring/releases/download/v3.10.3/SEB_3.10.3.960_SetupBundle.exe',
+                },
+              ],
+            }),
+          };
+        }
+        return {
+          ok: true,
+          json: async () => ({
+            tag_name: '3.7.2',
+            assets: [
+              {
+                name: 'SafeExamBrowser-3.7.2.dmg',
+                size: 42_000_000,
+                browser_download_url:
+                  'https://github.com/SafeExamBrowser/seb-mac/releases/download/3.7.2/SafeExamBrowser-3.7.2.dmg',
+              },
+            ],
+          }),
+        };
+      };
+
+      const resolved = await resolveOfficialSebInstallers({ fetchFn: mockFetch, forceRefresh: true });
+      expect(resolved.windows.version).toBe('3.10.3');
+      expect(resolved.windows.filename).toBe('SEB_3.10.3.960_SetupBundle.exe');
+      expect(resolved.windows.directFile).toBe(true);
+      expect(resolved.macos.version).toBe('3.7.2');
+      expect(resolved.macos.filename).toBe('SafeExamBrowser-3.7.2.dmg');
+      expect(resolved.macos.directFile).toBe(true);
+
+      // Cached result powers public endpoints without slow external fetches
+      const installersRes = await request(app).get('/api/v1/seb/installers');
+      expect(installersRes.status).toBe(200);
+      expect(installersRes.body.data.windows.filename).toBe('SEB_3.10.3.960_SetupBundle.exe');
+      expect(installersRes.body.data.macos.filename).toBe('SafeExamBrowser-3.7.2.dmg');
+
+      const winRedirect = await request(app).get('/api/v1/seb/installers/download/windows');
+      expect(winRedirect.status).toBe(302);
+      expect(winRedirect.headers.location).toContain('SEB_3.10.3.960_SetupBundle.exe');
+
+      const macRedirect = await request(app).get('/api/v1/seb/installers/download/macos');
+      expect(macRedirect.status).toBe(302);
+      expect(macRedirect.headers.location).toContain('SafeExamBrowser-3.7.2.dmg');
+
+      const invalidRedirect = await request(app).get('/api/v1/seb/installers/download/linux');
+      expect(invalidRedirect.status).toBe(400);
+
+      // Fallback when GitHub API is unreachable still returns safe official release pages
+      const offlineFallback = await resolveOfficialSebInstallers({
+        fetchFn: async () => {
+          throw new Error('offline');
+        },
+        forceRefresh: true,
+      });
+      expect(offlineFallback.windows.directFile).toBe(false);
+      expect(offlineFallback.windows.url).toContain('SafeExamBrowser/seb-win-refactoring/releases');
+      expect(offlineFallback.macos.directFile).toBe(false);
+      expect(offlineFallback.macos.url).toContain('SafeExamBrowser/seb-mac/releases');
+      clearSebInstallerCache();
     });
   });
 });

@@ -514,6 +514,66 @@ function ContestFormInputs({
         </div>
       </div>
 
+      {/* Safe Exam Browser (SEB) OS Lockdown — Placed upfront for instant visibility */}
+      <div className="border border-indigo-200/90 rounded-2xl p-4 space-y-2.5 bg-indigo-50/50">
+        <div className="flex items-center justify-between gap-2">
+          <div className="flex items-center gap-2">
+            <Lock className="w-4 h-4 text-[#3760F8]" />
+            <span className="text-xs font-bold text-slate-900">Require Safe Exam Browser (SEB)</span>
+            <Badge color={form.sebEnabled ? 'blue' : 'gray'}>
+              {form.sebEnabled ? 'SEB ON' : 'SEB OFF'}
+            </Badge>
+          </div>
+          <button
+            type="button"
+            role="switch"
+            aria-checked={Boolean(form.sebEnabled)}
+            onClick={() => setForm((f) => ({ ...f, sebEnabled: !f.sebEnabled }))}
+            className={`w-11 h-6 rounded-full transition-colors p-0.5 cursor-pointer shrink-0 ${
+              form.sebEnabled ? 'bg-[#3760F8]' : 'bg-slate-300'
+            }`}
+          >
+            <span
+              className={`block w-5 h-5 rounded-full bg-white shadow transition-transform ${
+                form.sebEnabled ? 'translate-x-5' : 'translate-x-0'
+              }`}
+            />
+          </button>
+        </div>
+        <p className="text-[11px] text-slate-600 leading-relaxed">
+          Enforces OS-level kiosk lockdown (blocks Alt+Tab, screenshots, extensions, and blocks Chrome/Edge test access).
+        </p>
+        {form.sebEnabled && (
+          <div className="space-y-2 pt-1.5 border-t border-indigo-200/60">
+            <label className="flex items-center gap-2 text-xs font-semibold text-slate-700 cursor-pointer">
+              <input
+                type="checkbox"
+                className="accent-[#3760F8]"
+                checked={form.sebStrictKeyValidation !== false}
+                onChange={(e) => setForm((f) => ({ ...f, sebStrictKeyValidation: e.target.checked }))}
+              />
+              <span>Strict Cryptographic Config Key Verification</span>
+            </label>
+            <label className="flex items-center gap-2 text-xs font-semibold text-slate-700 cursor-pointer">
+              <input
+                type="checkbox"
+                className="accent-[#3760F8]"
+                checked={form.sebAllowQuitAfterSubmit !== false}
+                onChange={(e) => setForm((f) => ({ ...f, sebAllowQuitAfterSubmit: e.target.checked }))}
+              />
+              <span>Auto-exit SEB safely after exam submission</span>
+            </label>
+            <Input
+              label="Emergency Invigilator Quit Password (Optional)"
+              type="password"
+              placeholder="Leave blank for submit-only quit"
+              value={form.sebQuitPassword || ''}
+              onChange={(e) => setForm((f) => ({ ...f, sebQuitPassword: e.target.value }))}
+            />
+          </div>
+        )}
+      </div>
+
       {/* Security Proctoring Section */}
       <div className="border border-slate-200 rounded-2xl p-4 space-y-3 bg-slate-50/50">
         <div className="flex items-center gap-2.5">
@@ -647,57 +707,6 @@ function ContestFormInputs({
                 <span>Auto-Submit Exam When Limit Reached</span>
               </label>
             </div>
-          </div>
-        )}
-      </div>
-
-      {/* Safe Exam Browser (SEB) OS Lockdown */}
-      <div className="border border-indigo-200/80 rounded-2xl p-4 space-y-2.5 bg-indigo-50/40">
-        <div className="flex items-center justify-between gap-2">
-          <label className="flex items-center gap-2 text-xs font-bold text-slate-900 cursor-pointer">
-            <input
-              type="checkbox"
-              className="w-4 h-4 accent-[#3760F8] rounded"
-              checked={Boolean(form.sebEnabled)}
-              onChange={(e) => setForm((f) => ({ ...f, sebEnabled: e.target.checked }))}
-            />
-            <Lock className="w-3.5 h-3.5 text-[#3760F8]" />
-            <span>Require Safe Exam Browser (SEB)</span>
-          </label>
-          <Badge color={form.sebEnabled ? 'blue' : 'gray'}>
-            {form.sebEnabled ? 'SEB Locked' : 'Browser Mode'}
-          </Badge>
-        </div>
-        <p className="text-[11px] text-slate-600 leading-relaxed">
-          Enforces OS-level kiosk lockdown (blocks Alt+Tab, screenshots, extensions, and external apps).
-        </p>
-        {form.sebEnabled && (
-          <div className="space-y-2 pt-1.5 border-t border-indigo-200/60">
-            <label className="flex items-center gap-2 text-xs font-semibold text-slate-700 cursor-pointer">
-              <input
-                type="checkbox"
-                className="accent-[#3760F8]"
-                checked={form.sebStrictKeyValidation !== false}
-                onChange={(e) => setForm((f) => ({ ...f, sebStrictKeyValidation: e.target.checked }))}
-              />
-              <span>Strict Cryptographic Config Key Verification</span>
-            </label>
-            <label className="flex items-center gap-2 text-xs font-semibold text-slate-700 cursor-pointer">
-              <input
-                type="checkbox"
-                className="accent-[#3760F8]"
-                checked={form.sebAllowQuitAfterSubmit !== false}
-                onChange={(e) => setForm((f) => ({ ...f, sebAllowQuitAfterSubmit: e.target.checked }))}
-              />
-              <span>Auto-exit SEB safely after exam submission</span>
-            </label>
-            <Input
-              label="Emergency Invigilator Quit Password (Optional)"
-              type="password"
-              placeholder="Leave blank for submit-only quit"
-              value={form.sebQuitPassword || ''}
-              onChange={(e) => setForm((f) => ({ ...f, sebQuitPassword: e.target.value }))}
-            />
           </div>
         )}
       </div>

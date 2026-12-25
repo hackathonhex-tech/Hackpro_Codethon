@@ -8,6 +8,7 @@ import { getExamSessionId } from '@/lib/apiClient';
 import { useProctorMonitor } from '@/lib/useProctorMonitor';
 import { getSocket } from '@/lib/socket';
 import { detectBrowserExtensions } from '@/lib/extensionDetector';
+import { isRunningInSeb } from '@/lib/seb';
 import { isClientRunnable, runCodeInBrowser } from '@/lib/clientRunner';
 import { useAuthStore } from '@/store/authStore';
 import { Button } from '@/components/ui/Button';
@@ -50,6 +51,7 @@ import {
   Mic,
   MicOff,
   Volume2,
+  Lock,
 } from 'lucide-react';
 
 interface McqOption {
@@ -151,6 +153,11 @@ interface AttemptState {
     maxCodeSubmissions?: number;
     isTurnedOff?: boolean;
     activationMode?: string;
+    sebConfig?: {
+      enabled?: boolean;
+      strictKeyValidation?: boolean;
+      allowQuitAfterSubmit?: boolean;
+    };
   };
   startedAt?: string;
   submittedAt?: string;
@@ -324,7 +331,12 @@ export default function AttemptPage() {
   }, [markedForReview]);
 
   // Fetch Attempt State
-  const { data: stateData, isLoading } = useQuery({
+  const {
+    data: stateData,
+    isLoading,
+    isError: isAttemptError,
+    error: attemptError,
+  } = useQuery({
     queryKey: ['attempt-state', contestId],
     queryFn: async () => {
       const data = await contestApi.getAttemptState(contestId);
@@ -342,10 +354,30 @@ export default function AttemptPage() {
       return data;
     },
     refetchInterval: 60000,
-    retry: 2,
+    retry: (failureCount, err: any) => {
+      const status = err?.response?.status;
+      if (status === 401 || status === 403 || status === 404) return false;
+      return failureCount < 2;
+    },
   });
 
   const attempt = stateData as AttemptState | null;
+  const attemptErrCode = String((attemptError as any)?.response?.data?.error?.code || '');
+  const attemptErrStatus = Number((attemptError as any)?.response?.status || 0);
+  const blockedBySebError =
+    attemptErrCode === 'SEB_REQUIRED' ||
+    attemptErrCode === 'SEB_CONFIG_MISMATCH' ||
+    (attemptErrStatus === 403 && /safe exam browser|seb/i.test(String((attemptError as any)?.response?.data?.error?.message || '')));
+  const blockedBySebClient = Boolean(
+    attempt?.contest?.sebConfig?.enabled && !isRunningInSeb() && !currentUser?.isSuperAdmin
+  );
+  const sebAccessBlocked = blockedBySebError || blockedBySebClient;
+
+  useEffect(() => {
+    if (sebAccessBlocked && contestId) {
+      router.replace(`/contest/${contestId}`);
+    }
+  }, [sebAccessBlocked, contestId, router]);
 
   // Format sections and questions safely
   const sections: Section[] = useMemo(() => {
@@ -1757,6 +1789,51 @@ export default function AttemptPage() {
   const totalQuestions = useMemo(() => {
     return sections.reduce((acc, s) => acc + (s.questions?.length || 0), 0);
   }, [sections]);
+
+  if (sebAccessBlocked) {
+    return (
+      <div className="min-h-screen bg-slate-50 flex items-center justify-center p-6 font-sans">
+        <div className="max-w-md w-full bg-white rounded-3xl border-2 border-[#3760F8]/30 p-8 text-center shadow-sm space-y-4">
+          <div className="w-14 h-14 rounded-2xl bg-[#EEF2FF] text-[#3760F8] flex items-center justify-center mx-auto">
+            <Lock className="w-7 h-7" />
+          </div>
+          <h2 className="text-lg font-extrabold text-slate-900">Safe Exam Browser Required</h2>
+          <p className="text-xs text-slate-600 leading-relaxed">
+            This assessment can only be attended inside <strong>Safe Exam Browser (SEB)</strong>. Download SEB from HACKPRO and launch the locked session to continue.
+          </p>
+          <div className="flex flex-wrap items-center justify-center gap-2.5 pt-1">
+            <Button size="sm" onClick={() => router.push(`/seb-setup?contestId=${encodeURIComponent(contestId)}`)}>
+              Open HACKPRO SEB Setup
+            </Button>
+            <Button size="sm" variant="outline" onClick={() => router.push(`/contest/${contestId}`)}>
+              Back to Assessment
+            </Button>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  if (isAttemptError && !stateData) {
+    const errMsg =
+      (attemptError as any)?.response?.data?.error?.message ||
+      (attemptError as any)?.response?.data?.message ||
+      'Unable to load assessment session. Please return to the assessment page and try again.';
+    return (
+      <div className="min-h-screen bg-slate-50 flex items-center justify-center p-6 font-sans">
+        <div className="max-w-md w-full bg-white rounded-3xl border border-slate-200 p-8 text-center shadow-sm space-y-4">
+          <div className="w-14 h-14 rounded-2xl bg-rose-50 text-rose-600 flex items-center justify-center mx-auto">
+            <ShieldAlert className="w-7 h-7" />
+          </div>
+          <h2 className="text-lg font-extrabold text-slate-900">Assessment Session Unavailable</h2>
+          <p className="text-xs text-slate-600 leading-relaxed">{errMsg}</p>
+          <Button size="sm" onClick={() => router.push(`/contest/${contestId}`)}>
+            Return to Assessment Page
+          </Button>
+        </div>
+      </div>
+    );
+  }
 
   if (isLoading || !stateData) {
     return <AttemptSkeleton />;

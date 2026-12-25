@@ -11,6 +11,7 @@ import {
   computeSebConfigKey,
   exchangeSebLaunchToken,
   issueSebLaunchSession,
+  resolveOfficialSebInstallers,
   resolveSebApiBase,
   resolveSebPortalBase,
   serializeSebPlistXml,
@@ -18,6 +19,38 @@ import {
 } from './seb.service.js';
 
 const router = Router();
+
+/**
+ * Public metadata endpoint returning official Safe Exam Browser installer links
+ * (Windows .exe and macOS .dmg) for rendering HACKPRO's in-portal SEB setup page.
+ */
+router.get(
+  '/installers',
+  asyncHandler(async (_req, res) => {
+    const installers = await resolveOfficialSebInstallers();
+    return successResponse(res, installers);
+  })
+);
+
+/**
+ * Direct installer download redirector so candidates never have to leave HACKPRO
+ * to hunt through external GitHub/SafeExamBrowser pages.
+ */
+router.get(
+  '/installers/download/:platform',
+  asyncHandler(async (req, res) => {
+    const platform = String(req.params.platform || '').toLowerCase();
+    if (platform !== 'windows' && platform !== 'macos') {
+      throw ApiError.badRequest('Supported platforms are windows and macos.');
+    }
+    const installers = await resolveOfficialSebInstallers();
+    const target = installers[platform];
+    if (!target?.url) {
+      throw ApiError.notFound('SEB installer not available');
+    }
+    return res.redirect(302, target.url);
+  })
+);
 
 /**
  * Authenticated endpoint creating a personalized `.seb` launch URL so the student doesn't have to

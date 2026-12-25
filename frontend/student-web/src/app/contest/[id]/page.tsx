@@ -36,7 +36,8 @@ import {
   MicOff,
   Lock,
   Download,
-  ExternalLink,
+  Monitor,
+  Laptop,
 } from 'lucide-react';
 
 const PRE_MEDIAPIPE_WASM_URL =
@@ -236,6 +237,29 @@ export default function ContestEntryPage() {
     enabled: !sebExchanging,
     retry: false,
   });
+
+  const { data: sebInstallers } = useQuery({
+    queryKey: ['seb-installers'],
+    queryFn: () => contestApi.getSebInstallers(),
+    enabled: Boolean((contestData as any)?.sebConfig?.enabled && !sebProof.detected),
+    staleTime: 1000 * 60 * 30,
+    retry: 1,
+  });
+
+  const handleDownloadSebInstaller = (platform: 'windows' | 'macos') => {
+    const info = sebInstallers?.[platform];
+    const targetUrl =
+      info?.directFile && info.url ? info.url : contestApi.getSebInstallerDownloadUrl(platform);
+    const a = document.createElement('a');
+    a.href = targetUrl;
+    if (info?.filename) {
+      a.setAttribute('download', info.filename);
+    }
+    a.style.display = 'none';
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+  };
 
   const requiresAudioVerify = Boolean(
     (contestData as any)?.proctorConfig?.enabled &&
@@ -1031,22 +1055,48 @@ export default function ContestEntryPage() {
                   </div>
                 </div>
 
-                <div className="bg-white border border-slate-200 rounded-2xl p-4 space-y-2.5 text-xs text-slate-700">
-                  <p className="font-bold text-slate-900">Follow these 2 quick steps:</p>
-                  <p>
-                    <strong>1. Install SEB (if not installed):</strong>{' '}
-                    <a
-                      href="https://safeexambrowser.org/download_en.html"
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="text-[#3760F8] font-semibold hover:underline inline-flex items-center gap-1"
+                <div className="bg-white border border-slate-200 rounded-2xl p-4 space-y-3 text-xs text-slate-700">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <p className="font-bold text-slate-900">Follow these 2 quick steps:</p>
+                    <button
+                      type="button"
+                      onClick={() => router.push(`/seb-setup?contestId=${encodeURIComponent(id)}`)}
+                      className="text-[11px] font-bold text-[#3760F8] hover:underline cursor-pointer"
                     >
-                      Download Safe Exam Browser (Windows / macOS)
-                      <ExternalLink className="w-3 h-3" />
-                    </a>
-                  </p>
+                      Open HACKPRO SEB Setup &amp; Install Guide &rarr;
+                    </button>
+                  </div>
+                  <div className="space-y-2">
+                    <p>
+                      <strong>1. Download &amp; Install Safe Exam Browser (if not installed):</strong>
+                    </p>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() => handleDownloadSebInstaller('windows')}
+                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#EEF2FF] hover:bg-[#E0E7FF] text-[#3760F8] font-bold border border-indigo-200 transition-colors cursor-pointer"
+                      >
+                        <Monitor className="w-3.5 h-3.5" />
+                        <span>
+                          Download for Windows (.exe)
+                          {sebInstallers?.windows?.version ? ` v${sebInstallers.windows.version}` : ''}
+                        </span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => handleDownloadSebInstaller('macos')}
+                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 font-bold border border-slate-200 transition-colors cursor-pointer"
+                      >
+                        <Laptop className="w-3.5 h-3.5" />
+                        <span>
+                          Download for macOS (.dmg)
+                          {sebInstallers?.macos?.version ? ` v${sebInstallers.macos.version}` : ''}
+                        </span>
+                      </button>
+                    </div>
+                  </div>
                   <p>
-                    <strong>2. Launch Exam Locked Down:</strong> Click <strong>Open in Safe Exam Browser</strong> below (or download the <code>.seb</code> file and double-click it).
+                    <strong>2. Launch Exam Locked Down:</strong> Click <strong>Open in Safe Exam Browser</strong> below (or download the <code>.seb</code> file and double-click it). You cannot start the assessment outside SEB.
                   </p>
                 </div>
 

@@ -71,6 +71,34 @@ export const contestApi = {
     };
   },
 
+  getSebInstallers: async () => {
+    const res = await apiClient.get('/seb/installers');
+    return res.data.data as {
+      windows: {
+        platform: 'windows';
+        version: string;
+        filename: string;
+        url: string;
+        sizeBytes: number | null;
+        directFile: boolean;
+      };
+      macos: {
+        platform: 'macos';
+        version: string;
+        filename: string;
+        url: string;
+        sizeBytes: number | null;
+        directFile: boolean;
+      };
+      cachedAt?: string;
+    };
+  },
+
+  getSebInstallerDownloadUrl: (platform: 'windows' | 'macos') => {
+    const base = (process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:5000/api/v1').replace(/\/+$/, '');
+    return `${base}/seb/installers/download/${platform}`;
+  },
+
   exchangeSebToken: async (
     sebToken: string,
     contestId: string,

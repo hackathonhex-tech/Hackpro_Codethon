@@ -441,3 +441,119 @@ export async function exchangeSebLaunchToken({
     refreshToken,
   };
 }
+
+const SEB_INSTALLER_CACHE_TTL_MS = 6 * 60 * 60 * 1000;
+let sebInstallerCache = null;
+
+const FALLBACK_SEB_INSTALLERS = {
+  windows: {
+    platform: 'windows',
+    version: '3.10.3',
+    filename: 'SEB_3.10.3.960_SetupBundle.exe',
+    url: 'https://github.com/SafeExamBrowser/seb-win-refactoring/releases/latest',
+    sizeBytes: null,
+    directFile: false,
+  },
+  macos: {
+    platform: 'macos',
+    version: '3.x',
+    filename: 'SafeExamBrowser.dmg',
+    url: 'https://github.com/SafeExamBrowser/seb-mac/releases/latest',
+    sizeBytes: null,
+    directFile: false,
+  },
+};
+
+export function clearSebInstallerCache() {
+  sebInstallerCache = null;
+}
+
+async function fetchLatestGithubAsset({ repo, matchAsset, fallback, fetchFn }) {
+  try {
+    const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
+    const timeout = controller ? setTimeout(() => controller.abort(), 4500) : null;
+    try {
+      const res = await fetchFn(`https://api.github.com/repos/${repo}/releases/latest`, {
+        headers: {
+          Accept: 'application/vnd.github+json',
+          'User-Agent': 'HACKPRO-Assessment-Portal',
+        },
+        ...(controller ? { signal: controller.signal } : {}),
+      });
+      if (!res?.ok) return { ...fallback };
+      const release = await res.json();
+      const assets = Array.isArray(release?.assets) ? release.assets : [];
+      const picked = matchAsset(assets);
+      if (!picked?.browser_download_url) return { ...fallback };
+      const cleanVersion = String(release?.tag_name || fallback.version || '')
+        .replace(/^v/i, '')
+        .trim();
+      return {
+        platform: fallback.platform,
+        version: cleanVersion || fallback.version,
+        filename: String(picked.name || fallback.filename),
+        url: String(picked.browser_download_url),
+        sizeBytes: Number.isFinite(Number(picked.size)) ? Number(picked.size) : null,
+        directFile: true,
+      };
+    } finally {
+      if (timeout) clearTimeout(timeout);
+    }
+  } catch {
+    return { ...fallback };
+  }
+}
+
+/**
+ * Resolve the latest official Safe Exam Browser Windows (.exe) and macOS (.dmg)
+ * installers from official SEB GitHub releases with in-memory caching.
+ */
+export async function resolveOfficialSebInstallers({
+  fetchFn = globalThis.fetch,
+  forceRefresh = false,
+} = {}) {
+  const now = Date.now();
+  if (!forceRefresh && sebInstallerCache && sebInstallerCache.expiresAt > now) {
+    return sebInstallerCache.data;
+  }
+
+  if (typeof fetchFn !== 'function') {
+    return {
+      windows: { ...FALLBACK_SEB_INSTALLERS.windows },
+      macos: { ...FALLBACK_SEB_INSTALLERS.macos },
+      cachedAt: new Date(now).toISOString(),
+    };
+  }
+
+  const [windows, macos] = await Promise.all([
+    fetchLatestGithubAsset({
+      repo: 'SafeExamBrowser/seb-win-refactoring',
+      fallback: FALLBACK_SEB_INSTALLERS.windows,
+      fetchFn,
+      matchAsset: (assets) =>
+        assets.find((a) => /setupbundle.*\.exe$/i.test(String(a?.name || ''))) ||
+        assets.find((a) => /\.exe$/i.test(String(a?.name || ''))),
+    }),
+    fetchLatestGithubAsset({
+      repo: 'SafeExamBrowser/seb-mac',
+      fallback: FALLBACK_SEB_INSTALLERS.macos,
+      fetchFn,
+      matchAsset: (assets) => assets.find((a) => /\.dmg$/i.test(String(a?.name || ''))),
+    }),
+  ]);
+
+  const data = {
+    windows,
+    macos,
+    cachedAt: new Date(now).toISOString(),
+  };
+
+  if (windows.directFile || macos.directFile) {
+    sebInstallerCache = {
+      data,
+      expiresAt: now + SEB_INSTALLER_CACHE_TTL_MS,
+    };
+  }
+
+  return data;
+}
