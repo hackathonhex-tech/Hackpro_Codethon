@@ -2,7 +2,8 @@
 import { useState } from 'react';
 import { useParams, useRouter, useSearchParams } from 'next/navigation';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
-import { sectionsApi, questionsApi, contestsApi, rubricsApi, mediaApi, resolveMediaUrl } from '@/lib/api';
+import { sectionsApi, questionsApi, contestsApi, rubricsApi } from '@/lib/api';
+import { PromptImageInput } from '@/components/ui/PromptImageInput';
 import { getErrorMessage } from '@/lib/apiClient';
 import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
@@ -38,7 +39,6 @@ import {
   Mail,
   CheckCircle2,
   Image as ImageIcon,
-  Upload,
   FileBarChart2,
 } from 'lucide-react';
 
@@ -136,13 +136,15 @@ const EMPTY_FILL_BLANK = {
 function FillBlankFormFields({
   form,
   setForm,
-  uploading,
-  onUploadImage,
+  onUploadingChange,
+  onError,
+  enableGlobalPaste = false,
 }: {
   form: typeof EMPTY_FILL_BLANK;
   setForm: React.Dispatch<React.SetStateAction<typeof EMPTY_FILL_BLANK>>;
-  uploading: boolean;
-  onUploadImage: (file: File) => void;
+  onUploadingChange: (uploading: boolean) => void;
+  onError?: (msg: string | null) => void;
+  enableGlobalPaste?: boolean;
 }) {
   return (
     <div className="space-y-4">
@@ -166,59 +168,20 @@ function FillBlankFormFields({
         />
       </div>
 
-      {/* Output Image Upload */}
-      <div className="border border-slate-200 rounded-2xl p-3.5 bg-slate-50/70 space-y-3">
-        <div className="flex items-center justify-between gap-2">
-          <div>
-            <p className="text-xs font-bold text-slate-800 flex items-center gap-1.5">
-              <ImageIcon className="w-4 h-4 text-[#3760F8]" />
-              <span>Output / Reference Image</span>
-            </p>
-            <p className="text-[11px] text-slate-500">
-              Upload a screenshot or diagram showing the output/problem (PNG, JPG, WEBP up to 2.5 MB).
-            </p>
-          </div>
-          <label className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#3760F8] hover:bg-[#254EDB] text-white text-xs font-semibold cursor-pointer transition-colors shrink-0">
-            <Upload className="w-3.5 h-3.5" />
-            <span>{uploading ? 'Uploading...' : 'Upload Image'}</span>
-            <input
-              type="file"
-              accept="image/png,image/jpeg,image/webp,image/gif"
-              className="hidden"
-              disabled={uploading}
-              onChange={(e) => {
-                const file = e.target.files?.[0];
-                if (file) onUploadImage(file);
-                e.target.value = '';
-              }}
-            />
-          </label>
-        </div>
-
-        <Input
-          label="Or Image URL"
+      {/* Output Image Upload / Clipboard Paste / URL */}
+      <div className="border border-slate-200 rounded-2xl p-3.5 bg-slate-50/70">
+        <PromptImageInput
           value={form.promptImageUrl}
-          onChange={(e) => setForm((f) => ({ ...f, promptImageUrl: e.target.value }))}
-          placeholder="https://... or uploaded image path"
+          onChange={(url) => setForm((f) => ({ ...f, promptImageUrl: url }))}
+          purpose="fill_blank_output"
+          label="Output / Reference Image"
+          hint="Upload a screenshot, paste directly from clipboard (Ctrl+V), drag & drop, or paste an image URL."
+          enableGlobalPaste={enableGlobalPaste}
+          onUploadingChange={onUploadingChange}
+          onError={(msg) => {
+            if (msg) onError?.(msg);
+          }}
         />
-
-        {form.promptImageUrl && (
-          <div className="relative bg-white border border-slate-200 rounded-xl p-2 flex items-center justify-center">
-            <img
-              src={resolveMediaUrl(form.promptImageUrl)}
-              alt="Output preview"
-              className="max-h-56 rounded-lg object-contain"
-            />
-            <button
-              type="button"
-              onClick={() => setForm((f) => ({ ...f, promptImageUrl: '' }))}
-              className="absolute top-2 right-2 p-1 rounded-lg bg-white/90 border border-slate-200 text-slate-600 hover:text-rose-600 shadow-xs"
-              title="Remove image"
-            >
-              <X className="w-3.5 h-3.5" />
-            </button>
-          </div>
-        )}
       </div>
 
       <div>
@@ -626,29 +589,6 @@ export default function ContestDetailPage() {
       .split(/[\n,]+/)
       .map((s) => s.trim())
       .filter((s) => s.length > 0);
-
-  const handleFillBlankImageUpload = async (file: File, isEdit: boolean) => {
-    setErrorMsg(null);
-    setUploadingFillImage(true);
-    try {
-      const dataUrl = await new Promise<string>((resolve, reject) => {
-        const reader = new FileReader();
-        reader.onload = () => resolve(String(reader.result || ''));
-        reader.onerror = () => reject(new Error('Failed to read image file'));
-        reader.readAsDataURL(file);
-      });
-      const uploaded = await mediaApi.upload(dataUrl, file.name, 'fill_blank_output');
-      if (isEdit) {
-        setEditFillBlankForm((f) => ({ ...f, promptImageUrl: uploaded.url }));
-      } else {
-        setFillBlankForm((f) => ({ ...f, promptImageUrl: uploaded.url }));
-      }
-    } catch (err: any) {
-      setErrorMsg(getErrorMessage(err, 'Failed to upload image'));
-    } finally {
-      setUploadingFillImage(false);
-    }
-  };
 
   const createFillBlank = useMutation({
     mutationFn: async (sectionId: string) => {
@@ -1502,8 +1442,9 @@ export default function ContestDetailPage() {
           <FillBlankFormFields
             form={fillBlankForm}
             setForm={setFillBlankForm}
-            uploading={uploadingFillImage}
-            onUploadImage={(file) => handleFillBlankImageUpload(file, false)}
+            onUploadingChange={setUploadingFillImage}
+            onError={setErrorMsg}
+            enableGlobalPaste={addQModal?.type === 'fill_blank'}
           />
 
           <div className="flex gap-2.5 justify-end pt-3 border-t border-slate-100">
@@ -1683,8 +1624,9 @@ export default function ContestDetailPage() {
             <FillBlankFormFields
               form={editFillBlankForm}
               setForm={setEditFillBlankForm}
-              uploading={uploadingFillImage}
-              onUploadImage={(file) => handleFillBlankImageUpload(file, true)}
+              onUploadingChange={setUploadingFillImage}
+              onError={setErrorMsg}
+              enableGlobalPaste={editQModal?.type === 'fill_blank'}
             />
 
             <div className="flex gap-2.5 justify-end pt-3 border-t border-slate-100">
