@@ -146,10 +146,24 @@ export default function AssessmentDrivesPage() {
       if (!form.title.trim() || form.title.trim().length < 3) {
         throw new Error('Assessment title must be at least 3 characters.');
       }
-      if (!form.batchCode.trim()) {
-        throw new Error('Batch code is required for candidate login.');
+      if (form.title.trim().length > 25) {
+        throw new Error('Assessment title must be at most 25 characters.');
       }
-      return contestsApi.create(buildPayload(asDraft));
+      if (!form.batchCode.trim() || form.batchCode.trim().length < 6) {
+        throw new Error('Batch code must have at least 6 characters.');
+      }
+      const payload = buildPayload(asDraft);
+      if (form.activationMode !== 'manual') {
+        const startMs = new Date(payload.startTime).getTime();
+        const endMs = new Date(payload.endTime).getTime();
+        if (startMs < Date.now() - 2 * 60 * 1000) {
+          throw new Error('Start window cannot be in the past. Pick today or a future date/time.');
+        }
+        if (endMs <= startMs) {
+          throw new Error('End window must be after the start window.');
+        }
+      }
+      return contestsApi.create(payload);
     },
     onSuccess: (created: any) => {
       qc.invalidateQueries({ queryKey: ['assessment-drives'] });
@@ -171,7 +185,20 @@ export default function AssessmentDrivesPage() {
       if (!form.title.trim() || form.title.trim().length < 3) {
         throw new Error('Assessment title must be at least 3 characters.');
       }
+      if (form.title.trim().length > 25) {
+        throw new Error('Assessment title must be at most 25 characters.');
+      }
+      if (!form.batchCode.trim() || form.batchCode.trim().length < 6) {
+        throw new Error('Batch code must have at least 6 characters.');
+      }
       const payload = buildPayload(asDraft);
+      if (form.activationMode !== 'manual') {
+        const startMs = new Date(payload.startTime).getTime();
+        const endMs = new Date(payload.endTime).getTime();
+        if (endMs <= startMs) {
+          throw new Error('End window must be after the start window.');
+        }
+      }
       // Do not overwrite active toggle status on normal save unless Save Draft clicked
       if (!asDraft) {
         delete (payload as any).isTurnedOff;
@@ -465,13 +492,14 @@ export default function AssessmentDrivesPage() {
       <AssessmentDriveFormModal
         open={Boolean(editDrive)}
         onClose={() => setEditDrive(null)}
-        title={`Edit Assessment Drive${editDrive ? ` • ${editDrive.title}` : ''}`}
+        title={`Edit Assessment Drive • ${editDrive ? editDrive.title : ''}`}
         form={form}
         setForm={setForm}
         questionBanks={questionBanks}
         loading={updateMutation.isPending}
         errorMsg={errorMsg}
         submitLabel="Save Assessment"
+        allowPastStart
         onSubmit={(asDraft) =>
           editDrive && updateMutation.mutate({ id: editDrive._id, asDraft: Boolean(asDraft) })
         }

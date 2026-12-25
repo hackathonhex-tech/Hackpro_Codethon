@@ -262,20 +262,29 @@ function ContestFormInputs({
           </p>
         </div>
       ) : (
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-          <Input
-            label="Start Window *"
-            type="datetime-local"
-            value={form.startTime}
-            onChange={(e) => setForm((f) => ({ ...f, startTime: e.target.value }))}
-          />
-          <Input
-            label="End Window *"
-            type="datetime-local"
-            value={form.endTime}
-            onChange={(e) => setForm((f) => ({ ...f, endTime: e.target.value }))}
-          />
-        </div>
+        (() => {
+          const now = new Date();
+          const pad = (n: number) => String(n).padStart(2, '0');
+          const minNow = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}T${pad(now.getHours())}:${pad(now.getMinutes())}`;
+          return (
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <Input
+                label="Start Window *"
+                type="datetime-local"
+                min={idPrefix === 'create' ? minNow : undefined}
+                value={form.startTime}
+                onChange={(e) => setForm((f) => ({ ...f, startTime: e.target.value }))}
+              />
+              <Input
+                label="End Window *"
+                type="datetime-local"
+                min={form.startTime || minNow}
+                value={form.endTime}
+                onChange={(e) => setForm((f) => ({ ...f, endTime: e.target.value }))}
+              />
+            </div>
+          );
+        })()
       )}
 
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
@@ -758,6 +767,9 @@ export default function ContestsPage() {
       const startIso = isManual ? new Date().toISOString() : safeToIso(form.startTime, new Date());
       const endIso = isManual ? new Date(Date.now() + 365 * 86400000).toISOString() : safeToIso(form.endTime, new Date(Date.now() + 86400000));
 
+      if (!isManual && new Date(startIso).getTime() < Date.now() - 2 * 60 * 1000) {
+        throw new Error('Start window cannot be in the past. Pick today or a future date/time.');
+      }
       if (!isManual && new Date(endIso).getTime() <= new Date(startIso).getTime()) {
         throw new Error('End window must be after the start window.');
       }

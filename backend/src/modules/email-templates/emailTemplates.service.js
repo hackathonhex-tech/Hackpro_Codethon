@@ -8,6 +8,67 @@ function escapeHtml(text) {
     .replace(/>/g, '&gt;');
 }
 
+const HACKPRO_LOGO_URL = 'https://contest.hackpro.in/logo.png';
+const PRODUCTION_PORTAL_URL = 'https://contest.hackpro.in/login';
+
+export function resolveCandidatePortalUrl(configuredUrl) {
+  const raw = String(configuredUrl || '').trim();
+  if (raw && !/^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?/i.test(raw)) {
+    const clean = raw.replace(/\/+$/, '');
+    return clean.endsWith('/login') ? clean : `${clean}/login`;
+  }
+  return PRODUCTION_PORTAL_URL;
+}
+
+export function wrapWithHackproEmailLayout({ headline = '', bodyHtml = '', footerEmail = '' }) {
+  const year = new Date().getFullYear();
+  return `<!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Transitional//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-transitional.dtd">
+<html xmlns="http://www.w3.org/1999/xhtml" lang="en">
+<head>
+  <meta http-equiv="Content-Type" content="text/html; charset=UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>${escapeHtml(headline || 'HACKPRO Assessment')}</title>
+</head>
+<body style="margin:0;padding:28px 12px;background-color:#EEF2F6;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;-webkit-font-smoothing:antialiased;color:#1E293B;">
+  <table width="100%" cellpadding="0" cellspacing="0" border="0" style="background-color:#EEF2F6;">
+    <tr>
+      <td align="center">
+        <table width="100%" cellpadding="0" cellspacing="0" border="0" style="max-width:600px;background-color:#FFFFFF;border-radius:14px;border:1px solid #E2E8F0;overflow:hidden;box-shadow:0 6px 20px -4px rgba(15,23,42,0.08);">
+          <!-- Top Gradient Bar -->
+          <tr>
+            <td style="height:5px;line-height:5px;font-size:0;background:#3760F8;background:linear-gradient(90deg,#06B6D4 0%,#3760F8 58%,#0F172A 100%);">&nbsp;</td>
+          </tr>
+          <!-- Centered Brand Logo Header -->
+          <tr>
+            <td align="center" style="padding:26px 32px 22px 32px;background-color:#FFFFFF;border-bottom:1px solid #E2E8F0;">
+              <img src="${HACKPRO_LOGO_URL}" alt="HACKPRO" height="52" style="display:block;margin:0 auto;height:52px;width:auto;max-width:200px;border:0;outline:none;text-decoration:none;" />
+            </td>
+          </tr>
+          <!-- Main Content -->
+          <tr>
+            <td style="padding:30px 34px 28px 34px;font-size:14px;line-height:1.7;color:#334155;">
+              ${headline ? `<h2 style="margin:0 0 18px 0;font-size:17px;font-weight:800;color:#0F172A;line-height:1.35;">${escapeHtml(headline)}</h2>` : ''}
+              ${bodyHtml}
+              <!-- Clean Signature Footer -->
+              <div style="margin-top:28px;padding-top:18px;border-top:1px solid #E2E8F0;font-size:12px;color:#475569;line-height:1.6;">
+                <p style="margin:0;color:#64748B;">Regards,</p>
+                <p style="margin:2px 0 0 0;font-weight:800;color:#0F172A;">HACKPRO Assessment Team</p>
+                ${
+                  footerEmail
+                    ? `<p style="margin:10px 0 0 0;font-size:11px;color:#94A3B8;">Sent to <strong style="color:#64748B;">${escapeHtml(footerEmail)}</strong> &bull; &copy; ${year} HACKPRO</p>`
+                    : `<p style="margin:10px 0 0 0;font-size:11px;color:#94A3B8;">&copy; ${year} HACKPRO Assessment Platform</p>`
+                }
+              </div>
+            </td>
+          </tr>
+        </table>
+      </td>
+    </tr>
+  </table>
+</body>
+</html>`;
+}
+
 export class EmailTemplatesService {
   async getAll() {
     const all = await emailTemplatesRepository.find({});
@@ -82,37 +143,46 @@ export class EmailTemplatesService {
     const rawContent = String(template.content || '');
     const looksLikeHtml = /<(p|div|table|tr|td|br|h[1-6]|ul|ol|li|strong|em|a|span|html|body)\b/i.test(rawContent);
 
+    const resolvedPortal = resolveCandidatePortalUrl(vars.portalUrl);
+    const safeReplacements = {
+      ...replacements,
+      '{{portalUrl}}': resolvedPortal,
+    };
+
     let subject = String(template.subject || 'Assessment Invitation');
     let body = rawContent;
-    for (const [token, val] of Object.entries(replacements)) {
+    for (const [token, val] of Object.entries(safeReplacements)) {
       subject = subject.split(token).join(val);
       body = body.split(token).join(looksLikeHtml ? escapeHtml(val) : val);
     }
 
     const formattedBody = looksLikeHtml
       ? body
-      : escapeHtml(body).replace(/\r?\n/g, '<br />');
+      : escapeHtml(body)
+          .replace(/(https?:\/\/[^\s<]+)/g, '<a href="$1" style="color:#3760F8;text-decoration:underline;font-weight:600;">$1</a>')
+          .replace(/\r?\n/g, '<br />');
 
     const credentialBlock = vars.password
       ? `
       <div style="margin-top:20px;padding:16px 20px;background:#F8FAFC;border:1px solid #E2E8F0;border-radius:12px;">
-        <p style="margin:0 0 8px 0;font-size:12px;font-weight:700;color:#475569;text-transform:uppercase;letter-spacing:0.5px;">Candidate Portal Credentials</p>
-        <p style="margin:4px 0;font-size:14px;color:#0F172A;"><strong>Portal Link:</strong> <a href="${replacements['{{portalUrl}}']}" style="color:#3760F8;">${replacements['{{portalUrl}}']}</a></p>
-        <p style="margin:4px 0;font-size:14px;color:#0F172A;"><strong>Email:</strong> <code>${escapeHtml(vars.email)}</code></p>
-        <p style="margin:4px 0;font-size:14px;color:#0F172A;"><strong>Unique Password:</strong> <code style="background:#EEF2FF;color:#3730A3;padding:2px 8px;border-radius:6px;font-weight:700;">${escapeHtml(vars.password)}</code></p>
-        <p style="margin:8px 0 0 0;font-size:12px;color:#64748B;"><em>Note: Your Batch Code will be shared right before the assessment starts. Enter Email + Password + Batch Code on login.</em></p>
+        <p style="margin:0 0 8px 0;font-size:11px;font-weight:800;color:#475569;text-transform:uppercase;letter-spacing:0.6px;">Candidate Portal Credentials</p>
+        <p style="margin:4px 0;font-size:13px;color:#0F172A;"><strong>Portal Login URL:</strong> <a href="${resolvedPortal}" style="color:#3760F8;font-weight:600;">${resolvedPortal}</a></p>
+        <p style="margin:4px 0;font-size:13px;color:#0F172A;"><strong>Registered Email:</strong> <code style="font-family:monospace;">${escapeHtml(vars.email)}</code></p>
+        <p style="margin:4px 0;font-size:13px;color:#0F172A;"><strong>Unique Portal Password:</strong> <code style="background:#EEF2FF;color:#3730A3;padding:2px 8px;border-radius:6px;font-weight:700;font-family:monospace;">${escapeHtml(vars.password)}</code></p>
+        <p style="margin:10px 0 0 0;font-size:12px;color:#64748B;"><em>Note: Your Batch Code will be announced right before the assessment starts. Enter Email + Password + Batch Code on login.</em></p>
       </div>`
       : '';
 
-    const htmlContent = `<!DOCTYPE html>
-<html>
-<body style="margin:0;padding:24px;background:#F1F5F9;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Arial,sans-serif;color:#0F172A;">
-  <div style="max-width:620px;margin:0 auto;background:#FFFFFF;border:1px solid #E2E8F0;border-radius:16px;padding:28px 32px;">
-    <div style="font-size:14px;line-height:1.65;color:#1E293B;">${formattedBody}</div>
-    ${body.includes(String(vars.password || '__NONE__')) ? '' : credentialBlock}
-  </div>
-</body>
-</html>`;
+    const bodyHtml = `
+      <div style="font-size:14px;line-height:1.7;color:#334155;">${formattedBody}</div>
+      ${body.includes(String(vars.password || '__NONE__')) ? '' : credentialBlock}
+    `;
+
+    const htmlContent = wrapWithHackproEmailLayout({
+      headline: subject,
+      bodyHtml,
+      footerEmail: vars.email,
+    });
 
     return { subject, htmlContent };
   }

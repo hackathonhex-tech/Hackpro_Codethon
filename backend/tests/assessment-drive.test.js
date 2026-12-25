@@ -66,7 +66,67 @@ describe('Assessment Drive, Question Banks, Email Templates & 3-Field Login', ()
     expect(qbRes.body.data.code).toBe('QB-DRIVE-TEST');
     const bankId = qbRes.body.data.id || qbRes.body.data._id;
 
-    // 2. Manual Assessment Drive starts OFF by default
+    // 2. Reject title > 25 chars and batchCode < 6 chars on assessment_drive
+    const tooLongTitle = await request(app)
+      .post('/api/v1/contests')
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({
+        mode: 'assessment_drive',
+        title: 'This Assessment Title Is Way Too Long For Limit',
+        batchCode: 'DRIVE26M',
+        activationMode: 'manual',
+        startTime: new Date().toISOString(),
+        endTime: new Date(Date.now() + 3600000).toISOString(),
+        durationMinutes: 60,
+      });
+    expect(tooLongTitle.status).toBe(400);
+
+    const shortBatch = await request(app)
+      .post('/api/v1/contests')
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({
+        mode: 'assessment_drive',
+        title: 'Valid Drive Title',
+        batchCode: 'ABC12',
+        activationMode: 'manual',
+        startTime: new Date().toISOString(),
+        endTime: new Date(Date.now() + 3600000).toISOString(),
+        durationMinutes: 60,
+      });
+    expect(shortBatch.status).toBe(400);
+
+    // Yesterday startTime must be rejected on scheduled contests & assessment drives
+    const yesterdayRes = await request(app)
+      .post('/api/v1/contests')
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({
+        mode: 'assessment_drive',
+        title: 'Yesterday Drive',
+        batchCode: 'YESTER26',
+        activationMode: 'scheduled',
+        startTime: new Date(Date.now() - 24 * 3600 * 1000).toISOString(),
+        endTime: new Date(Date.now() + 3600 * 1000).toISOString(),
+        durationMinutes: 60,
+      });
+    expect(yesterdayRes.status).toBe(400);
+
+    // Can create Fill-in-Blank question directly into global Question Bank via API
+    const directFillRes = await request(app)
+      .post('/api/v1/questions')
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({
+        contestId: 'global_bank',
+        sectionId: '',
+        type: 'fill_blank',
+        title: 'Direct Bank Fill-in Q',
+        statement: 'What is 6 * 7?',
+        marks: 10,
+        fillBlankConfig: { acceptedAnswers: ['42'] },
+      });
+    expect(directFillRes.status).toBe(201);
+    expect(directFillRes.body.data.type).toBe('fill_blank');
+
+    // 3. Manual Assessment Drive starts OFF by default
     const now = new Date();
     const later = new Date(Date.now() + 3600 * 1000);
     const manualRes = await request(app)
@@ -74,7 +134,7 @@ describe('Assessment Drive, Question Banks, Email Templates & 3-Field Login', ()
       .set('Authorization', `Bearer ${adminToken}`)
       .send({
         mode: 'assessment_drive',
-        title: 'Manual Hiring Drive 2026',
+        title: 'Manual Hiring Drive 26',
         batchCode: 'DRIVE26M',
         questionBankId: String(bankId),
         activationMode: 'manual',
@@ -102,7 +162,7 @@ describe('Assessment Drive, Question Banks, Email Templates & 3-Field Login', ()
       .set('Authorization', `Bearer ${adminToken}`)
       .send({
         mode: 'assessment_drive',
-        title: 'Scheduled Hiring Drive 2026',
+        title: 'Scheduled Drive 2026',
         batchCode: 'DRIVE26S',
         activationMode: 'scheduled',
         startTime: pastStart.toISOString(),

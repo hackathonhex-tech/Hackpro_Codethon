@@ -6,7 +6,11 @@ import { assignmentRepository } from '../assignments/assignments.repository.js';
 import { teamRepository } from '../teams/teams.repository.js';
 import { userRepository } from '../users/users.repository.js';
 import { auditRepository } from '../audit/audit.repository.js';
-import { emailTemplatesService } from '../email-templates/emailTemplates.service.js';
+import {
+  emailTemplatesService,
+  resolveCandidatePortalUrl,
+  wrapWithHackproEmailLayout,
+} from '../email-templates/emailTemplates.service.js';
 import { hashPassword } from '../../utils/password.js';
 import { SYSTEM_ROLES } from '@codeathon/shared';
 import { env } from '../../config/env.js';
@@ -73,236 +77,73 @@ export class InvitationsService {
   generateInvitationHtml({ candidateName, email, portalPassword, contestTitle, portalUrl, durationMinutes }) {
     const cleanName = candidateName || 'Candidate';
     const cleanContest = contestTitle || 'Technical Assessment';
-    const cleanUrl = portalUrl || env.STUDENT_PORTAL_URL;
+    const cleanUrl = resolveCandidatePortalUrl(portalUrl || env.STUDENT_PORTAL_URL);
     const cleanDuration = Number(durationMinutes) || 60;
-    const year = new Date().getFullYear();
 
-    return `<!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Transitional//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-transitional.dtd">
-<html xmlns="http://www.w3.org/1999/xhtml" lang="en">
-<head>
-  <meta http-equiv="Content-Type" content="text/html; charset=UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Assessment Invitation - HACKPRO</title>
-</head>
-<body style="margin: 0; padding: 0; background-color: #F1F5F9; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; -webkit-font-smoothing: antialiased; -moz-osx-font-smoothing: grayscale; color: #0F172A;">
-  <table width="100%" cellpadding="0" cellspacing="0" border="0" style="background-color: #F1F5F9; padding: 30px 10px;">
-    <tr>
-      <td align="center">
-        <!-- Main Email Container -->
-        <table width="100%" cellpadding="0" cellspacing="0" border="0" style="max-width: 620px; background-color: #FFFFFF; border-radius: 16px; border: 1px solid #E2E8F0; overflow: hidden; box-shadow: 0 10px 25px -5px rgba(15, 23, 42, 0.08);">
-          
-          <!-- Brand Header -->
-          <tr>
-            <td style="background: #0B132B; background: linear-gradient(135deg, #0F172A 0%, #1E293B 50%, #0F172A 100%); padding: 36px 32px; text-align: center;">
-              <table width="100%" cellpadding="0" cellspacing="0" border="0">
-                <tr>
-                  <td align="center">
-                    <span style="display: inline-block; background-color: #3760F8; color: #FFFFFF; font-size: 11px; font-weight: 800; letter-spacing: 1.5px; text-transform: uppercase; padding: 5px 14px; border-radius: 9999px; margin-bottom: 12px;">
-                      HACKPRO ASSESSMENT SYSTEM
-                    </span>
-                    <h1 style="color: #FFFFFF; font-size: 24px; font-weight: 800; letter-spacing: -0.5px; margin: 0 0 6px 0; line-height: 1.2;">
-                      Assessment Invitation &amp; Access Pass
-                    </h1>
-                    <p style="color: #94A3B8; font-size: 13px; margin: 0; font-weight: 500;">
-                      Candidate Examination &amp; Evaluation Portal
-                    </p>
-                  </td>
-                </tr>
-              </table>
-            </td>
-          </tr>
+    const bodyHtml = `
+      <p style="font-size:15px;font-weight:700;color:#0F172A;margin:0 0 10px 0;">
+        Dear ${cleanName},
+      </p>
+      <p style="font-size:14px;line-height:1.65;color:#475569;margin:0 0 20px 0;">
+        You have been enrolled to participate in <strong>${cleanContest}</strong>. Review your credentials below and sign in when your assessment begins.
+      </p>
 
-          <!-- Body Content Area -->
-          <tr>
-            <td style="padding: 36px 32px;">
-              <!-- Personalized Greeting -->
-              <p style="font-size: 18px; font-weight: 700; color: #0F172A; margin: 0 0 10px 0;">
-                Dear ${cleanName},
-              </p>
-              <p style="font-size: 14px; line-height: 1.6; color: #475569; margin: 0 0 24px 0;">
-                You have been officially enrolled to participate in <strong>${cleanContest}</strong>. Please review your assessment details and credentials below to access the examination portal.
-              </p>
+      <!-- Credentials & Details Card -->
+      <table width="100%" cellpadding="0" cellspacing="0" border="0" style="background-color:#F8FAFC;border:1px solid #E2E8F0;border-radius:12px;margin-bottom:20px;overflow:hidden;">
+        <tr>
+          <td style="padding:12px 18px;border-bottom:1px solid #E2E8F0;font-size:13px;">
+            <strong style="color:#64748B;">Assessment:</strong> <span style="color:#0F172A;font-weight:700;">${cleanContest}</span>
+          </td>
+        </tr>
+        <tr>
+          <td style="padding:12px 18px;border-bottom:1px solid #E2E8F0;font-size:13px;">
+            <strong style="color:#64748B;">Duration:</strong> <span style="color:#3760F8;font-weight:700;">${cleanDuration} Minutes</span>
+          </td>
+        </tr>
+        <tr>
+          <td style="padding:12px 18px;border-bottom:1px solid #E2E8F0;font-size:13px;">
+            <strong style="color:#64748B;">Portal URL:</strong> <a href="${cleanUrl}" style="color:#3760F8;font-weight:600;text-decoration:underline;">${cleanUrl}</a>
+          </td>
+        </tr>
+        <tr>
+          <td style="padding:12px 18px;${portalPassword ? 'border-bottom:1px solid #E2E8F0;' : ''}font-size:13px;">
+            <strong style="color:#64748B;">Registered Email:</strong> <code style="font-family:monospace;color:#0F172A;font-weight:700;">${email}</code>
+          </td>
+        </tr>
+        ${
+          portalPassword
+            ? `<tr>
+          <td style="padding:12px 18px;font-size:13px;">
+            <strong style="color:#64748B;">Unique Portal Password:</strong>
+            <code style="background:#EEF2FF;color:#3730A3;padding:2px 8px;border-radius:6px;font-weight:800;font-family:monospace;">${portalPassword}</code>
+          </td>
+        </tr>`
+            : ''
+        }
+      </table>
 
-              <!-- Examination Details Card -->
-              <table width="100%" cellpadding="0" cellspacing="0" border="0" style="background-color: #F8FAFC; border: 1px solid #E2E8F0; border-radius: 12px; margin-bottom: 24px; overflow: hidden;">
-                <tr>
-                  <td style="padding: 18px 20px; border-bottom: 1px solid #EDF2F7;">
-                    <table width="100%" cellpadding="0" cellspacing="0" border="0">
-                      <tr>
-                        <td width="38%" style="font-size: 12px; font-weight: 600; color: #64748B; text-transform: uppercase; letter-spacing: 0.5px;">Assessment Title:</td>
-                        <td style="font-size: 14px; font-weight: 700; color: #0F172A;">${cleanContest}</td>
-                      </tr>
-                    </table>
-                  </td>
-                </tr>
-                <tr>
-                  <td style="padding: 14px 20px; border-bottom: 1px solid #EDF2F7;">
-                    <table width="100%" cellpadding="0" cellspacing="0" border="0">
-                      <tr>
-                        <td width="38%" style="font-size: 12px; font-weight: 600; color: #64748B; text-transform: uppercase; letter-spacing: 0.5px;">Allocated Duration:</td>
-                        <td style="font-size: 13px; font-weight: 700; color: #0F172A;">
-                          <span style="display: inline-block; background-color: #EEF2FF; color: #4338CA; padding: 2px 8px; border-radius: 6px; font-weight: 700;">
-                            ⏱️ ${cleanDuration} Minutes
-                          </span>
-                        </td>
-                      </tr>
-                    </table>
-                  </td>
-                </tr>
-                <tr>
-                  <td style="padding: 14px 20px; border-bottom: 1px solid #EDF2F7;">
-                    <table width="100%" cellpadding="0" cellspacing="0" border="0">
-                      <tr>
-                        <td width="38%" style="font-size: 12px; font-weight: 600; color: #64748B; text-transform: uppercase; letter-spacing: 0.5px;">Registered Email:</td>
-                        <td style="font-size: 13px; font-weight: 700; color: #0F172A; font-family: monospace;">${email}</td>
-                      </tr>
-                    </table>
-                  </td>
-                </tr>
-                ${
-                  portalPassword
-                    ? `<tr>
-                  <td style="padding: 14px 20px;">
-                    <table width="100%" cellpadding="0" cellspacing="0" border="0">
-                      <tr>
-                        <td width="38%" style="font-size: 12px; font-weight: 600; color: #64748B; text-transform: uppercase; letter-spacing: 0.5px;">Unique Portal Password:</td>
-                        <td style="font-size: 14px; font-weight: 800; color: #3730A3; font-family: monospace;">
-                          <span style="display: inline-block; background-color: #EEF2FF; padding: 3px 10px; border-radius: 6px;">${portalPassword}</span>
-                        </td>
-                      </tr>
-                    </table>
-                  </td>
-                </tr>`
-                    : ''
-                }
-              </table>
+      <div style="background-color:#EEF2FF;border:1px dashed #6366F1;border-radius:12px;padding:14px 18px;margin-bottom:20px;text-align:center;">
+        <p style="margin:0;font-size:12px;font-weight:800;color:#4338CA;text-transform:uppercase;letter-spacing:0.8px;">
+          Live Batch Code Notice
+        </p>
+        <p style="margin:4px 0 0 0;font-size:13px;color:#1E293B;font-weight:600;">
+          Your Batch Code will be announced right before the assessment starts. Enter Email + Unique Password + Batch Code on login.
+        </p>
+      </div>
 
-              <!-- Assessment Access Key Notice -->
-              <table width="100%" cellpadding="0" cellspacing="0" border="0" style="background-color: #EEF2FF; border: 2px dashed #6366F1; border-radius: 14px; margin-bottom: 28px;">
-                <tr>
-                  <td align="center" style="padding: 22px 20px;">
-                    <span style="font-size: 11px; text-transform: uppercase; font-weight: 800; letter-spacing: 1.5px; color: #4338CA; display: block; margin-bottom: 8px;">
-                      LIVE BATCH ACCESS KEY
-                    </span>
-                    <span style="font-size: 17px; font-weight: 800; color: #1E293B; display: block; margin-bottom: 6px;">
-                      Your Batch Code will be announced right before the assessment starts.
-                    </span>
-                    <span style="font-size: 12px; color: #6366F1; font-weight: 500;">
-                      Use your Registered Email + Unique Password above + the Batch Code to sign in.
-                    </span>
-                  </td>
-                </tr>
-              </table>
+      <p style="margin:0 0 8px 0;font-size:13px;font-weight:700;color:#0F172A;">Login Steps:</p>
+      <ol style="margin:0 0 18px 0;padding-left:18px;font-size:13px;color:#334155;line-height:1.7;">
+        <li>Open <a href="${cleanUrl}" style="color:#3760F8;font-weight:600;">${cleanUrl}</a> in Google Chrome or Microsoft Edge.</li>
+        <li>Enter your Registered Email and Unique Portal Password above.</li>
+        <li>Enter the Batch Code announced by your coordinator to enter the assessment.</li>
+      </ol>
+    `;
 
-              <!-- 5-Step Login Instructions -->
-              <table width="100%" cellpadding="0" cellspacing="0" border="0" style="background-color: #FFFFFF; border: 1px solid #E2E8F0; border-radius: 12px; margin-bottom: 24px; padding: 22px 20px;">
-                <tr>
-                  <td>
-                    <h3 style="font-size: 14px; font-weight: 800; color: #0F172A; margin: 0 0 16px 0; text-transform: uppercase; letter-spacing: 0.5px;">
-                      Participant Login Instructions (5 Steps)
-                    </h3>
-
-                    <!-- Step 1 -->
-                    <table width="100%" cellpadding="0" cellspacing="0" border="0" style="margin-bottom: 12px;">
-                      <tr>
-                        <td width="28" valign="top">
-                          <span style="display: inline-block; width: 22px; height: 22px; line-height: 22px; text-align: center; border-radius: 50%; background-color: #3760F8; color: #FFFFFF; font-weight: 700; font-size: 11px;">1</span>
-                        </td>
-                        <td style="font-size: 13px; color: #334155; line-height: 1.5;">
-                          Open the official examination portal in your web browser: <a href="https://contest.hackpro.in/login" style="color: #3760F8; text-decoration: underline; font-weight: 600;" target="_blank">https://contest.hackpro.in/login</a>
-                        </td>
-                      </tr>
-                    </table>
-
-                    <!-- Step 2 -->
-                    <table width="100%" cellpadding="0" cellspacing="0" border="0" style="margin-bottom: 12px;">
-                      <tr>
-                        <td width="28" valign="top">
-                          <span style="display: inline-block; width: 22px; height: 22px; line-height: 22px; text-align: center; border-radius: 50%; background-color: #3760F8; color: #FFFFFF; font-weight: 700; font-size: 11px;">2</span>
-                        </td>
-                        <td style="font-size: 13px; color: #334155; line-height: 1.5;">
-                          Enter your registered email ID: <strong style="color: #0F172A; font-family: monospace;">${email}</strong>
-                        </td>
-                      </tr>
-                    </table>
-
-                    <!-- Step 3 -->
-                    <table width="100%" cellpadding="0" cellspacing="0" border="0" style="margin-bottom: 12px;">
-                      <tr>
-                        <td width="28" valign="top">
-                          <span style="display: inline-block; width: 22px; height: 22px; line-height: 22px; text-align: center; border-radius: 50%; background-color: #3760F8; color: #FFFFFF; font-weight: 700; font-size: 11px;">3</span>
-                        </td>
-                        <td style="font-size: 13px; color: #334155; line-height: 1.5;">
-                          Enter your <strong>Unique Portal Password</strong> from this email and the <strong>Batch Code</strong> announced at the start of your assessment.
-                        </td>
-                      </tr>
-                    </table>
-
-                    <!-- Step 4 -->
-                    <table width="100%" cellpadding="0" cellspacing="0" border="0" style="margin-bottom: 12px;">
-                      <tr>
-                        <td width="28" valign="top">
-                          <span style="display: inline-block; width: 22px; height: 22px; line-height: 22px; text-align: center; border-radius: 50%; background-color: #3760F8; color: #FFFFFF; font-weight: 700; font-size: 11px;">4</span>
-                        </td>
-                        <td style="font-size: 13px; color: #334155; line-height: 1.5;">
-                          The system securely verifies your identity and loads your personalized examination session.
-                        </td>
-                      </tr>
-                    </table>
-
-                    <!-- Step 5 -->
-                    <table width="100%" cellpadding="0" cellspacing="0" border="0">
-                      <tr>
-                        <td width="28" valign="top">
-                          <span style="display: inline-block; width: 22px; height: 22px; line-height: 22px; text-align: center; border-radius: 50%; background-color: #3760F8; color: #FFFFFF; font-weight: 700; font-size: 11px;">5</span>
-                        </td>
-                        <td style="font-size: 13px; color: #334155; line-height: 1.5;">
-                          Assessment access unlocks dynamically as soon as the contest is activated by schedule or administrator.
-                        </td>
-                      </tr>
-                    </table>
-
-                  </td>
-                </tr>
-              </table>
-
-              <!-- Technical & Proctoring Requirements Notice -->
-              <table width="100%" cellpadding="0" cellspacing="0" border="0" style="background-color: #F8FAFC; border-left: 4px solid #3760F8; border-radius: 8px; padding: 14px 16px; margin-bottom: 20px;">
-                <tr>
-                  <td style="font-size: 12px; color: #475569; line-height: 1.6;">
-                    <strong style="color: #0F172A; display: block; margin-bottom: 4px;">Important System &amp; Proctoring Guidelines:</strong>
-                    &bull; <strong>Recommended Browsers:</strong> Google Chrome or Microsoft Edge (latest versions).<br />
-                    &bull; <strong>Hardware Requirements:</strong> A functional desktop/laptop with a stable broadband internet connection.<br />
-                    &bull; <strong>Proctoring Notice:</strong> If proctoring is enabled, grant camera and microphone permissions and avoid switching tabs or minimizing the browser window during the test.
-                  </td>
-                </tr>
-              </table>
-
-              <p style="font-size: 12px; color: #94A3B8; line-height: 1.5; margin: 0;">
-                If you encounter any issues during authentication, please reach out immediately to your examination coordinator or reply to this notice.
-              </p>
-            </td>
-          </tr>
-
-          <!-- Footer -->
-          <tr>
-            <td style="background-color: #F8FAFC; border-top: 1px solid #E2E8F0; padding: 24px 32px; text-align: center;">
-              <p style="font-size: 12px; font-weight: 600; color: #64748B; margin: 0 0 6px 0;">
-                &copy; ${year} HACKPRO Assessment Platform. All rights reserved.
-              </p>
-              <p style="font-size: 11px; color: #94A3B8; margin: 0; line-height: 1.4;">
-                This automated invitation was sent to <strong style="color: #64748B;">${email}</strong>.<br />
-                Do not share your access credentials with unauthorized persons.
-              </p>
-            </td>
-          </tr>
-
-        </table>
-      </td>
-    </tr>
-  </table>
-</body>
-</html>`;
+    return wrapWithHackproEmailLayout({
+      headline: `Assessment Invitation: ${cleanContest}`,
+      bodyHtml,
+      footerEmail: email,
+    });
   }
 
   /**
@@ -458,7 +299,7 @@ export class InvitationsService {
         title: contest.title,
         batchCode: contest.batchCode,
         durationMinutes: contest.durationMinutes,
-        portalUrl: env.STUDENT_PORTAL_URL,
+        portalUrl: resolveCandidatePortalUrl(env.STUDENT_PORTAL_URL),
       },
       stats: {
         total,
@@ -493,7 +334,7 @@ export class InvitationsService {
       throw ApiError.badRequest('No eligible participants found to send invitations.');
     }
 
-    const portalUrl = env.STUDENT_PORTAL_URL;
+    const portalUrl = resolveCandidatePortalUrl(env.STUDENT_PORTAL_URL);
     let successCount = 0;
     let failCount = 0;
     const results = [];

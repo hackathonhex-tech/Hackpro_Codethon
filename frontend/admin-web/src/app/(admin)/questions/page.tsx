@@ -4,7 +4,7 @@ import { useState, useMemo, useRef, useEffect, Suspense } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { useSearchParams } from 'next/navigation';
 import Link from 'next/link';
-import { questionsApi, contestsApi, sectionsApi, questionBanksApi } from '@/lib/api';
+import { questionsApi, contestsApi, sectionsApi, questionBanksApi, mediaApi, resolveMediaUrl } from '@/lib/api';
 import { getErrorMessage } from '@/lib/apiClient';
 import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
@@ -28,6 +28,7 @@ import {
   Plus,
   Trash2,
   Edit2,
+  Upload,
 } from 'lucide-react';
 
 interface BankQuestion {
@@ -104,6 +105,217 @@ function QuestionBankContent() {
   });
   const [bankError, setBankError] = useState<string | null>(null);
   const [bankPickerSearch, setBankPickerSearch] = useState({ mcq: '', fill_blank: '', coding: '' });
+
+  // Add Question Directly to Question Bank Modal
+  const [addQModalOpen, setAddQModalOpen] = useState(false);
+  const [addQAutoSelectInPool, setAddQAutoSelectInPool] = useState(false);
+  const [addQError, setAddQError] = useState<string | null>(null);
+  const [uploadingImage, setUploadingImage] = useState(false);
+  const [qType, setQType] = useState<'mcq' | 'fill_blank' | 'coding'>('fill_blank');
+  const [qCommon, setQCommon] = useState({ title: '', statement: '', marks: 10, negativeMarks: 0 });
+  const [qMcqOpts, setQMcqOpts] = useState([
+    { text: '', isCorrect: true },
+    { text: '', isCorrect: false },
+    { text: '', isCorrect: false },
+    { text: '', isCorrect: false },
+  ]);
+  const [qFillCfg, setQFillCfg] = useState({
+    promptImageUrl: '',
+    acceptedAnswersText: '',
+    caseSensitive: false,
+    placeholder: 'Type the exact expected output or answer...',
+  });
+  const [qCodingCfg, setQCodingCfg] = useState({
+    inputFormat: '',
+    outputFormat: '',
+    constraints: '',
+    testCases: [
+      { input: '2\n3', output: '5', isHidden: false },
+      { input: '10\n20', output: '30', isHidden: true },
+    ],
+  });
+
+  const openAddQuestionModal = (
+    preferredType?: 'mcq' | 'fill_blank' | 'coding',
+    autoSelectInPool = false
+  ) => {
+    const resolvedType =
+      preferredType || (typeFilter === 'all' ? 'fill_blank' : typeFilter);
+    setQType(resolvedType);
+    setAddQAutoSelectInPool(autoSelectInPool);
+    setAddQError(null);
+    setQCommon({
+      title: '',
+      statement: '',
+      marks: resolvedType === 'coding' ? 50 : 10,
+      negativeMarks: 0,
+    });
+    setQMcqOpts([
+      { text: '', isCorrect: true },
+      { text: '', isCorrect: false },
+      { text: '', isCorrect: false },
+      { text: '', isCorrect: false },
+    ]);
+    setQFillCfg({
+      promptImageUrl: '',
+      acceptedAnswersText: '',
+      caseSensitive: false,
+      placeholder: 'Type the exact expected output or answer...',
+    });
+    setQCodingCfg({
+      inputFormat: '',
+      outputFormat: '',
+      constraints: '',
+      testCases: [
+        { input: '2\n3', output: '5', isHidden: false },
+        { input: '10\n20', output: '30', isHidden: true },
+      ],
+    });
+    setAddQModalOpen(true);
+  };
+
+  const handleUploadFillBlankImage = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setUploadingImage(true);
+    setAddQError(null);
+    try {
+      const dataUrl = await new Promise<string>((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => resolve(String(reader.result || ''));
+        reader.onerror = () => reject(new Error('Failed to read image file'));
+        reader.readAsDataURL(file);
+      });
+      const uploaded = await mediaApi.upload(dataUrl, file.name, 'fill_blank_prompt');
+      setQFillCfg((prev) => ({ ...prev, promptImageUrl: uploaded.url }));
+    } catch (err: any) {
+      setAddQError(getErrorMessage(err, 'Failed to upload question image'));
+    } finally {
+      setUploadingImage(false);
+    }
+  };
+
+  const createBankQuestionMutation = useMutation({
+    mutationFn: async () => {
+      setAddQError(null);
+      if (!qCommon.title.trim() || qCommon.title.trim().length < 2) {
+        throw new Error('Question title must be at least 2 characters.');
+      }
+      const statement =
+        qCommon.statement.trim() ||
+        (qType === 'fill_blank'
+          ? 'Inspect the prompt and enter the exact expected answer.'
+          : qCommon.title.trim());
+
+      if (qType === 'mcq') {
+        const mcqOptions = qMcqOpts
+          .filter((o) => o.text.trim().length > 0)
+          .map((o, idx) => ({
+            id: `opt_${Date.now()}_${idx}`,
+            text: o.text.trim(),
+            isCorrect: Boolean(o.isCorrect),
+          }));
+        if (mcqOptions.length < 2) throw new Error('Provide at least 2 MCQ options.');
+        if (!mcqOptions.some((o) => o.isCorrect)) throw new Error('Mark at least 1 option as correct.');
+        return questionsApi.create({
+          contestId: 'global_bank',
+          sectionId: '',
+          type: 'mcq',
+          title: qCommon.title.trim(),
+          statement,
+          marks: Number(qCommon.marks) || 10,
+          negativeMarks: Number(qCommon.negativeMarks) || 0,
+          mcqOptions,
+        });
+      }
+
+      if (qType === 'fill_blank') {
+        const acceptedAnswers = qFillCfg.acceptedAnswersText
+          .split(/\r?\n/)
+          .map((s) => s.trim())
+          .filter(Boolean);
+        if (acceptedAnswers.length === 0) {
+          throw new Error('Enter at least one accepted answer (one per line).');
+        }
+        return questionsApi.create({
+          contestId: 'global_bank',
+          sectionId: '',
+          type: 'fill_blank',
+          title: qCommon.title.trim(),
+          statement,
+          marks: Number(qCommon.marks) || 10,
+          negativeMarks: Number(qCommon.negativeMarks) || 0,
+          fillBlankConfig: {
+            promptImageUrl: qFillCfg.promptImageUrl.trim(),
+            acceptedAnswers,
+            caseSensitive: Boolean(qFillCfg.caseSensitive),
+            trimWhitespace: true,
+            placeholder: qFillCfg.placeholder.trim() || 'Type the exact expected output or answer...',
+          },
+        });
+      }
+
+      const testCases = qCodingCfg.testCases
+        .filter((tc) => tc.output.trim().length > 0 || tc.input.trim().length > 0)
+        .map((tc) => ({
+          input: tc.input,
+          expectedOutput: tc.output,
+          isSample: !tc.isHidden,
+          isHidden: Boolean(tc.isHidden),
+        }));
+      if (testCases.length === 0) {
+        throw new Error('Provide at least 1 coding test case.');
+      }
+      return questionsApi.create({
+        contestId: 'global_bank',
+        sectionId: '',
+        type: 'coding',
+        title: qCommon.title.trim(),
+        statement,
+        marks: Number(qCommon.marks) || 50,
+        negativeMarks: Number(qCommon.negativeMarks) || 0,
+        codingConfig: {
+          inputFormat: qCodingCfg.inputFormat,
+          outputFormat: qCodingCfg.outputFormat,
+          constraints: qCodingCfg.constraints,
+          testCases,
+        },
+      });
+    },
+    onSuccess: (created: any) => {
+      const newId = String(created?.id || created?._id || '');
+      if (addQAutoSelectInPool && newId) {
+        setBankForm((prev) => {
+          if (qType === 'mcq') {
+            return {
+              ...prev,
+              enableMcq: true,
+              mcqQuestionIds: Array.from(new Set([...prev.mcqQuestionIds, newId])),
+            };
+          }
+          if (qType === 'fill_blank') {
+            return {
+              ...prev,
+              enableFillBlank: true,
+              fillBlankQuestionIds: Array.from(new Set([...prev.fillBlankQuestionIds, newId])),
+            };
+          }
+          return {
+            ...prev,
+            enableCoding: true,
+            codingQuestionIds: Array.from(new Set([...prev.codingQuestionIds, newId])),
+          };
+        });
+      }
+      setAddQModalOpen(false);
+      setSuccessMsg(`Question "${created?.title || qCommon.title}" added to Question Bank.`);
+      qc.invalidateQueries({ queryKey: ['question-bank'] });
+      qc.invalidateQueries({ queryKey: ['question-bank-library'] });
+    },
+    onError: (err: any) => {
+      setAddQError(getErrorMessage(err, 'Failed to create question'));
+    },
+  });
 
   useEffect(() => {
     const handleClickOutside = (e: MouseEvent) => {
@@ -342,6 +554,14 @@ function QuestionBankContent() {
         <div className="flex items-center gap-2.5 flex-wrap">
           <Button
             size="sm"
+            variant="outline"
+            onClick={() => openAddQuestionModal()}
+            leftIcon={<Plus className="w-4 h-4 text-[#3760F8]" />}
+          >
+            Add Question
+          </Button>
+          <Button
+            size="sm"
             onClick={openCreateBankModal}
             leftIcon={<Plus className="w-4 h-4" />}
           >
@@ -382,9 +602,6 @@ function QuestionBankContent() {
               Build structured section pools (MCQ, Fill in the Blanks, Coding) with a Question Bank Code to attach directly when creating an Assessment Drive.
             </p>
           </div>
-          <Button size="sm" variant="outline" onClick={openCreateBankModal} leftIcon={<Plus className="w-3.5 h-3.5" />}>
-            New Pool Blueprint
-          </Button>
         </div>
 
         {savedBanks.length === 0 ? (
@@ -617,14 +834,23 @@ function QuestionBankContent() {
           <Spinner size="lg" />
         </div>
       ) : filteredQuestions.length === 0 ? (
-        <div className="bg-white rounded-2xl border border-slate-200/80 p-16 text-center space-y-2 shadow-xs">
+        <div className="bg-white rounded-2xl border border-slate-200/80 p-16 text-center space-y-3 shadow-xs">
           <FileQuestion className="w-10 h-10 text-slate-300 mx-auto" />
           <p className="text-sm font-semibold text-slate-700">No questions found</p>
           <p className="text-xs text-slate-400">
             {search || sourceContestFilter !== 'all'
-              ? 'Try clearing the search query or switching the source contest filter.'
-              : 'Create questions inside a contest first to populate the Question Bank.'}
+              ? 'Try clearing the search query or switching the source contest filter, or add a new question directly.'
+              : 'Add MCQ, Fill in the Blanks, or Coding questions directly into the Question Bank.'}
           </p>
+          <div className="pt-1">
+            <Button
+              size="sm"
+              onClick={() => openAddQuestionModal()}
+              leftIcon={<Plus className="w-4 h-4" />}
+            >
+              Add {typeFilter === 'fill_blank' ? 'Fill in the Blanks' : typeFilter === 'mcq' ? 'MCQ' : typeFilter === 'coding' ? 'Coding' : ''} Question
+            </Button>
+          </div>
         </div>
       ) : (
         <div className="bg-white rounded-2xl border border-slate-200/80 shadow-xs overflow-hidden divide-y divide-slate-100">
@@ -1061,11 +1287,28 @@ function QuestionBankContent() {
                         </div>
                       </div>
 
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-[11px] font-semibold text-slate-500">
+                          Select existing questions or create a new one:
+                        </span>
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          className="h-7 text-[11px] px-2.5"
+                          onClick={() => openAddQuestionModal(sec.qType, true)}
+                          leftIcon={<Plus className="w-3 h-3 text-[#3760F8]" />}
+                        >
+                          Add {sec.qType === 'fill_blank' ? 'Fill-in' : sec.qType.toUpperCase()} Question
+                        </Button>
+                      </div>
+
                       <div className="max-h-40 overflow-y-auto rounded-xl border border-slate-200 divide-y divide-slate-100 bg-slate-50/40">
                         {visiblePool.length === 0 ? (
-                          <p className="p-3 text-center text-[11px] text-slate-400">
-                            No {sec.qType.replace('_', ' ')} questions found in Question Bank.
-                          </p>
+                          <div className="p-3 text-center space-y-2">
+                            <p className="text-[11px] text-slate-400">
+                              No {sec.qType.replace('_', ' ')} questions found in Question Bank.
+                            </p>
+                          </div>
                         ) : (
                           visiblePool.map((q) => {
                             const qid = getQId(q);
@@ -1130,6 +1373,277 @@ function QuestionBankContent() {
               onClick={() => saveBankMutation.mutate()}
             >
               {editingBankId ? 'Update Question Bank' : 'Save Question Bank'}
+            </Button>
+          </div>
+        </div>
+      </Modal>
+
+      {/* Add Question Directly to Question Bank Modal */}
+      <Modal
+        open={addQModalOpen}
+        onClose={() => setAddQModalOpen(false)}
+        title="Add Question to Question Bank"
+        size="xl"
+      >
+        <div className="space-y-4">
+          {addQError && (
+            <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs font-semibold flex items-center gap-2">
+              <AlertCircle className="w-4 h-4 shrink-0" />
+              <span>{addQError}</span>
+            </div>
+          )}
+
+          {/* Question Type Pills */}
+          <div className="flex items-center gap-2 flex-wrap">
+            {(
+              [
+                { id: 'mcq', label: 'MCQ' },
+                { id: 'fill_blank', label: 'Fill in the Blanks' },
+                { id: 'coding', label: 'Coding' },
+              ] as const
+            ).map((t) => (
+              <button
+                key={t.id}
+                type="button"
+                onClick={() => {
+                  setQType(t.id);
+                  setQCommon((p) => ({ ...p, marks: t.id === 'coding' ? 50 : 10 }));
+                }}
+                className={`px-3.5 py-1.5 rounded-xl text-xs font-bold border transition-all cursor-pointer ${
+                  qType === t.id
+                    ? 'bg-[#3760F8] text-white border-[#3760F8]'
+                    : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50'
+                }`}
+              >
+                {t.label}
+              </button>
+            ))}
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+            <div className="sm:col-span-2">
+              <Input
+                label="Question Title *"
+                placeholder={
+                  qType === 'fill_blank'
+                    ? 'e.g. Predict Output of Nested Loop'
+                    : qType === 'mcq'
+                      ? 'e.g. Time Complexity of Binary Search'
+                      : 'e.g. Two Sum Problem'
+                }
+                value={qCommon.title}
+                onChange={(e) => setQCommon((p) => ({ ...p, title: e.target.value }))}
+              />
+            </div>
+            <Input
+              label="Marks *"
+              type="number"
+              min={1}
+              value={String(qCommon.marks)}
+              onChange={(e) => setQCommon((p) => ({ ...p, marks: Math.max(1, Number(e.target.value) || 1) }))}
+            />
+          </div>
+
+          <div>
+            <label className="block text-xs font-semibold text-slate-700 mb-1">Problem Statement *</label>
+            <textarea
+              rows={3}
+              placeholder="Write the question prompt or instructions..."
+              value={qCommon.statement}
+              onChange={(e) => setQCommon((p) => ({ ...p, statement: e.target.value }))}
+              className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-xs text-slate-800 bg-white focus:outline-none focus:ring-2 focus:ring-[#3760F8]/30"
+            />
+          </div>
+
+          {qType === 'mcq' && (
+            <div className="space-y-2.5 bg-slate-50 p-4 rounded-2xl border border-slate-200">
+              <div className="flex items-center justify-between">
+                <span className="text-xs font-bold text-slate-800">MCQ Options (check correct answer)</span>
+                <Button
+                  size="sm"
+                  variant="outline"
+                  className="h-7 text-[11px]"
+                  onClick={() => setQMcqOpts((p) => [...p, { text: '', isCorrect: false }])}
+                >
+                  + Add Option
+                </Button>
+              </div>
+              {qMcqOpts.map((opt, idx) => (
+                <div key={idx} className="flex items-center gap-2">
+                  <input
+                    type="checkbox"
+                    checked={opt.isCorrect}
+                    onChange={(e) =>
+                      setQMcqOpts((p) =>
+                        p.map((o, i) => (i === idx ? { ...o, isCorrect: e.target.checked } : o))
+                      )
+                    }
+                    className="w-4 h-4 accent-[#3760F8] cursor-pointer"
+                    title="Mark as correct"
+                  />
+                  <Input
+                    placeholder={`Option ${idx + 1}`}
+                    value={opt.text}
+                    onChange={(e) =>
+                      setQMcqOpts((p) =>
+                        p.map((o, i) => (i === idx ? { ...o, text: e.target.value } : o))
+                      )
+                    }
+                  />
+                </div>
+              ))}
+            </div>
+          )}
+
+          {qType === 'fill_blank' && (
+            <div className="space-y-3 bg-slate-50 p-4 rounded-2xl border border-slate-200">
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">
+                  Prompt Image (Optional — e.g. code output screenshot)
+                </label>
+                <div className="flex flex-wrap items-center gap-2">
+                  <label className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-slate-200 bg-white hover:bg-slate-100 text-xs font-semibold text-slate-700 cursor-pointer">
+                    <Upload className="w-3.5 h-3.5 text-[#3760F8]" />
+                    <span>{uploadingImage ? 'Uploading...' : 'Upload Image'}</span>
+                    <input
+                      type="file"
+                      accept="image/*"
+                      onChange={handleUploadFillBlankImage}
+                      className="hidden"
+                    />
+                  </label>
+                  <div className="flex-1 min-w-[200px]">
+                    <Input
+                      placeholder="Or paste image URL..."
+                      value={qFillCfg.promptImageUrl}
+                      onChange={(e) => setQFillCfg((p) => ({ ...p, promptImageUrl: e.target.value }))}
+                    />
+                  </div>
+                </div>
+                {qFillCfg.promptImageUrl && (
+                  <img
+                    src={resolveMediaUrl(qFillCfg.promptImageUrl)}
+                    alt="Prompt preview"
+                    className="mt-2 max-h-36 rounded-xl border border-slate-200 object-contain bg-white"
+                  />
+                )}
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">
+                  Accepted Exact Answers (One per line) *
+                </label>
+                <textarea
+                  rows={3}
+                  placeholder={'42\nforty two'}
+                  value={qFillCfg.acceptedAnswersText}
+                  onChange={(e) => setQFillCfg((p) => ({ ...p, acceptedAnswersText: e.target.value }))}
+                  className="w-full px-3.5 py-2 rounded-xl border border-slate-200 text-xs font-mono text-slate-800 bg-white focus:outline-none focus:ring-2 focus:ring-[#3760F8]/30"
+                />
+              </div>
+
+              <label className="flex items-center gap-2 text-xs font-semibold text-slate-700 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={qFillCfg.caseSensitive}
+                  onChange={(e) => setQFillCfg((p) => ({ ...p, caseSensitive: e.target.checked }))}
+                  className="w-4 h-4 accent-[#3760F8]"
+                />
+                <span>Case-sensitive matching</span>
+              </label>
+            </div>
+          )}
+
+          {qType === 'coding' && (
+            <div className="space-y-3 bg-slate-50 p-4 rounded-2xl border border-slate-200">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <Input
+                  label="Input Format"
+                  placeholder="e.g. Two space-separated integers"
+                  value={qCodingCfg.inputFormat}
+                  onChange={(e) => setQCodingCfg((p) => ({ ...p, inputFormat: e.target.value }))}
+                />
+                <Input
+                  label="Output Format"
+                  placeholder="e.g. Single integer"
+                  value={qCodingCfg.outputFormat}
+                  onChange={(e) => setQCodingCfg((p) => ({ ...p, outputFormat: e.target.value }))}
+                />
+              </div>
+              <div className="space-y-2">
+                <div className="flex items-center justify-between">
+                  <span className="text-xs font-bold text-slate-800">Test Cases</span>
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    className="h-7 text-[11px]"
+                    onClick={() =>
+                      setQCodingCfg((p) => ({
+                        ...p,
+                        testCases: [...p.testCases, { input: '', output: '', isHidden: true }],
+                      }))
+                    }
+                  >
+                    + Add Test Case
+                  </Button>
+                </div>
+                {qCodingCfg.testCases.map((tc, idx) => (
+                  <div key={idx} className="grid grid-cols-1 sm:grid-cols-5 gap-2 items-center bg-white p-2.5 rounded-xl border border-slate-200">
+                    <textarea
+                      rows={2}
+                      placeholder="Input"
+                      value={tc.input}
+                      onChange={(e) =>
+                        setQCodingCfg((p) => ({
+                          ...p,
+                          testCases: p.testCases.map((t, i) => (i === idx ? { ...t, input: e.target.value } : t)),
+                        }))
+                      }
+                      className="sm:col-span-2 px-2.5 py-1.5 rounded-lg border border-slate-200 text-xs font-mono"
+                    />
+                    <textarea
+                      rows={2}
+                      placeholder="Expected Output"
+                      value={tc.output}
+                      onChange={(e) =>
+                        setQCodingCfg((p) => ({
+                          ...p,
+                          testCases: p.testCases.map((t, i) => (i === idx ? { ...t, output: e.target.value } : t)),
+                        }))
+                      }
+                      className="sm:col-span-2 px-2.5 py-1.5 rounded-lg border border-slate-200 text-xs font-mono"
+                    />
+                    <label className="flex items-center gap-1.5 text-[11px] font-semibold text-slate-600 cursor-pointer">
+                      <input
+                        type="checkbox"
+                        checked={tc.isHidden}
+                        onChange={(e) =>
+                          setQCodingCfg((p) => ({
+                            ...p,
+                            testCases: p.testCases.map((t, i) =>
+                              i === idx ? { ...t, isHidden: e.target.checked } : t
+                            ),
+                          }))
+                        }
+                      />
+                      <span>Hidden</span>
+                    </label>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+
+          <div className="flex justify-end gap-2 pt-2 border-t border-slate-100">
+            <Button variant="outline" size="sm" onClick={() => setAddQModalOpen(false)}>
+              Cancel
+            </Button>
+            <Button
+              size="sm"
+              loading={createBankQuestionMutation.isPending}
+              onClick={() => createBankQuestionMutation.mutate()}
+            >
+              Save Question to Bank
             </Button>
           </div>
         </div>

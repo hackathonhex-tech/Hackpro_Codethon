@@ -112,7 +112,21 @@ describe('Unit Tests: Question Banks, Email Templates, Scheduler, Auth Provision
       expect(rendered.htmlContent).toContain('&lt;Alice&gt;');
       expect(rendered.htmlContent).toContain('<br />');
       expect(rendered.htmlContent).toContain('HP@Pass12');
+      expect(rendered.htmlContent).toContain('https://contest.hackpro.in/logo.png');
+      expect(rendered.htmlContent).not.toContain('localhost:3000');
       expect(rendered.htmlContent).not.toContain('TOPSECRET99');
+
+      // Fallback from localhost:3000 resolves to https://contest.hackpro.in/login
+      const localhostFallback = emailTemplatesService.renderTemplate(created, {
+        candidateName: 'Alice',
+        assessmentTitle: 'Drive A',
+        email: 'alice@unit.com',
+        password: 'HP@Pass12',
+        portalUrl: 'http://localhost:3000',
+        durationMinutes: 75,
+      });
+      expect(localhostFallback.htmlContent).toContain('https://contest.hackpro.in/login');
+      expect(localhostFallback.htmlContent).not.toContain('localhost:3000');
 
       // When template already contains {{password}}, avoid duplicating credential box
       const customWithPass = await emailTemplatesService.create({

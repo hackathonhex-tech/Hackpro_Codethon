@@ -6,7 +6,6 @@ import { connectRedis, disconnectRedis } from './config/redis.js';
 import { initSocket } from './sockets/index.js';
 import { logger } from './utils/logger.js';
 import { seedSuperAdmin } from '../scripts/seed-super-admin.js';
-import { seedSampleContest } from '../scripts/seed-sample-contest.js';
 import { attemptsService } from './modules/attempts/attempts.service.js';
 
 const app = createApp();
@@ -42,9 +41,8 @@ const startServer = async () => {
     await connectDB();
     connectRedis();
 
-    // Seed Super Admin & sample contest
+    // Seed Super Admin only (do not re-create deleted sample contests on restart)
     await seedSuperAdmin();
-    await seedSampleContest();
 
     // Start background auto-submit sweeper for expired attempts
     startExpirySweeper();

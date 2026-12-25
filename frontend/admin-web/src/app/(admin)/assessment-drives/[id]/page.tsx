@@ -72,8 +72,17 @@ export default function AssessmentDriveHubPage() {
   });
 
   const updateMutation = useMutation({
-    mutationFn: (asDraft: boolean) => {
+    mutationFn: async (asDraft: boolean) => {
       setEditError(null);
+      if (!form.title.trim() || form.title.trim().length < 3) {
+        throw new Error('Assessment title must be at least 3 characters.');
+      }
+      if (form.title.trim().length > 25) {
+        throw new Error('Assessment title must be at most 25 characters.');
+      }
+      if (!form.batchCode.trim() || form.batchCode.trim().length < 6) {
+        throw new Error('Batch code must have at least 6 characters.');
+      }
       const isManual = form.activationMode === 'manual';
       const startIso = isManual
         ? new Date().toISOString()
@@ -83,6 +92,7 @@ export default function AssessmentDriveHubPage() {
         : new Date(form.endTime || Date.now() + 86400000).toISOString();
 
       return contestsApi.update(contestId, {
+        mode: 'assessment_drive',
         title: form.title.trim(),
         batchCode: form.batchCode.trim() || undefined,
         questionBankId: form.questionBankId || undefined,
@@ -301,6 +311,7 @@ export default function AssessmentDriveHubPage() {
         loading={updateMutation.isPending}
         errorMsg={editError}
         submitLabel="Save Assessment"
+        allowPastStart
         onSubmit={(asDraft) => updateMutation.mutate(Boolean(asDraft))}
       />
     </div>

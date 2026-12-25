@@ -24,7 +24,7 @@ export const leaderboardConfigSchema = z.object({
     topN: z.number().int().min(1).max(500).default(50),
     freezeMinutesBeforeEnd: z.number().int().min(0).default(0),
 });
-export const createContestSchema = z.object({
+const baseContestSchema = z.object({
     mode: z.enum(['contest', 'assessment_drive']).optional().default('contest'),
     title: z.string().min(3, 'Title must be at least 3 characters'),
     description: z.string().optional().default(''),
@@ -66,7 +66,60 @@ export const createContestSchema = z.object({
     proctorConfig: proctorConfigSchema.default({}),
     leaderboardConfig: leaderboardConfigSchema.default({}),
 });
-export const updateContestSchema = createContestSchema.partial();
+export const createContestSchema = baseContestSchema.superRefine((val, ctx) => {
+    if (val.activationMode !== 'manual') {
+        const startMs = new Date(val.startTime).getTime();
+        const endMs = new Date(val.endTime).getTime();
+        if (!Number.isNaN(startMs) && startMs < Date.now() - 15 * 60 * 1000) {
+            ctx.addIssue({
+                code: z.ZodIssueCode.custom,
+                path: ['startTime'],
+                message: 'Start time cannot be in the past',
+            });
+        }
+        if (!Number.isNaN(startMs) && !Number.isNaN(endMs) && endMs <= startMs) {
+            ctx.addIssue({
+                code: z.ZodIssueCode.custom,
+                path: ['endTime'],
+                message: 'End time must be after start time',
+            });
+        }
+    }
+    if (val.mode === 'assessment_drive') {
+        if (val.title && val.title.trim().length > 25) {
+            ctx.addIssue({
+                code: z.ZodIssueCode.custom,
+                path: ['title'],
+                message: 'Assessment title must be at most 25 characters',
+            });
+        }
+        if (!val.batchCode || val.batchCode.trim().length < 6) {
+            ctx.addIssue({
+                code: z.ZodIssueCode.custom,
+                path: ['batchCode'],
+                message: 'Batch code must have at least 6 characters',
+            });
+        }
+    }
+});
+export const updateContestSchema = baseContestSchema.partial().superRefine((val, ctx) => {
+    if (val.mode === 'assessment_drive') {
+        if (val.title !== undefined && val.title.trim().length > 25) {
+            ctx.addIssue({
+                code: z.ZodIssueCode.custom,
+                path: ['title'],
+                message: 'Assessment title must be at most 25 characters',
+            });
+        }
+        if (val.batchCode !== undefined && val.batchCode.trim().length > 0 && val.batchCode.trim().length < 6) {
+            ctx.addIssue({
+                code: z.ZodIssueCode.custom,
+                path: ['batchCode'],
+                message: 'Batch code must have at least 6 characters',
+            });
+        }
+    }
+});
 export const adjustTimingSchema = z.object({
     extensionMinutes: z.number().int().min(1, 'Extension must be at least 1 minute'),
     reason: z.string().min(3, 'Reason for extension is required'),
