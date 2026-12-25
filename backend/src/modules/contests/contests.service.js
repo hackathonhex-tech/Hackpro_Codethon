@@ -9,6 +9,7 @@ import { ApiError } from '../../utils/ApiError.js';
 import { ATTEMPT_STATUS, CONTEST_STATUS } from '@codeathon/shared';
 import { getSocketServer } from '../../sockets/index.js';
 import { calculateAttemptTiming } from '../../utils/time.js';
+import { syncContestWithQuestionBank } from './contestBankSync.js';
 
 function resolveContestComputedStatus(c, now = Date.now()) {
   const isManual = c.activationMode === 'manual';
@@ -234,7 +235,14 @@ export class ContestsService {
     if ('questionsPerParticipant' in updates) cleanUpdates.questionsPerParticipant = Number(updates.questionsPerParticipant) || 0;
     if ('questionAllocationMethod' in updates) cleanUpdates.questionAllocationMethod = updates.questionAllocationMethod || 'round_robin';
 
-    const updated = await contestRepository.update(id, cleanUpdates);
+    let updated = await contestRepository.update(id, cleanUpdates);
+
+    const bankUpdated =
+      'questionBankId' in updates ||
+      'questionBankCode' in updates;
+    if (bankUpdated && (updated?.questionBankId || updated?.questionBankCode)) {
+      updated = await syncContestWithQuestionBank(updated, { pruneRemoved: true });
+    }
 
     const timingChanged =
       'durationMinutes' in cleanUpdates ||

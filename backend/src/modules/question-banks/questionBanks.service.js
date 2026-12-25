@@ -1,5 +1,7 @@
 import { questionBanksRepository } from './questionBanks.repository.js';
 import { questionRepository } from '../questions/questions.repository.js';
+import { contestRepository } from '../contests/contests.repository.js';
+import { syncContestWithQuestionBank } from '../contests/contestBankSync.js';
 import { ApiError } from '../../utils/ApiError.js';
 
 export class QuestionBanksService {
@@ -104,7 +106,21 @@ export class QuestionBanksService {
       cleanUpdates.code = cleanCode;
     }
 
-    return questionBanksRepository.update(id, cleanUpdates);
+    const updatedBank = await questionBanksRepository.update(id, cleanUpdates);
+
+    // Propagate pool updates (new/removed questions or quotas) to any linked contests/drives
+    const allContests = await contestRepository.find({});
+    const targetBankId = String(id);
+    const targetBankCode = String(updatedBank?.code || existing.code || '').trim().toUpperCase();
+    for (const c of allContests) {
+      const cBankId = c.questionBankId ? String(c.questionBankId) : '';
+      const cBankCode = c.questionBankCode ? String(c.questionBankCode).trim().toUpperCase() : '';
+      if (cBankId === targetBankId || (targetBankCode && cBankCode === targetBankCode)) {
+        await syncContestWithQuestionBank(c, { pruneRemoved: true });
+      }
+    }
+
+    return updatedBank;
   }
 
   async delete(id) {

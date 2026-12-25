@@ -18,6 +18,7 @@ import { acquireRedisLock, releaseRedisLock } from '../../config/redis.js';
 import { saveDataUrlMedia } from '../media/media.routes.js';
 import { sanitizeSebConfigForStudent, verifySebRequest } from '../seb/seb.service.js';
 import { sebLaunchTokenRepository } from '../seb/sebLaunchToken.repository.js';
+import { syncContestWithQuestionBank } from '../contests/contestBankSync.js';
 import { proctorEventRepository } from '../proctoring/proctoring.repository.js';
 import { isR2Configured, uploadBufferToR2, createPresignedReadUrl } from '../../utils/r2Storage.js';
 import {
@@ -215,7 +216,7 @@ export class AttemptsService {
   }
 
   async getContestOverview(contestId, user) {
-    const contest = await contestRepository.findById(contestId);
+    let contest = await contestRepository.findById(contestId);
     if (!contest) throw ApiError.notFound('Contest not found');
 
     let participant = await participantRepository.findById(user.userId);
@@ -240,6 +241,13 @@ export class AttemptsService {
     }
 
     let questions = filterContestEnabledQuestions(contest, await questionRepository.findByContest(contestId));
+    if (questions.length === 0 && (contest.questionBankId || contest.questionBankCode)) {
+      const synced = await syncContestWithQuestionBank(contest);
+      if (synced) {
+        contest = synced;
+        questions = filterContestEnabledQuestions(contest, await questionRepository.findByContest(contestId));
+      }
+    }
 
     const isManual = contest.activationMode === 'manual';
     let attempt = await attemptRepository.findByContestAndUser(contestId, user.userId);
@@ -426,7 +434,7 @@ export class AttemptsService {
   }
 
   async startAttempt(contestId, user, startMeta = {}) {
-    const contest = await contestRepository.findById(contestId);
+    let contest = await contestRepository.findById(contestId);
     if (!contest) throw ApiError.notFound('Contest not found');
 
     if (contest.isTurnedOff) {
@@ -497,6 +505,16 @@ export class AttemptsService {
         teamId: null,
         assignedAt: new Date().toISOString(),
       });
+    }
+
+    if (
+      (contest.questionBankId || contest.questionBankCode) &&
+      (await questionRepository.findByContest(contestId)).length === 0
+    ) {
+      const synced = await syncContestWithQuestionBank(contest);
+      if (synced) {
+        contest = synced;
+      }
     }
 
     const requiresMandatoryMediaProctor =
@@ -654,7 +672,7 @@ export class AttemptsService {
   }
 
   async getAttemptState(contestId, user, sessionMeta = {}) {
-    const contest = await contestRepository.findById(contestId);
+    let contest = await contestRepository.findById(contestId);
     if (!contest) throw ApiError.notFound('Contest not found');
 
     let attempt = await attemptRepository.findByContestAndUser(contestId, user.userId);
@@ -760,6 +778,13 @@ export class AttemptsService {
 
     // Fetch questions sanitized for student (strictly adhering to assigned questions & section pools)
     let questions = filterContestEnabledQuestions(contest, await questionRepository.findByContest(contestId));
+    if (questions.length === 0 && (contest.questionBankId || contest.questionBankCode)) {
+      const synced = await syncContestWithQuestionBank(contest);
+      if (synced) {
+        contest = synced;
+        questions = filterContestEnabledQuestions(contest, await questionRepository.findByContest(contestId));
+      }
+    }
 
     if ((!attempt.assignedQuestionIds || !attempt.assignedQuestionIds.length) && shouldAllocatePoolsForContest(contest, questions)) {
       attempt.assignedQuestionIds = await this.allocateParticipantQuestions(contest, user, questions);

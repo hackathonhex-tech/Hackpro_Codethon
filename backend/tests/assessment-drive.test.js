@@ -274,4 +274,125 @@ describe('Assessment Drive, Question Banks, Email Templates & 3-Field Login', ()
     expect(validLogin.status).toBe(200);
     expect(validLogin.body.data.accessToken).toBeDefined();
   });
+
+  it('syncs Question Bank questions & totalMarks when attached via Edit Contest and when the Question Bank is updated', async () => {
+    const mcq1 = await questionRepository.create({
+      contestId: 'global_bank',
+      type: 'mcq',
+      title: 'Sync MCQ 1',
+      statement: 'Pick right answer',
+      marks: 15,
+      mcqOptions: [
+        { text: 'Yes', isCorrect: true },
+        { text: 'No', isCorrect: false },
+      ],
+    });
+    const mcq2 = await questionRepository.create({
+      contestId: 'global_bank',
+      type: 'mcq',
+      title: 'Sync MCQ 2',
+      statement: 'Pick second right answer',
+      marks: 25,
+      mcqOptions: [
+        { text: 'True', isCorrect: true },
+        { text: 'False', isCorrect: false },
+      ],
+    });
+
+    const bankRes = await request(app)
+      .post('/api/v1/question-banks')
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({
+        code: 'SYNCBANK1',
+        name: 'Sync Test Bank',
+        enableMcq: true,
+        mcqQuestionsPerParticipant: 2,
+        mcqQuestionIds: [String(mcq1.id || mcq1._id)],
+        enableCoding: false,
+      });
+    expect(bankRes.status).toBe(201);
+    const bankId = bankRes.body.data.id || bankRes.body.data._id;
+
+    // Create drive WITHOUT bank first
+    const driveRes = await request(app)
+      .post('/api/v1/contests')
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({
+        mode: 'assessment_drive',
+        title: 'Edit Sync Drive',
+        batchCode: 'EDITSNC1',
+        activationMode: 'manual',
+        status: 'live',
+        isTurnedOff: false,
+        startTime: new Date().toISOString(),
+        endTime: new Date(Date.now() + 3600000).toISOString(),
+        durationMinutes: 60,
+      });
+    expect(driveRes.status).toBe(201);
+    const driveId = driveRes.body.data.id || driveRes.body.data._id;
+
+    // Attach Question Bank during Edit
+    const patchRes = await request(app)
+      .patch(`/api/v1/contests/${driveId}`)
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({
+        questionBankId: bankId,
+        questionBankCode: 'SYNCBANK1',
+      });
+    expect(patchRes.status).toBe(200);
+    expect(patchRes.body.data.enableMcq).toBe(true);
+    expect(patchRes.body.data.enableCoding).toBe(false);
+
+    // Candidate overview must show 15 marks (1 MCQ) immediately
+    const stuHash = await hashPassword('SyncPass@1');
+    const stuUser = await userRepository.create({
+      name: 'Sync Student',
+      email: 'sync.student@test.com',
+      rollNumber: 'SYNC01',
+      password: stuHash,
+      role: 'student',
+      roleId: 'student',
+      isActive: true,
+    });
+    await participantRepository.create({
+      id: stuUser.id,
+      userId: stuUser.id,
+      name: 'Sync Student',
+      email: 'sync.student@test.com',
+      rollNumber: 'SYNC01',
+    });
+    await request(app)
+      .post('/api/v1/assignments/assign')
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({ contestId: driveId, participantIds: [stuUser.id], teamIds: [] });
+
+    const stuLogin = await request(app)
+      .post('/api/v1/auth/login')
+      .send({ identifier: 'sync.student@test.com', password: 'SyncPass@1', batchCode: 'EDITSNC1' });
+    expect(stuLogin.status).toBe(200);
+    const stuToken = stuLogin.body.data.accessToken;
+
+    const overview1 = await request(app)
+      .get(`/api/v1/student/contests/${driveId}`)
+      .set('Authorization', `Bearer ${stuToken}`);
+    expect(overview1.status).toBe(200);
+    expect(overview1.body.data.totalMarks).toBe(15);
+    expect(overview1.body.data.questionCount).toBe(1);
+
+    // Add second MCQ to the Question Bank pool -> linked drive updates automatically to 40 marks
+    const bankPatchRes = await request(app)
+      .patch(`/api/v1/question-banks/${bankId}`)
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({
+        mcqQuestionIds: [String(mcq1.id || mcq1._id), String(mcq2.id || mcq2._id)],
+      });
+    expect(bankPatchRes.status).toBe(200);
+
+    const overview2 = await request(app)
+      .get(`/api/v1/student/contests/${driveId}`)
+      .set('Authorization', `Bearer ${stuToken}`);
+    expect(overview2.status).toBe(200);
+    expect(overview2.body.data.totalMarks).toBe(40);
+    expect(overview2.body.data.questionCount).toBe(2);
+  });
 });
