@@ -89,7 +89,7 @@ export function analyzeFaceLightingAndGlare(
   const bgMeanLuma = bgCount > 0 ? bgSum / bgCount : meanLuma;
   const highlightRatio = faceCount > 0 ? highlightCount / faceCount : 0;
 
-  if (faceMeanLuma < 52 || meanLuma < 45) {
+  if (faceMeanLuma < 58 || meanLuma < 50) {
     return {
       status: 'too_dark',
       meanLuma: Math.round(meanLuma),
@@ -158,4 +158,126 @@ export function detectPreExamHeadPose(
   if (horizRatio <= -0.09) return { pose: 'right', horizRatio };
   if (vertRatio < -0.18 || vertRatio > 0.2) return { pose: 'up_down', horizRatio };
   return { pose: 'front', horizRatio };
+}
+
+export interface FullFaceValidationResult {
+  valid: boolean;
+  code?: 'no_face' | 'half_face' | 'too_far' | 'too_close' | 'blurry';
+  reason?: string;
+}
+
+/**
+ * Verifies the entire face (forehead, both eyes, nose, mouth, both cheeks, and chin)
+ * is inside the frame with sufficient size and sharpness (blocks half-face, chin-only, and blurry images).
+ */
+export function validateFullFaceInFrame(
+  landmarks: Array<{ x: number; y: number; z?: number }> | undefined,
+  ctx: CanvasRenderingContext2D,
+  w: number,
+  h: number
+): FullFaceValidationResult {
+  if (!landmarks || landmarks.length < 460) {
+    return {
+      valid: false,
+      code: 'no_face',
+      reason: 'Face not recognized clearly. Ensure your full face is visible in the frame.',
+    };
+  }
+
+  const forehead = landmarks[10];
+  const chin = landmarks[152];
+  const leftCheek = landmarks[234];
+  const rightCheek = landmarks[454];
+  const leftEye = landmarks[33];
+  const rightEye = landmarks[263];
+  const nose = landmarks[1];
+  const upperLip = landmarks[13];
+  const lowerLip = landmarks[14];
+
+  const required = [forehead, chin, leftCheek, rightCheek, leftEye, rightEye, nose, upperLip, lowerLip];
+  if (required.some((pt) => !pt || !Number.isFinite(pt.x) || !Number.isFinite(pt.y))) {
+    return {
+      valid: false,
+      code: 'no_face',
+      reason: 'Full face features could not be detected. Position your entire face inside the oval.',
+    };
+  }
+
+  if (forehead.y < 0.03) {
+    return {
+      valid: false,
+      code: 'half_face',
+      reason: 'Top of your face is cut off — move slightly back so your full face fits inside the frame.',
+    };
+  }
+  if (chin.y > 0.96 || lowerLip.y > 0.94) {
+    return {
+      valid: false,
+      code: 'half_face',
+      reason: 'Chin/lower face is cut off — adjust your camera so your full face and chin are visible.',
+    };
+  }
+  if (
+    leftCheek.x < 0.04 ||
+    rightCheek.x > 0.96 ||
+    leftEye.x < 0.05 ||
+    rightEye.x > 0.95
+  ) {
+    return {
+      valid: false,
+      code: 'half_face',
+      reason: 'Half face detected — center your entire face inside the oval.',
+    };
+  }
+
+  const faceHeight = Math.abs(chin.y - forehead.y);
+  const faceWidth = Math.abs(rightCheek.x - leftCheek.x);
+  if (faceHeight < 0.22 || faceWidth < 0.14) {
+    return {
+      valid: false,
+      code: 'too_far',
+      reason: 'Face is too small or unclear — move closer so your full face is clearly visible.',
+    };
+  }
+  if (faceHeight > 0.88) {
+    return {
+      valid: false,
+      code: 'too_close',
+      reason: 'Too close to camera — move back slightly so your full face and chin fit inside the frame.',
+    };
+  }
+
+  // Evaluate edge sharpness inside facial bounding box to reject blurry / occluded captures
+  const fx0 = Math.max(0, Math.floor(Math.min(leftCheek.x, rightCheek.x) * w));
+  const fx1 = Math.min(w - 3, Math.ceil(Math.max(leftCheek.x, rightCheek.x) * w));
+  const fy0 = Math.max(0, Math.floor(forehead.y * h));
+  const fy1 = Math.min(h - 3, Math.ceil(chin.y * h));
+
+  if (fx1 > fx0 + 12 && fy1 > fy0 + 12) {
+    const { data } = ctx.getImageData(0, 0, w, h);
+    let gradSum = 0;
+    let gradCount = 0;
+    for (let y = fy0; y < fy1; y += 2) {
+      for (let x = fx0; x < fx1; x += 2) {
+        const idx = (y * w + x) * 4;
+        const idxRight = (y * w + (x + 2)) * 4;
+        const idxDown = ((y + 2) * w + x) * 4;
+        const luma = 0.299 * data[idx] + 0.587 * data[idx + 1] + 0.114 * data[idx + 2];
+        const lumaR = 0.299 * data[idxRight] + 0.587 * data[idxRight + 1] + 0.114 * data[idxRight + 2];
+        const lumaD = 0.299 * data[idxDown] + 0.587 * data[idxDown + 1] + 0.114 * data[idxDown + 2];
+        gradSum += Math.abs(luma - lumaR) + Math.abs(luma - lumaD);
+        gradCount += 1;
+      }
+    }
+    const meanGradient = gradCount > 0 ? gradSum / gradCount : 0;
+    if (meanGradient < 6.0) {
+      return {
+        valid: false,
+        code: 'blurry',
+        reason: 'Face image is not clear or is blurred — clean camera lens and hold steady.',
+      };
+    }
+  }
+
+  return { valid: true };
 }

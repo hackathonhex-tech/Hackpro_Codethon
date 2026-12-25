@@ -10,6 +10,7 @@ import { buildSebLaunchUrls, getSebSecurityProof, type SebProof } from '@/lib/se
 import {
   detectPreExamHeadPose,
   analyzeFaceLightingAndGlare,
+  validateFullFaceInFrame,
   type FacePoseStep,
   type LightingGlareStatus,
 } from '@/lib/preExamPose';
@@ -78,6 +79,8 @@ export default function ContestEntryPage() {
   const [poseAiRetryKey, setPoseAiRetryKey] = useState(0);
   const [poseHint, setPoseHint] = useState<string>('Initializing face verification...');
   const [poseMatched, setPoseMatched] = useState(false);
+  const [fullFaceOk, setFullFaceOk] = useState(false);
+  const [captureError, setCaptureError] = useState<string | null>(null);
   const [preExamFaceCount, setPreExamFaceCount] = useState(0);
   const [lightingStatus, setLightingStatus] = useState<LightingGlareStatus>('ok');
   const [lightingMessage, setLightingMessage] = useState<string | null>(null);
@@ -220,6 +223,7 @@ export default function ContestEntryPage() {
     setCameraReady(false);
     setPoseAiReady(false);
     setPoseMatched(false);
+    setFullFaceOk(false);
     setPreExamFaceCount(0);
     setLightingStatus('ok');
     setLightingMessage(null);
@@ -375,18 +379,63 @@ export default function ContestEntryPage() {
   const captureCurrentPoseFrame = useCallback(
     (step: FacePoseStep) => {
       const video = videoRef.current;
+      const detector = faceDetectorRef.current;
       if (!video || !video.videoWidth || !video.videoHeight) return;
-      const maxW = 400;
+      if (!detector) {
+        setCaptureError('Face detection AI is not ready yet. Wait a moment and try again.');
+        return;
+      }
+
+      const maxW = 480;
       const scale = Math.min(1, maxW / video.videoWidth);
       const w = Math.round(video.videoWidth * scale);
       const h = Math.round(video.videoHeight * scale);
       const canvas = document.createElement('canvas');
       canvas.width = w;
       canvas.height = h;
-      const ctx = canvas.getContext('2d');
+      const ctx = canvas.getContext('2d', { willReadFrequently: true });
       if (!ctx) return;
       ctx.drawImage(video, 0, 0, w, h);
-      const dataUrl = canvas.toDataURL('image/jpeg', 0.8);
+
+      // Re-verify the exact captured frame before accepting it (no blind/unclear captures)
+      try {
+        const res = detector.detect(canvas);
+        const count = res?.faceLandmarks?.length || 0;
+        if (count === 0) {
+          setCaptureError('No face detected in the captured image. Retake with your full face clearly visible.');
+          return;
+        }
+        if (count > 1) {
+          setCaptureError(`Multiple faces (${count}) detected in captured image. Ensure only you are in frame and retake.`);
+          return;
+        }
+
+        const landmarks = res.faceLandmarks[0];
+        const light = analyzeFaceLightingAndGlare(ctx, w, h, landmarks);
+        if (light.status !== 'ok') {
+          setCaptureError(`${light.message} Please retake.`);
+          return;
+        }
+
+        const fullFace = validateFullFaceInFrame(landmarks, ctx, w, h);
+        if (!fullFace.valid) {
+          setCaptureError(`${fullFace.reason || 'Full face not clearly visible.'} Please retake.`);
+          return;
+        }
+
+        const detected = detectPreExamHeadPose(landmarks);
+        if (!detected || detected.pose !== step) {
+          const angleLabel = step === 'front' ? 'looking straight' : step === 'left' ? 'turned left' : 'turned right';
+          setCaptureError(`Captured image did not match ${step.toUpperCase()} angle (${angleLabel}). Please adjust and retake.`);
+          return;
+        }
+      } catch {
+        setCaptureError('Unable to verify captured face image. Please retake.');
+        return;
+      }
+
+      setCaptureError(null);
+      const dataUrl = canvas.toDataURL('image/jpeg', 0.85);
 
       if (noiseSamplesRef.current.length > 0) {
         const mean = Math.round(
@@ -402,6 +451,7 @@ export default function ContestEntryPage() {
 
       poseMatchStreakRef.current = 0;
       setPoseMatched(false);
+      setFullFaceOk(false);
       setCapturedPoses((prev) => {
         const next = { ...prev, [step]: dataUrl };
         if (next.front && next.left && next.right) {
@@ -511,6 +561,7 @@ export default function ContestEntryPage() {
           if (count === 0) {
             poseMatchStreakRef.current = 0;
             setPoseMatched(false);
+            setFullFaceOk(false);
             if (light.status === 'too_dark') {
               setPoseHint('Room is too dark — move to a brighter place so your face can be detected.');
             } else if (light.status === 'glare' || light.status === 'backlight') {
@@ -523,6 +574,7 @@ export default function ContestEntryPage() {
           if (count > 1) {
             poseMatchStreakRef.current = 0;
             setPoseMatched(false);
+            setFullFaceOk(false);
             setPoseHint(
               `Multiple faces/heads (${count}) detected! Individual candidate verification only — ensure others step out of frame.`
             );
@@ -532,9 +584,20 @@ export default function ContestEntryPage() {
           if (light.status !== 'ok') {
             poseMatchStreakRef.current = 0;
             setPoseMatched(false);
+            setFullFaceOk(false);
             setPoseHint(light.message);
             return;
           }
+
+          const fullFace = validateFullFaceInFrame(res.faceLandmarks[0], ctx, 320, 240);
+          if (!fullFace.valid) {
+            poseMatchStreakRef.current = 0;
+            setPoseMatched(false);
+            setFullFaceOk(false);
+            setPoseHint(fullFace.reason || 'Center your full face clearly inside the oval.');
+            return;
+          }
+          setFullFaceOk(true);
 
           const detected = detectPreExamHeadPose(res.faceLandmarks[0]);
           if (!detected) return;
@@ -544,16 +607,11 @@ export default function ContestEntryPage() {
             setPoseMatched(true);
             const poseLabel =
               activePoseStep === 'front'
-                ? 'Front face verified! Holding...'
+                ? 'Front full face verified! Click "Capture Front Photo" below.'
                 : activePoseStep === 'left'
-                  ? 'Left pose verified! Holding...'
-                  : 'Right pose verified! Holding...';
+                  ? 'Left angle verified! Click "Capture Left Photo" below.'
+                  : 'Right angle verified! Click "Capture Right Photo" below.';
             setPoseHint(poseLabel);
-
-            if (poseMatchStreakRef.current >= 2) {
-              poseMatchStreakRef.current = 0;
-              captureCurrentPoseFrame(activePoseStep);
-            }
           } else {
             poseMatchStreakRef.current = 0;
             setPoseMatched(false);
@@ -680,6 +738,8 @@ export default function ContestEntryPage() {
     autoStartedRef.current = false;
     poseMatchStreakRef.current = 0;
     setPoseMatched(false);
+    setFullFaceOk(false);
+    setCaptureError(null);
     setCapturedPoses((prev) => ({ ...prev, [pose]: null }));
   }, []);
 
@@ -1285,7 +1345,7 @@ export default function ContestEntryPage() {
               ) : (
                 <>
                   <p className="text-xs text-slate-600 leading-relaxed">
-                    Capture 3 clear poses (<strong>Front</strong> &rarr; <strong>Left</strong> &rarr; <strong>Right</strong>). You can retake <strong>Front</strong>, <strong>Left</strong>, or <strong>Right</strong> individually before starting the assessment.
+                    Manually capture 3 clear <strong>full-face</strong> photos (<strong>1. Front</strong> &rarr; <strong>2. Left</strong> &rarr; <strong>3. Right</strong>). Position your entire face &amp; chin clearly inside the frame and click the Capture button for each angle. You can retake any angle individually before starting.
                   </p>
 
                   {/* 3-Step Pose Progress Pills */}
@@ -1435,11 +1495,11 @@ export default function ContestEntryPage() {
                         <div className="pointer-events-none absolute inset-0 flex items-center justify-center">
                           <div
                             className={`w-32 h-40 rounded-full border-2 border-dashed shadow-[0_0_0_9999px_rgba(15,23,42,0.28)] transition-colors ${
-                              preExamFaceCount > 1 || (poseAiReady && preExamFaceCount === 0)
+                              preExamFaceCount > 1 || (poseAiReady && (preExamFaceCount === 0 || !fullFaceOk))
                                 ? 'border-rose-400'
                                 : lightingStatus !== 'ok'
                                   ? 'border-amber-400'
-                                  : poseMatched
+                                  : poseMatched && fullFaceOk
                                     ? 'border-emerald-400'
                                     : 'border-white/75'
                             }`}
@@ -1480,6 +1540,13 @@ export default function ContestEntryPage() {
                         </div>
                       )}
 
+                      {captureError && (
+                        <div className="max-w-sm mx-auto flex items-center gap-2 px-3 py-2 rounded-xl bg-rose-50 border border-rose-300 text-rose-800 text-xs font-semibold text-left">
+                          <ShieldAlert className="w-4 h-4 shrink-0 text-rose-600" />
+                          <span>{captureError}</span>
+                        </div>
+                      )}
+
                       <Button
                         size="md"
                         onClick={() => activePoseStep !== 'done' && captureCurrentPoseFrame(activePoseStep)}
@@ -1489,6 +1556,7 @@ export default function ContestEntryPage() {
                           !poseAiReady ||
                           preExamFaceCount !== 1 ||
                           lightingStatus !== 'ok' ||
+                          !fullFaceOk ||
                           !poseMatched
                         }
                         leftIcon={<Camera className="w-4 h-4" />}
@@ -1507,11 +1575,13 @@ export default function ContestEntryPage() {
                                     ? 'Too Dark — Move to Brighter Place'
                                     : lightingStatus === 'glare' || lightingStatus === 'backlight'
                                       ? 'Glare Detected — Shift Position'
-                                      : activePoseStep === 'front'
-                                        ? 'Capture Front Pose'
-                                        : activePoseStep === 'left'
-                                          ? 'Capture Left Pose'
-                                          : 'Capture Right Pose'}
+                                      : !fullFaceOk
+                                        ? 'Show Full Face Inside Frame'
+                                        : activePoseStep === 'front'
+                                          ? 'Capture Front Photo'
+                                          : activePoseStep === 'left'
+                                            ? 'Capture Left Photo'
+                                            : 'Capture Right Photo'}
                       </Button>
                     </div>
                   )}
