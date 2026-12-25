@@ -21,6 +21,7 @@ import {
   Check,
   Search,
   User,
+  ClipboardList,
 } from 'lucide-react';
 import { CONTEST_STATUS, ATTEMPT_STATUS } from '@codeathon/shared';
 import { DashboardSkeleton } from '@/components/ui/Skeleton';
@@ -370,22 +371,23 @@ export default function DashboardPage() {
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 sm:gap-6 items-start">
           {/* Main Column (8 cols): Available Assessments */}
           <div className="lg:col-span-8 space-y-5 sm:space-y-6">
-            <div className="bg-white border border-slate-200/90 rounded-2xl sm:rounded-3xl p-4 sm:p-6 shadow-xs space-y-4">
-              <div className="flex flex-col md:flex-row md:items-center justify-between gap-3.5">
+            <div className="bg-white border border-slate-200/90 rounded-2xl sm:rounded-3xl p-5 sm:p-7 shadow-xs space-y-5">
+              {/* Top Row: Title + Search & Join */}
+              <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
                 <div>
-                  <h2 className="text-lg sm:text-xl font-bold text-slate-900 tracking-tight flex items-center gap-2">
+                  <h2 className="text-lg sm:text-xl font-bold text-slate-900 tracking-tight flex items-center gap-2.5">
                     <span>Available Assessments</span>
-                    <span className="text-xs font-extrabold px-2.5 py-0.5 rounded-full bg-[#3760F8] text-white">
+                    <span className="text-xs font-bold px-2.5 py-0.5 rounded-full bg-[#EEF2FF] text-[#3760F8] border border-[#C7D2FE]">
                       {filteredContests.length}
                     </span>
                   </h2>
-                  <p className="text-xs text-slate-500 mt-0.5">
+                  <p className="text-xs sm:text-[13px] text-slate-500 mt-1">
                     Your assigned assessments and competitive coding challenges
                   </p>
                 </div>
 
-                <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2 w-full md:w-auto">
-                  <div className="relative w-full sm:w-52 md:w-56">
+                <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2 w-full lg:w-auto">
+                  <div className="relative w-full sm:w-52">
                     <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
                     <input
                       type="text"
@@ -393,7 +395,7 @@ export default function DashboardPage() {
                       placeholder="Search assessments..."
                       value={searchQuery}
                       onChange={(e) => setSearchQuery(e.target.value)}
-                      className="w-full pl-9 pr-3.5 py-2 sm:py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs sm:text-sm text-slate-900 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-[#3760F8]/30 focus:border-[#3760F8] transition-all"
+                      className="w-full pl-9 pr-3.5 py-2 bg-slate-50/80 border border-slate-200 rounded-xl text-xs sm:text-[13px] text-slate-900 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-[#3760F8]/25 focus:border-[#3760F8] focus:bg-white transition-all"
                     />
                   </div>
 
@@ -404,12 +406,12 @@ export default function DashboardPage() {
                       placeholder="Enter Batch Code"
                       value={batchCodeInput}
                       onChange={(e) => setBatchCodeInput(e.target.value)}
-                      className="flex-1 sm:w-36 px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs sm:text-sm text-slate-900 uppercase font-mono placeholder:normal-case placeholder:font-sans placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-[#3760F8]/30 focus:border-[#3760F8] transition-all"
+                      className="flex-1 sm:w-36 px-3 py-2 bg-slate-50/80 border border-slate-200 rounded-xl text-xs sm:text-[13px] text-slate-900 uppercase font-medium tracking-wide placeholder:normal-case placeholder:tracking-normal placeholder:font-normal placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-[#3760F8]/25 focus:border-[#3760F8] focus:bg-white transition-all"
                     />
                     <button
                       type="submit"
                       disabled={isJoining || !batchCodeInput.trim()}
-                      className="px-3.5 py-2 rounded-xl bg-[#3760F8] hover:bg-[#284fd9] text-white text-xs font-semibold shadow-xs disabled:opacity-50 transition-all cursor-pointer whitespace-nowrap active:scale-95"
+                      className="px-4 py-2 rounded-xl bg-[#3760F8] hover:bg-[#254EDB] text-white text-xs font-semibold shadow-xs disabled:opacity-50 transition-all cursor-pointer whitespace-nowrap active:scale-95"
                     >
                       {isJoining ? '...' : 'Join'}
                     </button>
@@ -419,7 +421,7 @@ export default function DashboardPage() {
 
               {batchMsg && (
                 <div
-                  className={`p-2.5 rounded-xl text-xs font-medium flex items-center gap-2 ${
+                  className={`p-3 rounded-xl text-xs font-medium flex items-center gap-2 ${
                     batchMsg.type === 'success'
                       ? 'bg-emerald-50 text-emerald-800 border border-emerald-200'
                       : 'bg-rose-50 text-rose-800 border border-rose-200'
@@ -429,48 +431,50 @@ export default function DashboardPage() {
                 </div>
               )}
 
-              {/* Category Pills (No horizontal bar, no scrollbar artifact) */}
-              <div className="flex items-center gap-1.5 sm:gap-2 pt-1 overflow-x-auto scrollbar-none [-ms-overflow-style:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
-                <button
-                  onClick={() => setActiveTab('all')}
-                  className={`px-3 py-1.5 rounded-xl text-xs font-semibold whitespace-nowrap transition-all cursor-pointer ${
-                    activeTab === 'all'
-                      ? 'bg-[#3760F8] text-white shadow-2xs'
-                      : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100'
-                  }`}
-                >
-                  All ({contests.length})
-                </button>
-                <button
-                  onClick={() => setActiveTab('live')}
-                  className={`px-3 py-1.5 rounded-xl text-xs font-semibold whitespace-nowrap transition-all cursor-pointer ${
-                    activeTab === 'live'
-                      ? 'bg-[#3760F8] text-white shadow-2xs'
-                      : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100'
-                  }`}
-                >
-                  Live Now
-                </button>
-                <button
-                  onClick={() => setActiveTab('upcoming')}
-                  className={`px-3 py-1.5 rounded-xl text-xs font-semibold whitespace-nowrap transition-all cursor-pointer ${
-                    activeTab === 'upcoming'
-                      ? 'bg-[#3760F8] text-white shadow-2xs'
-                      : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100'
-                  }`}
-                >
-                  Upcoming
-                </button>
-                <button
-                  onClick={() => setActiveTab('completed')}
-                  className={`px-3 py-1.5 rounded-xl text-xs font-semibold whitespace-nowrap transition-all cursor-pointer ${
-                    activeTab === 'completed'
-                      ? 'bg-[#3760F8] text-white shadow-2xs'
-                      : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100'
-                  }`}
-                >
-                  Completed
-                </button>
+              {/* Segmented Filter Tabs + Bottom Divider */}
+              <div className="border-b border-slate-200/80 pb-4">
+                <div className="inline-flex items-center gap-1 p-1 rounded-xl bg-slate-100/90 border border-slate-200/80 max-w-full overflow-x-auto scrollbar-none [-ms-overflow-style:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+                  <button
+                    onClick={() => setActiveTab('all')}
+                    className={`px-3.5 py-1.5 rounded-lg text-xs font-semibold whitespace-nowrap transition-all cursor-pointer ${
+                      activeTab === 'all'
+                        ? 'bg-[#3760F8] text-white shadow-xs'
+                        : 'text-slate-600 hover:text-slate-900 hover:bg-white/60'
+                    }`}
+                  >
+                    All ({contests.length})
+                  </button>
+                  <button
+                    onClick={() => setActiveTab('live')}
+                    className={`px-3.5 py-1.5 rounded-lg text-xs font-semibold whitespace-nowrap transition-all cursor-pointer ${
+                      activeTab === 'live'
+                        ? 'bg-[#3760F8] text-white shadow-xs'
+                        : 'text-slate-600 hover:text-slate-900 hover:bg-white/60'
+                    }`}
+                  >
+                    Live Now
+                  </button>
+                  <button
+                    onClick={() => setActiveTab('upcoming')}
+                    className={`px-3.5 py-1.5 rounded-lg text-xs font-semibold whitespace-nowrap transition-all cursor-pointer ${
+                      activeTab === 'upcoming'
+                        ? 'bg-[#3760F8] text-white shadow-xs'
+                        : 'text-slate-600 hover:text-slate-900 hover:bg-white/60'
+                    }`}
+                  >
+                    Upcoming
+                  </button>
+                  <button
+                    onClick={() => setActiveTab('completed')}
+                    className={`px-3.5 py-1.5 rounded-lg text-xs font-semibold whitespace-nowrap transition-all cursor-pointer ${
+                      activeTab === 'completed'
+                        ? 'bg-[#3760F8] text-white shadow-xs'
+                        : 'text-slate-600 hover:text-slate-900 hover:bg-white/60'
+                    }`}
+                  >
+                    Completed{stats.submittedCount > 0 ? ` (${stats.submittedCount})` : ''}
+                  </button>
+                </div>
               </div>
 
               {isLoading ? (
@@ -478,15 +482,17 @@ export default function DashboardPage() {
                   <div className="w-8 h-8 border-3 border-[#3760F8] border-t-transparent rounded-full animate-spin" />
                 </div>
               ) : filteredContests.length === 0 ? (
-                <div className="text-center py-16 px-4">
-                  <div className="w-12 h-12 rounded-2xl bg-slate-100 flex items-center justify-center mx-auto mb-3 text-slate-400">
-                    <Code2 className="w-6 h-6" />
+                <div className="rounded-2xl bg-slate-50/80 border border-slate-200/80 text-center py-12 px-6">
+                  <div className="w-11 h-11 rounded-xl bg-white border border-slate-200/80 shadow-2xs flex items-center justify-center mx-auto mb-3 text-[#3760F8]">
+                    <ClipboardList className="w-5 h-5" />
                   </div>
-                  <h3 className="text-sm font-bold text-slate-700">No Assessments Found</h3>
-                  <p className="text-xs text-slate-400 mt-1">You have no assessments in this category right now.</p>
+                  <h3 className="text-sm font-bold text-slate-900">No assessments match this filter</h3>
+                  <p className="text-xs text-slate-500 mt-1">
+                    Try switching tabs or joining a new round with a batch code.
+                  </p>
                 </div>
               ) : (
-                <div className="space-y-3 pt-2">
+                <div className="space-y-3.5">
                   {filteredContests.map((contest: any) => {
                     const isOff = Boolean(contest.isTurnedOff);
                     const computed = isOff ? 'ended' : (contest.computedStatus ?? contest.status);
@@ -498,46 +504,52 @@ export default function DashboardPage() {
                       <div
                         key={contest.id}
                         onClick={() => handleEnterContest(contest)}
-                        className="p-5 rounded-2xl border border-slate-200/90 hover:border-[#3760F8]/40 hover:shadow-md transition-all bg-white flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 cursor-pointer group"
+                        className="p-5 sm:p-6 rounded-2xl border border-slate-200/90 bg-slate-50/65 hover:bg-white hover:border-[#3760F8]/35 hover:shadow-md transition-all flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 cursor-pointer group"
                       >
-                        <div className="space-y-1.5 flex-1 min-w-0">
+                        <div className="space-y-2 flex-1 min-w-0">
                           <div className="flex items-center gap-2 flex-wrap">
                             <StatusBadge status={isOff ? 'ended' : computed} />
                             <AttemptBadge status={isOff ? undefined : contest.attempt?.status} />
                             {contest.proctorConfig?.enabled && (
-                              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold bg-slate-100 text-slate-600 border border-slate-200">
-                                <ShieldCheck className="w-3 h-3 text-[#3760F8]" /> Proctoring
+                              <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-medium bg-white text-slate-600 border border-slate-200/90">
+                                <ShieldCheck className="w-3 h-3 text-[#3760F8]" /> Proctored
                               </span>
                             )}
                           </div>
-                          <h3 className="font-bold text-slate-900 group-hover:text-[#3760F8] transition-colors text-base tracking-tight line-clamp-1">
+                          <h3 className="font-bold text-slate-900 group-hover:text-[#3760F8] transition-colors text-base sm:text-[17px] tracking-tight line-clamp-1">
                             {contest.title}
                           </h3>
-                          <p className="text-xs text-slate-500 line-clamp-2 leading-relaxed">
+                          <p className="text-xs sm:text-[13px] text-slate-500 line-clamp-2 leading-relaxed">
                             {contest.description || 'Structured programming and theoretical assessment challenge.'}
                           </p>
-                          <div className="flex items-center gap-4 text-xs text-slate-400 pt-1 font-mono">
-                            <span className="flex items-center gap-1 text-slate-600">
+                          <div className="flex items-center flex-wrap gap-3 sm:gap-4 text-xs pt-1">
+                            <span className="inline-flex items-center gap-1.5 text-slate-600 font-medium">
                               <Clock className="w-3.5 h-3.5 text-slate-400" />
                               {contest.durationMinutes} mins
                             </span>
                             {isSubmitted && (
                               <>
                                 {contest.showTotalPointsEarned !== false && contest.resultVisibility !== 'hidden' && contest.attempt?.finalScore != null ? (
-                                  <span className="flex items-center gap-1 font-bold text-[#3760F8]">
+                                  <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-lg bg-[#EEF2FF] text-[#3760F8] border border-[#C7D2FE]/80 font-semibold">
                                     <Trophy className="w-3.5 h-3.5" />
                                     Score: {contest.attempt.finalScore} pts
                                   </span>
                                 ) : (
-                                  <span className="flex items-center gap-1 font-semibold text-emerald-600">
+                                  <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-lg bg-emerald-50 text-emerald-700 border border-emerald-200 font-semibold">
                                     <CheckCircle2 className="w-3.5 h-3.5" />
                                     Evaluation Recorded
                                   </span>
                                 )}
                                 {(contest.attempt?.formattedTimeTaken || contest.attempt?.completionTimeSeconds) && (
-                                  <span className="flex items-center gap-1 text-slate-500 font-sans font-medium">
-                                    <Clock className="w-3.5 h-3.5 text-blue-500" />
-                                    <span>Time: <strong className="font-mono text-slate-800">{contest.attempt.formattedTimeTaken || `${Math.floor((contest.attempt.completionTimeSeconds || 0) / 60)}m ${(contest.attempt.completionTimeSeconds || 0) % 60}s`}</strong></span>
+                                  <span className="inline-flex items-center gap-1.5 text-slate-600 font-medium">
+                                    <Clock className="w-3.5 h-3.5 text-[#3760F8]/70" />
+                                    <span>
+                                      Time:{' '}
+                                      <strong className="font-semibold text-slate-800">
+                                        {contest.attempt.formattedTimeTaken ||
+                                          `${Math.floor((contest.attempt.completionTimeSeconds || 0) / 60)}m ${(contest.attempt.completionTimeSeconds || 0) % 60}s`}
+                                      </strong>
+                                    </span>
                                   </span>
                                 )}
                               </>
@@ -552,12 +564,12 @@ export default function DashboardPage() {
                               handleEnterContest(contest);
                             }}
                             disabled={isOff || (!isLive && !isSubmitted) || navigatingContestId === contest.id}
-                            className={`w-full sm:w-auto inline-flex items-center justify-center gap-1.5 px-4 py-2.5 sm:py-2 rounded-xl text-xs sm:text-sm font-bold transition-all shadow-xs cursor-pointer disabled:cursor-not-allowed ${
+                            className={`w-full sm:w-auto inline-flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-xl text-xs font-semibold transition-all cursor-pointer disabled:cursor-not-allowed ${
                               isSubmitted
-                                ? 'bg-slate-100 text-slate-700 hover:bg-slate-200'
+                                ? 'bg-white text-[#3760F8] border border-slate-200/90 shadow-xs hover:bg-[#EEF2FF] hover:border-[#C7D2FE]'
                                 : isLive || isInProgress
-                                ? 'bg-[#3760F8] text-white hover:bg-[#254EDB]'
-                                : 'bg-slate-100 text-slate-400 cursor-not-allowed border border-slate-200/80'
+                                ? 'bg-[#3760F8] text-white shadow-xs hover:bg-[#254EDB]'
+                                : 'bg-white text-slate-400 border border-slate-200/80 cursor-not-allowed'
                             }`}
                           >
                             {navigatingContestId === contest.id ? (

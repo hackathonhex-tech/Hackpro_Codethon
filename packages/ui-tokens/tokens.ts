@@ -135,7 +135,8 @@ export const tokens = {
 
 export const cssRootVariables = `
 :root {
-  --font-manrope: 'Manrope', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  --font-poppins: 'Poppins', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  --font-manrope: var(--font-poppins);
   --color-primary: #3760F8;
   --color-primary-hover: #254EDB;
   --color-secondary: #475569;
