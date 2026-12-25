@@ -71,8 +71,18 @@ export const contestApi = {
     };
   },
 
-  exchangeSebToken: async (sebToken: string, contestId: string) => {
-    const res = await apiClient.post('/seb/exchange', { sebToken, contestId });
+  exchangeSebToken: async (
+    sebToken: string,
+    contestId: string,
+    proof?: { detected?: boolean; sebConfigKeyHash?: string; sebPageUrl?: string }
+  ) => {
+    const res = await apiClient.post('/seb/exchange', {
+      sebToken,
+      contestId,
+      sebDetected: proof?.detected,
+      sebConfigKeyHash: proof?.sebConfigKeyHash,
+      sebPageUrl: proof?.sebPageUrl,
+    });
     return res.data.data as { user: any; accessToken: string };
   },
 

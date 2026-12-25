@@ -475,6 +475,7 @@ export class AttemptsService {
         portalBaseUrl: startMeta.portalBaseUrl,
         apiBaseUrl: startMeta.apiBaseUrl,
         extraConfigKeys: activeSebTokens.map((t) => t.configKey).filter(Boolean),
+        hasVerifiedHandoff: activeSebTokens.some((t) => Boolean(t.exchangedInSeb)),
       });
     }
 
@@ -753,6 +754,7 @@ export class AttemptsService {
         portalBaseUrl: sessionMeta?.portalBaseUrl,
         apiBaseUrl: sessionMeta?.apiBaseUrl,
         extraConfigKeys: activeSebTokens.map((t) => t.configKey).filter(Boolean),
+        hasVerifiedHandoff: activeSebTokens.some((t) => Boolean(t.exchangedInSeb)),
       });
     }
 

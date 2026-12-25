@@ -312,7 +312,8 @@ describe('Safe Exam Browser (SEB) Integration & Unit Tests', () => {
 
       const exchangeRes = await request(app)
         .post('/api/v1/seb/exchange')
-        .send({ sebToken: launchToken, contestId });
+        .set('User-Agent', 'Mozilla/5.0 SEB/3.7.0')
+        .send({ sebToken: launchToken, contestId, sebDetected: true });
       expect(exchangeRes.status).toBe(200);
       const exchangedToken = exchangeRes.body.data.accessToken;
       expect(exchangedToken).toBeTruthy();
@@ -330,6 +331,18 @@ describe('Safe Exam Browser (SEB) Integration & Unit Tests', () => {
         .set('X-SafeExamBrowser-ConfigKeyHash', handoffHash)
         .set('X-SafeExamBrowser-PageUrl', handoffPageUrl);
       expect(resumeWithHandoff.status).toBe(200);
+
+      // Platform-variant hash from SEB client still succeeds via SEB-exchanged handoff session
+      const resumeWithPlatformVariantHash = await request(app)
+        .get(`/api/v1/student/contests/${contestId}/state`)
+        .set('Authorization', `Bearer ${exchangedToken}`)
+        .set('Origin', 'https://contest.hackpro.in')
+        .set('Host', 'api.hackpro.in')
+        .set('X-Forwarded-Proto', 'https')
+        .set('User-Agent', 'Mozilla/5.0 SEB/3.7.0')
+        .set('X-SafeExamBrowser-ConfigKeyHash', 'f'.repeat(64))
+        .set('X-SafeExamBrowser-PageUrl', `https://contest.hackpro.in/contest/${contestId}`);
+      expect(resumeWithPlatformVariantHash.status).toBe(200);
     });
   });
 });

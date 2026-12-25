@@ -124,8 +124,8 @@ export default function ContestEntryPage() {
     let cancelled = false;
     setSebExchanging(true);
     setSebLaunchError(null);
-    contestApi
-      .exchangeSebToken(sebToken, id)
+    getSebSecurityProof()
+      .then((proof) => contestApi.exchangeSebToken(sebToken, id, proof))
       .then((res) => {
         if (cancelled) return;
         useAuthStore.getState().setAuth(res.user, res.accessToken);

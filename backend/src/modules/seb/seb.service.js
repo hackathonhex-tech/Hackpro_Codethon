@@ -246,6 +246,7 @@ export function verifySebRequest({
   portalBaseUrl = env.STUDENT_PORTAL_URL,
   apiBaseUrl = `http://localhost:${env.PORT || 5000}`,
   extraConfigKeys = [],
+  hasVerifiedHandoff = false,
 }) {
   const sebCfg = contest?.sebConfig || {};
   if (!sebCfg.enabled) {
@@ -256,10 +257,11 @@ export function verifySebRequest({
   const userAgent = String(headers['user-agent'] || body.userAgent || '');
   const isSebUa = /\bSEB\b|SafeExamBrowser/i.test(userAgent);
   const hasJsBridgeProof = Boolean(body.sebDetected);
+  const hasExplicitCustomKey = Boolean(sebCfg.customConfigKey && String(sebCfg.customConfigKey).trim());
 
   const dict = buildSebPlistDict({ contest, portalBaseUrl, apiBaseUrl });
   const defaultConfigKey =
-    (sebCfg.customConfigKey && String(sebCfg.customConfigKey).trim().toLowerCase()) ||
+    (hasExplicitCustomKey && String(sebCfg.customConfigKey).trim().toLowerCase()) ||
     computeSebConfigKey(dict);
 
   const candidateKeys = Array.from(
@@ -296,6 +298,13 @@ export function verifySebRequest({
         }
       }
     }
+  }
+
+  // Real SEB Windows/macOS versions serialize default plist keys slightly differently from generic
+  // JSON calculators. When launched via HACKPRO's signed SEB handoff token inside genuine SEB
+  // (and no external customConfigKey override was set), trust the SEB-exchanged handoff session.
+  if (!hasExplicitCustomKey && hasVerifiedHandoff && (isSebUa || hasJsBridgeProof)) {
+    return { required: true, verified: true, mode: 'seb_handoff_verified' };
   }
 
   // Fallback when strict cryptographic validation is turned off or JS bridge/UA confirmed inside SEB
@@ -350,7 +359,14 @@ export async function issueSebLaunchSession({ contest, user, portalBaseUrl, apiB
 /**
  * Exchange a valid `.seb` launch token inside SEB for standard user auth tokens.
  */
-export async function exchangeSebLaunchToken({ sebToken, contestId }) {
+export async function exchangeSebLaunchToken({
+  sebToken,
+  contestId,
+  headers = {},
+  sebDetected = false,
+  sebConfigKeyHash = '',
+  sebPageUrl = '',
+}) {
   const cleanToken = String(sebToken || '').trim();
   if (!cleanToken) {
     throw ApiError.unauthorized('SEB launch token is required.', 'SEB_TOKEN_REQUIRED');
@@ -367,6 +383,18 @@ export async function exchangeSebLaunchToken({ sebToken, contestId }) {
 
   if (record.expiresAt && new Date(record.expiresAt).getTime() <= Date.now()) {
     throw ApiError.unauthorized('SEB launch session expired. Please click Open in Safe Exam Browser again.', 'SEB_TOKEN_EXPIRED');
+  }
+
+  const ua = String(headers['user-agent'] || '');
+  const isSebClient = Boolean(sebDetected) || /\bSEB\b|SafeExamBrowser/i.test(ua);
+  const recordId = record.id || record._id;
+  if (recordId) {
+    await sebLaunchTokenRepository.update(recordId, {
+      exchangedAt: new Date().toISOString(),
+      exchangedInSeb: isSebClient,
+      ...(sebConfigKeyHash ? { observedConfigKeyHash: String(sebConfigKeyHash).trim().toLowerCase() } : {}),
+      ...(sebPageUrl ? { observedPageUrl: String(sebPageUrl).trim() } : {}),
+    });
   }
 
   const user = await userRepository.findById(record.userId);

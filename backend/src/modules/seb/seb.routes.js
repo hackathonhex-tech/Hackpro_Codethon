@@ -62,8 +62,15 @@ router.post(
 router.post(
   '/exchange',
   asyncHandler(async (req, res) => {
-    const { sebToken, contestId } = req.body || {};
-    const result = await exchangeSebLaunchToken({ sebToken, contestId });
+    const { sebToken, contestId, sebDetected, sebConfigKeyHash, sebPageUrl } = req.body || {};
+    const result = await exchangeSebLaunchToken({
+      sebToken,
+      contestId,
+      headers: req.headers,
+      sebDetected,
+      sebConfigKeyHash,
+      sebPageUrl,
+    });
 
     res.cookie('access_token', result.accessToken, getCookieOptions(false));
     res.cookie('refresh_token', result.refreshToken, getCookieOptions(true));
