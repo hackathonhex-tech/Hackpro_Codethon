@@ -864,7 +864,7 @@ export default function ContestEntryPage() {
   const secondsUntilStart = startMs && currentNow < startMs ? Math.max(0, Math.floor((startMs - currentNow) / 1000)) : 0;
 
   return (
-    <div className="min-h-screen bg-slate-50 flex flex-col font-sans">
+    <div className="min-h-screen bg-slate-50 flex flex-col font-poppins">
       {/* Top Header */}
       <header className="bg-white/90 backdrop-blur-md border-b border-slate-200/80 px-6 py-4 flex items-center justify-between sticky top-0 z-10 shadow-2xs">
         <div className="flex items-center gap-4">
@@ -891,7 +891,7 @@ export default function ContestEntryPage() {
 
       <main className="flex-1 max-w-3xl mx-auto w-full px-4 py-8 sm:py-10 space-y-6">
         {/* Contest Details Card */}
-        <div className="bg-white rounded-3xl border border-slate-200/80 p-6 sm:p-8 shadow-xs space-y-6">
+        <div className="bg-white rounded-[10px] border border-slate-200/90 p-6 sm:p-8 shadow-[0_3px_12px_-2px_rgba(15,23,42,0.07),0_1px_4px_0_rgba(15,23,42,0.04)] space-y-6">
           <div className="flex items-start justify-between gap-4">
             <div>
               <span className="text-xs font-semibold text-[#3760F8] uppercase tracking-wider">Assessment Specifications</span>
@@ -900,7 +900,7 @@ export default function ContestEntryPage() {
           </div>
 
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-4 pt-2">
-            <div className="bg-slate-50 border border-slate-100 rounded-2xl p-4">
+            <div className="bg-slate-50/90 border border-slate-200/80 rounded-lg p-4 shadow-[0_1px_3px_rgba(15,23,42,0.04)]">
               <div className="flex items-center gap-1.5 text-slate-400 mb-1">
                 <Clock className="w-3.5 h-3.5" />
                 <span className="text-xs font-medium">Duration</span>
@@ -910,7 +910,7 @@ export default function ContestEntryPage() {
               </div>
             </div>
 
-            <div className="bg-slate-50 border border-slate-100 rounded-2xl p-4">
+            <div className="bg-slate-50/90 border border-slate-200/80 rounded-lg p-4 shadow-[0_1px_3px_rgba(15,23,42,0.04)]">
               <div className="flex items-center gap-1.5 text-slate-400 mb-1">
                 <Award className="w-3.5 h-3.5" />
                 <span className="text-xs font-medium">Total Marks</span>
@@ -920,7 +920,7 @@ export default function ContestEntryPage() {
               </div>
             </div>
 
-            <div className="bg-slate-50 border border-slate-100 rounded-2xl p-4">
+            <div className="bg-slate-50/90 border border-slate-200/80 rounded-lg p-4 shadow-[0_1px_3px_rgba(15,23,42,0.04)]">
               <div className="flex items-center gap-1.5 text-slate-400 mb-1">
                 <Calendar className="w-3.5 h-3.5" />
                 <span className="text-xs font-medium">Starts</span>
@@ -933,7 +933,7 @@ export default function ContestEntryPage() {
               </div>
             </div>
 
-            <div className="bg-slate-50 border border-slate-100 rounded-2xl p-4">
+            <div className="bg-slate-50/90 border border-slate-200/80 rounded-lg p-4 shadow-[0_1px_3px_rgba(15,23,42,0.04)]">
               <div className="flex items-center gap-1.5 text-slate-400 mb-1">
                 <Calendar className="w-3.5 h-3.5" />
                 <span className="text-xs font-medium">Ends</span>
@@ -955,13 +955,13 @@ export default function ContestEntryPage() {
         </div>
 
         {/* Instructions */}
-        <div className="bg-white rounded-3xl border border-slate-200/80 p-6 sm:p-8 shadow-xs space-y-4">
+        <div className="bg-white rounded-[10px] border border-slate-200/90 p-6 sm:p-8 shadow-[0_3px_12px_-2px_rgba(15,23,42,0.07),0_1px_4px_0_rgba(15,23,42,0.04)] space-y-4">
           <div className="flex items-center gap-2 text-slate-900">
             <Info className="w-5 h-5 text-[#3760F8]" />
             <h3 className="text-base font-bold tracking-tight">Instructions &amp; Code of Conduct</h3>
           </div>
           {contest?.instructions && contest.instructions.trim().length > 0 && (
-            <div className="p-4 rounded-2xl bg-slate-50 border border-slate-200/80 text-xs sm:text-sm text-slate-700 leading-relaxed whitespace-pre-line">
+            <div className="p-4 rounded-lg bg-slate-50 border border-slate-200/80 text-xs sm:text-sm text-slate-700 leading-relaxed whitespace-pre-line">
               {contest.instructions}
             </div>
           )}
@@ -987,44 +987,44 @@ export default function ContestEntryPage() {
 
         {/* Proctoring Rules */}
         {contest?.proctorConfig?.enabled && (
-          <div className="bg-amber-50/70 border border-amber-200/80 rounded-3xl p-6 sm:p-7 shadow-xs space-y-3">
+          <div className="bg-amber-50/70 border border-amber-200/80 rounded-[10px] p-6 sm:p-7 shadow-[0_3px_12px_-2px_rgba(15,23,42,0.06),0_1px_4px_0_rgba(15,23,42,0.03)] space-y-3">
             <div className="flex items-center gap-2 text-amber-900">
               <ShieldAlert className="w-5 h-5 text-amber-600" />
               <h3 className="text-base font-bold tracking-tight">Automated Proctoring Rules Active</h3>
             </div>
             <div className="grid sm:grid-cols-2 gap-2 text-xs text-amber-950 font-medium pt-1">
               {contest.proctorConfig.blockTabSwitch && (
-                <div className="bg-white/80 border border-amber-200/60 rounded-xl px-3 py-2 flex items-center gap-2">
+                <div className="bg-white/90 border border-amber-200/70 rounded-lg px-3 py-2 flex items-center gap-2 shadow-2xs">
                   <span className="w-2 h-2 rounded-full bg-amber-500" />
                   <span>Tab switching is tracked and logged.</span>
                 </div>
               )}
               {contest.proctorConfig.blockCopyPaste && (
-                <div className="bg-white/80 border border-amber-200/60 rounded-xl px-3 py-2 flex items-center gap-2">
+                <div className="bg-white/90 border border-amber-200/70 rounded-lg px-3 py-2 flex items-center gap-2 shadow-2xs">
                   <span className="w-2 h-2 rounded-full bg-amber-500" />
                   <span>Clipboard copy and paste is prohibited.</span>
                 </div>
               )}
               {contest.proctorConfig.enforceFullscreen && (
-                <div className="bg-white/80 border border-amber-200/60 rounded-xl px-3 py-2 flex items-center gap-2">
+                <div className="bg-white/90 border border-amber-200/70 rounded-lg px-3 py-2 flex items-center gap-2 shadow-2xs">
                   <span className="w-2 h-2 rounded-full bg-amber-500" />
                   <span>Full-screen mode is required throughout.</span>
                 </div>
               )}
               {contest.proctorConfig.blockRightClick && (
-                <div className="bg-white/80 border border-amber-200/60 rounded-xl px-3 py-2 flex items-center gap-2">
+                <div className="bg-white/90 border border-amber-200/70 rounded-lg px-3 py-2 flex items-center gap-2 shadow-2xs">
                   <span className="w-2 h-2 rounded-full bg-amber-500" />
                   <span>Context menu (right-click) is disabled.</span>
                 </div>
               )}
               {contest.proctorConfig.enableWebcam !== false && (
-                <div className="bg-white/80 border border-amber-200/60 rounded-xl px-3 py-2 flex items-center gap-2">
+                <div className="bg-white/90 border border-amber-200/70 rounded-lg px-3 py-2 flex items-center gap-2 shadow-2xs">
                   <span className="w-2 h-2 rounded-full bg-amber-500" />
                   <span>AI webcam face &amp; object monitoring active.</span>
                 </div>
               )}
               {contest.proctorConfig.enableAudioMonitor !== false && (
-                <div className="bg-white/80 border border-amber-200/60 rounded-xl px-3 py-2 flex items-center gap-2">
+                <div className="bg-white/90 border border-amber-200/70 rounded-lg px-3 py-2 flex items-center gap-2 shadow-2xs">
                   <span className="w-2 h-2 rounded-full bg-amber-500" />
                   <span>Background noise &amp; audio monitor active.</span>
                 </div>
@@ -1046,9 +1046,9 @@ export default function ContestEntryPage() {
         <div className="flex flex-col items-center justify-center pt-2">
           {isLive ? (
             sebRequired && !sebProof.detected ? (
-              <div className="w-full bg-[#EEF2FF]/70 border-2 border-[#3760F8]/30 rounded-3xl p-6 shadow-xs space-y-4 text-left">
+              <div className="w-full bg-[#EEF2FF]/70 border-2 border-[#3760F8]/30 rounded-[10px] p-6 shadow-[0_3px_12px_-2px_rgba(55,96,248,0.1)] space-y-4 text-left">
                 <div className="flex items-start gap-3">
-                  <div className="w-10 h-10 rounded-2xl bg-[#3760F8] text-white flex items-center justify-center shrink-0">
+                  <div className="w-10 h-10 rounded-lg bg-[#3760F8] text-white flex items-center justify-center shrink-0">
                     <Lock className="w-5 h-5" />
                   </div>
                   <div className="min-w-0 flex-1">
@@ -1061,7 +1061,7 @@ export default function ContestEntryPage() {
                   </div>
                 </div>
 
-                <div className="bg-white border border-slate-200 rounded-2xl p-4 space-y-3 text-xs text-slate-700">
+                <div className="bg-white border border-slate-200 rounded-lg p-4 space-y-3 text-xs text-slate-700">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <p className="font-bold text-slate-900">Follow these 2 quick steps:</p>
                     <button
@@ -1080,7 +1080,7 @@ export default function ContestEntryPage() {
                       <button
                         type="button"
                         onClick={() => handleDownloadSebInstaller('windows')}
-                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#EEF2FF] hover:bg-[#E0E7FF] text-[#3760F8] font-bold border border-indigo-200 transition-colors cursor-pointer"
+                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#EEF2FF] hover:bg-[#E0E7FF] text-[#3760F8] font-bold border border-indigo-200 transition-colors cursor-pointer"
                       >
                         <Monitor className="w-3.5 h-3.5" />
                         <span>
@@ -1091,7 +1091,7 @@ export default function ContestEntryPage() {
                       <button
                         type="button"
                         onClick={() => handleDownloadSebInstaller('macos')}
-                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 font-bold border border-slate-200 transition-colors cursor-pointer"
+                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-800 font-bold border border-slate-200 transition-colors cursor-pointer"
                       >
                         <Laptop className="w-3.5 h-3.5" />
                         <span>
@@ -1144,9 +1144,9 @@ export default function ContestEntryPage() {
                 </div>
               </div>
             ) : contest?.proctorConfig?.enabled && !sebProof.detected && extensionCheck.detected ? (
-              <div className="w-full bg-rose-50 border-2 border-rose-300 rounded-3xl p-6 shadow-xs space-y-3 text-left">
+              <div className="w-full bg-rose-50 border-2 border-rose-300 rounded-[10px] p-6 shadow-[0_3px_12px_-2px_rgba(225,29,72,0.1)] space-y-3 text-left">
                 <div className="flex items-start gap-3">
-                  <div className="w-10 h-10 rounded-2xl bg-rose-100 text-rose-600 flex items-center justify-center shrink-0">
+                  <div className="w-10 h-10 rounded-lg bg-rose-100 text-rose-600 flex items-center justify-center shrink-0">
                     <ShieldAlert className="w-5 h-5" />
                   </div>
                   <div className="min-w-0 flex-1">
@@ -1200,15 +1200,15 @@ export default function ContestEntryPage() {
                   setCameraError(null);
                   setPreStartStep('rules');
                 }}
-                className="px-10 py-3.5 text-sm font-semibold rounded-2xl shadow-md hover:shadow-xl hover:shadow-[#3760F8]/25"
+                className="px-10 py-3.5 text-sm font-semibold rounded-lg shadow-[0_2px_8px_-1px_rgba(55,96,248,0.45)] hover:shadow-[0_6px_16px_-4px_rgba(55,96,248,0.5)]"
                 leftIcon={<Play className="w-4 h-4 fill-white" />}
               >
                 Start Assessment Now
               </Button>
             )
           ) : isUpcoming ? (
-            <div className="text-center bg-white border border-slate-200/90 rounded-3xl p-6 sm:p-8 shadow-xs max-w-md w-full space-y-3">
-              <div className="w-10 h-10 rounded-2xl bg-amber-50 border border-amber-200 flex items-center justify-center mx-auto text-amber-600">
+            <div className="text-center bg-white border border-slate-200/90 rounded-[10px] p-6 sm:p-8 shadow-[0_3px_12px_-2px_rgba(15,23,42,0.07),0_1px_4px_0_rgba(15,23,42,0.04)] max-w-md w-full space-y-3">
+              <div className="w-10 h-10 rounded-lg bg-amber-50 border border-amber-200 flex items-center justify-center mx-auto text-amber-600">
                 <Clock className="w-5 h-5 animate-pulse" />
               </div>
               <div>
@@ -1239,7 +1239,7 @@ export default function ContestEntryPage() {
               </div>
             </div>
           ) : (
-            <div className="text-center bg-white border border-slate-200 rounded-2xl p-6 shadow-xs max-w-sm">
+            <div className="text-center bg-white border border-slate-200/90 rounded-[10px] p-6 shadow-[0_3px_12px_-2px_rgba(15,23,42,0.07),0_1px_4px_0_rgba(15,23,42,0.04)] max-w-sm">
               <p className="text-sm font-semibold text-slate-800">Contest Closed</p>
               <p className="text-xs text-slate-500 mt-1">
                 {isTurnedOff
@@ -1266,10 +1266,10 @@ export default function ContestEntryPage() {
       {/* Pre-Start Gate Modal: Step 1 (Rules & Regulations) -> Step 2 (Face Image Capture) */}
       {preStartStep !== 'none' && (
         <div className="fixed inset-0 z-50 bg-slate-900/75 backdrop-blur-sm flex items-center justify-center p-4">
-          <div className="bg-white rounded-3xl border border-slate-200 max-w-xl w-full shadow-2xl overflow-hidden flex flex-col max-h-[92vh]">
+          <div className="bg-white rounded-[10px] border border-slate-200/90 max-w-xl w-full shadow-2xl overflow-hidden flex flex-col max-h-[92vh]">
             <div className="px-6 py-4 border-b border-slate-100 bg-slate-50/80 flex items-center justify-between">
               <div className="flex items-center gap-2.5">
-                <div className="w-8 h-8 rounded-xl bg-[#EEF2FF] text-[#3760F8] flex items-center justify-center">
+                <div className="w-8 h-8 rounded-lg bg-[#EEF2FF] text-[#3760F8] flex items-center justify-center">
                   {preStartStep === 'rules' ? <ShieldCheck className="w-4 h-4" /> : <Camera className="w-4 h-4" />}
                 </div>
                 <div>
@@ -1722,7 +1722,7 @@ export default function ContestEntryPage() {
       {/* Privacy Policy Details Modal */}
       {showPrivacyModal && (
         <div className="fixed inset-0 z-[60] bg-slate-900/80 backdrop-blur-sm flex items-center justify-center p-4">
-          <div className="bg-white rounded-3xl border border-slate-200 max-w-lg w-full shadow-2xl overflow-hidden flex flex-col max-h-[85vh]">
+          <div className="bg-white rounded-[10px] border border-slate-200/90 max-w-lg w-full shadow-2xl overflow-hidden flex flex-col max-h-[85vh]">
             <div className="px-6 py-4 border-b border-slate-100 bg-slate-50 flex items-center justify-between">
               <div className="flex items-center gap-2">
                 <Lock className="w-4 h-4 text-[#3760F8]" />

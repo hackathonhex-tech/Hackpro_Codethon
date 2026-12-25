@@ -34,7 +34,7 @@ export function Modal({ open, onClose, title, children, size = 'md' }: ModalProp
         onClick={onClose}
       />
       <div
-        className={`relative bg-white rounded-2xl shadow-2xl border border-slate-100 w-full ${sizeMap[size]} max-h-[90vh] overflow-y-auto transform transition-all animate-in fade-in zoom-in-95 duration-200`}
+        className={`relative bg-white font-poppins rounded-[10px] shadow-[0_10px_30px_-5px_rgba(15,23,42,0.18),0_4px_12px_-2px_rgba(15,23,42,0.08)] border border-slate-200/90 w-full ${sizeMap[size]} max-h-[90vh] overflow-y-auto transform transition-all animate-in fade-in zoom-in-95 duration-200`}
       >
         {title && (
           <div className="flex items-center justify-between px-6 py-4 border-b border-slate-100">

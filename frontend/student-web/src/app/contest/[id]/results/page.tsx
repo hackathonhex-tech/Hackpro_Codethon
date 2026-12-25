@@ -166,7 +166,7 @@ export default function ResultsPage() {
   if (isError || !rawAttempt || !attemptData) {
     return (
       <div className="min-h-screen flex flex-col items-center justify-center p-6 bg-slate-50 text-center">
-        <div className="bg-white rounded-3xl border border-slate-200 p-8 max-w-md shadow-xs space-y-4">
+        <div className="bg-white rounded-[10px] border border-slate-200/90 p-8 max-w-md shadow-[0_3px_12px_-2px_rgba(15,23,42,0.07),0_1px_4px_0_rgba(15,23,42,0.04)] space-y-4">
           <div className="w-12 h-12 rounded-full bg-blue-50 text-[#3760F8] flex items-center justify-center mx-auto">
             <Trophy className="w-6 h-6" />
           </div>
@@ -239,7 +239,7 @@ export default function ResultsPage() {
     (attemptData as any)?.contest?.resultVisibility !== 'hidden';
 
   return (
-    <div className="min-h-screen bg-slate-50 font-sans pb-16">
+    <div className="min-h-screen bg-slate-50 font-poppins pb-16">
       <header className="bg-white/90 backdrop-blur-md border-b border-slate-200/80 px-6 py-4 flex items-center justify-between sticky top-0 z-10 shadow-2xs">
         <div className="flex items-center gap-4">
           <button
@@ -265,7 +265,7 @@ export default function ResultsPage() {
 
       <main className="max-w-3xl mx-auto px-4 py-8 sm:py-10 space-y-6">
         {inSeb && contestInfo?.sebConfig?.enabled && (
-          <div className="bg-[#EEF2FF] border border-indigo-200 rounded-2xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div className="bg-[#EEF2FF] border border-indigo-200 rounded-[10px] p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-2xs">
             <div className="flex items-start gap-2.5 text-xs text-slate-800">
               <Lock className="w-4 h-4 text-[#3760F8] shrink-0 mt-0.5" />
               <div>
@@ -290,7 +290,7 @@ export default function ResultsPage() {
           </div>
         )}
         {/* Score Hero Card */}
-        <div className="bg-white rounded-3xl border border-slate-200/80 p-8 text-center shadow-xs relative overflow-hidden">
+        <div className="bg-white rounded-[10px] border border-slate-200/90 p-8 text-center shadow-[0_3px_12px_-2px_rgba(15,23,42,0.07),0_1px_4px_0_rgba(15,23,42,0.04)] relative overflow-hidden">
           <div className="inline-flex items-center gap-1.5 bg-[#EEF2FF] text-[#3760F8] px-3.5 py-1 rounded-full text-xs font-semibold mb-4">
             <CheckCircle2 className="w-3.5 h-3.5" />
             <span>Submission Recorded</span>
@@ -319,13 +319,13 @@ export default function ResultsPage() {
                 return (
                   <div className={`grid ${gridCols} gap-3 sm:gap-4 text-left`}>
                     {hasMcq && (
-                      <div className="bg-slate-50 border border-slate-100 rounded-2xl p-4">
+                      <div className="bg-slate-50/90 border border-slate-200/80 rounded-lg p-4 shadow-[0_1px_3px_rgba(15,23,42,0.04)]">
                         <span className="text-[11px] font-semibold text-slate-500 uppercase tracking-wider">MCQ Marks</span>
                         <div className="text-xl font-bold text-slate-900 mt-1">{mcqScore}</div>
                       </div>
                     )}
                     {hasFill && (
-                      <div className="bg-slate-50 border border-slate-100 rounded-2xl p-4">
+                      <div className="bg-slate-50/90 border border-slate-200/80 rounded-lg p-4 shadow-[0_1px_3px_rgba(15,23,42,0.04)]">
                         <span className="text-[11px] font-semibold text-slate-500 uppercase tracking-wider">Fill in Marks</span>
                         <div className="text-xl font-bold text-slate-900 mt-1">{fillBlankScore}</div>
                       </div>
@@ -354,7 +354,7 @@ export default function ResultsPage() {
               <p className="text-xs sm:text-sm text-slate-500 max-w-md mx-auto">
                 Your answers have been securely recorded. Total marks and evaluation scores are hidden by your administrator and will be released after cohort review.
               </p>
-              <div className="inline-flex items-center gap-2 bg-[#EEF2FF] border border-[#C7D2FE] px-4 py-2 rounded-xl text-xs text-[#3760F8] font-semibold mt-3 shadow-2xs">
+              <div className="inline-flex items-center gap-2 bg-[#EEF2FF] border border-[#C7D2FE] px-4 py-2 rounded-lg text-xs text-[#3760F8] font-semibold mt-3 shadow-2xs">
                 <Clock className="w-4 h-4 text-[#3760F8]" />
                 <span>Time Taken to Complete: <strong className="text-slate-900 font-mono text-sm ml-1">{formattedAttemptTime}</strong></span>
               </div>
@@ -363,7 +363,7 @@ export default function ResultsPage() {
         </div>
 
         {/* Candidate Attempt & Time Details Card */}
-        <div className="bg-white rounded-3xl border border-slate-200/80 p-6 sm:p-7 shadow-xs">
+        <div className="bg-white rounded-[10px] border border-slate-200/90 p-6 sm:p-7 shadow-[0_3px_12px_-2px_rgba(15,23,42,0.07),0_1px_4px_0_rgba(15,23,42,0.04)]">
           <div className="flex items-center justify-between mb-4 pb-3 border-b border-slate-100">
             <div>
               <h2 className="text-sm font-bold text-slate-900 uppercase tracking-wider">Attempt &amp; Submission Summary</h2>
@@ -372,8 +372,8 @@ export default function ResultsPage() {
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
-            <div className="flex items-center gap-3 p-3.5 rounded-2xl bg-slate-50 border border-slate-100/90">
-              <div className="w-10 h-10 rounded-xl bg-blue-100/80 text-[#3760F8] flex items-center justify-center shrink-0">
+            <div className="flex items-center gap-3 p-3.5 rounded-lg bg-slate-50/90 border border-slate-200/80 shadow-[0_1px_3px_rgba(15,23,42,0.04)]">
+              <div className="w-10 h-10 rounded-lg bg-blue-100/80 text-[#3760F8] flex items-center justify-center shrink-0">
                 <Clock className="w-5 h-5" />
               </div>
               <div>
@@ -382,8 +382,8 @@ export default function ResultsPage() {
               </div>
             </div>
 
-            <div className="flex items-center gap-3 p-3.5 rounded-2xl bg-slate-50 border border-slate-100/90">
-              <div className="w-10 h-10 rounded-xl bg-emerald-100/80 text-emerald-600 flex items-center justify-center shrink-0">
+            <div className="flex items-center gap-3 p-3.5 rounded-lg bg-slate-50/90 border border-slate-200/80 shadow-[0_1px_3px_rgba(15,23,42,0.04)]">
+              <div className="w-10 h-10 rounded-lg bg-emerald-100/80 text-emerald-600 flex items-center justify-center shrink-0">
                 <CheckCircle2 className="w-5 h-5" />
               </div>
               <div>
@@ -394,8 +394,8 @@ export default function ResultsPage() {
               </div>
             </div>
 
-            <div className="flex items-center gap-3 p-3.5 rounded-2xl bg-slate-50 border border-slate-100/90">
-              <div className="w-10 h-10 rounded-xl bg-indigo-100/80 text-indigo-600 flex items-center justify-center shrink-0">
+            <div className="flex items-center gap-3 p-3.5 rounded-lg bg-slate-50/90 border border-slate-200/80 shadow-[0_1px_3px_rgba(15,23,42,0.04)]">
+              <div className="w-10 h-10 rounded-lg bg-indigo-100/80 text-indigo-600 flex items-center justify-center shrink-0">
                 <Calendar className="w-5 h-5" />
               </div>
               <div>
@@ -410,7 +410,7 @@ export default function ResultsPage() {
 
         {/* Leaderboard */}
         {showTotalPointsEarned && leaderboard.length > 0 && (
-          <div className="bg-white rounded-3xl border border-slate-200/80 p-5 sm:p-7 shadow-xs">
+          <div className="bg-white rounded-[10px] border border-slate-200/90 p-5 sm:p-7 shadow-[0_3px_12px_-2px_rgba(15,23,42,0.07),0_1px_4px_0_rgba(15,23,42,0.04)]">
             <div className="flex items-center justify-between gap-3 mb-5 pb-3 border-b border-slate-100">
               <div>
                 <h2 className="text-base font-bold text-slate-900 tracking-tight">Contest Leaderboard</h2>
@@ -429,7 +429,7 @@ export default function ResultsPage() {
                 return (
                   <div
                     key={i}
-                    className={`flex items-center justify-between gap-2.5 sm:gap-4 px-3.5 py-3 rounded-2xl transition-colors ${
+                    className={`flex items-center justify-between gap-2.5 sm:gap-4 px-3.5 py-3 rounded-lg transition-colors ${
                       entry.isCurrentUser
                         ? 'bg-[#EEF2FF] border border-[#C7D2FE]'
                         : 'bg-slate-50 border border-slate-100 hover:bg-slate-100/60'
@@ -438,7 +438,7 @@ export default function ResultsPage() {
                     {/* Left: Rank & Name */}
                     <div className="flex items-center gap-2.5 sm:gap-3.5 min-w-0 flex-1">
                       <span
-                        className={`w-7 h-7 sm:w-8 sm:h-8 flex items-center justify-center rounded-xl text-xs font-bold shrink-0 ${
+                        className={`w-7 h-7 sm:w-8 sm:h-8 flex items-center justify-center rounded-lg text-xs font-bold shrink-0 ${
                           rankNum === 1
                             ? 'bg-[#D3FE4F] text-[#0B0F19] shadow-xs'
                             : rankNum <= 3
@@ -480,9 +480,9 @@ export default function ResultsPage() {
                   <span className="text-[11px] font-semibold text-slate-400 uppercase tracking-wider block mb-2">
                     Your Current Standings
                   </span>
-                  <div className="flex items-center justify-between gap-2.5 sm:gap-4 px-3.5 py-3 rounded-2xl bg-[#EEF2FF] border border-[#C7D2FE]">
+                  <div className="flex items-center justify-between gap-2.5 sm:gap-4 px-3.5 py-3 rounded-lg bg-[#EEF2FF] border border-[#C7D2FE]">
                     <div className="flex items-center gap-2.5 sm:gap-3.5 min-w-0 flex-1">
-                      <span className="w-7 h-7 sm:w-8 sm:h-8 flex items-center justify-center rounded-xl text-xs font-bold bg-[#3760F8] text-white shadow-xs shrink-0">
+                      <span className="w-7 h-7 sm:w-8 sm:h-8 flex items-center justify-center rounded-lg text-xs font-bold bg-[#3760F8] text-white shadow-xs shrink-0">
                         #{userLeaderboardEntry.displayRank || userLeaderboardEntry.rank}
                       </span>
                       <div className="min-w-0 flex-1">

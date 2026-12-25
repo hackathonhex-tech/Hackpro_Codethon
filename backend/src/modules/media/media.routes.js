@@ -4,8 +4,10 @@ import { ApiError } from '../../utils/ApiError.js';
 import { asyncHandler } from '../../utils/asyncHandler.js';
 import { successResponse } from '../../utils/response.js';
 import { mediaRepository } from './media.repository.js';
+import { isR2Configured, getObjectBufferFromR2 } from '../../utils/r2Storage.js';
 
 const router = Router();
+const r2AssetCache = new Map();
 
 const ALLOWED_MIME_TYPES = new Set([
   'image/png',
@@ -68,6 +70,42 @@ router.post(
       uploadedBy: req.user?.userId || null,
     });
     return successResponse(res, saved, 201);
+  })
+);
+
+// Public static branding asset delivery backed by Cloudflare R2
+router.get(
+  '/assets/:filename',
+  asyncHandler(async (req, res) => {
+    const filename = String(req.params.filename || '').trim();
+    if (!/^[a-zA-Z0-9._-]+$/.test(filename)) {
+      throw ApiError.badRequest('Invalid asset filename');
+    }
+    if (!isR2Configured()) {
+      throw ApiError.notFound('Cloud R2 storage is not configured');
+    }
+    const key = `assets/${filename}`;
+    let buffer = r2AssetCache.get(key);
+    if (!buffer) {
+      buffer = await getObjectBufferFromR2(key);
+      if (!buffer || !buffer.length) {
+        throw ApiError.notFound('Asset not found');
+      }
+      r2AssetCache.set(key, buffer);
+    }
+    const ext = filename.split('.').pop()?.toLowerCase();
+    const contentType =
+      ext === 'png'
+        ? 'image/png'
+        : ext === 'webp'
+        ? 'image/webp'
+        : ext === 'svg'
+        ? 'image/svg+xml'
+        : 'image/jpeg';
+    res.setHeader('Content-Type', contentType);
+    res.setHeader('Cache-Control', 'public, max-age=86400');
+    res.setHeader('Cross-Origin-Resource-Policy', 'cross-origin');
+    return res.send(buffer);
   })
 );
 

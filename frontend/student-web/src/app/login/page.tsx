@@ -83,8 +83,8 @@ export default function LoginPage() {
   };
 
   return (
-    <main className="min-h-screen flex items-center justify-center bg-white p-4 sm:p-6 font-sans">
-      <div className="w-full max-w-[420px] bg-white rounded-3xl border border-slate-200/90 shadow-sm p-6 sm:p-8 space-y-6">
+    <main className="min-h-screen flex items-center justify-center bg-slate-50 p-4 sm:p-6 font-poppins">
+      <div className="w-full max-w-[420px] bg-white rounded-[10px] border border-slate-200/90 shadow-[0_4px_16px_-2px_rgba(15,23,42,0.08),0_2px_6px_-1px_rgba(15,23,42,0.04)] p-6 sm:p-8 space-y-6">
         
         {/* Brand Logo & Header */}
         <div className="flex flex-col items-center text-center space-y-3">
@@ -102,7 +102,7 @@ export default function LoginPage() {
 
         {/* Error Alert */}
         {serverError && (
-          <div className="flex items-center gap-2.5 p-3 rounded-2xl bg-rose-50 border border-rose-200 text-rose-700 text-xs font-medium animate-in fade-in duration-200">
+          <div className="flex items-center gap-2.5 p-3 rounded-lg bg-rose-50 border border-rose-200 text-rose-700 text-xs font-medium animate-in fade-in duration-200">
             <AlertCircle className="w-4 h-4 shrink-0 text-rose-600" />
             <span>{serverError}</span>
           </div>
@@ -126,8 +126,8 @@ export default function LoginPage() {
                 autoFocus
                 placeholder="employee@company.com or EMP2026001"
                 {...register('identifier')}
-                className={`w-full pl-10 pr-4 h-11 sm:h-12 rounded-xl border text-sm text-slate-900 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-[#3760F8]/20 transition-all ${
-                  errors.identifier ? 'border-rose-400 bg-rose-50/20' : 'border-slate-200 bg-white focus:border-[#3760F8]'
+                className={`w-full pl-10 pr-4 h-11 sm:h-12 rounded-lg border text-sm text-slate-900 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-[#3760F8]/20 transition-all ${
+                  errors.identifier ? 'border-rose-400 bg-rose-50/20' : 'border-slate-200 bg-slate-50/60 focus:bg-white focus:border-[#3760F8]'
                 }`}
               />
             </div>
@@ -151,8 +151,8 @@ export default function LoginPage() {
                 autoComplete="current-password"
                 placeholder="Password from invitation email"
                 {...register('password')}
-                className={`w-full pl-10 pr-11 h-11 sm:h-12 rounded-xl border text-sm text-slate-900 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-[#3760F8]/20 transition-all ${
-                  errors.password ? 'border-rose-400 bg-rose-50/20' : 'border-slate-200 bg-white focus:border-[#3760F8]'
+                className={`w-full pl-10 pr-11 h-11 sm:h-12 rounded-lg border text-sm text-slate-900 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-[#3760F8]/20 transition-all ${
+                  errors.password ? 'border-rose-400 bg-rose-50/20' : 'border-slate-200 bg-slate-50/60 focus:bg-white focus:border-[#3760F8]'
                 }`}
               />
               <button
@@ -184,7 +184,7 @@ export default function LoginPage() {
                 autoComplete="off"
                 placeholder="Announced live before assessment (e.g. DRIVE2026)"
                 {...register('batchCode')}
-                className="w-full pl-10 pr-4 h-11 sm:h-12 rounded-xl border border-slate-200 bg-white text-sm text-slate-900 uppercase placeholder:normal-case placeholder:text-slate-400 focus:outline-none focus:border-[#3760F8] focus:ring-2 focus:ring-[#3760F8]/20 transition-all"
+                className="w-full pl-10 pr-4 h-11 sm:h-12 rounded-lg border border-slate-200 bg-slate-50/60 focus:bg-white text-sm text-slate-900 uppercase placeholder:normal-case placeholder:text-slate-400 focus:outline-none focus:border-[#3760F8] focus:ring-2 focus:ring-[#3760F8]/20 transition-all"
               />
             </div>
             <p className="text-[10px] text-slate-400">
@@ -196,7 +196,7 @@ export default function LoginPage() {
           <button
             type="submit"
             disabled={isLoading}
-            className="w-full mt-2 h-11 sm:h-12 px-4 rounded-xl bg-gradient-to-r from-[#3760F8] to-[#254EDB] hover:from-[#2B54E8] hover:to-[#1E43CA] text-white text-sm font-semibold shadow-md hover:shadow-lg transition-all flex items-center justify-center gap-2 disabled:opacity-60 cursor-pointer disabled:cursor-not-allowed active:scale-[0.99]"
+            className="w-full mt-2 h-11 sm:h-12 px-4 rounded-lg bg-[#3760F8] hover:bg-[#254EDB] text-white text-sm font-semibold shadow-[0_2px_8px_-1px_rgba(55,96,248,0.45)] transition-all flex items-center justify-center gap-2 disabled:opacity-60 cursor-pointer disabled:cursor-not-allowed active:scale-[0.99]"
           >
             {isLoading ? (
               <>

@@ -13,7 +13,7 @@ export function Skeleton({ className = '', style }: { className?: string; style?
 
 export function DashboardSkeleton() {
   return (
-    <div className="min-h-screen bg-slate-50 p-4 sm:p-8 space-y-8 max-w-7xl mx-auto font-sans">
+    <div className="min-h-screen bg-slate-50 p-4 sm:p-8 space-y-6 max-w-7xl mx-auto font-poppins">
       {/* Top Header Placeholder */}
       <div className="flex items-center justify-between py-2 border-b border-slate-200/60 pb-4">
         <div className="flex items-center gap-3">
@@ -30,7 +30,7 @@ export function DashboardSkeleton() {
       </div>
 
       {/* Hero Welcome Banner */}
-      <div className="rounded-3xl bg-slate-900/90 p-8 space-y-4 shadow-sm relative overflow-hidden">
+      <div className="rounded-[10px] bg-slate-900/90 p-7 space-y-4 shadow-[0_6px_18px_-4px_rgba(15,23,42,0.22)] relative overflow-hidden">
         <div className="space-y-2 max-w-md">
           <Skeleton className="w-24 h-4 bg-slate-800" />
           <Skeleton className="w-64 h-8 bg-slate-800" />
@@ -60,7 +60,7 @@ export function DashboardSkeleton() {
             {[1, 2, 3].map((i) => (
               <div
                 key={i}
-                className="p-5 rounded-2xl bg-white border border-slate-200/90 shadow-2xs space-y-3"
+                className="p-5 rounded-lg bg-white border border-slate-200/90 shadow-[0_2px_6px_-1px_rgba(15,23,42,0.06)] space-y-3"
               >
                 <div className="flex items-center justify-between">
                   <div className="flex gap-2">
@@ -84,7 +84,7 @@ export function DashboardSkeleton() {
 
         {/* Right Candidate Profile Card */}
         <div className="space-y-4">
-          <div className="p-6 rounded-3xl bg-white border border-slate-200/90 shadow-2xs space-y-5">
+          <div className="p-6 rounded-[10px] bg-white border border-slate-200/90 shadow-[0_3px_12px_-2px_rgba(15,23,42,0.07),0_1px_4px_0_rgba(15,23,42,0.04)] space-y-5">
             <div className="flex items-center justify-between border-b border-slate-100 pb-4">
               <Skeleton className="w-32 h-4" />
               <Skeleton className="w-16 h-4 rounded-full" />
@@ -109,9 +109,9 @@ export function DashboardSkeleton() {
 
 export function ContestEntrySkeleton() {
   return (
-    <div className="min-h-screen bg-slate-50 p-4 sm:p-8 flex flex-col items-center justify-center font-sans">
+    <div className="min-h-screen bg-slate-50 p-4 sm:p-8 flex flex-col items-center justify-center font-poppins">
       <div className="max-w-2xl w-full space-y-6">
-        <div className="bg-white rounded-3xl border border-slate-200/90 p-8 shadow-sm space-y-6 text-center">
+        <div className="bg-white rounded-[10px] border border-slate-200/90 p-8 shadow-[0_3px_12px_-2px_rgba(15,23,42,0.07),0_1px_4px_0_rgba(15,23,42,0.04)] space-y-6 text-center">
           <div className="flex justify-center">
             <Skeleton className="w-16 h-16 rounded-2xl" />
           </div>

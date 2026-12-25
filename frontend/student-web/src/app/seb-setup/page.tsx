@@ -110,9 +110,9 @@ function SebSetupContent() {
   const sizeLabel = formatBytesMb(activeInstaller?.sizeBytes);
 
   return (
-    <div className="min-h-screen bg-slate-50 font-sans text-slate-900 flex flex-col">
+    <div className="min-h-screen bg-slate-50 font-poppins text-slate-900 flex flex-col">
       {/* Branded Top Header */}
-      <header className="bg-white/95 backdrop-blur-md border-b border-slate-200 px-6 py-3.5 sticky top-0 z-10">
+      <header className="bg-white/95 backdrop-blur-md border-b border-slate-200/90 px-6 py-3.5 sticky top-0 z-10 shadow-2xs">
         <div className="max-w-4xl mx-auto flex items-center justify-between gap-4">
           <div className="flex items-center gap-3">
             <img src="/logo.png" alt="HACKPRO" className="h-9 w-auto object-contain" />
@@ -149,9 +149,9 @@ function SebSetupContent() {
       {/* Main Content */}
       <main className="flex-1 max-w-4xl mx-auto w-full px-4 py-8 sm:py-10 space-y-6">
         {/* Hero Card */}
-        <section className="bg-white rounded-3xl border border-slate-200/90 p-6 sm:p-8 shadow-xs text-center space-y-6">
-          <div className="w-14 h-14 rounded-2xl bg-[#EEF2FF] text-[#3760F8] flex items-center justify-center mx-auto border border-indigo-200/70">
-            <Lock className="w-7 h-7" />
+        <section className="bg-white rounded-[10px] border border-slate-200/90 p-6 sm:p-8 shadow-[0_3px_12px_-2px_rgba(15,23,42,0.07),0_1px_4px_0_rgba(15,23,42,0.04)] text-center space-y-6">
+          <div className="w-12 h-12 rounded-lg bg-[#EEF2FF] text-[#3760F8] flex items-center justify-center mx-auto border border-indigo-200/70 shadow-2xs">
+            <Lock className="w-6 h-6" />
           </div>
 
           <div className="space-y-2 max-w-xl mx-auto">
@@ -164,13 +164,13 @@ function SebSetupContent() {
           </div>
 
           {/* OS Selector Pills */}
-          <div className="inline-flex p-1 rounded-2xl bg-slate-100 border border-slate-200">
+          <div className="inline-flex p-1 rounded-lg bg-slate-100 border border-slate-200/90 shadow-[inset_0_1px_2px_rgba(15,23,42,0.06)]">
             <button
               type="button"
               onClick={() => setOsTab('windows')}
-              className={`px-4 py-2 rounded-xl text-xs font-bold flex items-center gap-2 transition-all cursor-pointer ${
+              className={`px-4 py-1.5 rounded-md text-xs font-semibold flex items-center gap-2 transition-all cursor-pointer ${
                 osTab === 'windows'
-                  ? 'bg-white text-[#3760F8] shadow-xs'
+                  ? 'bg-[#3760F8] text-white shadow-[0_2px_6px_-1px_rgba(55,96,248,0.45)]'
                   : 'text-slate-600 hover:text-slate-900'
               }`}
             >
@@ -180,9 +180,9 @@ function SebSetupContent() {
             <button
               type="button"
               onClick={() => setOsTab('macos')}
-              className={`px-4 py-2 rounded-xl text-xs font-bold flex items-center gap-2 transition-all cursor-pointer ${
+              className={`px-4 py-1.5 rounded-md text-xs font-semibold flex items-center gap-2 transition-all cursor-pointer ${
                 osTab === 'macos'
-                  ? 'bg-white text-[#3760F8] shadow-xs'
+                  ? 'bg-[#3760F8] text-white shadow-[0_2px_6px_-1px_rgba(55,96,248,0.45)]'
                   : 'text-slate-600 hover:text-slate-900'
               }`}
             >
@@ -192,7 +192,7 @@ function SebSetupContent() {
           </div>
 
           {/* Step 1: Download Installer */}
-          <div className="bg-slate-50 border border-slate-200/80 rounded-2xl p-5 max-w-xl mx-auto space-y-3">
+          <div className="bg-slate-50/90 border border-slate-200/90 rounded-lg p-5 max-w-xl mx-auto space-y-3 shadow-[0_2px_6px_-1px_rgba(15,23,42,0.05)]">
             <p className="text-xs font-bold text-slate-800 uppercase tracking-wider">
               Step 1 &bull; If you have not installed Safe Exam Browser
             </p>
@@ -230,13 +230,13 @@ function SebSetupContent() {
           </div>
 
           {/* Step 2: Launch Exam */}
-          <div className="bg-[#EEF2FF]/60 border border-indigo-200/80 rounded-2xl p-5 max-w-xl mx-auto space-y-3">
+          <div className="bg-[#EEF2FF]/60 border border-indigo-200/80 rounded-lg p-5 max-w-xl mx-auto space-y-3 shadow-[0_2px_6px_-1px_rgba(55,96,248,0.08)]">
             <p className="text-xs font-bold text-slate-900 uppercase tracking-wider">
               Step 2 &bull; Once installed, launch your locked assessment
             </p>
 
             {launchError && (
-              <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs font-medium text-left flex items-start gap-2">
+              <div className="p-3 rounded-lg bg-rose-50 border border-rose-200 text-rose-700 text-xs font-medium text-left flex items-start gap-2">
                 <ShieldAlert className="w-4 h-4 shrink-0 mt-0.5" />
                 <span>{launchError}</span>
               </div>
@@ -298,7 +298,7 @@ function SebSetupContent() {
 
         {/* Requirements & Step-by-Step Instructions */}
         <section className="grid grid-cols-1 md:grid-cols-2 gap-5">
-          <div className="bg-white rounded-3xl border border-slate-200/90 p-6 space-y-3 shadow-2xs">
+          <div className="bg-white rounded-[10px] border border-slate-200/90 p-6 space-y-3 shadow-[0_3px_12px_-2px_rgba(15,23,42,0.07),0_1px_4px_0_rgba(15,23,42,0.04)]">
             <h2 className="text-sm font-extrabold text-slate-900 uppercase tracking-wide">
               Mandatory System Requirements
             </h2>
@@ -322,7 +322,7 @@ function SebSetupContent() {
             </ul>
           </div>
 
-          <div className="bg-white rounded-3xl border border-slate-200/90 p-6 space-y-3 shadow-2xs">
+          <div className="bg-white rounded-[10px] border border-slate-200/90 p-6 space-y-3 shadow-[0_3px_12px_-2px_rgba(15,23,42,0.07),0_1px_4px_0_rgba(15,23,42,0.04)]">
             <h2 className="text-sm font-extrabold text-slate-900 uppercase tracking-wide">
               {osTab === 'windows' ? 'Windows Installation Guide' : 'macOS Installation Guide'}
             </h2>

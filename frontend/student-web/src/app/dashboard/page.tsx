@@ -377,11 +377,14 @@ export default function DashboardPage() {
             </div>
           </div>
 
-          {/* Right-side Hero Illustration */}
+          {/* Right-side Hero Illustration (stored on Cloudflare R2) */}
           <div className="hidden lg:block absolute right-6 xl:right-10 -top-4 sm:-top-5 bottom-0 pointer-events-none z-20 overflow-hidden rounded-br-[10px]">
             <img
-              src="/welcome-illustration.png"
+              src={`${process.env.NEXT_PUBLIC_API_URL || 'http://localhost:5000/api/v1'}/media/assets/welcome-illustration.png`}
               alt="Candidate welcome illustration"
+              onError={(e) => {
+                e.currentTarget.style.display = 'none';
+              }}
               className="h-full w-auto object-contain object-bottom drop-shadow-[0_8px_18px_rgba(2,6,23,0.45)] select-none"
             />
           </div>

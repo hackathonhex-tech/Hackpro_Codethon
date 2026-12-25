@@ -6,9 +6,9 @@ import { Button } from '@/components/ui/Button';
 
 export default function SebExitPage() {
   return (
-    <div className="min-h-screen bg-slate-50 flex items-center justify-center p-6 font-sans">
-      <div className="max-w-md w-full bg-white rounded-3xl border border-slate-200 p-8 text-center shadow-sm space-y-4">
-        <div className="w-14 h-14 rounded-2xl bg-emerald-50 border border-emerald-200 text-emerald-600 flex items-center justify-center mx-auto">
+    <div className="min-h-screen bg-slate-50 flex items-center justify-center p-6 font-poppins">
+      <div className="max-w-md w-full bg-white rounded-[10px] border border-slate-200/90 p-8 text-center shadow-[0_3px_12px_-2px_rgba(15,23,42,0.07),0_1px_4px_0_rgba(15,23,42,0.04)] space-y-4">
+        <div className="w-12 h-12 rounded-lg bg-emerald-50 border border-emerald-200 text-emerald-600 flex items-center justify-center mx-auto shadow-2xs">
           <CheckCircle2 className="w-7 h-7" />
         </div>
         <div className="space-y-1.5">

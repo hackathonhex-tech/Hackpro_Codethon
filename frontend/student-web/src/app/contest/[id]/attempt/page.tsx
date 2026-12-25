@@ -1902,9 +1902,9 @@ export default function AttemptPage() {
 
   if (sebAccessBlocked) {
     return (
-      <div className="min-h-screen bg-slate-50 flex items-center justify-center p-6 font-sans">
-        <div className="max-w-md w-full bg-white rounded-3xl border-2 border-[#3760F8]/30 p-8 text-center shadow-sm space-y-4">
-          <div className="w-14 h-14 rounded-2xl bg-[#EEF2FF] text-[#3760F8] flex items-center justify-center mx-auto">
+      <div className="min-h-screen bg-slate-50 flex items-center justify-center p-6 font-poppins">
+        <div className="max-w-md w-full bg-white rounded-[10px] border-2 border-[#3760F8]/30 p-8 text-center shadow-[0_3px_12px_-2px_rgba(15,23,42,0.07),0_1px_4px_0_rgba(15,23,42,0.04)] space-y-4">
+          <div className="w-12 h-12 rounded-lg bg-[#EEF2FF] text-[#3760F8] flex items-center justify-center mx-auto">
             <Lock className="w-7 h-7" />
           </div>
           <h2 className="text-lg font-extrabold text-slate-900">Safe Exam Browser Required</h2>
@@ -1930,9 +1930,9 @@ export default function AttemptPage() {
       (attemptError as any)?.response?.data?.message ||
       'Unable to load assessment session. Please return to the assessment page and try again.';
     return (
-      <div className="min-h-screen bg-slate-50 flex items-center justify-center p-6 font-sans">
-        <div className="max-w-md w-full bg-white rounded-3xl border border-slate-200 p-8 text-center shadow-sm space-y-4">
-          <div className="w-14 h-14 rounded-2xl bg-rose-50 text-rose-600 flex items-center justify-center mx-auto">
+      <div className="min-h-screen bg-slate-50 flex items-center justify-center p-6 font-poppins">
+        <div className="max-w-md w-full bg-white rounded-[10px] border border-slate-200/90 p-8 text-center shadow-[0_3px_12px_-2px_rgba(15,23,42,0.07),0_1px_4px_0_rgba(15,23,42,0.04)] space-y-4">
+          <div className="w-12 h-12 rounded-lg bg-rose-50 text-rose-600 flex items-center justify-center mx-auto">
             <ShieldAlert className="w-7 h-7" />
           </div>
           <h2 className="text-lg font-extrabold text-slate-900">Assessment Session Unavailable</h2>
@@ -1951,7 +1951,7 @@ export default function AttemptPage() {
 
   return (
     <div
-      className={`h-screen h-[100dvh] max-h-[100dvh] min-h-[100dvh] flex flex-col bg-slate-100 font-sans select-none overflow-hidden text-slate-900 ${
+      className={`h-screen h-[100dvh] max-h-[100dvh] min-h-[100dvh] flex flex-col bg-slate-100 font-poppins select-none overflow-hidden text-slate-900 ${
         hasActiveAlert ? 'ring-4 ring-inset ring-rose-500' : ''
       } ${proctorCfg?.enabled && proctorCfg?.blockCopyPaste ? 'proctor-no-print' : ''}`}
     >
@@ -1972,8 +1972,8 @@ export default function AttemptPage() {
       {/* ===================== ACTIVE BROWSER EXTENSION BLOCKER ===================== */}
       {extensionBlockReasons && extensionBlockReasons.length > 0 && !isAutoSubmitting && !examFinished && (
         <div className="fixed inset-0 z-[74] bg-slate-950/95 backdrop-blur-xl flex items-center justify-center p-6">
-          <div className="bg-white border-2 border-rose-500 rounded-3xl p-6 sm:p-8 max-w-md w-full text-center space-y-4 shadow-2xl">
-            <div className="w-14 h-14 bg-rose-100 text-rose-600 rounded-2xl flex items-center justify-center mx-auto">
+          <div className="bg-white border-2 border-rose-500 rounded-[10px] p-6 sm:p-8 max-w-md w-full text-center space-y-4 shadow-2xl">
+            <div className="w-12 h-12 bg-rose-100 text-rose-600 rounded-lg flex items-center justify-center mx-auto">
               <ShieldAlert className="w-8 h-8" />
             </div>
             <h2 className="text-lg font-extrabold text-slate-900">Active Browser Extension Detected</h2>
@@ -2007,8 +2007,8 @@ export default function AttemptPage() {
       {/* ===================== FOCUS / SIDE PANEL / EXTENSION SHIELD ===================== */}
       {!proctorCfg?.headerWarningOnly && focusBlurShield && !needsMediaGate && !needsFullscreenGate && !isAutoSubmitting && (
         <div className="fixed inset-0 z-[72] bg-slate-950/90 backdrop-blur-xl flex items-center justify-center p-6">
-          <div className="bg-white border-2 border-rose-500 rounded-3xl p-6 sm:p-8 max-w-md w-full text-center space-y-4 shadow-2xl">
-            <div className="w-14 h-14 bg-rose-100 text-rose-600 rounded-2xl flex items-center justify-center mx-auto">
+          <div className="bg-white border-2 border-rose-500 rounded-[10px] p-6 sm:p-8 max-w-md w-full text-center space-y-4 shadow-2xl">
+            <div className="w-12 h-12 bg-rose-100 text-rose-600 rounded-lg flex items-center justify-center mx-auto">
               <ShieldAlert className="w-8 h-8" />
             </div>
             <h2 className="text-lg font-extrabold text-slate-900">Assessment Focus Required</h2>
@@ -2034,7 +2034,7 @@ export default function AttemptPage() {
       {/* ===================== SCREENSHOT / SHORTCUT SHIELD ===================== */}
       {screenshotShield && (
         <div className="fixed inset-0 z-[75] bg-slate-950/95 backdrop-blur-2xl flex items-center justify-center p-6">
-          <div className="bg-slate-900 border-2 border-rose-500 rounded-3xl p-8 max-w-md w-full text-center space-y-3 shadow-2xl">
+          <div className="bg-slate-900 border-2 border-rose-500 rounded-[10px] p-8 max-w-md w-full text-center space-y-3 shadow-2xl">
             <ShieldAlert className="w-12 h-12 text-rose-500 mx-auto animate-pulse" />
             <h2 className="text-xl font-extrabold text-white">Screenshots &amp; Printing Prohibited</h2>
             <p className="text-xs text-slate-300 leading-relaxed">
@@ -2053,7 +2053,7 @@ export default function AttemptPage() {
       {/* ===================== AUTO-SUBMIT OVERLAY ===================== */}
       {isAutoSubmitting && (
         <div className="fixed inset-0 z-[60] bg-slate-900/80 backdrop-blur-sm flex items-center justify-center p-4">
-          <div className="bg-white rounded-3xl p-6 sm:p-8 max-w-sm w-full text-center shadow-2xl space-y-3 border border-slate-200">
+          <div className="bg-white rounded-[10px] p-6 sm:p-8 max-w-sm w-full text-center shadow-2xl space-y-3 border border-slate-200">
             <Spinner size="lg" />
             <h2 className="text-lg font-extrabold text-slate-900">
               {disqualified ? 'Proctoring Limit Reached' : 'Time Expired'}
@@ -2070,8 +2070,8 @@ export default function AttemptPage() {
       {/* ===================== MANDATORY CAMERA & MICROPHONE GATE OVERLAY ===================== */}
       {needsMediaGate && (
         <div className="fixed inset-0 z-50 bg-slate-950/95 backdrop-blur-md flex items-center justify-center p-4">
-          <div className="bg-white rounded-3xl p-6 sm:p-8 max-w-md w-full text-center shadow-2xl space-y-4 border-2 border-rose-500">
-            <div className="w-16 h-16 bg-rose-100 text-rose-600 rounded-3xl flex items-center justify-center mx-auto shadow-sm">
+          <div className="bg-white rounded-[10px] p-6 sm:p-8 max-w-md w-full text-center shadow-2xl space-y-4 border-2 border-rose-500">
+            <div className="w-14 h-14 bg-rose-100 text-rose-600 rounded-lg flex items-center justify-center mx-auto shadow-sm">
               <Camera className="w-8 h-8" />
             </div>
             <div>
@@ -2110,8 +2110,8 @@ export default function AttemptPage() {
       {/* ===================== STRICT FULLSCREEN GATE OVERLAY ===================== */}
       {needsFullscreenGate && (
         <div className="fixed inset-0 z-50 bg-slate-900/95 backdrop-blur-md flex items-center justify-center p-4">
-          <div className="bg-white rounded-3xl p-6 sm:p-8 max-w-md w-full text-center shadow-2xl space-y-4 border border-slate-200">
-            <div className="w-16 h-16 bg-[#EEF2FF] text-[#3760F8] rounded-3xl flex items-center justify-center mx-auto shadow-sm">
+          <div className="bg-white rounded-[10px] p-6 sm:p-8 max-w-md w-full text-center shadow-2xl space-y-4 border border-slate-200">
+            <div className="w-14 h-14 bg-[#EEF2FF] text-[#3760F8] rounded-lg flex items-center justify-center mx-auto shadow-sm">
               <Maximize2 className="w-8 h-8" />
             </div>
             <div>
@@ -2365,7 +2365,7 @@ export default function AttemptPage() {
                   {activeQuestion.title}
                 </h3>
 
-                <div className="p-4 bg-slate-50/80 rounded-2xl border border-slate-200 text-xs sm:text-sm text-slate-800 leading-relaxed whitespace-pre-wrap">
+                <div className="p-4 bg-slate-50/90 rounded-lg border border-slate-200 text-xs sm:text-sm text-slate-800 leading-relaxed whitespace-pre-wrap shadow-2xs">
                   {activeQuestion.statement}
                 </div>
 
@@ -2378,7 +2378,7 @@ export default function AttemptPage() {
                   if (!promptImg) return null;
                   const resolved = resolveMediaUrl(promptImg);
                   return (
-                    <div className="rounded-2xl border border-slate-200 bg-white p-3 space-y-2 shadow-2xs">
+                    <div className="rounded-lg border border-slate-200 bg-white p-3 space-y-2 shadow-2xs">
                       <div className="flex items-center justify-between text-[11px] font-bold text-slate-500 uppercase tracking-wider">
                         <span className="flex items-center gap-1.5">
                           <ImageIcon className="w-3.5 h-3.5 text-[#3760F8]" />
@@ -2440,7 +2440,7 @@ export default function AttemptPage() {
                       }}
                       placeholder={activeQuestion.fillBlankConfig?.placeholder || 'Type your answer (press Enter for next line)...'}
                       style={{ userSelect: 'text', WebkitUserSelect: 'text' }}
-                      className="select-text w-full px-4 py-3 text-sm font-mono bg-white border-2 border-slate-200 focus:border-[#3760F8] rounded-2xl focus:outline-none shadow-2xs resize-y leading-relaxed"
+                      className="select-text w-full px-4 py-3 text-sm font-mono bg-white border-2 border-slate-200 focus:border-[#3760F8] rounded-lg focus:outline-none shadow-2xs resize-y leading-relaxed"
                     />
                     <div className="flex items-center justify-between gap-2">
                       <p className="text-[11px] text-slate-500">
@@ -2495,7 +2495,7 @@ export default function AttemptPage() {
                           <div
                             key={optKey}
                             onClick={() => handleSelectOption(optKey)}
-                            className={`flex items-center gap-3 p-3.5 rounded-2xl border-2 cursor-pointer transition-all active:scale-[0.99] ${
+                            className={`flex items-center gap-3 p-3.5 rounded-lg border-2 cursor-pointer transition-all active:scale-[0.99] ${
                               isSelected
                                 ? 'border-[#3760F8] bg-[#EEF2FF] shadow-xs'
                                 : 'border-slate-200 bg-white hover:border-slate-300'
@@ -2666,7 +2666,7 @@ export default function AttemptPage() {
                     <div
                       key={optKey}
                       onClick={() => handleSelectOption(optKey)}
-                      className={`flex items-center gap-3.5 p-4 rounded-2xl border-2 cursor-pointer transition-all ${
+                      className={`flex items-center gap-3.5 p-4 rounded-lg border-2 cursor-pointer transition-all ${
                         isSelected
                           ? 'border-[#3760F8] bg-[#EEF2FF] shadow-xs'
                           : 'border-slate-200 bg-white hover:border-slate-300 hover:bg-slate-50/80 shadow-2xs'
@@ -2718,12 +2718,12 @@ export default function AttemptPage() {
 
               <div className="flex-1 overflow-y-auto p-6 flex flex-col justify-between gap-6">
                 <div className="space-y-4">
-                  <div className="p-4 rounded-2xl bg-blue-50/70 border border-blue-200/70 text-xs text-blue-900 leading-relaxed">
+                  <div className="p-4 rounded-lg bg-blue-50/70 border border-blue-200/70 text-xs text-blue-900 leading-relaxed">
                     Inspect the question prompt and output reference image on the left panel carefully, then type your exact expected output or answer in the input box below. Your response is saved automatically.
                   </div>
                 </div>
 
-                <div className="bg-slate-50 border border-slate-200 rounded-2xl p-4 space-y-2.5">
+                <div className="bg-slate-50 border border-slate-200 rounded-lg p-4 space-y-2.5">
                   <div className="flex items-center justify-between gap-2">
                     <label className="text-xs font-bold text-slate-800 block">
                       Your Answer *
@@ -3736,7 +3736,7 @@ export default function AttemptPage() {
             src={zoomedImageUrl}
             alt="Zoomed output preview"
             onClick={(e) => e.stopPropagation()}
-            className="max-w-full max-h-[88vh] rounded-2xl shadow-2xl object-contain bg-white p-2"
+            className="max-w-full max-h-[88vh] rounded-[10px] shadow-2xl object-contain bg-white p-2"
           />
         </div>
       )}
@@ -3745,7 +3745,7 @@ export default function AttemptPage() {
       {attempt?.contest?.proctorConfig?.enabled &&
         attempt?.contest?.proctorConfig?.enableWebcam !== false && (
         <div
-          className={`fixed bottom-16 sm:bottom-4 left-3 z-40 rounded-2xl border border-slate-700/80 bg-slate-900 shadow-2xl overflow-hidden transition-all ${
+          className={`fixed bottom-16 sm:bottom-4 left-3 z-40 rounded-[10px] border border-slate-700/80 bg-slate-900 shadow-2xl overflow-hidden transition-all ${
             pipMinimized ? 'w-32' : 'w-36 sm:w-44'
           }`}
         >
@@ -3787,7 +3787,7 @@ export default function AttemptPage() {
         title="STRICT PROCTORING ALERT"
       >
         <div className="space-y-4">
-          <div className="flex items-center gap-3.5 p-4 bg-rose-600 border-2 border-rose-700 rounded-2xl text-white shadow-md">
+          <div className="flex items-center gap-3.5 p-4 bg-rose-600 border-2 border-rose-700 rounded-lg text-white shadow-md">
             <ShieldAlert className="w-7 h-7 shrink-0 animate-pulse" />
             <div>
               <p className="font-extrabold text-sm tracking-tight">Proctoring Violation Recorded</p>
