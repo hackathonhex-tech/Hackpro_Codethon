@@ -4,7 +4,7 @@ import { useState, useMemo, useRef, useEffect, Suspense } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { useSearchParams } from 'next/navigation';
 import Link from 'next/link';
-import { questionsApi, contestsApi, sectionsApi, questionBanksApi } from '@/lib/api';
+import { questionsApi, contestsApi, sectionsApi, questionBanksApi, resolveMediaUrl } from '@/lib/api';
 import { PromptImageInput } from '@/components/ui/PromptImageInput';
 import { getErrorMessage } from '@/lib/apiClient';
 import { Button } from '@/components/ui/Button';
@@ -29,6 +29,7 @@ import {
   Plus,
   Trash2,
   Edit2,
+  Image as ImageIcon,
 } from 'lucide-react';
 
 interface BankQuestion {
@@ -46,6 +47,13 @@ interface BankQuestion {
   marks: number;
   negativeMarks?: number;
   mcqOptions?: Array<{ id?: string; text: string; isCorrect: boolean }>;
+  fillBlankConfig?: {
+    promptImageUrl?: string;
+    acceptedAnswers?: string[];
+    caseSensitive?: boolean;
+    trimWhitespace?: boolean;
+    placeholder?: string;
+  };
   codingConfig?: {
     inputFormat?: string;
     outputFormat?: string;
@@ -886,6 +894,17 @@ function QuestionBankContent() {
                           {mcqOptionsCount} options
                         </span>
                       )}
+                      {q.type === 'fill_blank' && (
+                        <span className="text-[11px] text-slate-400 font-mono inline-flex items-center gap-1">
+                          {q.fillBlankConfig?.promptImageUrl && (
+                            <span className="inline-flex items-center gap-1 text-[#3760F8] font-semibold">
+                              <ImageIcon className="w-3 h-3" /> Image
+                            </span>
+                          )}
+                          {q.fillBlankConfig?.promptImageUrl && ' • '}
+                          {(q.fillBlankConfig?.acceptedAnswers || []).length} answer(s)
+                        </span>
+                      )}
                     </div>
                     {q.statement && (
                       <p className="text-xs text-slate-500 line-clamp-2">{q.statement}</p>
@@ -1009,8 +1028,10 @@ function QuestionBankContent() {
         {previewQuestion && (
           <div className="space-y-4 text-xs">
             <div className="flex items-center gap-2 flex-wrap">
-              <Badge color={previewQuestion.type === 'coding' ? 'purple' : 'primary'}>
-                {previewQuestion.type.toUpperCase()}
+              <Badge color={previewQuestion.type === 'coding' ? 'purple' : previewQuestion.type === 'fill_blank' ? 'yellow' : 'primary'}>
+                {previewQuestion.type === 'fill_blank'
+                  ? 'FILL IN THE BLANKS'
+                  : previewQuestion.type.toUpperCase()}
               </Badge>
               <Badge color="gray">{previewQuestion.marks} Marks</Badge>
               {previewQuestion.contestTitle && (
@@ -1088,6 +1109,49 @@ function QuestionBankContent() {
                       {opt.isCorrect && <Badge color="green">Correct</Badge>}
                     </div>
                   ))}
+                </div>
+              </div>
+            )}
+
+            {previewQuestion.type === 'fill_blank' && previewQuestion.fillBlankConfig && (
+              <div className="space-y-3">
+                {previewQuestion.fillBlankConfig.promptImageUrl && (
+                  <div className="space-y-1.5">
+                    <h4 className="font-bold text-slate-800 flex items-center gap-1.5">
+                      <ImageIcon className="w-3.5 h-3.5 text-[#3760F8]" />
+                      <span>Prompt Image</span>
+                    </h4>
+                    <div className="p-3 rounded-xl bg-slate-50 border border-slate-200 flex items-center justify-center">
+                      <img
+                        src={resolveMediaUrl(previewQuestion.fillBlankConfig.promptImageUrl)}
+                        alt={previewQuestion.title || 'Question prompt image'}
+                        className="max-h-72 w-auto max-w-full rounded-lg object-contain bg-white border border-slate-200"
+                      />
+                    </div>
+                  </div>
+                )}
+
+                <div className="space-y-1.5">
+                  <div className="flex items-center justify-between">
+                    <h4 className="font-bold text-slate-800">Accepted Exact Answers</h4>
+                    <Badge color="gray">
+                      {previewQuestion.fillBlankConfig.caseSensitive ? 'Case-sensitive' : 'Case-insensitive'}
+                    </Badge>
+                  </div>
+                  {(previewQuestion.fillBlankConfig.acceptedAnswers || []).length > 0 ? (
+                    <div className="flex flex-wrap gap-1.5 p-2.5 rounded-xl bg-emerald-50/70 border border-emerald-200">
+                      {previewQuestion.fillBlankConfig.acceptedAnswers?.map((ans, idx) => (
+                        <span
+                          key={idx}
+                          className="px-2.5 py-1 rounded-lg bg-white border border-emerald-300 text-emerald-900 font-mono text-[11px] font-semibold"
+                        >
+                          {ans}
+                        </span>
+                      ))}
+                    </div>
+                  ) : (
+                    <p className="text-slate-400 italic">No accepted answers configured.</p>
+                  )}
                 </div>
               </div>
             )}
