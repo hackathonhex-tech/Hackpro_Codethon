@@ -6,6 +6,7 @@ import { assignmentsApi, participantsApi, teamsApi, emailTemplatesApi } from '@/
 import { getErrorMessage } from '@/lib/apiClient';
 import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
+import { Select } from '@/components/ui/Select';
 import { Spinner } from '@/components/ui/Spinner';
 import { Badge } from '@/components/ui/Badge';
 import { PillTabs } from '@/components/ui/PillTabs';
@@ -706,23 +707,19 @@ export function ContestAssignmentsTab({
             <strong>{assignPopupTargets?.length || 0} candidate(s)</strong>. Each candidate will receive their registered email and a unique portal password automatically (Batch Code is not included in the email).
           </p>
 
-          <div>
-            <label className="block text-xs font-semibold text-slate-700 mb-1.5">
-              Select Email Template ID
-            </label>
-            <select
-              value={selectedTemplateId}
-              onChange={(e) => setSelectedTemplateId(e.target.value)}
-              className="w-full px-3.5 py-2.5 rounded-[8px] border border-slate-200 text-xs font-semibold text-slate-800 bg-white focus:outline-none focus:ring-2 focus:ring-[#3760F8]"
-            >
-              <option value="">Default HACKPRO Assessment Invitation</option>
-              {emailTemplates.map((tpl: any) => (
-                <option key={tpl.id} value={tpl.templateId}>
-                  {tpl.templateId} — {tpl.subject}
-                </option>
-              ))}
-            </select>
-          </div>
+          <Select
+            label="Select Email Template ID"
+            selectSize="sm"
+            value={selectedTemplateId}
+            onChange={(e) => setSelectedTemplateId(e.target.value)}
+          >
+            <option value="">Default HACKPRO Assessment Invitation</option>
+            {emailTemplates.map((tpl: any) => (
+              <option key={tpl.id} value={tpl.templateId}>
+                {tpl.templateId} — {tpl.subject}
+              </option>
+            ))}
+          </Select>
 
           <div className="flex flex-wrap items-center justify-end gap-2 pt-3 border-t border-slate-100">
             <Button

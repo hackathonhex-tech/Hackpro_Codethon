@@ -17,6 +17,7 @@ import {
 } from 'lucide-react';
 import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
+import { Select } from '@/components/ui/Select';
 
 export interface AssessmentDriveFormState {
   title: string;
@@ -295,9 +296,8 @@ export function AssessmentDriveFormModal({
                       Manage Pools
                     </Link>
                   </div>
-                  <select
+                  <Select
                     value={form.questionBankId}
-                    required
                     onChange={(e) => {
                       const picked = questionBanks.find((b: any) => String(b.id || b._id) === e.target.value);
                       setForm((f) => ({
@@ -309,9 +309,9 @@ export function AssessmentDriveFormModal({
                           : {}),
                       }));
                     }}
-                    className={`w-full px-3 py-2 rounded-[8px] border text-xs font-semibold text-slate-800 bg-white focus:outline-none focus:ring-2 ${
+                    className={`min-h-[42px] ${
                       form.questionBankId || form.questionBankCode
-                        ? 'border-slate-200 focus:ring-[#3760F8]/30'
+                        ? ''
                         : 'border-amber-300 focus:ring-amber-400/30'
                     }`}
                   >
@@ -321,7 +321,7 @@ export function AssessmentDriveFormModal({
                         {qb.code} — {qb.name} ({qb.totalQuestions ?? 0} Qs)
                       </option>
                     ))}
-                  </select>
+                  </Select>
                   {!form.questionBankId && !form.questionBankCode && (
                     <p className="text-[11px] font-medium text-amber-700 mt-1">
                       {questionBanks.length === 0

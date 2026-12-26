@@ -4,6 +4,7 @@ import { useState, useMemo, Suspense, useRef, useEffect } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { useSearchParams } from 'next/navigation';
 import { contestsApi, invitationsApi, emailTemplatesApi } from '@/lib/api';
+import { Select } from '@/components/ui/Select';
 import { TableSkeleton } from '@/components/ui/Skeleton';
 import {
   Mail,
@@ -649,11 +650,12 @@ function InvitationsContent() {
 
           {/* Action Buttons */}
           <div className="flex items-center gap-2.5 flex-wrap">
-            <select
+            <Select
+              selectSize="sm"
+              wrapperClassName="w-auto min-w-[210px]"
               value={selectedTemplateId}
               onChange={(e) => setSelectedTemplateId(e.target.value)}
-              className="px-3 py-2 rounded-[8px] text-xs font-semibold bg-[#F7F8FC] border border-slate-200 text-slate-700 focus:outline-none focus:ring-2 focus:ring-[#3760F8]"
-              title="Select Email Template"
+              aria-label="Select Email Template"
             >
               <option value="">Default System Invitation</option>
               {emailTemplates.map((tpl: any) => (
@@ -661,7 +663,7 @@ function InvitationsContent() {
                   Template: {tpl.templateId}
                 </option>
               ))}
-            </select>
+            </Select>
 
             {selectedParticipantIds.size > 0 && (
               <button

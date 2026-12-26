@@ -15,10 +15,16 @@ export class LeaderboardService {
 
     const config = contest.leaderboardConfig || { enabled: true, displayMode: LEADERBOARD_DISPLAY_MODE.WITH_NAMES, topN: 50 };
 
-    if (!config.enabled && isStudent) {
+    if (
+      (contest.mode === 'assessment_drive' ||
+        !config.enabled ||
+        contest.resultVisibility === 'hidden' ||
+        contest.showTotalPointsEarned === false) &&
+      isStudent
+    ) {
       return {
         enabled: false,
-        message: 'Leaderboard is currently disabled for this contest.',
+        message: 'Results and standings are managed by your administrator.',
         entries: [],
       };
     }

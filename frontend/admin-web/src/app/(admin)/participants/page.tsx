@@ -7,6 +7,7 @@ import { getErrorMessage } from '@/lib/apiClient';
 import { Table } from '@/components/ui/Table';
 import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
+import { Select } from '@/components/ui/Select';
 import { Modal } from '@/components/ui/Modal';
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
 import { Badge } from '@/components/ui/Badge';
@@ -539,11 +540,11 @@ function ParticipantsContent() {
 
           {/* Target Contest Selector inside Modal */}
           <div className="space-y-1.5">
-            <label className="block text-xs font-semibold text-slate-700">Target Contest</label>
-            <select
+            <Select
+              label="Target Contest"
+              selectSize="sm"
               value={modalContestId}
               onChange={(e) => setModalContestId(e.target.value)}
-              className="w-full rounded-[8px] border border-slate-200 bg-[#F7F8FC] px-3 py-2 text-xs font-semibold text-slate-800 focus:border-[#3760F8] focus:bg-white focus:outline-hidden"
             >
               <option value="all">Global Pool Only (No specific contest)</option>
               {contests.map((c: any) => {
@@ -554,7 +555,7 @@ function ParticipantsContent() {
                   </option>
                 );
               })}
-            </select>
+            </Select>
             <p className="text-[11px] text-slate-400">
               {modalTargetContest
                 ? `This candidate will appear in "${modalTargetContest.title}" when assigning participants.`
@@ -625,10 +626,11 @@ function ParticipantsContent() {
                 <strong>Import Into Contest:</strong>
               </span>
             </div>
-            <select
+            <Select
+              selectSize="sm"
+              wrapperClassName="w-full sm:w-auto sm:min-w-[260px]"
               value={modalContestId}
               onChange={(e) => setModalContestId(e.target.value)}
-              className="rounded-[8px] border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-800 focus:border-[#3760F8] focus:outline-hidden sm:min-w-[260px]"
             >
               <option value="all">Global Pool Only (Not linked to a specific contest)</option>
               {contests.map((c: any) => {
@@ -639,7 +641,7 @@ function ParticipantsContent() {
                   </option>
                 );
               })}
-            </select>
+            </Select>
           </div>
 
           {/* Action Header & Sample Template Download */}

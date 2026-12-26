@@ -225,9 +225,29 @@ export function getOrderedStages(contest) {
     .sort((a, b) => (Number(a?.stageOrder) || 0) - (Number(b?.stageOrder) || 0));
 }
 
+/** Strips numeric scores/counts from a stage evaluation when candidate results are withheld. */
+export function sanitizeStageResultForStudent(r) {
+  if (!r || typeof r !== 'object') return null;
+  return {
+    stageOrder: r.stageOrder,
+    title: r.title,
+    stageType: r.stageType || 'standard',
+    status: r.status,
+    qualified: Boolean(r.qualified),
+  };
+}
+
+/** Returns true when contest allows candidates to view scores/breakdowns directly. */
+export function canCandidateViewScores(contest) {
+  if (!contest) return false;
+  if (contest.mode === 'assessment_drive') return false;
+  return contest.showTotalPointsEarned !== false && contest.resultVisibility !== 'hidden';
+}
+
 /** Builds safe stage metadata (never exposes question IDs or answer keys) for candidate views. */
 export function summarizeChainedStagesForStudent(contest, attempt = null) {
   const stages = getOrderedStages(contest);
+  const showScores = canCandidateViewScores(contest);
   const resultsMap = new Map(
     (Array.isArray(attempt?.stageResults) ? attempt.stageResults : []).map((r) => [
       Number(r.stageOrder),
@@ -266,7 +286,7 @@ export function summarizeChainedStagesForStudent(contest, attempt = null) {
       enableCoding: Boolean(st.enableCoding),
       questionsPerParticipant: Number(st.questionsPerParticipant) || 0,
       status,
-      result: recorded || null,
+      result: recorded ? (showScores ? recorded : sanitizeStageResultForStudent(recorded)) : null,
     };
   });
 }

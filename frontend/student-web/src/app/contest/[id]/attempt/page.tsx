@@ -4248,8 +4248,8 @@ export default function AttemptPage() {
         }}
         title={
           stageTransitionModal?.qualified
-            ? `Stage ${stageTransitionModal?.stageResult?.stageOrder || ''} Qualified`
-            : `Stage ${stageTransitionModal?.stageResult?.stageOrder || ''} — Threshold Not Met`
+            ? `Stage ${stageTransitionModal?.stageResult?.stageOrder || ''} Cleared`
+            : `Stage ${stageTransitionModal?.stageResult?.stageOrder || ''} — Round Not Cleared`
         }
       >
         {stageTransitionModal && (
@@ -4263,21 +4263,13 @@ export default function AttemptPage() {
             >
               <p className="font-bold text-sm">
                 {stageTransitionModal.qualified
-                  ? `Congratulations! You cleared ${stageTransitionModal.stageResult?.title || 'this stage'}.`
-                  : `You did not meet the minimum qualifying score for ${stageTransitionModal.stageResult?.title || 'this stage'}.`}
+                  ? `Congratulations! You have cleared ${stageTransitionModal.stageResult?.title || 'this round'}.`
+                  : `You have not cleared this round (${stageTransitionModal.stageResult?.title || `Stage ${stageTransitionModal.stageResult?.stageOrder || ''}`}).`}
               </p>
-              <p className="font-poppins tabular-nums">
-                Score: <strong>{stageTransitionModal.stageResult?.score ?? 0}</strong> /{' '}
-                {stageTransitionModal.stageResult?.maxScore ?? 0} pts &bull; Correct:{' '}
-                <strong>{stageTransitionModal.stageResult?.correctCount ?? 0}</strong> /{' '}
-                {stageTransitionModal.stageResult?.totalCount ?? 0} (Required:{' '}
-                {stageTransitionModal.stageResult?.thresholdValue ?? 0}{' '}
-                {stageTransitionModal.stageResult?.metric === 'correct_count'
-                  ? 'correct'
-                  : stageTransitionModal.stageResult?.metric === 'percentage'
-                  ? '%'
-                  : 'pts'}
-                )
+              <p className="leading-relaxed">
+                {stageTransitionModal.qualified
+                  ? 'You have unlocked the next stage of the assessment. Click below to proceed.'
+                  : 'Thank you for participating. Your assessment has been submitted, and the remaining information will be sent by your administrator.'}
               </p>
             </div>
 
@@ -4296,7 +4288,7 @@ export default function AttemptPage() {
                   size="sm"
                   onClick={() => router.replace(`/contest/${contestId}/results`)}
                 >
-                  View Evaluation Summary
+                  Continue
                 </Button>
               </div>
             )}

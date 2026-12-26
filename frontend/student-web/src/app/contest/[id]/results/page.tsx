@@ -252,7 +252,9 @@ export default function ResultsPage() {
           <span className="hidden sm:inline-block h-5 w-px bg-[#E0E1F5] shrink-0" />
           <div className="min-w-0">
             <h1 className="text-sm sm:text-base font-semibold text-[#1A1B24] tracking-tight truncate">
-              Assessment Evaluation
+              {contestInfo?.mode === 'assessment_drive' || !showTotalPointsEarned
+                ? 'Assessment Submission'
+                : 'Assessment Evaluation'}
             </h1>
             {contestInfo?.title && (
               <p className="text-xs text-slate-500 font-normal truncate max-w-xs sm:max-w-md">
@@ -262,7 +264,11 @@ export default function ResultsPage() {
           </div>
         </div>
         <Badge color={rawAttempt.status === 'graded' || rawAttempt.status === 'submitted' ? 'green' : 'primary'} dot>
-          {rawAttempt.status === 'graded' ? 'Graded & Verified' : 'Submitted'}
+          {contestInfo?.mode === 'assessment_drive' || !showTotalPointsEarned
+            ? 'Submitted'
+            : rawAttempt.status === 'graded'
+              ? 'Graded & Verified'
+              : 'Submitted'}
         </Badge>
       </header>
 
@@ -283,7 +289,7 @@ export default function ResultsPage() {
             <div className="flex items-center gap-2 shrink-0">
               {sebExitSeconds !== null && (
                 <Button size="sm" variant="outline" onClick={() => setSebExitSeconds(null)}>
-                  Stay to Review Score
+                  Stay on Page
                 </Button>
               )}
               <Button size="sm" onClick={() => { window.location.href = '/seb-exit'; }}>
@@ -293,9 +299,9 @@ export default function ResultsPage() {
           </div>
         )}
 
-        {/* Formal Score Summary Card */}
-        <div className="bg-white rounded-[12px] border border-[#E0E1F5] p-7 sm:p-9 text-center shadow-[0_6px_24px_rgba(15,23,42,0.05)]">
-          {showTotalPointsEarned ? (
+        {/* Formal Submission / Thank You Card (Assessment Drives hide all scores & breakdowns) */}
+        <div className="bg-white rounded-[12px] border border-[#E0E1F5] p-7 sm:p-10 text-center shadow-[0_6px_24px_rgba(15,23,42,0.05)]">
+          {contestInfo?.mode !== 'assessment_drive' && showTotalPointsEarned ? (
             <>
               <div className="inline-flex items-center gap-1.5 bg-[#EEF2FF] border border-[#C7D4FC] text-[#385DF5] px-3.5 py-1 rounded-full text-xs font-medium mb-4">
                 <CheckCircle2 className="w-3.5 h-3.5" />
@@ -387,67 +393,81 @@ export default function ResultsPage() {
                 );
               })()}
             </>
+          ) : rawAttempt?.disqualifiedAtStage ? (
+            <div className="py-5 space-y-3.5 max-w-lg mx-auto">
+              <div className="w-14 h-14 rounded-full bg-[#EEF2FF] border border-[#C7D4FC] text-[#385DF5] flex items-center justify-center mx-auto">
+                <CheckCircle2 className="w-7 h-7" />
+              </div>
+              <h2 className="text-lg sm:text-xl font-semibold text-[#1A1B24] tracking-tight">
+                Thank You for Participating
+              </h2>
+              <p className="text-xs sm:text-sm text-[#444655] leading-relaxed">
+                You have not cleared Stage {rawAttempt.disqualifiedAtStage}. Your assessment has been submitted, and the remaining information will be sent by your administrator.
+              </p>
+            </div>
           ) : (
-            <div className="py-5 space-y-3">
+            <div className="py-5 space-y-3.5 max-w-lg mx-auto">
               <div className="w-14 h-14 rounded-full bg-emerald-50 border border-emerald-200 text-emerald-600 flex items-center justify-center mx-auto">
                 <CheckCircle2 className="w-7 h-7" />
               </div>
               <h2 className="text-lg sm:text-xl font-semibold text-[#1A1B24] tracking-tight">
-                Assessment Completed &amp; Submitted
+                Thank You for Completing the Assessment
               </h2>
-              <p className="text-xs sm:text-sm text-slate-500 max-w-md mx-auto leading-relaxed">
-                Your responses have been securely recorded. Scores are hidden by your administrator and will be published after evaluation.
+              <p className="text-xs sm:text-sm text-[#444655] leading-relaxed">
+                Your responses have been submitted successfully. The remaining information will be sent by your administrator.
               </p>
             </div>
           )}
         </div>
 
-        {/* Attempt & Submission Details Card */}
-        <div className="bg-white rounded-[12px] border border-[#E0E1F5] p-6 sm:p-7 shadow-[0_4px_18px_rgba(15,23,42,0.05)]">
-          <div className="flex items-center justify-between mb-4 pb-3 border-b border-[#E0E1F5]">
-            <h2 className="text-xs sm:text-sm font-semibold text-[#1A1B24] uppercase tracking-wider">
-              Attempt &amp; Submission Summary
-            </h2>
-            <span className="text-xs font-poppins tabular-nums text-slate-400 font-medium">
-              Ref ID: {String(rawAttempt.id || rawAttempt._id || id).slice(-8)}
-            </span>
+        {/* Attempt & Submission Details Card (only for non-drive contests with visible results) */}
+        {contestInfo?.mode !== 'assessment_drive' && showTotalPointsEarned && (
+          <div className="bg-white rounded-[12px] border border-[#E0E1F5] p-6 sm:p-7 shadow-[0_4px_18px_rgba(15,23,42,0.05)]">
+            <div className="flex items-center justify-between mb-4 pb-3 border-b border-[#E0E1F5]">
+              <h2 className="text-xs sm:text-sm font-semibold text-[#1A1B24] uppercase tracking-wider">
+                Attempt &amp; Submission Summary
+              </h2>
+              <span className="text-xs font-poppins tabular-nums text-slate-400 font-medium">
+                Ref ID: {String(rawAttempt.id || rawAttempt._id || id).slice(-8)}
+              </span>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
+              <div className="p-4 rounded-[10px] bg-[#F7F8FC] border border-[#E0E1F5] shadow-[0_1px_3px_rgba(15,23,42,0.03)]">
+                <span className="inline-flex items-center gap-1.5 text-[11px] font-medium text-slate-500 uppercase tracking-wider">
+                  <Clock className="w-3.5 h-3.5 text-[#385DF5]" />
+                  Time Taken
+                </span>
+                <p className="text-sm font-semibold text-[#1A1B24] font-poppins tabular-nums mt-1.5">
+                  {formattedAttemptTime}
+                </p>
+              </div>
+
+              <div className="p-4 rounded-[10px] bg-[#F7F8FC] border border-[#E0E1F5] shadow-[0_1px_3px_rgba(15,23,42,0.03)]">
+                <span className="inline-flex items-center gap-1.5 text-[11px] font-medium text-slate-500 uppercase tracking-wider">
+                  <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600" />
+                  Evaluation Status
+                </span>
+                <p className="text-sm font-semibold text-emerald-700 font-poppins mt-1.5">
+                  {rawAttempt.status === 'graded' ? 'Graded & Verified' : 'Submitted Successfully'}
+                </p>
+              </div>
+
+              <div className="p-4 rounded-[10px] bg-[#F7F8FC] border border-[#E0E1F5] shadow-[0_1px_3px_rgba(15,23,42,0.03)]">
+                <span className="inline-flex items-center gap-1.5 text-[11px] font-medium text-slate-500 uppercase tracking-wider">
+                  <Calendar className="w-3.5 h-3.5 text-[#385DF5]" />
+                  Submitted On
+                </span>
+                <p className="text-xs sm:text-[13px] font-medium text-[#1A1B24] font-poppins tabular-nums mt-1.5 leading-snug">
+                  {formatDateTime(submittedAt)}
+                </p>
+              </div>
+            </div>
           </div>
-
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
-            <div className="p-4 rounded-[10px] bg-[#F7F8FC] border border-[#E0E1F5] shadow-[0_1px_3px_rgba(15,23,42,0.03)]">
-              <span className="inline-flex items-center gap-1.5 text-[11px] font-medium text-slate-500 uppercase tracking-wider">
-                <Clock className="w-3.5 h-3.5 text-[#385DF5]" />
-                Time Taken
-              </span>
-              <p className="text-sm font-semibold text-[#1A1B24] font-poppins tabular-nums mt-1.5">
-                {formattedAttemptTime}
-              </p>
-            </div>
-
-            <div className="p-4 rounded-[10px] bg-[#F7F8FC] border border-[#E0E1F5] shadow-[0_1px_3px_rgba(15,23,42,0.03)]">
-              <span className="inline-flex items-center gap-1.5 text-[11px] font-medium text-slate-500 uppercase tracking-wider">
-                <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600" />
-                Evaluation Status
-              </span>
-              <p className="text-sm font-semibold text-emerald-700 font-poppins mt-1.5">
-                {rawAttempt.status === 'graded' ? 'Graded & Verified' : 'Submitted Successfully'}
-              </p>
-            </div>
-
-            <div className="p-4 rounded-[10px] bg-[#F7F8FC] border border-[#E0E1F5] shadow-[0_1px_3px_rgba(15,23,42,0.03)]">
-              <span className="inline-flex items-center gap-1.5 text-[11px] font-medium text-slate-500 uppercase tracking-wider">
-                <Calendar className="w-3.5 h-3.5 text-[#385DF5]" />
-                Submitted On
-              </span>
-              <p className="text-xs sm:text-[13px] font-medium text-[#1A1B24] font-poppins tabular-nums mt-1.5 leading-snug">
-                {formatDateTime(submittedAt)}
-              </p>
-            </div>
-          </div>
-        </div>
+        )}
 
         {/* Leaderboard */}
-        {showTotalPointsEarned && leaderboard.length > 0 && (
+        {contestInfo?.mode !== 'assessment_drive' && showTotalPointsEarned && leaderboard.length > 0 && (
           <div className="bg-white rounded-[12px] border border-[#E0E1F5] p-6 sm:p-7 shadow-[0_4px_18px_rgba(15,23,42,0.05)]">
             <div className="flex items-center justify-between gap-3 mb-5 pb-3 border-b border-[#E0E1F5]">
               <div>

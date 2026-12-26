@@ -9,6 +9,7 @@ import { PromptImageInput } from '@/components/ui/PromptImageInput';
 import { getErrorMessage } from '@/lib/apiClient';
 import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
+import { Select } from '@/components/ui/Select';
 import { Badge } from '@/components/ui/Badge';
 import { Modal } from '@/components/ui/Modal';
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
@@ -1146,33 +1147,31 @@ function QuestionBankContent() {
             Selected questions will be cloned cleanly into the target contest so editing marks or test cases later will not affect the source contest. Already-assigned questions are automatically skipped.
           </div>
 
-          <div className="space-y-1.5">
-            <label className="block text-xs font-semibold text-slate-700">Target Contest *</label>
-            <select
-              value={targetContestId}
-              onChange={(e) => setTargetContestId(e.target.value)}
-              className="w-full rounded-[8px] border border-slate-200 bg-[#F7F8FC] px-3 py-2 text-xs font-semibold text-slate-800 focus:border-[#3760F8] focus:bg-white focus:outline-hidden"
-            >
-              <option value="">Select target contest...</option>
-              {contests.map((c: any) => {
-                const cid = String(c.id || c._id);
-                return (
-                  <option key={cid} value={cid}>
-                    {c.title} {c.batchCode ? `(${c.batchCode})` : ''}
-                  </option>
-                );
-              })}
-            </select>
-          </div>
+          <Select
+            label="Target Contest *"
+            selectSize="sm"
+            value={targetContestId}
+            onChange={(e) => setTargetContestId(e.target.value)}
+          >
+            <option value="">Select target contest...</option>
+            {contests.map((c: any) => {
+              const cid = String(c.id || c._id);
+              return (
+                <option key={cid} value={cid}>
+                  {c.title} {c.batchCode ? `(${c.batchCode})` : ''}
+                </option>
+              );
+            })}
+          </Select>
 
           {targetContestId && (
             <div className="space-y-1.5">
-              <label className="block text-xs font-semibold text-slate-700">Target Section</label>
               {targetSections.length > 0 ? (
-                <select
+                <Select
+                  label="Target Section"
+                  selectSize="sm"
                   value={targetSectionId}
                   onChange={(e) => setTargetSectionId(e.target.value)}
-                  className="w-full rounded-[8px] border border-slate-200 bg-[#F7F8FC] px-3 py-2 text-xs font-semibold text-slate-800 focus:border-[#3760F8] focus:bg-white focus:outline-hidden"
                 >
                   {targetSections.map((sec: any) => {
                     const sid = String(sec.id || sec._id);
@@ -1182,7 +1181,7 @@ function QuestionBankContent() {
                       </option>
                     );
                   })}
-                </select>
+                </Select>
               ) : (
                 <div className="p-3 rounded-[8px] bg-[#F7F8FC] border border-slate-200 text-xs text-slate-500 flex items-center gap-2">
                   <Layers className="w-4 h-4 text-[#3760F8] shrink-0" />
@@ -1588,18 +1587,18 @@ function QuestionBankContent() {
                         </div>
                         <div>
                           <label className="block text-[11px] font-semibold text-slate-600 mb-1">Stage Mode</label>
-                          <select
+                          <Select
+                            selectSize="sm"
                             value={stage.stageType}
                             onChange={(e) =>
                               updateStage({
                                 stageType: e.target.value === 'vibe_debug' ? 'vibe_debug' : 'standard',
                               })
                             }
-                            className="w-full h-9 px-2.5 rounded-[8px] border border-slate-200 text-xs font-semibold text-slate-800 bg-white focus:outline-none focus:ring-2 focus:ring-[#3760F8]/30"
                           >
                             <option value="standard">Standard (MCQ / Fill-in / Coding)</option>
                             <option value="vibe_debug">Vibe Coding &amp; Debug</option>
-                          </select>
+                          </Select>
                         </div>
                       </div>
 
@@ -1608,7 +1607,8 @@ function QuestionBankContent() {
                           <label className="block text-[11px] font-semibold text-slate-700 mb-1">
                             Passing Criteria Rule *
                           </label>
-                          <select
+                          <Select
+                            selectSize="sm"
                             value={stage.passingCriteria.metric}
                             onChange={(e) =>
                               updateStage({
@@ -1618,12 +1618,11 @@ function QuestionBankContent() {
                                 },
                               })
                             }
-                            className="w-full h-9 px-2.5 rounded-[8px] border border-slate-200 text-xs font-semibold text-slate-800 bg-white focus:outline-none focus:ring-2 focus:ring-[#3760F8]/30"
                           >
                             <option value="correct_count">Minimum Correct Answers (Count)</option>
                             <option value="score_points">Minimum Total Stage Score (Points)</option>
                             <option value="percentage">Minimum Percentage (%)</option>
-                          </select>
+                          </Select>
                         </div>
                         <div>
                           <label className="block text-[11px] font-semibold text-slate-700 mb-1">

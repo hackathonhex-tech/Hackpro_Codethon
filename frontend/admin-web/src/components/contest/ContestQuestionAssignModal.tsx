@@ -7,6 +7,7 @@ import { getErrorMessage } from '@/lib/apiClient';
 import { Modal } from '@/components/ui/Modal';
 import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
+import { Select } from '@/components/ui/Select';
 import { Badge } from '@/components/ui/Badge';
 import { Spinner } from '@/components/ui/Spinner';
 import { AlertCircle, CheckCircle2, Code2, CheckSquare, Layers } from 'lucide-react';
@@ -158,13 +159,13 @@ export function ContestQuestionAssignModal({
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
           <div className="sm:col-span-1">
             <label className="block text-[11px] font-semibold text-slate-600 mb-1">Source Contest</label>
-            <select
+            <Select
+              selectSize="sm"
               value={sourceContestId}
               onChange={(e) => {
                 setSourceContestId(e.target.value);
                 setSelectedIds([]);
               }}
-              className="w-full rounded-[8px] border border-slate-200 bg-[#F7F8FC] px-3 py-2 text-xs font-semibold text-slate-800 focus:border-[#3760F8] focus:bg-white focus:outline-hidden"
             >
               <option value="all">All Other Contests &amp; Bank</option>
               {otherContests.map((c: any) => {
@@ -175,30 +176,30 @@ export function ContestQuestionAssignModal({
                   </option>
                 );
               })}
-            </select>
+            </Select>
           </div>
 
           <div className="sm:col-span-1">
             <label className="block text-[11px] font-semibold text-slate-600 mb-1">Question Type</label>
-            <select
+            <Select
+              selectSize="sm"
               value={typeFilter}
               onChange={(e) => setTypeFilter(e.target.value as 'all' | 'coding' | 'mcq' | 'fill_blank')}
-              className="w-full rounded-[8px] border border-slate-200 bg-[#F7F8FC] px-3 py-2 text-xs font-semibold text-slate-800 focus:border-[#3760F8] focus:bg-white focus:outline-hidden"
             >
               <option value="all">All Types</option>
               <option value="mcq">MCQ Only</option>
               <option value="fill_blank">Fill in the Blanks Only</option>
               <option value="coding">Coding Only</option>
-            </select>
+            </Select>
           </div>
 
           <div className="sm:col-span-1">
             <label className="block text-[11px] font-semibold text-slate-600 mb-1">Target Section</label>
             {sections.length > 0 ? (
-              <select
+              <Select
+                selectSize="sm"
                 value={targetSectionId}
                 onChange={(e) => setTargetSectionId(e.target.value)}
-                className="w-full rounded-[8px] border border-slate-200 bg-[#F7F8FC] px-3 py-2 text-xs font-semibold text-slate-800 focus:border-[#3760F8] focus:bg-white focus:outline-hidden"
               >
                 {sections.map((sec) => {
                   const sid = String(sec._id || sec.id || '');
@@ -208,7 +209,7 @@ export function ContestQuestionAssignModal({
                     </option>
                   );
                 })}
-              </select>
+              </Select>
             ) : (
               <div className="rounded-[8px] border border-slate-200 bg-[#F7F8FC] px-3 py-2 text-[11px] text-slate-500 flex items-center gap-1.5">
                 <Layers className="w-3.5 h-3.5 text-[#3760F8] shrink-0" />

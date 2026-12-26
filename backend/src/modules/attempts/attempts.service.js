@@ -35,6 +35,8 @@ import {
   isChainedContest,
   getOrderedStages,
   summarizeChainedStagesForStudent,
+  sanitizeStageResultForStudent,
+  canCandidateViewScores,
   evaluateStageOutcome,
 } from './attemptHelpers.js';
 
@@ -197,13 +199,12 @@ export class AttemptsService {
           else computedStatus = contest.status || CONTEST_STATUS.DRAFT;
         }
 
-        const canShowScore =
-          contest.showTotalPointsEarned !== false &&
-          contest.resultVisibility !== 'hidden';
+        const canShowScore = canCandidateViewScores(contest);
 
         assignedContests.push({
           id: contest.id,
           _id: contest.id,
+          mode: contest.mode || 'contest',
           title: contest.title,
           batchCode: contest.batchCode,
           description: contest.description,
@@ -216,8 +217,8 @@ export class AttemptsService {
           computedStatus,
           activationMode: contest.activationMode || 'scheduled',
           isTurnedOff: Boolean(contest.isTurnedOff),
-          showTotalPointsEarned: contest.showTotalPointsEarned !== false,
-          resultVisibility: contest.resultVisibility || 'immediate',
+          showTotalPointsEarned: canShowScore,
+          resultVisibility: canShowScore ? (contest.resultVisibility || 'immediate') : 'hidden',
           proctorConfig: contest.proctorConfig || {},
           leaderboardConfig: contest.leaderboardConfig || {},
           sebConfig: sanitizeSebConfigForStudent(contest),
@@ -347,9 +348,7 @@ export class AttemptsService {
       totalMarks = codingMarks + mcqMarks + fillMarks;
     }
 
-    const canShowScore =
-      contest.showTotalPointsEarned !== false &&
-      contest.resultVisibility !== 'hidden';
+    const canShowScore = canCandidateViewScores(contest);
 
     // Dynamic resolution of status matching activation mode
     const now = Date.now();
@@ -372,6 +371,7 @@ export class AttemptsService {
 
     return {
       id: contest.id,
+      mode: contest.mode || 'contest',
       title: contest.title,
       description: contest.description,
       instructions: contest.instructions,
@@ -385,8 +385,8 @@ export class AttemptsService {
       computedStatus: resolvedStatus,
       activationMode: contest.activationMode || 'scheduled',
       isTurnedOff: Boolean(contest.isTurnedOff),
-      showTotalPointsEarned: contest.showTotalPointsEarned !== false,
-      resultVisibility: contest.resultVisibility || 'immediate',
+      showTotalPointsEarned: canShowScore,
+      resultVisibility: canShowScore ? (contest.resultVisibility || 'immediate') : 'hidden',
       enableMcq: contest.enableMcq === true,
       enableFillBlank: contest.enableFillBlank === true,
       enableCoding: contest.enableCoding !== false,
@@ -414,11 +414,13 @@ export class AttemptsService {
             formattedTimeTaken: formatDuration(attempt.completionTimeSeconds || 0),
             currentStage: attempt.currentStage || null,
             unlockedStages: attempt.unlockedStages || [],
-            stageResults: attempt.stageResults || [],
+            stageResults: canShowScore
+              ? (attempt.stageResults || [])
+              : (attempt.stageResults || []).map(sanitizeStageResultForStudent).filter(Boolean),
             disqualifiedAtStage: attempt.disqualifiedAtStage || null,
-            mcqScore: attempt.mcqScore || 0,
-            fillBlankScore: attempt.fillBlankScore || 0,
-            codingScore: attempt.codingScore || 0,
+            mcqScore: canShowScore ? (attempt.mcqScore || 0) : null,
+            fillBlankScore: canShowScore ? (attempt.fillBlankScore || 0) : null,
+            codingScore: canShowScore ? (attempt.codingScore || 0) : null,
             baselineFaceUrl: attempt.baselineFaceUrl || null,
             totalScore: canShowScore ? (attempt.totalScore ?? attempt.finalScore ?? 0) : null,
             finalScore: canShowScore ? (attempt.finalScore ?? attempt.totalScore ?? 0) : null,
@@ -1065,9 +1067,7 @@ export class AttemptsService {
 
     const savedAnswers = await answerRepository.findByAttempt(attempt.id);
 
-    const canShowScore =
-      contest.showTotalPointsEarned !== false &&
-      contest.resultVisibility !== 'hidden';
+    const canShowScore = canCandidateViewScores(contest);
 
     const existingSubmissions = await submissionRepository.findByAttempt(attempt.id);
     const submissionCounts = {};
@@ -1107,6 +1107,7 @@ export class AttemptsService {
     return {
       contest: {
         id: contest.id,
+        mode: contest.mode || 'contest',
         title: contest.title,
         description: contest.description,
         instructions: contest.instructions,
@@ -1129,8 +1130,8 @@ export class AttemptsService {
         durationMinutes: chained ? (activeStageMeta?.durationMinutes || contest.durationMinutes || 30) : (contest.durationMinutes || 30),
         proctorConfig: contest.proctorConfig || {},
         sebConfig: sanitizeSebConfigForStudent(contest),
-        showTotalPointsEarned: contest.showTotalPointsEarned !== false,
-        resultVisibility: contest.resultVisibility || 'immediate',
+        showTotalPointsEarned: canShowScore,
+        resultVisibility: canShowScore ? (contest.resultVisibility || 'immediate') : 'hidden',
         activationMode: contest.activationMode || 'scheduled',
         isTurnedOff: Boolean(contest.isTurnedOff),
         codeRunCooldownSeconds,
@@ -1148,7 +1149,9 @@ export class AttemptsService {
         remainingSeconds: timing.remainingSeconds,
         currentStage: attempt.currentStage || null,
         unlockedStages: attempt.unlockedStages || [],
-        stageResults: attempt.stageResults || [],
+        stageResults: canShowScore
+          ? (attempt.stageResults || [])
+          : (attempt.stageResults || []).map(sanitizeStageResultForStudent).filter(Boolean),
         disqualifiedAtStage: attempt.disqualifiedAtStage || null,
         finalScore: canShowScore ? attempt.finalScore : null,
         totalScore: canShowScore ? (attempt.finalScore ?? attempt.totalScore ?? 0) : null,
@@ -1171,11 +1174,13 @@ export class AttemptsService {
       assessmentMode: chained ? 'chained' : 'standard',
       currentStage: attempt.currentStage || null,
       unlockedStages: attempt.unlockedStages || [],
-      stageResults: attempt.stageResults || [],
+      stageResults: canShowScore
+        ? (attempt.stageResults || [])
+        : (attempt.stageResults || []).map(sanitizeStageResultForStudent).filter(Boolean),
       stageSummaries,
       disqualifiedAtStage: attempt.disqualifiedAtStage || null,
-      showTotalPointsEarned: contest.showTotalPointsEarned !== false,
-      resultVisibility: contest.resultVisibility || 'immediate',
+      showTotalPointsEarned: canShowScore,
+      resultVisibility: canShowScore ? (contest.resultVisibility || 'immediate') : 'hidden',
       totalScore: canShowScore ? (attempt.finalScore ?? attempt.totalScore ?? 0) : null,
       finalScore: canShowScore ? attempt.finalScore : null,
       mcqScore: canShowScore ? (attempt.mcqScore ?? 0) : null,
@@ -1631,6 +1636,24 @@ export class AttemptsService {
     const sumCoding = mergedResults.reduce((s, r) => s + (Number(r.codingScore) || 0), 0);
     const sumTotal = sumMcq + sumFill + sumCoding;
 
+    const canShowScore = canCandidateViewScores(contest);
+    const clientStageResult = canShowScore ? outcome : sanitizeStageResultForStudent(outcome);
+    const sanitizeAttemptForCandidate = (att) => {
+      if (!att || canShowScore) return att;
+      return {
+        ...att,
+        totalScore: null,
+        finalScore: null,
+        maxScore: null,
+        mcqScore: null,
+        fillBlankScore: null,
+        codingScore: null,
+        stageResults: Array.isArray(att.stageResults)
+          ? att.stageResults.map(sanitizeStageResultForStudent).filter(Boolean)
+          : [],
+      };
+    };
+
     if (!outcome.qualified) {
       const failReason =
         reason === 'stage_time_expired' ? 'stage_time_expired_not_qualified' : 'stage_not_qualified';
@@ -1641,8 +1664,8 @@ export class AttemptsService {
       return {
         qualified: false,
         completedAllStages: true,
-        stageResult: outcome,
-        attempt: finished,
+        stageResult: clientStageResult,
+        attempt: sanitizeAttemptForCandidate(finished),
       };
     }
 
@@ -1655,8 +1678,8 @@ export class AttemptsService {
       return {
         qualified: true,
         completedAllStages: true,
-        stageResult: outcome,
-        attempt: finished,
+        stageResult: clientStageResult,
+        attempt: sanitizeAttemptForCandidate(finished),
       };
     }
 
@@ -1692,7 +1715,7 @@ export class AttemptsService {
     return {
       qualified: true,
       completedAllStages: false,
-      stageResult: outcome,
+      stageResult: clientStageResult,
       currentStage: nextStage.stageOrder,
       nextStage: {
         stageOrder: nextStage.stageOrder,

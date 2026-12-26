@@ -36,6 +36,7 @@ type SidebarNavKey = 'dashboard' | 'assessments' | 'proctoring';
 function canShowContestScore(contest: any): boolean {
   return Boolean(
     contest &&
+      contest.mode !== 'assessment_drive' &&
       contest.showTotalPointsEarned !== false &&
       contest.resultVisibility !== 'hidden'
   );
@@ -206,14 +207,16 @@ export default function DashboardPage() {
   const handleEnterContest = (contest: any) => {
     const isOff = Boolean(contest.isTurnedOff);
     if (isOff) return;
-    setNavigatingContestId(contest.id);
     if (contest.attempt?.status === ATTEMPT_STATUS.SUBMITTED) {
+      if (!canShowContestScore(contest)) return;
+      setNavigatingContestId(contest.id);
       startNavigation('Loading assessment results...');
       router.push(`/contest/${contest.id}/results`);
-    } else {
-      startNavigation('Preparing assessment session...');
-      router.push(`/contest/${contest.id}`);
+      return;
     }
+    setNavigatingContestId(contest.id);
+    startNavigation('Preparing assessment session...');
+    router.push(`/contest/${contest.id}`);
   };
 
   const stats = useMemo(() => {
@@ -693,25 +696,30 @@ export default function DashboardPage() {
 
                 <div className="relative z-10 flex items-center gap-2.5 flex-wrap">
                   {featuredContest ? (
-                    <button
-                      type="button"
-                      onClick={() => handleEnterContest(featuredContest)}
-                      disabled={Boolean(featuredContest.isTurnedOff) || navigatingContestId === featuredContest.id}
-                      className="inline-flex items-center gap-2 px-5 py-2.5 rounded-full bg-[#D0FF4A] text-[#161F00] hover:brightness-95 active:scale-[0.98] transition-all cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed shadow-[0_6px_16px_-4px_rgba(208,255,74,0.55)]"
-                    >
-                      <span className="text-[13px] font-semibold">
-                        {navigatingContestId === featuredContest.id
-                          ? 'Loading...'
-                          : featuredIsSubmitted
-                          ? canShowContestScore(featuredContest)
-                            ? 'View Results'
-                            : 'View Summary'
-                          : featuredContest.attempt?.status === ATTEMPT_STATUS.IN_PROGRESS
-                          ? 'Resume Assessment'
-                          : 'Enter Assessment'}
+                    featuredIsSubmitted && !canShowContestScore(featuredContest) ? (
+                      <span className="inline-flex items-center gap-2 px-4 py-2 rounded-full bg-white/15 border border-white/25 text-white text-[12px] font-semibold">
+                        <CheckCircle2 className="w-3.5 h-3.5 text-[#D0FF4A]" />
+                        <span>Submitted &bull; Results Managed by Admin</span>
                       </span>
-                      <Play className="w-3.5 h-3.5 fill-[#161F00]" />
-                    </button>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={() => handleEnterContest(featuredContest)}
+                        disabled={Boolean(featuredContest.isTurnedOff) || navigatingContestId === featuredContest.id}
+                        className="inline-flex items-center gap-2 px-5 py-2.5 rounded-full bg-[#D0FF4A] text-[#161F00] hover:brightness-95 active:scale-[0.98] transition-all cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed shadow-[0_6px_16px_-4px_rgba(208,255,74,0.55)]"
+                      >
+                        <span className="text-[13px] font-semibold">
+                          {navigatingContestId === featuredContest.id
+                            ? 'Loading...'
+                            : featuredIsSubmitted
+                            ? 'View Results'
+                            : featuredContest.attempt?.status === ATTEMPT_STATUS.IN_PROGRESS
+                            ? 'Resume Assessment'
+                            : 'Enter Assessment'}
+                        </span>
+                        <Play className="w-3.5 h-3.5 fill-[#161F00]" />
+                      </button>
+                    )
                   ) : (
                     <button
                       type="button"
@@ -1018,11 +1026,20 @@ export default function DashboardPage() {
                     const isInProgress =
                       !isOff && isLive && contest.attempt?.status === ATTEMPT_STATUS.IN_PROGRESS;
 
+                    const canViewRowResult = isSubmitted && canShowContestScore(contest);
+                    const rowClickable = !isOff && (isLive || isInProgress || canViewRowResult);
+
                     return (
                       <article
                         key={contest.id}
-                        onClick={() => handleEnterContest(contest)}
-                        className="rounded-lg border border-[#E0E1F5] bg-[#FAFBFD] hover:bg-white p-4 sm:px-5 sm:py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4 hover:border-[#385DF5]/45 hover:shadow-[0_4px_14px_-4px_rgba(56,93,245,0.16)] transition-all cursor-pointer group"
+                        onClick={() => {
+                          if (rowClickable) handleEnterContest(contest);
+                        }}
+                        className={`rounded-lg border border-[#E0E1F5] bg-[#FAFBFD] p-4 sm:px-5 sm:py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4 transition-all group ${
+                          rowClickable
+                            ? 'hover:bg-white hover:border-[#385DF5]/45 hover:shadow-[0_4px_14px_-4px_rgba(56,93,245,0.16)] cursor-pointer'
+                            : 'cursor-default'
+                        }`}
                       >
                         <div className="min-w-0 flex-1 space-y-1.5">
                           <div className="flex flex-wrap items-center gap-2.5">
@@ -1049,32 +1066,27 @@ export default function DashboardPage() {
                               </span>
 
                               {isSubmitted ? (
-                                <>
-                                  {contest.showTotalPointsEarned !== false &&
-                                  contest.resultVisibility !== 'hidden' &&
-                                  contest.attempt?.finalScore != null ? (
-                                    <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-[#F0EFFF] text-[#385DF5] font-semibold">
-                                      <Award className="w-3 h-3" />
-                                      <span>Score: {contest.attempt.finalScore} pts</span>
-                                    </span>
-                                  ) : (
-                                    <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-[#ECFDF3] text-[#005924] font-semibold">
-                                      <CheckCircle2 className="w-3 h-3" />
-                                      <span>Evaluation Recorded</span>
-                                    </span>
-                                  )}
-                                  {(contest.attempt?.formattedTimeTaken ||
-                                    contest.attempt?.completionTimeSeconds) && (
-                                    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-white border border-[#E0E1F5]">
-                                      <Clock className="w-3 h-3 text-[#747687]" />
-                                      <span>
-                                        Time:{' '}
-                                        {contest.attempt.formattedTimeTaken ||
-                                          `${Math.floor((contest.attempt.completionTimeSeconds || 0) / 60)}m ${(contest.attempt.completionTimeSeconds || 0) % 60}s`}
+                                canShowContestScore(contest) ? (
+                                  <>
+                                    {contest.attempt?.finalScore != null ? (
+                                      <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-[#F0EFFF] text-[#385DF5] font-semibold">
+                                        <Award className="w-3 h-3" />
+                                        <span>Score: {contest.attempt.finalScore} pts</span>
                                       </span>
-                                    </span>
-                                  )}
-                                </>
+                                    ) : null}
+                                    {(contest.attempt?.formattedTimeTaken ||
+                                      contest.attempt?.completionTimeSeconds) && (
+                                      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-white border border-[#E0E1F5]">
+                                        <Clock className="w-3 h-3 text-[#747687]" />
+                                        <span>
+                                          Time:{' '}
+                                          {contest.attempt.formattedTimeTaken ||
+                                            `${Math.floor((contest.attempt.completionTimeSeconds || 0) / 60)}m ${(contest.attempt.completionTimeSeconds || 0) % 60}s`}
+                                        </span>
+                                      </span>
+                                    )}
+                                  </>
+                                ) : null
                               ) : (
                                 <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-white border border-[#E0E1F5]">
                                   <span
@@ -1095,38 +1107,43 @@ export default function DashboardPage() {
                             </div>
                         </div>
 
-                        <button
-                          type="button"
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            handleEnterContest(contest);
-                          }}
-                          disabled={isOff || (!isLive && !isSubmitted) || navigatingContestId === contest.id}
-                          className={`inline-flex items-center gap-1.5 px-4 py-2 rounded-full text-[12px] font-semibold transition-all shrink-0 cursor-pointer disabled:cursor-not-allowed active:scale-[0.98] ${
-                            isSubmitted
-                              ? 'bg-[#F0EFFF] text-[#385DF5] hover:bg-[#385DF5] hover:text-white'
-                              : isLive || isInProgress
-                              ? 'bg-[#385DF5] text-white hover:bg-[#234CE6] shadow-[0_4px_12px_-2px_rgba(56,93,245,0.45)]'
-                              : 'bg-white border border-[#E0E1F5] text-[#747687]'
-                          }`}
-                        >
-                          <span>
-                            {navigatingContestId === contest.id
-                              ? 'Loading...'
-                              : isSubmitted
-                              ? contest.showTotalPointsEarned !== false && contest.resultVisibility !== 'hidden'
-                                ? 'View Results'
-                                : 'View Summary'
-                              : isOff
-                              ? 'Contest Closed'
-                              : isInProgress
-                              ? 'Resume'
-                              : isLive
-                              ? 'Enter Assessment'
-                              : 'Upcoming'}
+                        {isSubmitted && !canShowContestScore(contest) ? (
+                          <span className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-[#F7F8FC] border border-[#E0E1F5] text-[#444655] text-[12px] font-semibold shrink-0">
+                            <CheckCircle2 className="w-3.5 h-3.5 text-[#006E2D]" />
+                            <span>Completed</span>
                           </span>
-                          <ChevronRight className="w-3.5 h-3.5" />
-                        </button>
+                        ) : (
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              handleEnterContest(contest);
+                            }}
+                            disabled={isOff || (!isLive && !isSubmitted) || navigatingContestId === contest.id}
+                            className={`inline-flex items-center gap-1.5 px-4 py-2 rounded-full text-[12px] font-semibold transition-all shrink-0 cursor-pointer disabled:cursor-not-allowed active:scale-[0.98] ${
+                              isSubmitted
+                                ? 'bg-[#F0EFFF] text-[#385DF5] hover:bg-[#385DF5] hover:text-white'
+                                : isLive || isInProgress
+                                ? 'bg-[#385DF5] text-white hover:bg-[#234CE6] shadow-[0_4px_12px_-2px_rgba(56,93,245,0.45)]'
+                                : 'bg-white border border-[#E0E1F5] text-[#747687]'
+                            }`}
+                          >
+                            <span>
+                              {navigatingContestId === contest.id
+                                ? 'Loading...'
+                                : isSubmitted
+                                ? 'View Results'
+                                : isOff
+                                ? 'Contest Closed'
+                                : isInProgress
+                                ? 'Resume'
+                                : isLive
+                                ? 'Enter Assessment'
+                                : 'Upcoming'}
+                            </span>
+                            <ChevronRight className="w-3.5 h-3.5" />
+                          </button>
+                        )}
                       </article>
                     );
                   })}

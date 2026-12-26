@@ -727,6 +727,14 @@ describe('Assessment Drive, Question Banks, Email Templates & 3-Field Login', ()
     expect(advPassB2.body.data.completedAllStages).toBe(true);
     expect(advPassB2.body.data.attempt.status).toBe('submitted');
     expect(advPassB2.body.data.attempt.stageResults).toHaveLength(2);
-    expect(advPassB2.body.data.attempt.totalScore).toBe(30);
+    // Candidate API withholds numeric scores for assessment_drive while Admin report keeps full score
+    expect(advPassB2.body.data.attempt.totalScore).toBeNull();
+    expect(advPassB2.body.data.stageResult.score).toBeUndefined();
+
+    const adminReportRes = await request(app)
+      .get(`/api/v1/proctor/report/${chainedContestId}/${advPassB2.body.data.attempt.id}`)
+      .set('Authorization', `Bearer ${adminToken}`);
+    expect(adminReportRes.status).toBe(200);
+    expect(adminReportRes.body.data.overall.totalScore).toBe(30);
   });
 });
