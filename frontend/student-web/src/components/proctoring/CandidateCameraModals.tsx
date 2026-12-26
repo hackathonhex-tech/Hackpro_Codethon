@@ -3,7 +3,6 @@
 import { useEffect, useRef, useState, useCallback } from 'react';
 import { RotateCcw, X, Loader2 } from 'lucide-react';
 import { authApi } from '@/lib/api';
-import { detectBrowserExtensions, type ExtensionDetectionResult } from '@/lib/extensionDetector';
 import {
   analyzeFaceLightingAndGlare,
   createPreExamFaceLandmarker,
@@ -470,7 +469,7 @@ export function ProfilePhotoCaptureModal({
 
 /**
  * Genuine Real-Time System & Proctoring Check Modal
- * Verifies live webcam + AI face framing, real microphone signal & device, and browser extension integrity.
+ * Verifies live webcam + AI face framing, real microphone signal & device, and Wi-Fi/internet speed.
  */
 export function SystemProctorCheckModal({
   isOpen,
@@ -499,10 +498,6 @@ export function SystemProctorCheckModal({
     muted: false,
     levelPct: 0,
     error: null,
-  });
-  const [extResult, setExtResult] = useState<ExtensionDetectionResult>({
-    detected: false,
-    reasons: [],
   });
   const [netInfo, setNetInfo] = useState<NetworkCheckResult>(INITIAL_NETWORK_STATE);
   const [checking, setChecking] = useState(false);
@@ -638,9 +633,7 @@ export function SystemProctorCheckModal({
       error: null,
     });
 
-    // 1. Run real browser extension scan & real network speed/Wi-Fi diagnostic
-    const ext = detectBrowserExtensions();
-    setExtResult(ext);
+    // 1. Run real network speed/Wi-Fi diagnostic
     void measureNetworkHealth();
 
     // 2. Acquire real webcam + microphone media stream
@@ -875,7 +868,7 @@ export function SystemProctorCheckModal({
               System &amp; Proctoring Check
             </h3>
             <p className="text-[11px] text-[#5D6073]">
-              Camera, audio, Wi-Fi speed, and browser verification
+              Camera, audio, and Wi-Fi speed verification
             </p>
           </div>
           <button
@@ -973,39 +966,6 @@ export function SystemProctorCheckModal({
               >
                 {netInfo.strengthLabel}
               </span>
-            </div>
-
-            {/* Row 4: Browser Extensions */}
-            <div className="px-4 py-3 space-y-2">
-              <div className="flex items-center justify-between gap-3">
-                <div className="min-w-0">
-                  <p className="text-xs font-semibold text-[#1A1B24]">Browser Extensions</p>
-                  <p className="text-[11.5px] text-[#5D6073]">
-                    {extResult.detected
-                      ? 'Active browser extensions must be turned off before starting.'
-                      : 'No unauthorized extensions detected.'}
-                  </p>
-                </div>
-                <span
-                  className={`shrink-0 text-[11px] font-semibold px-2.5 py-0.5 rounded-full ${
-                    extResult.detected
-                      ? 'bg-[#FFEDEA] text-[#BA1A1A]'
-                      : 'bg-[#E5FAEB] text-[#006E2D]'
-                  }`}
-                >
-                  {extResult.detected
-                    ? `${extResult.reasons.length} Detected`
-                    : 'Clean'}
-                </span>
-              </div>
-
-              {extResult.detected && (
-                <ul className="bg-[#FFEDEA]/60 border border-rose-200 rounded-lg px-3 py-2 space-y-1 text-[11px] font-medium text-[#BA1A1A]">
-                  {extResult.reasons.map((reason, idx) => (
-                    <li key={idx}>&bull; {reason}</li>
-                  ))}
-                </ul>
-              )}
             </div>
           </div>
         </div>

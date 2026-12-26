@@ -90,9 +90,9 @@ function RowStatusBadges({
   }
 
   return (
-    <div className="flex flex-col gap-1.5 shrink-0 w-24">
+    <div className="flex flex-wrap items-center gap-1.5 shrink-0">
       <span
-        className={`inline-flex items-center justify-center gap-1.5 px-2.5 py-1 rounded-full font-poppins text-[11px] font-semibold leading-[15px] tracking-[0.2px] whitespace-nowrap ${badge.cls}`}
+        className={`inline-flex items-center justify-center gap-1.5 px-2.5 py-0.5 rounded-full font-poppins text-[11px] font-semibold leading-[15px] tracking-[0.2px] whitespace-nowrap ${badge.cls}`}
       >
         <span className={`w-1.5 h-1.5 rounded-full shrink-0 ${badge.dot}`} aria-hidden="true" />
         <span>{badge.label}</span>
@@ -1022,25 +1022,27 @@ export default function DashboardPage() {
                       <article
                         key={contest.id}
                         onClick={() => handleEnterContest(contest)}
-                        className="rounded-lg border border-[#E0E1F5] bg-[#FAFBFD] hover:bg-white p-3.5 sm:p-4 flex flex-wrap items-center justify-between gap-3.5 hover:border-[#385DF5]/45 hover:shadow-[0_4px_14px_-4px_rgba(56,93,245,0.16)] transition-all cursor-pointer group"
+                        className="rounded-lg border border-[#E0E1F5] bg-[#FAFBFD] hover:bg-white p-4 sm:px-5 sm:py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4 hover:border-[#385DF5]/45 hover:shadow-[0_4px_14px_-4px_rgba(56,93,245,0.16)] transition-all cursor-pointer group"
                       >
-                        <div className="flex items-start gap-3.5 flex-1 min-w-0">
-                          <RowStatusBadges
-                            isOff={isOff}
-                            computed={computed}
-                            attemptStatus={isOff ? undefined : contest.attempt?.status}
-                            proctorEnabled={Boolean(contest.proctorConfig?.enabled)}
-                          />
-
-                          <div className="min-w-0 flex-1">
-                            <h3 className="text-[15px] leading-[21px] font-semibold text-[#1A1B24] group-hover:text-[#385DF5] transition-colors truncate">
+                        <div className="min-w-0 flex-1 space-y-1.5">
+                          <div className="flex flex-wrap items-center gap-2.5">
+                            <h3 className="text-[15px] leading-[22px] font-semibold text-[#1A1B24] group-hover:text-[#385DF5] transition-colors truncate">
                               {contest.title}
                             </h3>
-                            <p className="text-[13px] leading-[19px] font-normal text-[#444655] mt-0.5 line-clamp-1">
-                              {contest.description ||
-                                'Structured programming and theoretical assessment challenge.'}
-                            </p>
-                            <div className="flex flex-wrap items-center gap-2.5 mt-2 text-[#444655] text-[12px]">
+                            <RowStatusBadges
+                              isOff={isOff}
+                              computed={computed}
+                              attemptStatus={isOff ? undefined : contest.attempt?.status}
+                              proctorEnabled={Boolean(contest.proctorConfig?.enabled)}
+                            />
+                          </div>
+
+                          <p className="text-[13px] leading-[19px] font-normal text-[#444655] line-clamp-1">
+                            {contest.description ||
+                              'Structured programming and theoretical assessment challenge.'}
+                          </p>
+
+                          <div className="flex flex-wrap items-center gap-2 pt-1 text-[#444655] text-[12px] font-poppins tabular-nums">
                               <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-white border border-[#E0E1F5]">
                                 <Clock className="w-3 h-3 text-[#747687]" />
                                 <span>{contest.durationMinutes} mins</span>
@@ -1091,7 +1093,6 @@ export default function DashboardPage() {
                                 </span>
                               )}
                             </div>
-                          </div>
                         </div>
 
                         <button

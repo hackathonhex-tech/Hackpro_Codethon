@@ -990,8 +990,8 @@ export default function ContestEntryPage() {
 
   return (
     <div className="min-h-screen bg-[#F7F8FC] flex flex-col font-poppins text-[#1A1B24]">
-      {/* Top Portal Bar with Theme Accent Underline */}
-      <header className="bg-white border-b-2 border-[#385DF5] px-4 sm:px-8 py-2.5 flex items-center justify-between sticky top-0 z-10 shadow-[0_1px_4px_rgba(15,23,42,0.04)]">
+      {/* Top Portal Bar */}
+      <header className="bg-white border-b border-[#E0E1F5] px-4 sm:px-8 py-2.5 flex items-center justify-between sticky top-0 z-10 shadow-[0_1px_4px_rgba(15,23,42,0.04)]">
         <div className="flex items-center gap-3 min-w-0">
           <img src="/logo.png" alt="HACKPRO" className="h-8 w-auto object-contain shrink-0" />
           <div className="h-5 w-px bg-[#E0E1F5] shrink-0" />
