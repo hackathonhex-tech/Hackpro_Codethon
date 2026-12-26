@@ -4091,8 +4091,8 @@ export default function AttemptPage() {
             pipPos ? '' : 'bottom-[68px] left-4'
           } ${
             pipMinimized
-              ? 'rounded-full bg-white/95 backdrop-blur-md border border-[#E0E1F5] shadow-[0_8px_24px_rgba(15,23,42,0.14)] px-3 py-1.5 flex items-center gap-2 font-poppins'
-              : 'w-32 sm:w-40 rounded-2xl border-2 border-white/95 ring-1 ring-[#E0E1F5] bg-slate-900 shadow-[0_14px_34px_rgba(15,23,42,0.22)] overflow-hidden group'
+              ? 'rounded-[8px] bg-white/95 backdrop-blur-md border border-[#E0E1F5] shadow-[0_8px_24px_rgba(15,23,42,0.14)] px-3 py-1.5 flex items-center gap-2 font-poppins'
+              : 'w-32 sm:w-40 rounded-[6px] border-2 border-white/95 ring-1 ring-[#E0E1F5] bg-slate-900 shadow-[0_14px_34px_rgba(15,23,42,0.22)] overflow-hidden group'
           }`}
         >
           {pipMinimized && (

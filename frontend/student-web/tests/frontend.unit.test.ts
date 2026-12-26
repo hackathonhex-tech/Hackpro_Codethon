@@ -4,6 +4,7 @@ import { escapeHtml, highlightCode } from '../src/lib/codeHighlight.ts';
 import { detectPreExamHeadPose, analyzeFaceLightingAndGlare } from '../src/lib/preExamPose.ts';
 import { detectBrowserExtensions } from '../src/lib/extensionDetector.ts';
 import { isClientRunnable, runJsInBrowser } from '../src/lib/clientRunner.ts';
+import { getCodeCompletions, applyCompletionToCode } from '../src/lib/codeAutocomplete.ts';
 
 describe('Student Frontend Unit Tests', () => {
   describe('codeHighlight.ts', () => {
@@ -173,6 +174,78 @@ describe('Student Frontend Unit Tests', () => {
       });
       assert.equal(err.verdict, 'RUNTIME_ERROR');
       assert.ok(err.stderr.includes('bad_input'));
+    });
+  });
+
+  describe('codeAutocomplete.ts', () => {
+    it('suggests Java System.out methods dynamically and places caret inside parentheses', () => {
+      const code = 'public class Solution {\n  public static void main(String[] args) {\n    System.out.pr\n  }\n}';
+      const cursor = code.indexOf('System.out.pr') + 'System.out.pr'.length;
+      const { context, suggestions } = getCodeCompletions(code, cursor, 'java');
+
+      assert.equal(context.isMemberAccess, true);
+      assert.equal(context.receiverChain, 'System.out');
+      assert.equal(context.prefix, 'pr');
+      const println = suggestions.find((s) => s.label === 'println');
+      assert.ok(println);
+
+      const applied = applyCompletionToCode(code, println!, context);
+      assert.ok(applied.nextCode.includes('System.out.println()'));
+      // Caret placed cleanly between '(' and ')'
+      assert.equal(applied.nextCode[applied.nextCursor - 1], '(');
+      assert.equal(applied.nextCode[applied.nextCursor], ')');
+    });
+
+    it('infers declared Java variable types (List, Scanner, String) and user-defined methods', () => {
+      const code = [
+        'import java.util.*;',
+        'public class Solution {',
+        '  private static int solveGrid(int n) { return n; }',
+        '  public static void main(String[] args) {',
+        '    Scanner sc = new Scanner(System.in);',
+        '    List<Integer> nums = new ArrayList<>();',
+        '    String word = "hello";',
+        '    sc.nextI',
+        '    nums.',
+        '    word.sub',
+        '    sol',
+        '  }',
+        '}',
+      ].join('\n');
+
+      const scCursor = code.indexOf('sc.nextI') + 'sc.nextI'.length;
+      const scRes = getCodeCompletions(code, scCursor, 'java');
+      assert.ok(scRes.suggestions.some((s) => s.label === 'nextInt'));
+
+      const numsCursor = code.indexOf('nums.') + 'nums.'.length;
+      const numsRes = getCodeCompletions(code, numsCursor, 'java');
+      assert.ok(numsRes.suggestions.some((s) => s.label === 'add'));
+      assert.ok(numsRes.suggestions.some((s) => s.label === 'size'));
+
+      const wordCursor = code.indexOf('word.sub') + 'word.sub'.length;
+      const wordRes = getCodeCompletions(code, wordCursor, 'java');
+      assert.ok(wordRes.suggestions.some((s) => s.label === 'substring'));
+
+      const fnCursor = code.indexOf('    sol') + '    sol'.length;
+      const fnRes = getCodeCompletions(code, fnCursor, 'java');
+      assert.ok(fnRes.suggestions.some((s) => s.label === 'solveGrid'));
+    });
+
+    it('supports Python & JavaScript completions and skips comments unless triggered manually', () => {
+      const pyCode = 'nums = [1, 2, 3]\nnums.app';
+      const pyRes = getCodeCompletions(pyCode, pyCode.length, 'python');
+      assert.ok(pyRes.suggestions.some((s) => s.label === 'append'));
+
+      const jsCode = 'console.lo';
+      const jsRes = getCodeCompletions(jsCode, jsCode.length, 'javascript');
+      assert.ok(jsRes.suggestions.some((s) => s.label === 'log'));
+
+      const commentCode = '// System.out.pr';
+      const autoComment = getCodeCompletions(commentCode, commentCode.length, 'java', false);
+      assert.equal(autoComment.suggestions.length, 0);
+
+      const manualComment = getCodeCompletions(commentCode, commentCode.length, 'java', true);
+      assert.ok(manualComment.suggestions.some((s) => s.label === 'println'));
     });
   });
 });
