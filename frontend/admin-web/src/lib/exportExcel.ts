@@ -165,6 +165,7 @@ export function exportCandidateReports({
       'Head Turn / Looking Away': v.looking_away ?? 0,
       'No Face Detected': v.no_face ?? 0,
       'Multiple Faces': v.multiple_faces ?? 0,
+      'Face Mismatch': v.face_mismatch ?? 0,
       'Prohibited Device / Phone': v.object_detected ?? 0,
       'Camera Blocked': v.camera_blocked ?? 0,
       'Static Frame': v.static_image ?? 0,

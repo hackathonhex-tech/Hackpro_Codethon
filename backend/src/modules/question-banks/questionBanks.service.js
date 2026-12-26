@@ -4,6 +4,51 @@ import { contestRepository } from '../contests/contests.repository.js';
 import { syncContestWithQuestionBank } from '../contests/contestBankSync.js';
 import { ApiError } from '../../utils/ApiError.js';
 
+function normalizeStagesPayload(rawStages = []) {
+  const sorted = (Array.isArray(rawStages) ? rawStages : [])
+    .slice()
+    .sort((a, b) => (Number(a?.stageOrder) || 0) - (Number(b?.stageOrder) || 0));
+
+  return sorted.map((st, idx) => {
+    const enableMcq = Boolean(st?.enableMcq);
+    const mcqIds = enableMcq ? Array.from(new Set((st?.mcqQuestionIds || []).map(String))) : [];
+    const enableFillBlank = Boolean(st?.enableFillBlank);
+    const fillIds = enableFillBlank ? Array.from(new Set((st?.fillBlankQuestionIds || []).map(String))) : [];
+    const enableCoding = Boolean(st?.enableCoding);
+    const codingIds = enableCoding ? Array.from(new Set((st?.codingQuestionIds || []).map(String))) : [];
+
+    const metric = ['score_points', 'correct_count', 'percentage'].includes(st?.passingCriteria?.metric)
+      ? st.passingCriteria.metric
+      : 'score_points';
+
+    return {
+      stageOrder: idx + 1,
+      title: String(st?.title || `Stage ${idx + 1}`).trim(),
+      stageType: st?.stageType === 'vibe_debug' ? 'vibe_debug' : 'standard',
+      durationMinutes: Math.max(1, Number(st?.durationMinutes) || 30),
+      passingCriteria: {
+        metric,
+        minPassValue: Math.max(0, Number(st?.passingCriteria?.minPassValue) || 0),
+      },
+      enableMcq,
+      mcqQuestionsPerParticipant: enableMcq
+        ? Math.max(1, Number(st?.mcqQuestionsPerParticipant) || mcqIds.length || 1)
+        : 0,
+      mcqQuestionIds: mcqIds,
+      enableFillBlank,
+      fillBlankQuestionsPerParticipant: enableFillBlank
+        ? Math.max(1, Number(st?.fillBlankQuestionsPerParticipant) || fillIds.length || 1)
+        : 0,
+      fillBlankQuestionIds: fillIds,
+      enableCoding,
+      questionsPerParticipant: enableCoding
+        ? Math.max(1, Number(st?.questionsPerParticipant) || codingIds.length || 1)
+        : 0,
+      codingQuestionIds: codingIds,
+    };
+  });
+}
+
 export class QuestionBanksService {
   async getAll() {
     const [banks, allQuestions] = await Promise.all([
@@ -23,13 +68,45 @@ export class QuestionBanksService {
             .filter(Boolean)
             .map((q) => ({ id: String(q.id || q._id), title: q.title, type: q.type, marks: q.marks }));
 
-        const mcqQuestions = resolveList(bank.mcqQuestionIds);
-        const fillBlankQuestions = resolveList(bank.fillBlankQuestionIds);
-        const codingQuestions = resolveList(bank.codingQuestionIds);
+        const isChained = bank.assessmentMode === 'chained' && Array.isArray(bank.stages) && bank.stages.length > 0;
+        const stagesSummary = isChained
+          ? bank.stages.map((st) => {
+              const sMcq = resolveList(st.mcqQuestionIds);
+              const sFill = resolveList(st.fillBlankQuestionIds);
+              const sCod = resolveList(st.codingQuestionIds);
+              return {
+                ...st,
+                mcqCount: sMcq.length,
+                fillBlankCount: sFill.length,
+                codingCount: sCod.length,
+                totalQuestions: sMcq.length + sFill.length + sCod.length,
+              };
+            })
+          : [];
+
+        const rootMcqIds = isChained
+          ? Array.from(new Set(bank.stages.flatMap((s) => s.mcqQuestionIds || []).map(String)))
+          : bank.mcqQuestionIds;
+        const rootFillIds = isChained
+          ? Array.from(new Set(bank.stages.flatMap((s) => s.fillBlankQuestionIds || []).map(String)))
+          : bank.fillBlankQuestionIds;
+        const rootCodingIds = isChained
+          ? Array.from(new Set(bank.stages.flatMap((s) => s.codingQuestionIds || []).map(String)))
+          : bank.codingQuestionIds;
+
+        const mcqQuestions = resolveList(rootMcqIds);
+        const fillBlankQuestions = resolveList(rootFillIds);
+        const codingQuestions = resolveList(rootCodingIds);
+        const totalDurationMinutes = isChained
+          ? stagesSummary.reduce((sum, s) => sum + (Number(s.durationMinutes) || 0), 0)
+          : undefined;
 
         return {
           ...bank,
           id: String(bank.id || bank._id),
+          assessmentMode: isChained ? 'chained' : 'standard',
+          stages: stagesSummary,
+          totalDurationMinutes,
           mcqCount: mcqQuestions.length,
           fillBlankCount: fillBlankQuestions.length,
           codingCount: codingQuestions.length,
@@ -62,6 +139,45 @@ export class QuestionBanksService {
     }
 
     const now = new Date().toISOString();
+    const isChained = data.assessmentMode === 'chained';
+
+    if (isChained) {
+      const stages = normalizeStagesPayload(data.stages);
+      if (stages.length < 2) {
+        throw ApiError.badRequest('A Chained Assessment Question Bank requires at least 2 stages.');
+      }
+      for (const st of stages) {
+        const count = st.mcqQuestionIds.length + st.fillBlankQuestionIds.length + st.codingQuestionIds.length;
+        if (count === 0) {
+          throw ApiError.badRequest(`Stage ${st.stageOrder} (${st.title}) must include at least 1 question.`);
+        }
+      }
+
+      const mcqIds = Array.from(new Set(stages.flatMap((s) => s.mcqQuestionIds)));
+      const fillIds = Array.from(new Set(stages.flatMap((s) => s.fillBlankQuestionIds)));
+      const codingIds = Array.from(new Set(stages.flatMap((s) => s.codingQuestionIds)));
+
+      return questionBanksRepository.create({
+        code: cleanCode,
+        name: data.name.trim(),
+        description: data.description || '',
+        assessmentMode: 'chained',
+        stages,
+        enableMcq: mcqIds.length > 0,
+        mcqQuestionsPerParticipant: stages.reduce((sum, s) => sum + (s.enableMcq ? s.mcqQuestionsPerParticipant : 0), 0),
+        mcqQuestionIds: mcqIds,
+        enableFillBlank: fillIds.length > 0,
+        fillBlankQuestionsPerParticipant: stages.reduce((sum, s) => sum + (s.enableFillBlank ? s.fillBlankQuestionsPerParticipant : 0), 0),
+        fillBlankQuestionIds: fillIds,
+        enableCoding: codingIds.length > 0,
+        questionsPerParticipant: stages.reduce((sum, s) => sum + (s.enableCoding ? s.questionsPerParticipant : 0), 0),
+        codingQuestionIds: codingIds,
+        questionAllocationMethod: data.questionAllocationMethod || 'round_robin',
+        createdAt: now,
+        updatedAt: now,
+      });
+    }
+
     const mcqIds = data.enableMcq ? Array.from(new Set((data.mcqQuestionIds || []).map(String))) : [];
     const fillIds = data.enableFillBlank ? Array.from(new Set((data.fillBlankQuestionIds || []).map(String))) : [];
     const codingIds = data.enableCoding ? Array.from(new Set((data.codingQuestionIds || []).map(String))) : [];
@@ -70,6 +186,8 @@ export class QuestionBanksService {
       code: cleanCode,
       name: data.name.trim(),
       description: data.description || '',
+      assessmentMode: 'standard',
+      stages: [],
       enableMcq: Boolean(data.enableMcq),
       mcqQuestionsPerParticipant: data.enableMcq
         ? Math.max(1, Number(data.mcqQuestionsPerParticipant) || mcqIds.length || 1)
@@ -104,6 +222,34 @@ export class QuestionBanksService {
         throw ApiError.conflict(`Question bank code "${cleanCode}" already exists`);
       }
       cleanUpdates.code = cleanCode;
+    }
+
+    const nextMode = data.assessmentMode || existing.assessmentMode || 'standard';
+    if (nextMode === 'chained' && (data.stages || data.assessmentMode === 'chained')) {
+      const stages = normalizeStagesPayload(data.stages || existing.stages || []);
+      if (stages.length < 2) {
+        throw ApiError.badRequest('A Chained Assessment Question Bank requires at least 2 stages.');
+      }
+      for (const st of stages) {
+        const count = st.mcqQuestionIds.length + st.fillBlankQuestionIds.length + st.codingQuestionIds.length;
+        if (count === 0) {
+          throw ApiError.badRequest(`Stage ${st.stageOrder} (${st.title}) must include at least 1 question.`);
+        }
+      }
+      const mcqIds = Array.from(new Set(stages.flatMap((s) => s.mcqQuestionIds)));
+      const fillIds = Array.from(new Set(stages.flatMap((s) => s.fillBlankQuestionIds)));
+      const codingIds = Array.from(new Set(stages.flatMap((s) => s.codingQuestionIds)));
+      cleanUpdates.assessmentMode = 'chained';
+      cleanUpdates.stages = stages;
+      cleanUpdates.enableMcq = mcqIds.length > 0;
+      cleanUpdates.mcqQuestionsPerParticipant = stages.reduce((sum, s) => sum + (s.enableMcq ? s.mcqQuestionsPerParticipant : 0), 0);
+      cleanUpdates.mcqQuestionIds = mcqIds;
+      cleanUpdates.enableFillBlank = fillIds.length > 0;
+      cleanUpdates.fillBlankQuestionsPerParticipant = stages.reduce((sum, s) => sum + (s.enableFillBlank ? s.fillBlankQuestionsPerParticipant : 0), 0);
+      cleanUpdates.fillBlankQuestionIds = fillIds;
+      cleanUpdates.enableCoding = codingIds.length > 0;
+      cleanUpdates.questionsPerParticipant = stages.reduce((sum, s) => sum + (s.enableCoding ? s.questionsPerParticipant : 0), 0);
+      cleanUpdates.codingQuestionIds = codingIds;
     }
 
     const updatedBank = await questionBanksRepository.update(id, cleanUpdates);

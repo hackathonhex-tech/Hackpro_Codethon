@@ -309,6 +309,49 @@ export default function ResultsPage() {
                 Total Marks Earned
               </p>
 
+              {Array.isArray(rawAttempt?.stageResults) && rawAttempt.stageResults.length > 0 && (
+                <div className="mb-6 space-y-2.5 text-left">
+                  <div className="flex items-center justify-between">
+                    <h3 className="text-xs font-bold uppercase tracking-wider text-slate-700">
+                      Chained Stage Progression Breakdown
+                    </h3>
+                    {rawAttempt?.disqualifiedAtStage && (
+                      <span className="text-[11px] font-semibold px-2.5 py-0.5 rounded-full bg-rose-50 border border-rose-200 text-rose-700">
+                        Ended at Stage {rawAttempt.disqualifiedAtStage}
+                      </span>
+                    )}
+                  </div>
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                    {rawAttempt.stageResults.map((sr: any) => (
+                      <div
+                        key={sr.stageOrder}
+                        className={`rounded-[10px] border px-4 py-3 space-y-1 ${
+                          sr.qualified
+                            ? 'bg-emerald-50/70 border-emerald-200'
+                            : 'bg-rose-50/70 border-rose-200'
+                        }`}
+                      >
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="text-xs font-bold text-[#1A1B24] truncate">
+                            S{sr.stageOrder}: {sr.title}
+                          </span>
+                          <span
+                            className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${
+                              sr.qualified ? 'bg-emerald-600 text-white' : 'bg-rose-600 text-white'
+                            }`}
+                          >
+                            {sr.qualified ? 'Passed' : 'Not Qualified'}
+                          </span>
+                        </div>
+                        <p className="text-xs font-poppins tabular-nums text-slate-700">
+                          <strong>{sr.score}</strong> / {sr.maxScore} pts &bull; {sr.correctCount}/{sr.totalCount} correct
+                        </p>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+
               {/* Section Score Breakdown Cards */}
               {(() => {
                 const hasMcq = Boolean(contestInfo?.enableMcq && (mcqScore > 0 || (contestInfo?.expectedMcqCount && contestInfo.expectedMcqCount > 0)));

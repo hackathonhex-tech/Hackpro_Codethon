@@ -71,6 +71,13 @@ export class AttemptsController {
     return successResponse(res, result);
   }
 
+  async advanceStage(req, res) {
+    const contestId = req.params.id;
+    const reason = req.body?.reason || 'stage_submit';
+    const result = await attemptsService.advanceStage(contestId, req.user, reason);
+    return successResponse(res, result);
+  }
+
   async finishAttempt(req, res) {
     const contestId = req.params.id;
     const reason = req.body.reason || 'user_submit';

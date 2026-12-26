@@ -133,6 +133,7 @@ export const contestApi = {
       baselineFaceLeftDataUrl?: string;
       baselineFaceRightDataUrl?: string;
       baselineFaceUrl?: string;
+      baselineFaceSignature?: any;
       mediaVerified?: boolean;
       sebDetected?: boolean;
       sebConfigKeyHash?: string;
@@ -196,6 +197,13 @@ export const contestApi = {
 
   finishAttempt: async (contestId: string, reason: string = 'user_submit') => {
     const res = await apiClient.post(`/student/contests/${contestId}/finish`, {
+      reason,
+    });
+    return res.data.data;
+  },
+
+  advanceStage: async (contestId: string, reason: string = 'stage_submit') => {
+    const res = await apiClient.post(`/student/contests/${contestId}/stages/advance`, {
       reason,
     });
     return res.data.data;

@@ -11,6 +11,7 @@ import { Modal } from '@/components/ui/Modal';
 import { Input } from '@/components/ui/Input';
 import { Select } from '@/components/ui/Select';
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
+import { Pagination } from '@/components/ui/Pagination';
 import Link from 'next/link';
 import {
   Plus,
@@ -853,16 +854,19 @@ export default function ContestsPage() {
   const [deleteId, setDeleteId] = useState<string | null>(null);
   const [form, setForm] = useState(getDefaultForm());
   const [search, setSearch] = useState('');
+  const [page, setPage] = useState(1);
+  const [limit, setLimit] = useState(10);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [timingModal, setTimingModal] = useState<{ id: string; title: string } | null>(null);
   const [extensionMin, setExtensionMin] = useState('');
   const [timingReason, setTimingReason] = useState('');
 
   const { data, isLoading } = useQuery({
-    queryKey: ['contests', search],
-    queryFn: () => contestsApi.list({ search, limit: 50 }),
+    queryKey: ['contests', search, page, limit],
+    queryFn: () => contestsApi.list({ search: search || undefined, page, limit }),
   });
   const contests: Contest[] = (data as { data?: Contest[] })?.data || [];
+  const pagination = (data as { pagination?: { page: number; totalPages: number; total: number; limit: number } })?.pagination;
 
   const { data: rubricsData } = useQuery({
     queryKey: ['rubrics'],
@@ -1316,7 +1320,10 @@ export default function ContestsPage() {
         <Input
           placeholder="Filter contests by title or ID..."
           value={search}
-          onChange={(e) => setSearch(e.target.value)}
+          onChange={(e) => {
+            setSearch(e.target.value);
+            setPage(1);
+          }}
         />
       </div>
 
@@ -1328,6 +1335,20 @@ export default function ContestsPage() {
         rowKey={(c) => c._id}
         emptyMessage="No contests found. Click 'Create Contest' to launch your first assessment."
       />
+
+      {pagination && (
+        <Pagination
+          page={page}
+          totalPages={pagination.totalPages || 1}
+          total={pagination.total || 0}
+          limit={limit}
+          onPageChange={(p) => setPage(p)}
+          onLimitChange={(l) => {
+            setLimit(l);
+            setPage(1);
+          }}
+        />
+      )}
 
       {/* Create Contest Modal */}
       <Modal open={showCreate} onClose={() => setShowCreate(false)} title="Create New Assessment Contest" size="lg">

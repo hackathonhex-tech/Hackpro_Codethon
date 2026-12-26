@@ -414,4 +414,83 @@ describe('Proctoring Gate, Clean Frames, 30s Clips, Reports & Revoke', () => {
       expect(logRes2.body.data.autoSubmitted).toBe(false);
     }
   });
+
+  it('persists baselineFaceSignature on start, returns it in attempt state, and records face_mismatch as high-severity violation', async () => {
+    const contestRes = await request(app)
+      .post('/api/v1/contests')
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({
+        title: 'Face Identity Match Contest',
+        startTime: new Date(Date.now() - 60000).toISOString(),
+        endTime: new Date(Date.now() + 3600000).toISOString(),
+        durationMinutes: 60,
+        status: 'live',
+        activationMode: 'manual',
+        enableMcq: true,
+        proctorConfig: {
+          enabled: true,
+          enableWebcam: true,
+          maxViolations: 5,
+          violationAction: 'auto_submit',
+          autoSubmitOnLimit: true,
+        },
+      });
+    expect(contestRes.status).toBe(201);
+    const contestId = contestRes.body.data.id;
+
+    const baselineFaceSignature = {
+      version: 1,
+      geom: Array.from({ length: 18 }, (_, i) => Number((0.4 + i * 0.03).toFixed(3))),
+      patch: Array.from({ length: 144 }, (_, i) => Number(((i % 9) - 4) * 0.25)),
+      chroma: Array.from({ length: 72 }, () => 0.05),
+      createdAt: new Date().toISOString(),
+    };
+
+    const startRes = await request(app)
+      .post(`/api/v1/student/contests/${contestId}/start`)
+      .set('Authorization', `Bearer ${studentToken}`)
+      .send({
+        rulesAccepted: true,
+        privacyAccepted: true,
+        baselineFaceDataUrl: TINY_PNG_DATA_URL,
+        baselineFaceSignature,
+      });
+    expect(startRes.status).toBe(200);
+    const attemptId = startRes.body.data.id;
+    expect(startRes.body.data.baselineFaceSignature).toBeTruthy();
+    expect(startRes.body.data.baselineFaceSignature.geom).toHaveLength(18);
+
+    const stateRes = await request(app)
+      .get(`/api/v1/student/contests/${contestId}/state`)
+      .set('Authorization', `Bearer ${studentToken}`);
+    expect(stateRes.status).toBe(200);
+    expect(stateRes.body.data.baselineFaceSignature).toBeTruthy();
+    expect(stateRes.body.data.attempt.baselineFaceSignature.patch).toHaveLength(144);
+
+    // Log a face_mismatch violation detected during exam
+    const mismatchRes = await request(app)
+      .post('/api/v1/proctor/events')
+      .set('Authorization', `Bearer ${studentToken}`)
+      .send({
+        contestId,
+        attemptId,
+        type: 'face_mismatch',
+        severity: 'high',
+        evidenceUrl: 'https://cdn.example.com/mismatch.webp',
+        details: { similarity: 0.34, reason: 'Different person detected on webcam.' },
+      });
+    expect(mismatchRes.status).toBe(201);
+    expect(mismatchRes.body.data.severity).toBe('high');
+    expect(mismatchRes.body.data.violationCount).toBe(1);
+
+    const reportRes = await request(app)
+      .get(`/api/v1/proctor/report/${contestId}/${attemptId}`)
+      .set('Authorization', `Bearer ${adminToken}`);
+    expect(reportRes.status).toBe(200);
+    const faceParam = reportRes.body.data.proctoring.parameters.find((p) => p.key === 'face_gaze');
+    expect(faceParam.count).toBeGreaterThanOrEqual(1);
+    const mismatchEvent = reportRes.body.data.proctoring.timeline.find((ev) => ev.type === 'face_mismatch');
+    expect(mismatchEvent).toBeTruthy();
+    expect(mismatchEvent.severity).toBe('high');
+  });
 });

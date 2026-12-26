@@ -67,9 +67,14 @@ export class QuestionsService {
     return list;
   }
 
-  async assignQuestionsToContest(contestId, sectionId, questionIds = []) {
+  async assignQuestionsToContest(contestId, sectionId, questionIds = [], options = {}) {
     const contest = await contestRepository.findById(contestId);
     if (!contest) throw ApiError.notFound('Target contest not found');
+
+    const targetStageOrder =
+      options?.stageOrder !== undefined && options?.stageOrder !== null
+        ? Number(options.stageOrder)
+        : null;
 
     let targetSectionId = sectionId ? String(sectionId).trim() : '';
     const contestSections = await sectionRepository.findByContest(contestId);
@@ -101,9 +106,13 @@ export class QuestionsService {
     let maxOrder = 0;
 
     for (const eq of existingTargetQuestions) {
-      existingSourceSet.add(String(eq.id || eq._id));
-      if (eq.sourceQuestionId) {
-        existingSourceSet.add(String(eq.sourceQuestionId));
+      const eqStageKey = eq.stageOrder != null ? String(eq.stageOrder) : 'root';
+      const wantedStageKey = targetStageOrder != null ? String(targetStageOrder) : 'root';
+      if (eqStageKey === wantedStageKey) {
+        existingSourceSet.add(String(eq.id || eq._id));
+        if (eq.sourceQuestionId) {
+          existingSourceSet.add(String(eq.sourceQuestionId));
+        }
       }
       if (typeof eq.order === 'number' && eq.order >= maxOrder) {
         maxOrder = eq.order + 1;
@@ -169,6 +178,7 @@ export class QuestionsService {
         contestId,
         sectionId: targetSectionId,
         sourceQuestionId: rootSourceId,
+        ...(targetStageOrder != null ? { stageOrder: targetStageOrder } : {}),
         type: src.type,
         title: src.title,
         statement: src.statement,

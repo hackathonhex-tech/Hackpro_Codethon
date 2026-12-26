@@ -9,7 +9,10 @@ import { assignmentsService } from '../src/modules/assignments/assignments.servi
 import { participantRepository } from '../src/modules/participants/participants.repository.js';
 import { userRepository } from '../src/modules/users/users.repository.js';
 import { summarizeProctoringEvents } from '../src/modules/proctoring/proctorAnalytics.js';
-import { sanitizeQuestionForStudent } from '../src/modules/attempts/attemptHelpers.js';
+import {
+  sanitizeQuestionForStudent,
+  evaluateStageOutcome,
+} from '../src/modules/attempts/attemptHelpers.js';
 import { comparePassword } from '../src/utils/password.js';
 import { env } from '../src/config/env.js';
 
@@ -395,6 +398,183 @@ describe('Unit Tests: Question Banks, Email Templates, Scheduler, Auth Provision
       const attemptSanitizedMulti = sanitizeQuestionForStudent(multiMcq);
       expect(attemptSanitizedMulti.isMultiSelect).toBe(true);
       expect(attemptSanitizedMulti.promptImageUrl).toBe('/api/v1/media/mcq-multi-1');
+    });
+  });
+
+  describe('chained assessments: question bank, sync & evaluateStageOutcome', () => {
+    it('evaluates Stage 1 correct_count threshold accurately', () => {
+      const mcqs = Array.from({ length: 10 }, (_, idx) => ({
+        id: `s1-q-${idx}`,
+        type: 'mcq',
+        marks: 2,
+        mcqOptions: [
+          { id: 'a', text: 'Right', isCorrect: true },
+          { id: 'b', text: 'Wrong', isCorrect: false },
+        ],
+      }));
+      const stage1 = {
+        stageOrder: 1,
+        title: 'Aptitude Screening',
+        stageType: 'standard',
+        durationMinutes: 20,
+        enableMcq: true,
+        enableFillBlank: false,
+        enableCoding: false,
+        passingCriteria: { metric: 'correct_count', minPassValue: 6 },
+      };
+
+      const failAnswers = mcqs.slice(0, 5).map((q) => ({ questionId: q.id, selectedOptions: ['a'] }));
+      const failOutcome = evaluateStageOutcome({ stage: stage1, questions: mcqs, answers: failAnswers });
+      expect(failOutcome.qualified).toBe(false);
+      expect(failOutcome.status).toBe('eliminated');
+      expect(failOutcome.correctCount).toBe(5);
+
+      const passAnswers = mcqs.slice(0, 6).map((q) => ({ questionId: q.id, selectedOptions: ['a'] }));
+      const passOutcome = evaluateStageOutcome({ stage: stage1, questions: mcqs, answers: passAnswers });
+      expect(passOutcome.qualified).toBe(true);
+      expect(passOutcome.status).toBe('passed');
+      expect(passOutcome.correctCount).toBe(6);
+      expect(passOutcome.score).toBe(12);
+    });
+
+    it('awards partial coding marks across sample + hidden test cases alongside MCQ & Fill-in', () => {
+      const stage2 = {
+        stageOrder: 2,
+        title: 'Core & Coding Round',
+        stageType: 'standard',
+        durationMinutes: 45,
+        enableMcq: true,
+        enableFillBlank: true,
+        enableCoding: true,
+        passingCriteria: { metric: 'score_points', minPassValue: 30 },
+      };
+      const questions = [
+        {
+          id: 's2-mcq-1',
+          type: 'mcq',
+          marks: 5,
+          mcqOptions: [
+            { id: 'o1', text: 'True', isCorrect: true },
+            { id: 'o2', text: 'False', isCorrect: false },
+          ],
+        },
+        {
+          id: 's2-fib-1',
+          type: 'fill_blank',
+          marks: 10,
+          fillBlankConfig: { acceptedAnswers: ['42'], trimWhitespace: true, caseSensitive: false },
+        },
+        {
+          id: 's2-code-1',
+          type: 'coding',
+          marks: 36,
+        },
+      ];
+      const answers = [
+        { questionId: 's2-mcq-1', selectedOptions: ['o1'] },
+        { questionId: 's2-fib-1', textAnswer: ' 42 ' },
+      ];
+      // 3 sample + 15 hidden = 18 test cases; 10 passed => round((10/18)*36) = 20 pts
+      const submissions = [
+        {
+          questionId: 's2-code-1',
+          passedCases: 10,
+          totalCases: 18,
+          caseResults: [
+            ...Array.from({ length: 3 }, () => ({ isSample: true, isHidden: false, passed: true })),
+            ...Array.from({ length: 7 }, () => ({ isSample: false, isHidden: true, passed: true })),
+            ...Array.from({ length: 8 }, () => ({ isSample: false, isHidden: true, passed: false })),
+          ],
+          createdAt: new Date().toISOString(),
+        },
+      ];
+
+      const outcome = evaluateStageOutcome({ stage: stage2, questions, answers, submissions });
+      expect(outcome.mcqScore).toBe(5);
+      expect(outcome.fillBlankScore).toBe(10);
+      expect(outcome.codingScore).toBe(20);
+      expect(outcome.samplePassed).toBe(3);
+      expect(outcome.sampleTotal).toBe(3);
+      expect(outcome.hiddenPassed).toBe(7);
+      expect(outcome.hiddenTotal).toBe(15);
+      expect(outcome.score).toBe(35);
+      expect(outcome.qualified).toBe(true);
+    });
+
+    it('creates a chained question bank and syncs stage sections + summed duration to an assessment drive', async () => {
+      const s1Mcq = await questionsService.createQuestion({
+        contestId: 'global_bank',
+        sectionId: '',
+        type: 'mcq',
+        title: 'Chain S1 MCQ',
+        statement: '2 + 2 = ?',
+        marks: 5,
+        mcqOptions: [
+          { text: '4', isCorrect: true },
+          { text: '5', isCorrect: false },
+        ],
+      });
+      const s2Coding = await questionsService.createQuestion({
+        contestId: 'global_bank',
+        sectionId: '',
+        type: 'coding',
+        title: 'Chain S2 Code',
+        statement: 'Solve it',
+        marks: 50,
+      });
+
+      const bank = await questionBanksService.create({
+        code: 'CHAIN-UNIT-01',
+        name: 'Chained Unit Pool',
+        assessmentMode: 'chained',
+        stages: [
+          {
+            stageOrder: 1,
+            title: 'Stage 1: Aptitude',
+            stageType: 'standard',
+            durationMinutes: 15,
+            passingCriteria: { metric: 'correct_count', minPassValue: 1 },
+            enableMcq: true,
+            mcqQuestionsPerParticipant: 1,
+            mcqQuestionIds: [String(s1Mcq.id)],
+            enableFillBlank: false,
+            enableCoding: false,
+          },
+          {
+            stageOrder: 2,
+            title: 'Stage 2: Coding',
+            stageType: 'standard',
+            durationMinutes: 60,
+            passingCriteria: { metric: 'score_points', minPassValue: 25 },
+            enableMcq: false,
+            enableFillBlank: false,
+            enableCoding: true,
+            questionsPerParticipant: 1,
+            codingQuestionIds: [String(s2Coding.id)],
+          },
+        ],
+      });
+
+      expect(bank.assessmentMode).toBe('chained');
+      expect(bank.stages).toHaveLength(2);
+      expect(bank.stages[0].durationMinutes).toBe(15);
+      expect(bank.stages[1].durationMinutes).toBe(60);
+
+      const contest = await contestsService.createContest({
+        mode: 'assessment_drive',
+        title: 'Chained Unit Drive',
+        batchCode: 'CHNUNIT1',
+        questionBankId: bank.id,
+        questionBankCode: bank.code,
+        activationMode: 'manual',
+        startTime: new Date().toISOString(),
+        endTime: new Date(Date.now() + 7200000).toISOString(),
+        durationMinutes: 999,
+      });
+
+      expect(contest.assessmentMode).toBe('chained');
+      expect(contest.durationMinutes).toBe(75);
+      expect(contest.stages).toHaveLength(2);
     });
   });
 });

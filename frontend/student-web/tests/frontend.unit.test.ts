@@ -14,6 +14,13 @@ import {
 import { detectBrowserExtensions } from '../src/lib/extensionDetector.ts';
 import { isClientRunnable, runJsInBrowser } from '../src/lib/clientRunner.ts';
 import { getCodeCompletions, applyCompletionToCode } from '../src/lib/codeAutocomplete.ts';
+import {
+  extractFaceIdentitySignature,
+  computeFaceIdentityMatch,
+  isForwardFacingForIdentity,
+  sanitizeSignaturePayload,
+  type LandmarkPoint,
+} from '../src/lib/faceIdentity.ts';
 
 describe('Student Frontend Unit Tests', () => {
   describe('codeHighlight.ts', () => {
@@ -298,6 +305,135 @@ describe('Student Frontend Unit Tests', () => {
 
       const manualComment = getCodeCompletions(commentCode, commentCode.length, 'java', true);
       assert.ok(manualComment.suggestions.some((s) => s.label === 'println'));
+    });
+  });
+
+  describe('faceIdentity.ts', () => {
+    function buildSyntheticLandmarks(overrides: Record<number, LandmarkPoint> = {}, mirrored = false): LandmarkPoint[] {
+      const lm: LandmarkPoint[] = Array.from({ length: 478 }, () => ({ x: 0.5, y: 0.5, z: 0 }));
+      const base: Record<number, LandmarkPoint> = {
+        1: { x: 0.5, y: 0.52, z: -0.04 }, // nose tip
+        2: { x: 0.5, y: 0.59, z: -0.02 }, // subnasale
+        10: { x: 0.5, y: 0.2, z: 0 }, // forehead
+        33: { x: 0.37, y: 0.4, z: 0 }, // LE outer
+        133: { x: 0.44, y: 0.4, z: 0 }, // LE inner
+        362: { x: 0.56, y: 0.4, z: 0 }, // RE inner
+        263: { x: 0.63, y: 0.4, z: 0 }, // RE outer
+        168: { x: 0.5, y: 0.4, z: 0 }, // glabella
+        129: { x: 0.45, y: 0.55, z: 0 }, // alar L
+        358: { x: 0.55, y: 0.55, z: 0 }, // alar R
+        105: { x: 0.4, y: 0.33, z: 0 }, // brow L
+        334: { x: 0.6, y: 0.33, z: 0 }, // brow R
+        234: { x: 0.29, y: 0.48, z: 0.03 }, // cheek L
+        454: { x: 0.71, y: 0.48, z: 0.03 }, // cheek R
+        127: { x: 0.31, y: 0.42, z: 0.02 }, // temple L
+        356: { x: 0.69, y: 0.42, z: 0.02 }, // temple R
+        172: { x: 0.34, y: 0.68, z: 0.03 }, // jaw L
+        397: { x: 0.66, y: 0.68, z: 0.03 }, // jaw R
+        58: { x: 0.36, y: 0.64, z: 0.03 }, // gonion L
+        288: { x: 0.64, y: 0.64, z: 0.03 }, // gonion R
+        61: { x: 0.43, y: 0.67, z: 0 }, // mouth L
+        291: { x: 0.57, y: 0.67, z: 0 }, // mouth R
+        152: { x: 0.5, y: 0.79, z: 0.01 }, // chin
+        ...overrides,
+      };
+      for (const [idxStr, pt] of Object.entries(base)) {
+        const idx = Number(idxStr);
+        lm[idx] = mirrored ? { x: 1 - pt.x, y: pt.y, z: pt.z ?? 0 } : pt;
+      }
+      return lm;
+    }
+
+    function createSyntheticCtx(
+      w: number,
+      h: number,
+      pixelShader: (nx: number, ny: number) => [number, number, number]
+    ) {
+      const data = new Uint8ClampedArray(w * h * 4);
+      for (let y = 0; y < h; y++) {
+        for (let x = 0; x < w; x++) {
+          const [r, g, b] = pixelShader(x / w, y / h);
+          const idx = (y * w + x) * 4;
+          data[idx] = Math.max(0, Math.min(255, r));
+          data[idx + 1] = Math.max(0, Math.min(255, g));
+          data[idx + 2] = Math.max(0, Math.min(255, b));
+          data[idx + 3] = 255;
+        }
+      }
+      return {
+        getImageData: () => ({ data, width: w, height: h }),
+      } as unknown as CanvasRenderingContext2D;
+    }
+
+    it('matches same candidate across brightness shift and camera mirror flip, while flagging a different person', () => {
+      const w = 160;
+      const h = 120;
+      const personAShader = (nx: number, ny: number, brightnessGain = 1): [number, number, number] => {
+        // Distinct eye sockets + brow ridge + warm skin tone
+        const eyeL = Math.hypot(nx - 0.405, ny - 0.4) < 0.04 ? -55 : 0;
+        const eyeR = Math.hypot(nx - 0.595, ny - 0.4) < 0.04 ? -55 : 0;
+        const beardBand = ny > 0.63 ? -28 : 0;
+        const r = (185 + eyeL + eyeR + beardBand + Math.sin(nx * 14) * 15) * brightnessGain;
+        const g = (145 + eyeL + eyeR + beardBand + Math.cos(ny * 10) * 12) * brightnessGain;
+        const b = (120 + eyeL + eyeR + beardBand) * brightnessGain;
+        return [r, g, b];
+      };
+
+      const lmBaseline = buildSyntheticLandmarks();
+      const ctxBaseline = createSyntheticCtx(w, h, (nx, ny) => personAShader(nx, ny, 1.0));
+      const sigBaseline = extractFaceIdentitySignature(lmBaseline, ctxBaseline, w, h);
+      assert.ok(sigBaseline);
+      assert.equal(sigBaseline.geom.length, 18);
+      assert.equal(sigBaseline.patch.length, 144);
+
+      // Same person with brighter lighting (1.28x exposure gain) and slight translation
+      const ctxBrighter = createSyntheticCtx(w, h, (nx, ny) => personAShader(nx, ny, 1.28));
+      const sigBrighter = extractFaceIdentitySignature(lmBaseline, ctxBrighter, w, h);
+      assert.ok(sigBrighter);
+      const sameRes = computeFaceIdentityMatch(sigBaseline, sigBrighter);
+      assert.equal(sameRes.matched, true);
+      assert.ok(sameRes.similarity >= 0.85, `Expected high same-person similarity, got ${sameRes.similarity}`);
+
+      // Mirror invariance check (x -> 1 - x)
+      const lmMirrored = buildSyntheticLandmarks({}, true);
+      const ctxMirrored = createSyntheticCtx(w, h, (nx, ny) => personAShader(1 - nx, ny, 1.0));
+      const sigMirrored = extractFaceIdentitySignature(lmMirrored, ctxMirrored, w, h);
+      assert.ok(sigMirrored);
+      const mirrorRes = computeFaceIdentityMatch(sigBaseline, sigMirrored);
+      assert.equal(mirrorRes.matched, true);
+      assert.ok(mirrorRes.similarity >= 0.85);
+
+      // Different person (altered jaw/cheek geometry + different facial features & shading)
+      const lmPersonB = buildSyntheticLandmarks({
+        234: { x: 0.24, y: 0.48, z: 0.03 },
+        454: { x: 0.76, y: 0.48, z: 0.03 },
+        152: { x: 0.5, y: 0.88, z: 0.01 },
+        172: { x: 0.3, y: 0.75, z: 0.03 },
+        397: { x: 0.7, y: 0.75, z: 0.03 },
+        105: { x: 0.4, y: 0.28, z: 0 },
+        334: { x: 0.6, y: 0.28, z: 0 },
+      });
+      const ctxPersonB = createSyntheticCtx(w, h, (nx, ny) => {
+        const glasses = Math.abs(ny - 0.39) < 0.025 ? -70 : 0;
+        const brightChin = ny > 0.65 ? 45 : 0;
+        return [
+          135 + glasses + brightChin + Math.cos(nx * 25) * 35,
+          150 + glasses + brightChin,
+          165 + glasses + brightChin + Math.sin(ny * 20) * 30,
+        ];
+      });
+      const sigPersonB = extractFaceIdentitySignature(lmPersonB, ctxPersonB, w, h);
+      assert.ok(sigPersonB);
+      const diffRes = computeFaceIdentityMatch(sigBaseline, sigPersonB);
+      assert.equal(diffRes.matched, false);
+      assert.ok(diffRes.similarity < 0.56, `Expected mismatch similarity < 0.56, got ${diffRes.similarity}`);
+
+      // Forward-facing gate check & sanitization
+      assert.equal(isForwardFacingForIdentity(lmBaseline), true);
+      const lmTurnedSideways = buildSyntheticLandmarks({ 1: { x: 0.62, y: 0.52, z: -0.02 } });
+      assert.equal(isForwardFacingForIdentity(lmTurnedSideways), false);
+      assert.ok(sanitizeSignaturePayload(sigBaseline));
+      assert.equal(sanitizeSignaturePayload({ geom: [1], patch: [], chroma: [] }), null);
     });
   });
 });

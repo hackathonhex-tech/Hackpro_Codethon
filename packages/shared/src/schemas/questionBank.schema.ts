@@ -1,6 +1,28 @@
 import { z } from 'zod';
 
-export const createQuestionBankSchema = z.object({
+export const stagePassingCriteriaSchema = z.object({
+  metric: z.enum(['score_points', 'correct_count', 'percentage']).default('score_points'),
+  minPassValue: z.number().min(0, 'Pass threshold cannot be negative').default(0),
+});
+
+export const questionBankStageSchema = z.object({
+  stageOrder: z.number().int().min(1).max(10),
+  title: z.string().min(2, 'Stage title must be at least 2 characters'),
+  stageType: z.enum(['standard', 'vibe_debug']).default('standard'),
+  durationMinutes: z.number().int().min(1, 'Stage timer must be at least 1 minute').default(30),
+  passingCriteria: stagePassingCriteriaSchema.default({ metric: 'score_points', minPassValue: 0 }),
+  enableMcq: z.boolean().default(false),
+  mcqQuestionsPerParticipant: z.number().int().min(0).default(0),
+  mcqQuestionIds: z.array(z.string()).default([]),
+  enableFillBlank: z.boolean().default(false),
+  fillBlankQuestionsPerParticipant: z.number().int().min(0).default(0),
+  fillBlankQuestionIds: z.array(z.string()).default([]),
+  enableCoding: z.boolean().default(false),
+  questionsPerParticipant: z.number().int().min(0).default(0),
+  codingQuestionIds: z.array(z.string()).default([]),
+});
+
+export const baseQuestionBankSchema = z.object({
   code: z
     .string()
     .min(2, 'Question bank code must be at least 2 characters')
@@ -8,6 +30,8 @@ export const createQuestionBankSchema = z.object({
     .transform((v) => v.trim().toUpperCase()),
   name: z.string().min(2, 'Question bank name is required'),
   description: z.string().optional().default(''),
+  assessmentMode: z.enum(['standard', 'chained']).default('standard'),
+  stages: z.array(questionBankStageSchema).default([]),
   enableMcq: z.boolean().default(false),
   mcqQuestionsPerParticipant: z.number().int().min(0).default(0),
   mcqQuestionIds: z.array(z.string()).default([]),
@@ -20,7 +44,35 @@ export const createQuestionBankSchema = z.object({
   questionAllocationMethod: z.enum(['round_robin', 'all', 'random']).default('round_robin'),
 });
 
-export const updateQuestionBankSchema = createQuestionBankSchema.partial();
+export const createQuestionBankSchema = baseQuestionBankSchema.superRefine((val, ctx) => {
+  if (val.assessmentMode === 'chained') {
+    if (!val.stages || val.stages.length < 2) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['stages'],
+        message: 'A Chained Assessment Question Bank must define at least 2 stages.',
+      });
+      return;
+    }
+    val.stages.forEach((stage, idx) => {
+      const hasSection =
+        (stage.enableMcq && stage.mcqQuestionIds.length > 0) ||
+        (stage.enableFillBlank && stage.fillBlankQuestionIds.length > 0) ||
+        (stage.enableCoding && stage.codingQuestionIds.length > 0);
+      if (!hasSection) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ['stages', idx],
+          message: `Stage ${stage.stageOrder || idx + 1} (${stage.title}) must have at least 1 assigned question.`,
+        });
+      }
+    });
+  }
+});
 
+export const updateQuestionBankSchema = baseQuestionBankSchema.partial();
+
+export type StagePassingCriteria = z.infer<typeof stagePassingCriteriaSchema>;
+export type QuestionBankStage = z.infer<typeof questionBankStageSchema>;
 export type CreateQuestionBankInput = z.infer<typeof createQuestionBankSchema>;
 export type UpdateQuestionBankInput = z.infer<typeof updateQuestionBankSchema>;

@@ -127,17 +127,44 @@ interface ProctorConfig {
   headerWarningOnly?: boolean;
 }
 
+interface StageSummary {
+  stageOrder: number;
+  title: string;
+  stageType?: 'standard' | 'vibe_debug';
+  durationMinutes: number;
+  passingCriteria?: {
+    metric: 'score_points' | 'correct_count' | 'percentage';
+    minPassValue: number;
+  };
+  status: string;
+  result?: any;
+}
+
 interface AttemptState {
   _id?: string;
   id?: string;
   status: string;
   remainingSeconds: number;
   endsAt?: string;
+  assessmentMode?: 'standard' | 'chained';
+  currentStage?: number | null;
+  unlockedStages?: number[];
+  stageResults?: any[];
+  stageSummaries?: StageSummary[];
+  disqualifiedAtStage?: number | null;
+  baselineFaceUrl?: string | null;
+  baselineFaceSignature?: any;
   attempt?: {
     endsAt?: string;
     startedAt?: string;
     remainingSeconds?: number;
     status?: string;
+    currentStage?: number | null;
+    unlockedStages?: number[];
+    stageResults?: any[];
+    disqualifiedAtStage?: number | null;
+    baselineFaceUrl?: string | null;
+    baselineFaceSignature?: any;
   };
   sections?: Section[];
   questions?: Question[];
@@ -151,6 +178,18 @@ interface AttemptState {
     title?: string;
     description?: string;
     instructions?: string;
+    assessmentMode?: 'standard' | 'chained';
+    stageSummaries?: StageSummary[];
+    activeStage?: {
+      stageOrder: number;
+      title: string;
+      stageType?: 'standard' | 'vibe_debug';
+      durationMinutes: number;
+      passingCriteria?: {
+        metric: 'score_points' | 'correct_count' | 'percentage';
+        minPassValue: number;
+      };
+    } | null;
     proctorConfig?: ProctorConfig;
     codeRunCooldownSeconds?: number;
     maxCodeSubmissions?: number;
@@ -362,6 +401,12 @@ export default function AttemptPage() {
   const [showSubmitConfirm, setShowSubmitConfirm] = useState(false);
   const [submitConfirmText, setSubmitConfirmText] = useState('');
   const [showResetConfirm, setShowResetConfirm] = useState(false);
+  const [stageTransitionModal, setStageTransitionModal] = useState<{
+    qualified: boolean;
+    completedAllStages: boolean;
+    stageResult: any;
+    nextStage?: any;
+  } | null>(null);
 
   useEffect(() => {
     if (showSubmitConfirm) {
@@ -434,6 +479,21 @@ export default function AttemptPage() {
   });
 
   const attempt = stateData as AttemptState | null;
+  const isChained = Boolean(
+    (attempt?.assessmentMode === 'chained' || attempt?.contest?.assessmentMode === 'chained') &&
+      ((attempt?.stageSummaries?.length || 0) > 0 || (attempt?.contest?.stageSummaries?.length || 0) > 0)
+  );
+  const stageSummaries: StageSummary[] =
+    attempt?.stageSummaries || attempt?.contest?.stageSummaries || [];
+  const currentStageOrder =
+    Number(attempt?.currentStage || attempt?.attempt?.currentStage || stageSummaries[0]?.stageOrder || 1);
+  const activeStageMeta =
+    attempt?.contest?.activeStage ||
+    stageSummaries.find((s) => Number(s.stageOrder) === currentStageOrder) ||
+    null;
+  const isFinalChainedStage =
+    !isChained ||
+    stageSummaries.findIndex((s) => Number(s.stageOrder) === currentStageOrder) >= stageSummaries.length - 1;
   const attemptErrCode = String((attemptError as any)?.response?.data?.error?.code || '');
   const attemptErrStatus = Number((attemptError as any)?.response?.status || 0);
   const blockedBySebError =
@@ -551,26 +611,101 @@ export default function AttemptPage() {
     ]);
   }, [contestId, buildBatchedPayload]);
 
-  // Finish Attempt Mutation
+  // Finish Attempt / Chained Stage Mutation
   const finishMutation = useMutation({
     mutationFn: async (reason?: string) => {
       isSubmittingRef.current = true;
-      setExamFinished(true);
-      stopMediaRef.current();
-      if (typeof document !== 'undefined' && document.fullscreenElement) {
-        document.exitFullscreen().catch(() => {});
+      const shouldForceTerminate = reason === 'violation' || reason === 'admin_terminated';
+      const shouldEndWholeExam = shouldForceTerminate || !isChained || isFinalChainedStage;
+      if (shouldEndWholeExam) {
+        setExamFinished(true);
+        stopMediaRef.current();
+        if (typeof document !== 'undefined' && document.fullscreenElement) {
+          document.exitFullscreen().catch(() => {});
+        }
       }
       await flushAllAnswers();
+      if (isChained && !shouldForceTerminate) {
+        const stageReason = reason === 'time_expired' ? 'stage_time_expired' : (reason || 'stage_submit');
+        return contestApi.advanceStage(contestId, stageReason);
+      }
       return contestApi.finishAttempt(contestId, reason || 'user_submit');
     },
-    onSuccess: () => {
+    onSuccess: async (res: any) => {
       setShowSubmitConfirm(false);
+      if (isChained && res && res.completedAllStages === false && res.qualified) {
+        isSubmittingRef.current = false;
+        expiredRef.current = false;
+        setExamFinished(false);
+        setIsAutoSubmitting(false);
+        if (res.endsAt && typeof res.remainingSeconds === 'number') {
+          const endMs = new Date(res.endsAt).getTime();
+          if (!isNaN(endMs)) {
+            serverClockOffsetRef.current = endMs - res.remainingSeconds * 1000 - Date.now();
+          }
+          setRemaining(res.remainingSeconds);
+        }
+        setActiveSectionIdx(0);
+        setActiveQuestionIdx(0);
+        setRunResult(null);
+        setSubmitCodeResult(null);
+        setSubmitConfirmText('');
+        await queryClient.invalidateQueries({ queryKey: ['attempt-state', contestId] });
+        setStageTransitionModal({
+          qualified: true,
+          completedAllStages: false,
+          stageResult: res.stageResult,
+          nextStage: res.nextStage,
+        });
+        return;
+      }
+
+      if (isChained && res && res.qualified === false) {
+        setExamFinished(true);
+        stopMediaRef.current();
+        if (typeof document !== 'undefined' && document.fullscreenElement) {
+          document.exitFullscreen().catch(() => {});
+        }
+        setStageTransitionModal({
+          qualified: false,
+          completedAllStages: true,
+          stageResult: res.stageResult,
+        });
+        return;
+      }
+
+      setExamFinished(true);
+      stopMediaRef.current();
       router.replace(`/contest/${contestId}/results`);
     },
     onError: async () => {
       try {
         const latest = await contestApi.getAttemptState(contestId);
         if (latest?.status === 'submitted' || latest?.status === 'graded' || latest?.attempt?.status === 'submitted') {
+          setShowSubmitConfirm(false);
+          router.replace(`/contest/${contestId}/results`);
+          return;
+        }
+        if (isChained) {
+          const retryRes = await contestApi.advanceStage(
+            contestId,
+            expiredRef.current ? 'stage_time_expired' : 'stage_submit'
+          );
+          if (retryRes?.completedAllStages === false && retryRes?.qualified) {
+            isSubmittingRef.current = false;
+            expiredRef.current = false;
+            setExamFinished(false);
+            setIsAutoSubmitting(false);
+            setShowSubmitConfirm(false);
+            await queryClient.invalidateQueries({ queryKey: ['attempt-state', contestId] });
+            setStageTransitionModal({
+              qualified: true,
+              completedAllStages: false,
+              stageResult: retryRes.stageResult,
+              nextStage: retryRes.nextStage,
+            });
+            return;
+          }
           setShowSubmitConfirm(false);
           router.replace(`/contest/${contestId}/results`);
           return;
@@ -593,12 +728,26 @@ export default function AttemptPage() {
     finishMutateRef.current = finishMutation.mutate;
   }, [finishMutation.mutate]);
 
+  const isChainedRef = useRef<boolean>(false);
+  const isFinalChainedStageRef = useRef<boolean>(true);
+  useEffect(() => {
+    isChainedRef.current = isChained;
+    isFinalChainedStageRef.current = isFinalChainedStage;
+  }, [isChained, isFinalChainedStage]);
+
   const handleExpire = useCallback((reason: string = 'time_expired') => {
     if (!expiredRef.current && !isSubmittingRef.current) {
       expiredRef.current = true;
       setIsAutoSubmitting(true);
-      setExamFinished(true);
-      stopMediaRef.current();
+      const shouldEndWholeExam =
+        reason === 'violation' ||
+        reason === 'admin_terminated' ||
+        !isChainedRef.current ||
+        isFinalChainedStageRef.current;
+      if (shouldEndWholeExam) {
+        setExamFinished(true);
+        stopMediaRef.current();
+      }
 
       // Add 0-5s random jitter on automated timer expiry to avoid thundering-herd /finish spikes at 2,000+ users
       const jitterMs = reason === 'time_expired' ? Math.floor(Math.random() * 5000) : 0;
@@ -863,6 +1012,12 @@ export default function AttemptPage() {
     attempt?.id ||
     '';
 
+  const resolvedBaselineFaceSignature =
+    attempt?.attempt?.baselineFaceSignature || attempt?.baselineFaceSignature || null;
+  const rawBaselineFaceUrl =
+    attempt?.attempt?.baselineFaceUrl || attempt?.baselineFaceUrl || null;
+  const resolvedBaselineFaceUrl = rawBaselineFaceUrl ? resolveMediaUrl(rawBaselineFaceUrl) : null;
+
   const {
     status: proctorStatus,
     previewVideoRef,
@@ -882,6 +1037,8 @@ export default function AttemptPage() {
       !disqualified &&
       Boolean(attempt?.contest?.proctorConfig?.enabled) &&
       (attempt?.status === 'in_progress' || (attempt as any)?.attempt?.status === 'in_progress'),
+    baselineFaceSignature: resolvedBaselineFaceSignature,
+    baselineFaceUrl: resolvedBaselineFaceUrl,
     onWarningShown: (payload) => {
       const isStrikeEvent =
         payload.type !== 'periodic_check' &&
@@ -940,6 +1097,7 @@ export default function AttemptPage() {
         payload.type === 'looking_away' ||
         payload.type === 'no_face' ||
         payload.type === 'face_covered' ||
+        payload.type === 'face_mismatch' ||
         payload.type === 'camera_blocked' ||
         payload.type === 'multiple_faces' ||
         payload.type === 'object_detected' ||
@@ -2379,7 +2537,9 @@ export default function AttemptPage() {
 
           {/* Clean Light-Blue Time Left Pill (Poppins) */}
           <div className="flex items-center gap-1.5 shrink-0 font-poppins">
-            <span className="hidden lg:inline text-[11px] font-medium text-slate-500">Time Left:</span>
+            <span className="hidden lg:inline text-[11px] font-medium text-slate-500">
+              {isChained ? `Stage ${currentStageOrder} Time:` : 'Time Left:'}
+            </span>
             <div
               className={`flex items-center px-3 py-1 rounded-[8px] font-poppins tabular-nums font-semibold text-xs sm:text-[13px] tracking-wide border transition-all ${
                 displayRemaining < 300
@@ -2400,14 +2560,41 @@ export default function AttemptPage() {
             onClick={() => setShowSubmitConfirm(true)}
             className="hidden sm:inline-flex items-center px-3.5 py-1.5 bg-[#385DF5] hover:bg-[#254EDB] text-white font-semibold text-xs rounded-[8px] shadow-[0_3px_10px_rgba(56,93,245,0.25)] transition-all cursor-pointer"
           >
-            Submit
+            {isChained && !isFinalChainedStage ? `Submit Stage ${currentStageOrder}` : 'Submit'}
           </button>
         </div>
       </header>
 
-      {/* ===================== SECTION TABS & MOBILE VIEW TOGGLE ===================== */}
+      {/* ===================== SECTION TABS & STAGE STEPPER ===================== */}
       <div className="bg-[#F7F8FC] border-b border-[#E0E1F5] px-3 sm:px-6 py-2.5 flex items-center justify-between gap-2 sm:gap-3 shrink-0 z-20 overflow-x-auto font-poppins">
         <div className="flex items-center gap-2.5 overflow-x-auto py-0.5 px-0.5">
+          {isChained && stageSummaries.length > 0 && (
+            <div className="flex items-center gap-1.5 pr-2.5 border-r border-[#E0E1F5] shrink-0">
+              {stageSummaries.map((st) => {
+                const isActiveStage = Number(st.stageOrder) === currentStageOrder;
+                const isPassedStage = st.status === 'passed';
+                return (
+                  <span
+                    key={st.stageOrder}
+                    className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-[7px] text-[11px] font-semibold font-poppins whitespace-nowrap border ${
+                      isPassedStage
+                        ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                        : isActiveStage
+                        ? 'bg-[#1A1B24] text-white border-[#1A1B24]'
+                        : 'bg-white text-slate-400 border-[#E0E1F5]'
+                    }`}
+                  >
+                    {isPassedStage ? (
+                      <CheckCircle2 className="w-3 h-3 text-emerald-600 shrink-0" />
+                    ) : !isActiveStage ? (
+                      <Lock className="w-3 h-3 text-slate-400 shrink-0" />
+                    ) : null}
+                    <span>S{st.stageOrder}: {st.title}</span>
+                  </span>
+                );
+              })}
+            </div>
+          )}
           {sections.map((sec, sIdx) => {
             const isActive = sIdx === activeSectionIdx;
             return (
@@ -3773,7 +3960,7 @@ export default function AttemptPage() {
             onClick={() => setShowSubmitConfirm(true)}
             className="px-4 py-1.5 rounded-[6px] bg-[#385DF5] hover:bg-[#254EDB] text-white text-xs font-semibold shadow-2xs transition-all cursor-pointer"
           >
-            Finish
+            {isChained && !isFinalChainedStage ? `Submit Stage ${currentStageOrder}` : 'Finish'}
           </button>
 
           <button
@@ -3979,21 +4166,36 @@ export default function AttemptPage() {
         onClose={() => {
           if (!finishMutation.isPending) setShowSubmitConfirm(false);
         }}
-        title="Confirm Assessment Submission"
+        title={
+          isChained && !isFinalChainedStage
+            ? `Submit ${activeStageMeta?.title || `Stage ${currentStageOrder}`}`
+            : 'Confirm Assessment Submission'
+        }
       >
         <div className="space-y-4 font-poppins">
           <p className="text-xs text-slate-600">
             You have answered <span className="font-semibold text-[#385DF5] tabular-nums">{totalAnswered}</span> out of{' '}
-            <span className="font-semibold text-[#1A1B24] tabular-nums">{totalQuestions}</span> questions.
+            <span className="font-semibold text-[#1A1B24] tabular-nums">{totalQuestions}</span> questions
+            {isChained ? ` in Stage ${currentStageOrder}` : ''}.
           </p>
 
           <div className="p-3 bg-amber-50 border border-amber-200 rounded-[8px] text-amber-800 text-xs leading-relaxed">
-            Once submitted, your responses will be locked and sent for automatic grading. You cannot resume the exam.
+            {isChained && !isFinalChainedStage
+              ? `Your Stage ${currentStageOrder} responses will be evaluated immediately. You need at least ${
+                  activeStageMeta?.passingCriteria?.minPassValue ?? 0
+                } ${
+                  activeStageMeta?.passingCriteria?.metric === 'correct_count'
+                    ? 'correct answers'
+                    : activeStageMeta?.passingCriteria?.metric === 'percentage'
+                    ? '%'
+                    : 'points'
+                } to unlock Stage ${currentStageOrder + 1}.`
+              : 'Once submitted, your responses will be locked and sent for automatic grading. You cannot resume the exam.'}
           </div>
 
           <div className="space-y-1.5">
             <label htmlFor="confirm-end-input" className="block text-xs font-medium text-[#1A1B24]">
-              Type <span className="font-semibold text-rose-600">END</span> to confirm final submission:
+              Type <span className="font-semibold text-rose-600">END</span> to confirm submission:
             </label>
             <input
               id="confirm-end-input"
@@ -4022,14 +4224,84 @@ export default function AttemptPage() {
               className="bg-emerald-600 hover:bg-emerald-700 shadow-[0_3px_10px_rgba(5,150,105,0.24)] disabled:opacity-50"
               disabled={finishMutation.isPending || submitConfirmText.trim().toUpperCase() !== 'END'}
               onClick={() => {
-                finishMutation.mutate('user_submit');
+                finishMutation.mutate(isChained && !isFinalChainedStage ? 'stage_submit' : 'user_submit');
               }}
               loading={finishMutation.isPending}
             >
-              {finishMutation.isPending ? 'Submitting...' : 'Confirm & Submit Assessment'}
+              {finishMutation.isPending
+                ? 'Evaluating...'
+                : isChained && !isFinalChainedStage
+                ? `Submit Stage ${currentStageOrder} & Check Qualification`
+                : 'Confirm & Submit Assessment'}
             </Button>
           </div>
         </div>
+      </Modal>
+
+      {/* ===================== CHAINED STAGE QUALIFICATION GATE MODAL ===================== */}
+      <Modal
+        open={Boolean(stageTransitionModal)}
+        onClose={() => {
+          if (stageTransitionModal?.qualified && !stageTransitionModal?.completedAllStages) {
+            setStageTransitionModal(null);
+          }
+        }}
+        title={
+          stageTransitionModal?.qualified
+            ? `Stage ${stageTransitionModal?.stageResult?.stageOrder || ''} Qualified`
+            : `Stage ${stageTransitionModal?.stageResult?.stageOrder || ''} — Threshold Not Met`
+        }
+      >
+        {stageTransitionModal && (
+          <div className="space-y-4 font-poppins">
+            <div
+              className={`p-4 rounded-[10px] border text-xs space-y-1.5 ${
+                stageTransitionModal.qualified
+                  ? 'bg-emerald-50 border-emerald-200 text-emerald-900'
+                  : 'bg-rose-50 border-rose-200 text-rose-900'
+              }`}
+            >
+              <p className="font-bold text-sm">
+                {stageTransitionModal.qualified
+                  ? `Congratulations! You cleared ${stageTransitionModal.stageResult?.title || 'this stage'}.`
+                  : `You did not meet the minimum qualifying score for ${stageTransitionModal.stageResult?.title || 'this stage'}.`}
+              </p>
+              <p className="font-poppins tabular-nums">
+                Score: <strong>{stageTransitionModal.stageResult?.score ?? 0}</strong> /{' '}
+                {stageTransitionModal.stageResult?.maxScore ?? 0} pts &bull; Correct:{' '}
+                <strong>{stageTransitionModal.stageResult?.correctCount ?? 0}</strong> /{' '}
+                {stageTransitionModal.stageResult?.totalCount ?? 0} (Required:{' '}
+                {stageTransitionModal.stageResult?.thresholdValue ?? 0}{' '}
+                {stageTransitionModal.stageResult?.metric === 'correct_count'
+                  ? 'correct'
+                  : stageTransitionModal.stageResult?.metric === 'percentage'
+                  ? '%'
+                  : 'pts'}
+                )
+              </p>
+            </div>
+
+            {stageTransitionModal.qualified && stageTransitionModal.nextStage ? (
+              <div className="flex justify-end">
+                <Button
+                  size="sm"
+                  onClick={() => setStageTransitionModal(null)}
+                >
+                  Start {stageTransitionModal.nextStage.title} ({stageTransitionModal.nextStage.durationMinutes}m) &rarr;
+                </Button>
+              </div>
+            ) : (
+              <div className="flex justify-end">
+                <Button
+                  size="sm"
+                  onClick={() => router.replace(`/contest/${contestId}/results`)}
+                >
+                  View Evaluation Summary
+                </Button>
+              </div>
+            )}
+          </div>
+        )}
       </Modal>
 
       {/* ===================== RESET CODE CONFIRM MODAL ===================== */}

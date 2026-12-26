@@ -47,6 +47,7 @@ export declare const PROCTOR_VIOLATION_TYPE: {
     readonly NO_FACE: "no_face";
     readonly LOOKING_AWAY: "looking_away";
     readonly MULTIPLE_FACES: "multiple_faces";
+    readonly FACE_MISMATCH: "face_mismatch";
     readonly OBJECT_DETECTED: "object_detected";
     readonly CAMERA_BLOCKED: "camera_blocked";
     readonly STATIC_IMAGE: "static_image";

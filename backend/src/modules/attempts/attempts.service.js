@@ -32,6 +32,10 @@ import {
   isFillBlankAnswerCorrect,
   getSectionRank,
   formatDuration,
+  isChainedContest,
+  getOrderedStages,
+  summarizeChainedStagesForStudent,
+  evaluateStageOutcome,
 } from './attemptHelpers.js';
 
 async function persistBaselinePose(dataUrl, contestId, userId, poseLabel = 'baseline') {
@@ -61,8 +65,25 @@ async function persistBaselinePose(dataUrl, contestId, userId, poseLabel = 'base
     });
     return { url: savedFace.url, key: null };
   } catch (_) {
-    return { url: null, key: null };
+  return { url: null, key: null };
   }
+}
+
+function sanitizeFaceSignature(raw) {
+  if (!raw || typeof raw !== 'object') return null;
+  if (!Array.isArray(raw.geom) || !Array.isArray(raw.patch) || !Array.isArray(raw.chroma)) {
+    return null;
+  }
+  if (raw.geom.length < 10 || raw.patch.length < 64 || raw.chroma.length < 24) {
+    return null;
+  }
+  return {
+    version: 1,
+    geom: raw.geom.slice(0, 24).map((n) => (Number.isFinite(Number(n)) ? Number(n) : 0)),
+    patch: raw.patch.slice(0, 256).map((n) => (Number.isFinite(Number(n)) ? Number(n) : 0)),
+    chroma: raw.chroma.slice(0, 128).map((n) => (Number.isFinite(Number(n)) ? Number(n) : 0)),
+    createdAt: typeof raw.createdAt === 'string' ? raw.createdAt : new Date().toISOString(),
+  };
 }
 
 export class AttemptsService {
@@ -267,23 +288,40 @@ export class AttemptsService {
     let attemptTiming = null;
 
     if (attempt && attempt.status === ATTEMPT_STATUS.IN_PROGRESS) {
-      attemptTiming = calculateAttemptTiming(
-        attempt.startedAt,
-        contest.durationMinutes,
-        contest.endTime,
-        contest.gracePeriodMinutes || 0,
-        attempt.extensionSeconds || 0,
-        isManual
-      );
-      if (attemptTiming.isExpired || contest.isTurnedOff) {
-        try {
-          attempt = await this.finishAttempt(
-            contestId,
-            user,
-            contest.isTurnedOff ? 'contest_turned_off' : 'time_expired'
-          );
-          attemptTiming = { ...attemptTiming, remainingSeconds: 0, isExpired: true };
-        } catch (_) {}
+      if (isChainedContest(contest)) {
+        attemptTiming = this.computeAttemptTimingForStage(attempt, contest);
+        if (attemptTiming.isExpired || contest.isTurnedOff) {
+          try {
+            if (contest.isTurnedOff) {
+              attempt = await this.finishAttempt(contestId, user, 'contest_turned_off');
+            } else {
+              await this.advanceStage(contestId, user, 'stage_time_expired');
+              attempt = await attemptRepository.findByContestAndUser(contestId, user.userId);
+              attemptTiming = attempt?.status === ATTEMPT_STATUS.IN_PROGRESS
+                ? this.computeAttemptTimingForStage(attempt, contest)
+                : { ...attemptTiming, remainingSeconds: 0, isExpired: true };
+            }
+          } catch (_) {}
+        }
+      } else {
+        attemptTiming = calculateAttemptTiming(
+          attempt.startedAt,
+          contest.durationMinutes,
+          contest.endTime,
+          contest.gracePeriodMinutes || 0,
+          attempt.extensionSeconds || 0,
+          isManual
+        );
+        if (attemptTiming.isExpired || contest.isTurnedOff) {
+          try {
+            attempt = await this.finishAttempt(
+              contestId,
+              user,
+              contest.isTurnedOff ? 'contest_turned_off' : 'time_expired'
+            );
+            attemptTiming = { ...attemptTiming, remainingSeconds: 0, isExpired: true };
+          } catch (_) {}
+        }
       }
     }
 
@@ -361,6 +399,8 @@ export class AttemptsService {
       proctorConfig: contest.proctorConfig || {},
       leaderboardConfig: contest.leaderboardConfig || {},
       sebConfig: sanitizeSebConfigForStudent(contest),
+      assessmentMode: isChainedContest(contest) ? 'chained' : 'standard',
+      stageSummaries: isChainedContest(contest) ? summarizeChainedStagesForStudent(contest, attempt) : [],
       attempt: attempt
         ? {
             id: attempt.id,
@@ -372,6 +412,10 @@ export class AttemptsService {
             remainingSeconds: attemptTiming ? attemptTiming.remainingSeconds : 0,
             completionTimeSeconds: attempt.completionTimeSeconds || 0,
             formattedTimeTaken: formatDuration(attempt.completionTimeSeconds || 0),
+            currentStage: attempt.currentStage || null,
+            unlockedStages: attempt.unlockedStages || [],
+            stageResults: attempt.stageResults || [],
+            disqualifiedAtStage: attempt.disqualifiedAtStage || null,
             mcqScore: attempt.mcqScore || 0,
             fillBlankScore: attempt.fillBlankScore || 0,
             codingScore: attempt.codingScore || 0,
@@ -381,6 +425,101 @@ export class AttemptsService {
           }
         : null,
     };
+  }
+
+  computeAttemptTimingForStage(attempt, contest) {
+    const isManual = contest.activationMode === 'manual';
+    if (!isChainedContest(contest)) {
+      return calculateAttemptTiming(
+        attempt.startedAt,
+        contest.durationMinutes,
+        contest.endTime,
+        contest.gracePeriodMinutes || 0,
+        attempt.extensionSeconds || 0,
+        isManual
+      );
+    }
+    const stages = getOrderedStages(contest);
+    const activeStage = stages.find((s) => Number(s.stageOrder) === Number(attempt.currentStage)) || stages[0];
+    const stageStartedAt = attempt.stageStartedAt || attempt.startedAt;
+    return calculateAttemptTiming(
+      stageStartedAt,
+      activeStage?.durationMinutes || contest.durationMinutes,
+      contest.endTime,
+      contest.gracePeriodMinutes || 0,
+      attempt.extensionSeconds || 0,
+      isManual
+    );
+  }
+
+  async resolveCandidateIndex(contestId, user) {
+    let candidateIndex = -1;
+    try {
+      const assignments = await assignmentRepository.findByContest(contestId);
+      const sorted = (assignments || []).slice().sort((a, b) =>
+        String(a.participantId || a.id).localeCompare(String(b.participantId || b.id))
+      );
+      candidateIndex = sorted.findIndex((a) => a.participantId === user.userId);
+    } catch (_) {
+      candidateIndex = -1;
+    }
+
+    if (candidateIndex < 0) {
+      try {
+        const attempts = await attemptRepository.findByContest(contestId);
+        const userAttemptIndex = (attempts || []).findIndex((att) => att.userId === user.userId);
+        candidateIndex = userAttemptIndex >= 0 ? userAttemptIndex : (attempts?.length || 0);
+      } catch (_) {
+        candidateIndex = 0;
+      }
+    }
+    return candidateIndex;
+  }
+
+  async allocateChainedStageQuestions(contest, user, preloadedQuestions = null) {
+    const contestId = contest.id || contest._id;
+    const allQuestions = preloadedQuestions || (await questionRepository.findByContest(contestId));
+    const stages = getOrderedStages(contest);
+    const candidateIndex = await this.resolveCandidateIndex(contestId, user);
+
+    const stageAllocations = {};
+    const flatAssignedIds = [];
+
+    for (const st of stages) {
+      const sOrder = Number(st.stageOrder);
+      const stagePool = allQuestions.filter((q) => Number(q.stageOrder) === sOrder);
+
+      const mcqPool = sortQuestionsDeterministic(
+        stagePool.filter((q) => st.enableMcq && q.type === 'mcq' && q.includeInRandomPool !== false)
+      );
+      const fillPool = sortQuestionsDeterministic(
+        stagePool.filter((q) => st.enableFillBlank && q.type === 'fill_blank' && q.includeInRandomPool !== false)
+      );
+      const codingPool = sortQuestionsDeterministic(
+        stagePool.filter((q) => st.enableCoding && q.type === 'coding' && q.includeInRandomPool !== false)
+      );
+
+      const limitMcq = st.enableMcq
+        ? Math.min(mcqPool.length, Number(st.mcqQuestionsPerParticipant) || mcqPool.length)
+        : 0;
+      const limitFill = st.enableFillBlank
+        ? Math.min(fillPool.length, Number(st.fillBlankQuestionsPerParticipant) || fillPool.length)
+        : 0;
+      const limitCoding = st.enableCoding
+        ? Math.min(codingPool.length, Number(st.questionsPerParticipant) || codingPool.length)
+        : 0;
+
+      const selectedIds = [
+        ...selectRoundRobinSubset(mcqPool, limitMcq, candidateIndex),
+        ...selectRoundRobinSubset(fillPool, limitFill, candidateIndex),
+        ...selectRoundRobinSubset(codingPool, limitCoding, candidateIndex),
+      ].map(String);
+
+      stageAllocations[String(sOrder)] = selectedIds;
+      flatAssignedIds.push(...selectedIds);
+    }
+
+    return { stageAllocations, assignedQuestionIds: flatAssignedIds };
   }
 
   async allocateParticipantQuestions(contest, user, preloadedQuestions = null) {
@@ -555,6 +694,8 @@ export class AttemptsService {
         : Promise.resolve({ url: null, key: null }),
     ]);
 
+    const normalizedFaceSignature = sanitizeFaceSignature(startMeta.baselineFaceSignature);
+
     const incomingClientSessionId = typeof startMeta.clientSessionId === 'string' && startMeta.clientSessionId.trim()
       ? startMeta.clientSessionId.trim()
       : null;
@@ -586,6 +727,9 @@ export class AttemptsService {
       if (leftSaved.key && !attempt.baselineFaceLeftKey) resumeUpdates.baselineFaceLeftKey = leftSaved.key;
       if (rightSaved.url && !attempt.baselineFaceRightUrl) resumeUpdates.baselineFaceRightUrl = rightSaved.url;
       if (rightSaved.key && !attempt.baselineFaceRightKey) resumeUpdates.baselineFaceRightKey = rightSaved.key;
+      if (normalizedFaceSignature && !attempt.baselineFaceSignature) {
+        resumeUpdates.baselineFaceSignature = normalizedFaceSignature;
+      }
       if (startMeta.privacyAccepted && !attempt.privacyAccepted) {
         resumeUpdates.privacyAccepted = true;
         resumeUpdates.privacyAcceptedAt = new Date().toISOString();
@@ -616,9 +760,12 @@ export class AttemptsService {
 
     // Server-authoritative start & endsAt calculation
     const startedAt = new Date().toISOString();
+    const chained = isChainedContest(contest);
+    const orderedStages = chained ? getOrderedStages(contest) : [];
+    const firstStage = orderedStages[0] || null;
     const timing = calculateAttemptTiming(
       startedAt,
-      contest.durationMinutes,
+      chained ? (firstStage?.durationMinutes || contest.durationMinutes) : contest.durationMinutes,
       contest.endTime,
       contest.gracePeriodMinutes || 0,
       0,
@@ -626,9 +773,17 @@ export class AttemptsService {
     );
 
     let assignedQuestionIds = undefined;
-    const allQ = filterContestEnabledQuestions(contest, await questionRepository.findByContest(contestId));
-    if (shouldAllocatePoolsForContest(contest, allQ)) {
-      assignedQuestionIds = await this.allocateParticipantQuestions(contest, user, allQ);
+    let stageAllocations = undefined;
+    const rawContestQ = await questionRepository.findByContest(contestId);
+    if (chained) {
+      const alloc = await this.allocateChainedStageQuestions(contest, user, rawContestQ);
+      stageAllocations = alloc.stageAllocations;
+      assignedQuestionIds = alloc.assignedQuestionIds;
+    } else {
+      const allQ = filterContestEnabledQuestions(contest, rawContestQ);
+      if (shouldAllocatePoolsForContest(contest, allQ)) {
+        assignedQuestionIds = await this.allocateParticipantQuestions(contest, user, allQ);
+      }
     }
 
     attempt = await attemptRepository.create({
@@ -645,6 +800,15 @@ export class AttemptsService {
       clientSessionId: incomingClientSessionId,
       loginCount: 1,
       assignedQuestionIds,
+      ...(chained && firstStage
+        ? {
+            currentStage: firstStage.stageOrder,
+            unlockedStages: [firstStage.stageOrder],
+            stageStartedAt: startedAt,
+            stageAllocations,
+            stageResults: [],
+          }
+        : {}),
       rulesAccepted: Boolean(startMeta.rulesAccepted),
       rulesAcceptedAt: startMeta.rulesAccepted ? startedAt : null,
       privacyAccepted: Boolean(startMeta.privacyAccepted),
@@ -655,6 +819,7 @@ export class AttemptsService {
       baselineFaceLeftKey: leftSaved.key || null,
       baselineFaceRightUrl: rightSaved.url || null,
       baselineFaceRightKey: rightSaved.key || null,
+      baselineFaceSignature: normalizedFaceSignature || null,
     });
 
     // Mark attendance Present automatically
@@ -766,21 +931,21 @@ export class AttemptsService {
     }
 
     const isManual = contest.activationMode === 'manual';
+    const chained = isChainedContest(contest);
     if (contest.isTurnedOff && attempt.status === ATTEMPT_STATUS.IN_PROGRESS) {
       attempt = await this.finishAttempt(contestId, user, 'contest_turned_off');
     }
 
-    const timing = calculateAttemptTiming(
-      attempt.startedAt,
-      contest.durationMinutes,
-      contest.endTime,
-      contest.gracePeriodMinutes || 0,
-      attempt.extensionSeconds || 0,
-      isManual
-    );
+    let timing = this.computeAttemptTimingForStage(attempt, contest);
 
     if (timing.isExpired && attempt.status === ATTEMPT_STATUS.IN_PROGRESS) {
-      attempt = await this.finishAttempt(contestId, user, 'time_expired');
+      if (chained) {
+        await this.advanceStage(contestId, user, 'stage_time_expired');
+        attempt = await attemptRepository.findByContestAndUser(contestId, user.userId);
+        timing = this.computeAttemptTimingForStage(attempt, contest);
+      } else {
+        attempt = await this.finishAttempt(contestId, user, 'time_expired');
+      }
     }
 
     if (
@@ -803,28 +968,59 @@ export class AttemptsService {
       });
     }
 
-    // Fetch questions sanitized for student (strictly adhering to assigned questions & section pools)
-    let questions = filterContestEnabledQuestions(contest, await questionRepository.findByContest(contestId));
+    // Fetch questions sanitized for student (strictly adhering to assigned questions & active chained stage)
+    const rawContestQ = await questionRepository.findByContest(contestId);
+    let questions = chained ? rawContestQ : filterContestEnabledQuestions(contest, rawContestQ);
     if (questions.length === 0 && (contest.questionBankId || contest.questionBankCode)) {
       const synced = await syncContestWithQuestionBank(contest);
       if (synced) {
         contest = synced;
-        questions = filterContestEnabledQuestions(contest, await questionRepository.findByContest(contestId));
+        const resynced = await questionRepository.findByContest(contestId);
+        questions = chained ? resynced : filterContestEnabledQuestions(contest, resynced);
       }
     }
 
-    if ((!attempt.assignedQuestionIds || !attempt.assignedQuestionIds.length) && shouldAllocatePoolsForContest(contest, questions)) {
-      attempt.assignedQuestionIds = await this.allocateParticipantQuestions(contest, user, questions);
-      await attemptRepository.update(attempt.id, { assignedQuestionIds: attempt.assignedQuestionIds });
-    }
+    if (chained) {
+      if (!attempt.stageAllocations) {
+        const alloc = await this.allocateChainedStageQuestions(contest, user, questions);
+        attempt.stageAllocations = alloc.stageAllocations;
+        attempt.assignedQuestionIds = alloc.assignedQuestionIds;
+        const firstOrder = getOrderedStages(contest)[0]?.stageOrder || 1;
+        attempt.currentStage = attempt.currentStage || firstOrder;
+        attempt.unlockedStages = attempt.unlockedStages || [firstOrder];
+        await attemptRepository.update(attempt.id, {
+          stageAllocations: attempt.stageAllocations,
+          assignedQuestionIds: attempt.assignedQuestionIds,
+          currentStage: attempt.currentStage,
+          unlockedStages: attempt.unlockedStages,
+        });
+      }
+      const activeStageOrder = Number(attempt.currentStage) || 1;
+      const stageIds = attempt.stageAllocations?.[String(activeStageOrder)];
+      if (Array.isArray(stageIds)) {
+        const stageSet = new Set(stageIds.map(String));
+        questions = questions.filter((q) => stageSet.has(String(q.id || q._id)));
+      } else {
+        questions = questions.filter((q) => Number(q.stageOrder) === activeStageOrder);
+      }
+    } else {
+      if ((!attempt.assignedQuestionIds || !attempt.assignedQuestionIds.length) && shouldAllocatePoolsForContest(contest, questions)) {
+        attempt.assignedQuestionIds = await this.allocateParticipantQuestions(contest, user, questions);
+        await attemptRepository.update(attempt.id, { assignedQuestionIds: attempt.assignedQuestionIds });
+      }
 
-    if (attempt.assignedQuestionIds && attempt.assignedQuestionIds.length > 0) {
-      const assignedSet = new Set(attempt.assignedQuestionIds.map(String));
-      questions = questions.filter((q) => assignedSet.has(String(q.id)) || assignedSet.has(String(q._id)));
+      if (attempt.assignedQuestionIds && attempt.assignedQuestionIds.length > 0) {
+        const assignedSet = new Set(attempt.assignedQuestionIds.map(String));
+        questions = questions.filter((q) => assignedSet.has(String(q.id)) || assignedSet.has(String(q._id)));
+      }
     }
     const sanitizedQuestions = sortQuestionsDeterministic(questions).map((q) => sanitizeQuestionForStudent(q));
 
-    const sections = await sectionRepository.findByContest(contestId);
+    const allSections = await sectionRepository.findByContest(contestId);
+    const activeStageOrder = chained ? Number(attempt.currentStage) || 1 : null;
+    const sections = chained
+      ? allSections.filter((s) => Number(s.stageOrder) === activeStageOrder)
+      : allSections;
     let rawSectionList = [];
     if (sections.length > 0) {
       const mapped = sections
@@ -903,18 +1099,34 @@ export class AttemptsService {
       : rawCompletionSecs;
     const formattedTime = formatDuration(completionSecs);
 
+    const activeStageMeta = chained
+      ? getOrderedStages(contest).find((s) => Number(s.stageOrder) === Number(attempt.currentStage)) || null
+      : null;
+    const stageSummaries = chained ? summarizeChainedStagesForStudent(contest, attempt) : [];
+
     return {
       contest: {
         id: contest.id,
         title: contest.title,
         description: contest.description,
         instructions: contest.instructions,
-        enableMcq: contest.enableMcq !== false,
-        enableFillBlank: contest.enableFillBlank === true,
-        enableCoding: contest.enableCoding !== false,
+        assessmentMode: chained ? 'chained' : 'standard',
+        stageSummaries,
+        activeStage: activeStageMeta
+          ? {
+              stageOrder: activeStageMeta.stageOrder,
+              title: activeStageMeta.title,
+              stageType: activeStageMeta.stageType || 'standard',
+              durationMinutes: activeStageMeta.durationMinutes,
+              passingCriteria: activeStageMeta.passingCriteria,
+            }
+          : null,
+        enableMcq: chained ? Boolean(activeStageMeta?.enableMcq) : contest.enableMcq !== false,
+        enableFillBlank: chained ? Boolean(activeStageMeta?.enableFillBlank) : contest.enableFillBlank === true,
+        enableCoding: chained ? Boolean(activeStageMeta?.enableCoding) : contest.enableCoding !== false,
         expectedMcqCount: contest.expectedMcqCount || 0,
         expectedFillBlankCount: contest.expectedFillBlankCount || 0,
-        durationMinutes: contest.durationMinutes || 30,
+        durationMinutes: chained ? (activeStageMeta?.durationMinutes || contest.durationMinutes || 30) : (contest.durationMinutes || 30),
         proctorConfig: contest.proctorConfig || {},
         sebConfig: sanitizeSebConfigForStudent(contest),
         showTotalPointsEarned: contest.showTotalPointsEarned !== false,
@@ -934,12 +1146,17 @@ export class AttemptsService {
         startedAt: attempt.startedAt,
         endsAt: timing.endsAt,
         remainingSeconds: timing.remainingSeconds,
+        currentStage: attempt.currentStage || null,
+        unlockedStages: attempt.unlockedStages || [],
+        stageResults: attempt.stageResults || [],
+        disqualifiedAtStage: attempt.disqualifiedAtStage || null,
         finalScore: canShowScore ? attempt.finalScore : null,
         totalScore: canShowScore ? (attempt.finalScore ?? attempt.totalScore ?? 0) : null,
         mcqScore: canShowScore ? (attempt.mcqScore ?? 0) : null,
         fillBlankScore: canShowScore ? (attempt.fillBlankScore ?? 0) : null,
         codingScore: canShowScore ? (attempt.codingScore ?? 0) : null,
         baselineFaceUrl: attempt.baselineFaceUrl || null,
+        baselineFaceSignature: attempt.baselineFaceSignature || null,
         violationCount: activeViolationCount,
         submittedAt: attempt.submittedAt,
         completionTimeSeconds: completionSecs,
@@ -951,6 +1168,12 @@ export class AttemptsService {
       userId: attempt.userId,
       userName: attempt.userName,
       rollNumber: attempt.rollNumber,
+      assessmentMode: chained ? 'chained' : 'standard',
+      currentStage: attempt.currentStage || null,
+      unlockedStages: attempt.unlockedStages || [],
+      stageResults: attempt.stageResults || [],
+      stageSummaries,
+      disqualifiedAtStage: attempt.disqualifiedAtStage || null,
       showTotalPointsEarned: contest.showTotalPointsEarned !== false,
       resultVisibility: contest.resultVisibility || 'immediate',
       totalScore: canShowScore ? (attempt.finalScore ?? attempt.totalScore ?? 0) : null,
@@ -959,6 +1182,7 @@ export class AttemptsService {
       fillBlankScore: canShowScore ? (attempt.fillBlankScore ?? 0) : null,
       codingScore: canShowScore ? (attempt.codingScore ?? 0) : null,
       baselineFaceUrl: attempt.baselineFaceUrl || null,
+      baselineFaceSignature: attempt.baselineFaceSignature || null,
       submittedAt: attempt.submittedAt,
       startedAt: attempt.startedAt,
       completionTimeSeconds: completionSecs,
@@ -976,6 +1200,29 @@ export class AttemptsService {
     };
   }
 
+  getActiveStageQuestionSet(attempt, contest) {
+    if (!isChainedContest(contest)) return null;
+    const activeStageOrder = Number(attempt?.currentStage) || 1;
+    const stageIds = attempt?.stageAllocations?.[String(activeStageOrder)];
+    if (Array.isArray(stageIds) && stageIds.length > 0) {
+      return new Set(stageIds.map(String));
+    }
+    return null;
+  }
+
+  assertQuestionAllowedForAttempt(attempt, contest, questionId) {
+    if (attempt?.assignedQuestionIds && attempt.assignedQuestionIds.length > 0) {
+      const isAssigned = attempt.assignedQuestionIds.some((id) => String(id) === String(questionId));
+      if (!isAssigned) {
+        throw ApiError.badRequest('This challenge is not assigned to your examination session.', 'QUESTION_NOT_ASSIGNED');
+      }
+    }
+    const activeSet = this.getActiveStageQuestionSet(attempt, contest);
+    if (activeSet && !activeSet.has(String(questionId))) {
+      throw ApiError.forbidden('This question is not unlocked in your current assessment stage.', 'STAGE_LOCKED');
+    }
+  }
+
   async saveAnswer(contestId, user, { questionId, selectedOptions, textAnswer, isMarkedForReview, draftCode, language }) {
     const contest = await contestRepository.findById(contestId);
     if (contest?.isTurnedOff) {
@@ -987,12 +1234,7 @@ export class AttemptsService {
     if (attempt.status === ATTEMPT_STATUS.SUBMITTED) {
       throw ApiError.attemptLocked();
     }
-    if (attempt.assignedQuestionIds && attempt.assignedQuestionIds.length > 0) {
-      const isAssigned = attempt.assignedQuestionIds.some((id) => String(id) === String(questionId));
-      if (!isAssigned) {
-        throw ApiError.badRequest('This challenge is not assigned to your examination session.', 'QUESTION_NOT_ASSIGNED');
-      }
-    }
+    this.assertQuestionAllowedForAttempt(attempt, contest, questionId);
 
     const saved = await answerRepository.upsertAnswer(attempt.id, questionId, {
       selectedOptions: selectedOptions || [],
@@ -1025,6 +1267,7 @@ export class AttemptsService {
       attempt.assignedQuestionIds && attempt.assignedQuestionIds.length > 0
         ? new Set(attempt.assignedQuestionIds.map(String))
         : null;
+    const activeStageSet = this.getActiveStageQuestionSet(attempt, contest);
 
     // Deduplicate by questionId (last entry wins)
     const deduped = new Map();
@@ -1039,6 +1282,9 @@ export class AttemptsService {
 
     for (const [qId, item] of deduped.entries()) {
       if (assignedSet && !assignedSet.has(qId)) {
+        continue;
+      }
+      if (activeStageSet && !activeStageSet.has(qId)) {
         continue;
       }
       const saved = await answerRepository.upsertAnswer(attempt.id, qId, {
@@ -1064,11 +1310,8 @@ export class AttemptsService {
     const cooldownSeconds = contest.codeRunCooldownSeconds ?? 30;
 
     const attempt = await attemptRepository.findByContestAndUser(contestId, user.userId);
-    if (attempt && attempt.assignedQuestionIds && attempt.assignedQuestionIds.length > 0) {
-      const isAssigned = attempt.assignedQuestionIds.some((id) => String(id) === String(questionId));
-      if (!isAssigned) {
-        throw ApiError.badRequest('This challenge is not assigned to your examination session.', 'QUESTION_NOT_ASSIGNED');
-      }
+    if (attempt) {
+      this.assertQuestionAllowedForAttempt(attempt, contest, questionId);
     }
     if (attempt && cooldownSeconds > 0) {
       const lastRunTimestamps = attempt.lastRunTimestamps || {};
@@ -1184,12 +1427,7 @@ export class AttemptsService {
     if (attempt.status === ATTEMPT_STATUS.SUBMITTED) {
       throw ApiError.attemptLocked();
     }
-    if (attempt.assignedQuestionIds && attempt.assignedQuestionIds.length > 0) {
-      const isAssigned = attempt.assignedQuestionIds.some((id) => String(id) === String(questionId));
-      if (!isAssigned) {
-        throw ApiError.badRequest('This challenge is not assigned to your examination session.', 'QUESTION_NOT_ASSIGNED');
-      }
-    }
+    this.assertQuestionAllowedForAttempt(attempt, contest, questionId);
 
     const maxSubmissions = contest?.maxCodeSubmissions ?? 5;
     const existingList = await submissionRepository.findByAttemptAndQuestion(attempt.id, questionId);
@@ -1336,7 +1574,139 @@ export class AttemptsService {
     };
   }
 
-  async finishAttempt(contestId, user, reason = 'user_submit') {
+  async advanceStage(contestId, user, reason = 'stage_submit') {
+    const contest = await contestRepository.findById(contestId);
+    if (!contest) throw ApiError.notFound('Contest not found');
+    if (!isChainedContest(contest)) {
+      const finished = await this.finishAttempt(contestId, user, reason);
+      return {
+        qualified: true,
+        completedAllStages: true,
+        attempt: finished,
+      };
+    }
+
+    const attempt = await attemptRepository.findByContestAndUser(contestId, user.userId);
+    if (!attempt) throw ApiError.notFound('Attempt not found');
+    if (attempt.status === ATTEMPT_STATUS.SUBMITTED) {
+      return {
+        qualified: !attempt.disqualifiedAtStage,
+        completedAllStages: true,
+        stageResult: (attempt.stageResults || []).slice(-1)[0] || null,
+        attempt,
+      };
+    }
+
+    const stages = getOrderedStages(contest);
+    const currentOrder = Number(attempt.currentStage) || stages[0].stageOrder;
+    const activeIdx = stages.findIndex((s) => Number(s.stageOrder) === currentOrder);
+    const activeStage = activeIdx >= 0 ? stages[activeIdx] : stages[0];
+    const nextStage = activeIdx >= 0 && activeIdx + 1 < stages.length ? stages[activeIdx + 1] : null;
+
+    const allQuestions = await questionRepository.findByContest(contestId);
+    const stageIds = attempt.stageAllocations?.[String(activeStage.stageOrder)];
+    const stageQuestions = Array.isArray(stageIds)
+      ? allQuestions.filter((q) => new Set(stageIds.map(String)).has(String(q.id || q._id)))
+      : allQuestions.filter((q) => Number(q.stageOrder) === Number(activeStage.stageOrder));
+
+    const [answers, submissions] = await Promise.all([
+      answerRepository.findByAttempt(attempt.id),
+      submissionRepository.findByAttempt(attempt.id),
+    ]);
+
+    const outcome = evaluateStageOutcome({
+      stage: activeStage,
+      questions: stageQuestions,
+      answers,
+      submissions,
+    });
+
+    const mergedResults = (Array.isArray(attempt.stageResults) ? attempt.stageResults : [])
+      .filter((r) => Number(r.stageOrder) !== Number(activeStage.stageOrder));
+    mergedResults.push(outcome);
+    mergedResults.sort((a, b) => (Number(a.stageOrder) || 0) - (Number(b.stageOrder) || 0));
+
+    const sumMcq = mergedResults.reduce((s, r) => s + (Number(r.mcqScore) || 0), 0);
+    const sumFill = mergedResults.reduce((s, r) => s + (Number(r.fillBlankScore) || 0), 0);
+    const sumCoding = mergedResults.reduce((s, r) => s + (Number(r.codingScore) || 0), 0);
+    const sumTotal = sumMcq + sumFill + sumCoding;
+
+    if (!outcome.qualified) {
+      const failReason =
+        reason === 'stage_time_expired' ? 'stage_time_expired_not_qualified' : 'stage_not_qualified';
+      const finished = await this.finishAttempt(contestId, user, failReason, {
+        precomputedStageResults: mergedResults,
+        disqualifiedAtStage: activeStage.stageOrder,
+      });
+      return {
+        qualified: false,
+        completedAllStages: true,
+        stageResult: outcome,
+        attempt: finished,
+      };
+    }
+
+    if (!nextStage) {
+      const doneReason = reason === 'stage_time_expired' ? 'time_expired' : 'user_submit';
+      const finished = await this.finishAttempt(contestId, user, doneReason, {
+        precomputedStageResults: mergedResults,
+        disqualifiedAtStage: null,
+      });
+      return {
+        qualified: true,
+        completedAllStages: true,
+        stageResult: outcome,
+        attempt: finished,
+      };
+    }
+
+    const nowIso = new Date().toISOString();
+    const isManual = contest.activationMode === 'manual';
+    const nextTiming = calculateAttemptTiming(
+      nowIso,
+      nextStage.durationMinutes || contest.durationMinutes,
+      contest.endTime,
+      contest.gracePeriodMinutes || 0,
+      0,
+      isManual
+    );
+
+    const unlockedSet = new Set(
+      [...(Array.isArray(attempt.unlockedStages) ? attempt.unlockedStages : [activeStage.stageOrder]), nextStage.stageOrder].map(Number)
+    );
+
+    await attemptRepository.update(attempt.id, {
+      currentStage: nextStage.stageOrder,
+      unlockedStages: Array.from(unlockedSet).sort((a, b) => a - b),
+      stageStartedAt: nowIso,
+      endsAt: nextTiming.endsAt,
+      extensionSeconds: 0,
+      stageResults: mergedResults,
+      mcqScore: sumMcq,
+      fillBlankScore: sumFill,
+      codingScore: sumCoding,
+      totalScore: sumTotal,
+      finalScore: sumTotal,
+    });
+
+    return {
+      qualified: true,
+      completedAllStages: false,
+      stageResult: outcome,
+      currentStage: nextStage.stageOrder,
+      nextStage: {
+        stageOrder: nextStage.stageOrder,
+        title: nextStage.title,
+        stageType: nextStage.stageType || 'standard',
+        durationMinutes: nextStage.durationMinutes,
+        passingCriteria: nextStage.passingCriteria,
+      },
+      remainingSeconds: nextTiming.remainingSeconds,
+      endsAt: nextTiming.endsAt,
+    };
+  }
+
+  async finishAttempt(contestId, user, reason = 'user_submit', options = {}) {
     const attempt = await attemptRepository.findByContestAndUser(contestId, user.userId);
     if (!attempt) throw ApiError.notFound('Attempt not found');
     if (attempt.status === ATTEMPT_STATUS.SUBMITTED) {
@@ -1344,13 +1714,140 @@ export class AttemptsService {
     }
 
     const contest = await contestRepository.findById(contestId);
+    const chained = isChainedContest(contest);
+    const answers = await answerRepository.findByAttempt(attempt.id);
+    const rubric = contest?.rubricId ? await rubricRepository.findById(contest.rubricId) : null;
+
+    if (chained) {
+      const stages = getOrderedStages(contest);
+      const allQuestions = await questionRepository.findByContest(contestId);
+      const submissions = await submissionRepository.findByAttempt(attempt.id);
+
+      const resultsMap = new Map(
+        (Array.isArray(options?.precomputedStageResults)
+          ? options.precomputedStageResults
+          : Array.isArray(attempt.stageResults)
+            ? attempt.stageResults
+            : []
+        ).map((r) => [Number(r.stageOrder), r])
+      );
+
+      const unlockedOrders = new Set(
+        [
+          ...(Array.isArray(attempt.unlockedStages) ? attempt.unlockedStages : [stages[0]?.stageOrder || 1]),
+          attempt.currentStage || 1,
+        ].map(Number)
+      );
+
+      for (const st of stages) {
+        const sOrder = Number(st.stageOrder);
+        if (!unlockedOrders.has(sOrder)) continue;
+        if (!resultsMap.has(sOrder)) {
+          const sIds = attempt.stageAllocations?.[String(sOrder)];
+          const stQuestions = Array.isArray(sIds)
+            ? allQuestions.filter((q) => new Set(sIds.map(String)).has(String(q.id || q._id)))
+            : allQuestions.filter((q) => Number(q.stageOrder) === sOrder);
+          const evaluated = evaluateStageOutcome({
+            stage: st,
+            questions: stQuestions,
+            answers,
+            submissions,
+          });
+          resultsMap.set(sOrder, evaluated);
+        }
+      }
+
+      const stageResults = Array.from(resultsMap.values()).sort(
+        (a, b) => (Number(a.stageOrder) || 0) - (Number(b.stageOrder) || 0)
+      );
+
+      const mcqScore = stageResults.reduce((s, r) => s + (Number(r.mcqScore) || 0), 0);
+      const fillBlankScore = stageResults.reduce((s, r) => s + (Number(r.fillBlankScore) || 0), 0);
+      const codingScore = stageResults.reduce((s, r) => s + (Number(r.codingScore) || 0), 0);
+      const totalScoreEarned = mcqScore + fillBlankScore + codingScore;
+      const totalMarksPossible = stageResults.reduce((s, r) => s + (Number(r.maxScore) || 0), 0);
+
+      const totalMcq = stageResults.reduce((s, r) => s + (Number(r.mcqTotal) || 0), 0);
+      const correctMcq = stageResults.reduce((s, r) => s + (Number(r.mcqCorrect) || 0), 0);
+      const totalFillBlank = stageResults.reduce((s, r) => s + (Number(r.fillBlankTotal) || 0), 0);
+      const correctFillBlank = stageResults.reduce((s, r) => s + (Number(r.fillBlankCorrect) || 0), 0);
+      const passedSampleCases = stageResults.reduce((s, r) => s + (Number(r.samplePassed) || 0), 0);
+      const totalSampleCases = stageResults.reduce((s, r) => s + (Number(r.sampleTotal) || 0), 0);
+      const passedHiddenCases = stageResults.reduce((s, r) => s + (Number(r.hiddenPassed) || 0), 0);
+      const totalHiddenCases = stageResults.reduce((s, r) => s + (Number(r.hiddenTotal) || 0), 0);
+      const totalCases = totalSampleCases + totalHiddenCases;
+      const passedCases = passedSampleCases + passedHiddenCases;
+
+      const now = new Date();
+      const startTimeMs = new Date(attempt.startedAt).getTime();
+      const totalStageDurationMins = stages.reduce((s, st) => s + (Number(st.durationMinutes) || 30), 0);
+      const durationMinutes = Number(contest?.durationMinutes) || totalStageDurationMins || 30;
+      const maxDurationSeconds = durationMinutes * 60;
+      const rawDiffSecs = Math.max(0, Math.floor((now.getTime() - startTimeMs) / 1000));
+      const completionTimeSeconds = Math.min(rawDiffSecs, maxDurationSeconds);
+      const submittedAt = new Date(startTimeMs + completionTimeSeconds * 1000).toISOString();
+
+      const disqualifiedAtStage =
+        options?.disqualifiedAtStage !== undefined
+          ? options.disqualifiedAtStage
+          : stageResults.find((r) => r.status === 'eliminated')?.stageOrder || null;
+
+      const updatedAttempt = await attemptRepository.update(attempt.id, {
+        status: ATTEMPT_STATUS.SUBMITTED,
+        submittedAt,
+        submissionReason: reason,
+        stageResults,
+        disqualifiedAtStage,
+        finalScore: totalScoreEarned,
+        totalScore: totalScoreEarned,
+        maxScore: totalMarksPossible,
+        mcqScore: Math.max(0, mcqScore),
+        fillBlankScore: Math.max(0, fillBlankScore),
+        codingScore: Math.max(0, codingScore),
+        completionTimeSeconds,
+        metrics: {
+          mcqAccuracy: totalMcq > 0 ? (correctMcq / totalMcq) * 100 : 100,
+          fillBlankAccuracy: totalFillBlank > 0 ? (correctFillBlank / totalFillBlank) * 100 : 100,
+          sampleCasesPassedPct: totalSampleCases > 0 ? (passedSampleCases / totalSampleCases) * 100 : 100,
+          hiddenCasesPassedPct: totalHiddenCases > 0 ? (passedHiddenCases / totalHiddenCases) * 100 : 100,
+          passedCases,
+          totalCases,
+          totalMarksPossible,
+        },
+      });
+
+      const attendance = await attendanceRepository.findByContestAndUser(contestId, user.userId);
+      if (attendance) {
+        await attendanceRepository.update(attendance.id, {
+          status: 'completed',
+          submitTimestamp: submittedAt,
+          durationMinutes: Math.round(completionTimeSeconds / 60),
+        });
+      }
+
+      const io = getSocketServer();
+      if (io) {
+        io.to(`contest:${contestId}`).emit('leaderboard:update', {
+          contestId,
+          userId: user.userId,
+          finalScore: totalScoreEarned,
+          totalScore: totalScoreEarned,
+          completionTimeSeconds,
+        });
+      }
+
+      return {
+        ...updatedAttempt,
+        completionTimeSeconds,
+        formattedTimeTaken: formatDuration(completionTimeSeconds),
+      };
+    }
+
     let questions = filterContestEnabledQuestions(contest, await questionRepository.findByContest(contestId));
     if (attempt.assignedQuestionIds && attempt.assignedQuestionIds.length > 0) {
       const assignedSet = new Set(attempt.assignedQuestionIds.map(String));
       questions = questions.filter((q) => assignedSet.has(String(q.id)) || assignedSet.has(String(q._id)));
     }
-    const answers = await answerRepository.findByAttempt(attempt.id);
-    const rubric = contest?.rubricId ? await rubricRepository.findById(contest.rubricId) : null;
 
     // Grade MCQs
     let totalMcq = 0;
@@ -1550,34 +2047,37 @@ export class AttemptsService {
           }
           if (!contest) continue;
 
-          const isManual = contest.activationMode === 'manual';
-          const timing = calculateAttemptTiming(
-            att.startedAt,
-            contest.durationMinutes,
-            contest.endTime,
-            contest.gracePeriodMinutes || 0,
-            att.extensionSeconds || 0,
-            isManual
-          );
+          const timing = this.computeAttemptTimingForStage(att, contest);
 
           if (timing.isExpired || contest.isTurnedOff) {
-            const reason = contest.isTurnedOff ? 'contest_turned_off' : 'time_expired';
-            await this.finishAttempt(
-              contest.id,
-              { userId: att.userId, name: att.userName, rollNumber: att.userRoll },
-              reason
-            );
-            submittedCount++;
+            if (isChainedContest(contest) && !contest.isTurnedOff) {
+              const adv = await this.advanceStage(
+                contest.id,
+                { userId: att.userId, name: att.userName, rollNumber: att.userRoll },
+                'stage_time_expired'
+              );
+              if (adv?.completedAllStages) {
+                submittedCount++;
+              }
+            } else {
+              const reason = contest.isTurnedOff ? 'contest_turned_off' : 'time_expired';
+              await this.finishAttempt(
+                contest.id,
+                { userId: att.userId, name: att.userName, rollNumber: att.userRoll },
+                reason
+              );
+              submittedCount++;
 
-            if (io) {
-              const payload = {
-                contestId: contest.id,
-                attemptId: att.id,
-                userId: att.userId,
-                reason,
-              };
-              io.to(`contest:${contest.id}`).emit('attempt:auto-submitted', payload);
-              io.to(`attempt:${att.id}`).emit('attempt:auto-submitted', payload);
+              if (io) {
+                const payload = {
+                  contestId: contest.id,
+                  attemptId: att.id,
+                  userId: att.userId,
+                  reason,
+                };
+                io.to(`contest:${contest.id}`).emit('attempt:auto-submitted', payload);
+                io.to(`attempt:${att.id}`).emit('attempt:auto-submitted', payload);
+              }
             }
           }
         } catch (_) {}

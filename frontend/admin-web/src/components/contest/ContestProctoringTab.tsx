@@ -38,6 +38,7 @@ const VIOLATION_LABELS: Record<string, string> = {
   face_covered: 'Face Hidden / Covered',
   looking_away: 'Looking Away / Head Movement',
   multiple_faces: 'Multiple Faces Detected',
+  face_mismatch: 'Face Mismatch (Different Person)',
   object_detected: 'Mobile Phone / Prohibited Device',
   camera_blocked: 'Camera Blocked / Covered',
   static_image: 'Static / Frozen Webcam Frame',

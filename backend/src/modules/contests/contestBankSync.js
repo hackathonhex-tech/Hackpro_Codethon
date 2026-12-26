@@ -27,6 +27,109 @@ export async function syncContestWithQuestionBank(contestOrId, { pruneRemoved = 
   }
   if (!bank) return contest;
 
+  const isChainedBank =
+    bank.assessmentMode === 'chained' &&
+    Array.isArray(bank.stages) &&
+    bank.stages.length > 0;
+
+  if (isChainedBank) {
+    const stages = bank.stages
+      .slice()
+      .sort((a, b) => (Number(a.stageOrder) || 0) - (Number(b.stageOrder) || 0));
+
+    const stageActiveKeys = new Set();
+    for (const st of stages) {
+      const sOrder = Number(st.stageOrder) || 1;
+      if (st.enableMcq) (st.mcqQuestionIds || []).forEach((id) => stageActiveKeys.add(`${sOrder}:${id}`));
+      if (st.enableFillBlank) (st.fillBlankQuestionIds || []).forEach((id) => stageActiveKeys.add(`${sOrder}:${id}`));
+      if (st.enableCoding) (st.codingQuestionIds || []).forEach((id) => stageActiveKeys.add(`${sOrder}:${id}`));
+    }
+
+    const totalStageDuration = stages.reduce((sum, s) => sum + (Math.max(1, Number(s.durationMinutes) || 30)), 0);
+    const allMcqIds = Array.from(new Set(stages.flatMap((s) => (s.enableMcq ? s.mcqQuestionIds || [] : []))));
+    const allFillIds = Array.from(new Set(stages.flatMap((s) => (s.enableFillBlank ? s.fillBlankQuestionIds || [] : []))));
+    const allCodingIds = Array.from(new Set(stages.flatMap((s) => (s.enableCoding ? s.codingQuestionIds || [] : []))));
+
+    const updatedContest = await contestRepository.update(cid, {
+      questionBankId: String(bank.id || bank._id),
+      questionBankCode: bank.code,
+      assessmentMode: 'chained',
+      stages,
+      durationMinutes: totalStageDuration || contest.durationMinutes,
+      enableMcq: allMcqIds.length > 0,
+      expectedMcqCount: allMcqIds.length,
+      mcqQuestionsPerParticipant: stages.reduce((sum, s) => sum + (s.enableMcq ? Number(s.mcqQuestionsPerParticipant) || 0 : 0), 0),
+      enableFillBlank: allFillIds.length > 0,
+      expectedFillBlankCount: allFillIds.length,
+      fillBlankQuestionsPerParticipant: stages.reduce((sum, s) => sum + (s.enableFillBlank ? Number(s.fillBlankQuestionsPerParticipant) || 0 : 0), 0),
+      enableCoding: allCodingIds.length > 0,
+      expectedCodingCount: allCodingIds.length,
+      questionsPerParticipant: stages.reduce((sum, s) => sum + (s.enableCoding ? Number(s.questionsPerParticipant) || 0 : 0), 0),
+      questionAllocationMethod: bank.questionAllocationMethod || contest.questionAllocationMethod || 'round_robin',
+    });
+
+    if (pruneRemoved) {
+      const existingQuestions = await questionRepository.findByContest(cid);
+      for (const eq of existingQuestions) {
+        const key = `${eq.stageOrder || 'root'}:${eq.sourceQuestionId || ''}`;
+        if (eq.sourceQuestionId && !stageActiveKeys.has(key)) {
+          await questionRepository.delete(eq.id || eq._id);
+        }
+      }
+    }
+
+    const existingSections = await sectionRepository.findByContest(cid);
+    let nextOrder = existingSections.reduce((max, s) => Math.max(max, (Number(s.order) || 0) + 1), 0);
+
+    const ensureStageSection = async (stage, sectionType, title, description) => {
+      const sOrder = Number(stage.stageOrder);
+      const found = existingSections.find(
+        (s) => s.sectionType === sectionType && Number(s.stageOrder) === sOrder
+      );
+      if (found) return String(found.id || found._id);
+      const created = await sectionRepository.create({
+        contestId: cid,
+        stageOrder: sOrder,
+        stageTitle: stage.title,
+        stageType: stage.stageType || 'standard',
+        title,
+        description,
+        sectionType,
+        order: nextOrder++,
+        canRevisit: true,
+      });
+      existingSections.push(created);
+      return String(created.id || created._id);
+    };
+
+    for (const st of stages) {
+      const sOrder = Number(st.stageOrder);
+      const mcqIds = st.enableMcq ? (st.mcqQuestionIds || []).map(String) : [];
+      const fillIds = st.enableFillBlank ? (st.fillBlankQuestionIds || []).map(String) : [];
+      const codingIds = st.enableCoding ? (st.codingQuestionIds || []).map(String) : [];
+
+      if (st.enableMcq && mcqIds.length > 0) {
+        const secId = await ensureStageSection(st, 'mcq', 'MCQ Assessment', `${st.title} — Multiple choice`);
+        await questionsService.assignQuestionsToContest(cid, secId, mcqIds, { stageOrder: sOrder });
+      }
+      if (st.enableFillBlank && fillIds.length > 0) {
+        const secId = await ensureStageSection(st, 'fill_blank', 'Fill in the Blanks', `${st.title} — Output / Fill in`);
+        await questionsService.assignQuestionsToContest(cid, secId, fillIds, { stageOrder: sOrder });
+      }
+      if (st.enableCoding && codingIds.length > 0) {
+        const secId = await ensureStageSection(
+          st,
+          'coding',
+          st.stageType === 'vibe_debug' ? 'Vibe Coding & Debug' : 'Coding Assessment',
+          `${st.title} — Programming challenges`
+        );
+        await questionsService.assignQuestionsToContest(cid, secId, codingIds, { stageOrder: sOrder });
+      }
+    }
+
+    return updatedContest;
+  }
+
   const mcqIds = bank.enableMcq ? (bank.mcqQuestionIds || []).map(String) : [];
   const fillIds = bank.enableFillBlank ? (bank.fillBlankQuestionIds || []).map(String) : [];
   const codingIds = bank.enableCoding !== false ? (bank.codingQuestionIds || []).map(String) : [];
@@ -54,6 +157,8 @@ export async function syncContestWithQuestionBank(contestOrId, { pruneRemoved = 
   const updatedContest = await contestRepository.update(cid, {
     questionBankId: String(bank.id || bank._id),
     questionBankCode: bank.code,
+    assessmentMode: 'standard',
+    stages: [],
     enableMcq,
     expectedMcqCount,
     mcqQuestionsPerParticipant,

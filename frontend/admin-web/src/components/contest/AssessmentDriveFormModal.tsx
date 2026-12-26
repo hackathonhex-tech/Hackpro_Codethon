@@ -272,10 +272,19 @@ export function AssessmentDriveFormModal({
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <Input
-                  label="Duration (Minutes) *"
+                  label={
+                    selectedBank?.assessmentMode === 'chained'
+                      ? 'Total Duration Across Stages (Auto) *'
+                      : 'Duration (Minutes) *'
+                  }
                   type="number"
                   min={5}
-                  value={String(form.durationMinutes)}
+                  disabled={selectedBank?.assessmentMode === 'chained'}
+                  value={String(
+                    selectedBank?.assessmentMode === 'chained' && selectedBank?.totalDurationMinutes
+                      ? selectedBank.totalDurationMinutes
+                      : form.durationMinutes
+                  )}
                   onChange={(e) => setForm((f) => ({ ...f, durationMinutes: Math.max(5, Number(e.target.value) || 60) }))}
                 />
 
@@ -295,6 +304,9 @@ export function AssessmentDriveFormModal({
                         ...f,
                         questionBankId: e.target.value,
                         questionBankCode: picked?.code || '',
+                        ...(picked?.assessmentMode === 'chained' && picked?.totalDurationMinutes
+                          ? { durationMinutes: Number(picked.totalDurationMinutes) }
+                          : {}),
                       }));
                     }}
                     className={`w-full px-3 py-2 rounded-[8px] border text-xs font-semibold text-slate-800 bg-white focus:outline-none focus:ring-2 ${
@@ -321,13 +333,50 @@ export function AssessmentDriveFormModal({
               </div>
 
               {selectedBank && (
-                <div className="rounded-[8px] border border-indigo-200 bg-indigo-50/50 px-3 py-2 text-[11px] text-indigo-900 flex items-center gap-2 flex-wrap">
-                  <Layers className="w-3.5 h-3.5 text-[#3760F8] shrink-0" />
-                  <span className="font-bold">{selectedBank.code}:</span>
-                  {selectedBank.enableMcq && <span>MCQ {selectedBank.mcqQuestionsPerParticipant}/{selectedBank.mcqCount}</span>}
-                  {selectedBank.enableFillBlank && <span>• Fill-in {selectedBank.fillBlankQuestionsPerParticipant}/{selectedBank.fillBlankCount}</span>}
-                  {selectedBank.enableCoding && <span>• Coding {selectedBank.questionsPerParticipant}/{selectedBank.codingCount}</span>}
-                </div>
+                selectedBank.assessmentMode === 'chained' && Array.isArray(selectedBank.stages) ? (
+                  <div className="rounded-[8px] border border-indigo-200 bg-indigo-50/50 p-3 text-[11px] text-indigo-950 space-y-2">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="inline-flex items-center gap-1.5 font-bold">
+                        <Layers className="w-3.5 h-3.5 text-[#3760F8] shrink-0" />
+                        Chained Multi-Stage Blueprint ({selectedBank.code})
+                      </span>
+                      <span className="font-poppins tabular-nums font-bold text-[#3760F8]">
+                        {selectedBank.stages.length} Stages &bull; {selectedBank.totalDurationMinutes || form.durationMinutes} mins total
+                      </span>
+                    </div>
+                    <div className="space-y-1">
+                      {selectedBank.stages.map((st: any) => (
+                        <div key={st.stageOrder} className="flex flex-wrap items-center justify-between gap-2 bg-white/80 rounded-[6px] px-2.5 py-1.5 border border-indigo-100">
+                          <span className="font-semibold text-slate-800">
+                            {st.stageOrder}. {st.title} ({st.durationMinutes}m)
+                          </span>
+                          <span className="text-slate-600 font-poppins tabular-nums">
+                            {st.enableMcq ? `MCQ ${st.mcqQuestionsPerParticipant}` : ''}
+                            {st.enableFillBlank ? `${st.enableMcq ? ' • ' : ''}Fill ${st.fillBlankQuestionsPerParticipant}` : ''}
+                            {st.enableCoding ? `${st.enableMcq || st.enableFillBlank ? ' • ' : ''}Coding ${st.questionsPerParticipant}` : ''}
+                            {' • '}
+                            <strong className="text-[#3760F8]">
+                              Pass &ge; {st.passingCriteria?.minPassValue ?? 0}{' '}
+                              {st.passingCriteria?.metric === 'correct_count'
+                                ? 'correct'
+                                : st.passingCriteria?.metric === 'percentage'
+                                ? '%'
+                                : 'pts'}
+                            </strong>
+                          </span>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                ) : (
+                  <div className="rounded-[8px] border border-indigo-200 bg-indigo-50/50 px-3 py-2 text-[11px] text-indigo-900 flex items-center gap-2 flex-wrap">
+                    <Layers className="w-3.5 h-3.5 text-[#3760F8] shrink-0" />
+                    <span className="font-bold">{selectedBank.code}:</span>
+                    {selectedBank.enableMcq && <span>MCQ {selectedBank.mcqQuestionsPerParticipant}/{selectedBank.mcqCount}</span>}
+                    {selectedBank.enableFillBlank && <span>• Fill-in {selectedBank.fillBlankQuestionsPerParticipant}/{selectedBank.fillBlankCount}</span>}
+                    {selectedBank.enableCoding && <span>• Coding {selectedBank.questionsPerParticipant}/{selectedBank.codingCount}</span>}
+                  </div>
+                )
               )}
 
               <div>

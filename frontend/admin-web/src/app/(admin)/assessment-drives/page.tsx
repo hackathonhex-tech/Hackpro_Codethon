@@ -11,6 +11,7 @@ import { Badge } from '@/components/ui/Badge';
 import { Modal } from '@/components/ui/Modal';
 import { Input } from '@/components/ui/Input';
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
+import { Pagination } from '@/components/ui/Pagination';
 import {
   AssessmentDriveFormModal,
   getDefaultDriveForm,
@@ -76,6 +77,8 @@ export default function AssessmentDrivesPage() {
   const router = useRouter();
   const qc = useQueryClient();
   const [search, setSearch] = useState('');
+  const [page, setPage] = useState(1);
+  const [limit, setLimit] = useState(10);
   const [showCreate, setShowCreate] = useState(false);
   const [editDrive, setEditDrive] = useState<AssessmentDrive | null>(null);
   const [deleteId, setDeleteId] = useState<string | null>(null);
@@ -86,10 +89,11 @@ export default function AssessmentDrivesPage() {
   const [form, setForm] = useState<AssessmentDriveFormState>(getDefaultDriveForm);
 
   const { data: drivesData, isLoading } = useQuery({
-    queryKey: ['assessment-drives', search],
-    queryFn: () => contestsApi.list({ mode: 'assessment_drive', search: search || undefined, limit: 100 }),
+    queryKey: ['assessment-drives', search, page, limit],
+    queryFn: () => contestsApi.list({ mode: 'assessment_drive', search: search || undefined, page, limit }),
   });
   const drives: AssessmentDrive[] = (drivesData as { data?: AssessmentDrive[] })?.data || [];
+  const pagination = (drivesData as { pagination?: { page: number; totalPages: number; total: number; limit: number } })?.pagination;
 
   const { data: questionBanksRaw } = useQuery({
     queryKey: ['question-banks'],
@@ -483,7 +487,10 @@ export default function AssessmentDrivesPage() {
         <Input
           placeholder="Filter assessments by title or ID..."
           value={search}
-          onChange={(e) => setSearch(e.target.value)}
+          onChange={(e) => {
+            setSearch(e.target.value);
+            setPage(1);
+          }}
         />
       </div>
 
@@ -495,6 +502,20 @@ export default function AssessmentDrivesPage() {
         rowKey={(c) => c._id}
         emptyMessage="No assessment drives found. Click 'Create Assessment' to launch your first assessment drive."
       />
+
+      {pagination && (
+        <Pagination
+          page={page}
+          totalPages={pagination.totalPages || 1}
+          total={pagination.total || 0}
+          limit={limit}
+          onPageChange={(p) => setPage(p)}
+          onLimitChange={(l) => {
+            setLimit(l);
+            setPage(1);
+          }}
+        />
+      )}
 
       {/* Two-Column Create Modal */}
       <AssessmentDriveFormModal

@@ -105,6 +105,8 @@ function QuestionBankContent() {
     code: '',
     name: '',
     description: '',
+    assessmentMode: 'standard' as 'standard' | 'chained',
+    stages: getDefaultChainedStages(),
     enableMcq: false,
     mcqQuestionsPerParticipant: 5,
     mcqQuestionIds: [] as string[],
@@ -118,6 +120,7 @@ function QuestionBankContent() {
   });
   const [bankError, setBankError] = useState<string | null>(null);
   const [bankPickerSearch, setBankPickerSearch] = useState({ mcq: '', fill_blank: '', coding: '' });
+  const [addQTargetStageOrder, setAddQTargetStageOrder] = useState<number | null>(null);
 
   // Add Question Directly to Question Bank Modal
   const [addQModalOpen, setAddQModalOpen] = useState(false);
@@ -152,12 +155,14 @@ function QuestionBankContent() {
 
   const openAddQuestionModal = (
     preferredType?: 'mcq' | 'fill_blank' | 'coding',
-    autoSelectInPool = false
+    autoSelectInPool = false,
+    targetStageOrder: number | null = null
   ) => {
     const resolvedType =
       preferredType || (typeFilter === 'all' ? 'fill_blank' : typeFilter);
     setQType(resolvedType);
     setAddQAutoSelectInPool(autoSelectInPool);
+    setAddQTargetStageOrder(targetStageOrder);
     setAddQError(null);
     setQCommon({
       title: '',
@@ -302,6 +307,33 @@ function QuestionBankContent() {
       const newId = String(created?.id || created?._id || '');
       if (addQAutoSelectInPool && newId) {
         setBankForm((prev) => {
+          if (prev.assessmentMode === 'chained' && addQTargetStageOrder !== null) {
+            return {
+              ...prev,
+              stages: prev.stages.map((st) => {
+                if (st.stageOrder !== addQTargetStageOrder) return st;
+                if (qType === 'mcq') {
+                  return {
+                    ...st,
+                    enableMcq: true,
+                    mcqQuestionIds: Array.from(new Set([...st.mcqQuestionIds, newId])),
+                  };
+                }
+                if (qType === 'fill_blank') {
+                  return {
+                    ...st,
+                    enableFillBlank: true,
+                    fillBlankQuestionIds: Array.from(new Set([...st.fillBlankQuestionIds, newId])),
+                  };
+                }
+                return {
+                  ...st,
+                  enableCoding: true,
+                  codingQuestionIds: Array.from(new Set([...st.codingQuestionIds, newId])),
+                };
+              }),
+            };
+          }
           if (qType === 'mcq') {
             return {
               ...prev,
@@ -374,11 +406,32 @@ function QuestionBankContent() {
 
   const saveBankMutation = useMutation({
     mutationFn: () => {
-      const payload = {
-        ...bankForm,
-        code: bankForm.code.trim().toUpperCase(),
-        name: bankForm.name.trim(),
-      };
+      const payload =
+        bankForm.assessmentMode === 'chained'
+          ? {
+              code: bankForm.code.trim().toUpperCase(),
+              name: bankForm.name.trim(),
+              description: bankForm.description,
+              assessmentMode: 'chained' as const,
+              stages: bankForm.stages.map((st, idx) => ({
+                ...st,
+                stageOrder: idx + 1,
+                title: st.title.trim() || `Stage ${idx + 1}`,
+                durationMinutes: Math.max(1, Number(st.durationMinutes) || 30),
+                passingCriteria: {
+                  metric: st.passingCriteria.metric,
+                  minPassValue: Math.max(0, Number(st.passingCriteria.minPassValue) || 0),
+                },
+              })),
+              questionAllocationMethod: bankForm.questionAllocationMethod,
+            }
+          : {
+              ...bankForm,
+              assessmentMode: 'standard' as const,
+              stages: [],
+              code: bankForm.code.trim().toUpperCase(),
+              name: bankForm.name.trim(),
+            };
       return editingBankId
         ? questionBanksApi.update(editingBankId, payload)
         : questionBanksApi.create(payload);
@@ -437,6 +490,8 @@ function QuestionBankContent() {
       code: '',
       name: '',
       description: '',
+      assessmentMode: 'standard',
+      stages: getDefaultChainedStages(),
       enableMcq: false,
       mcqQuestionsPerParticipant: 5,
       mcqQuestionIds: [],
@@ -455,10 +510,33 @@ function QuestionBankContent() {
     setEditingBankId(String(bank.id || bank._id));
     setBankError(null);
     setBankPickerSearch({ mcq: '', fill_blank: '', coding: '' });
+    const isChained = bank.assessmentMode === 'chained' && Array.isArray(bank.stages) && bank.stages.length > 0;
     setBankForm({
       code: bank.code || '',
       name: bank.name || '',
       description: bank.description || '',
+      assessmentMode: isChained ? 'chained' : 'standard',
+      stages: isChained
+        ? bank.stages.map((st: any, idx: number) => ({
+            stageOrder: Number(st.stageOrder) || idx + 1,
+            title: st.title || `Stage ${idx + 1}`,
+            stageType: st.stageType === 'vibe_debug' ? 'vibe_debug' : 'standard',
+            durationMinutes: Math.max(1, Number(st.durationMinutes) || 30),
+            passingCriteria: {
+              metric: st.passingCriteria?.metric || 'score_points',
+              minPassValue: Number(st.passingCriteria?.minPassValue) || 0,
+            },
+            enableMcq: Boolean(st.enableMcq),
+            mcqQuestionsPerParticipant: Number(st.mcqQuestionsPerParticipant) || 0,
+            mcqQuestionIds: Array.isArray(st.mcqQuestionIds) ? st.mcqQuestionIds.map(String) : [],
+            enableFillBlank: Boolean(st.enableFillBlank),
+            fillBlankQuestionsPerParticipant: Number(st.fillBlankQuestionsPerParticipant) || 0,
+            fillBlankQuestionIds: Array.isArray(st.fillBlankQuestionIds) ? st.fillBlankQuestionIds.map(String) : [],
+            enableCoding: Boolean(st.enableCoding),
+            questionsPerParticipant: Number(st.questionsPerParticipant) || 0,
+            codingQuestionIds: Array.isArray(st.codingQuestionIds) ? st.codingQuestionIds.map(String) : [],
+          }))
+        : getDefaultChainedStages(),
       enableMcq: Boolean(bank.enableMcq),
       mcqQuestionsPerParticipant: Number(bank.mcqQuestionsPerParticipant) || 5,
       mcqQuestionIds: Array.isArray(bank.mcqQuestionIds) ? bank.mcqQuestionIds.map(String) : [],
@@ -704,20 +782,40 @@ function QuestionBankContent() {
                 </div>
 
                 <div className="flex flex-wrap gap-1.5 text-[11px]">
-                  {bank.enableMcq && (
-                    <Badge color="neon">
-                      MCQ: {bank.mcqCount ?? bank.mcqQuestionIds?.length ?? 0} pool ({bank.mcqQuestionsPerParticipant}/user)
-                    </Badge>
-                  )}
-                  {bank.enableFillBlank && (
-                    <Badge color="yellow">
-                      Fill-in: {bank.fillBlankCount ?? bank.fillBlankQuestionIds?.length ?? 0} pool ({bank.fillBlankQuestionsPerParticipant}/user)
-                    </Badge>
-                  )}
-                  {bank.enableCoding && (
-                    <Badge color="primary">
-                      Coding: {bank.codingCount ?? bank.codingQuestionIds?.length ?? 0} pool ({bank.questionsPerParticipant}/user)
-                    </Badge>
+                  {bank.assessmentMode === 'chained' && Array.isArray(bank.stages) && bank.stages.length > 0 ? (
+                    <>
+                      <Badge color="purple">
+                        Chained • {bank.stages.length} Stages ({bank.totalDurationMinutes || 0}m)
+                      </Badge>
+                      {bank.stages.map((st: any) => (
+                        <Badge key={st.stageOrder} color="gray">
+                          S{st.stageOrder}: {st.durationMinutes}m (Pass &ge; {st.passingCriteria?.minPassValue ?? 0}{' '}
+                          {st.passingCriteria?.metric === 'correct_count'
+                            ? 'correct'
+                            : st.passingCriteria?.metric === 'percentage'
+                            ? '%'
+                            : 'pts'})
+                        </Badge>
+                      ))}
+                    </>
+                  ) : (
+                    <>
+                      {bank.enableMcq && (
+                        <Badge color="neon">
+                          MCQ: {bank.mcqCount ?? bank.mcqQuestionIds?.length ?? 0} pool ({bank.mcqQuestionsPerParticipant}/user)
+                        </Badge>
+                      )}
+                      {bank.enableFillBlank && (
+                        <Badge color="yellow">
+                          Fill-in: {bank.fillBlankCount ?? bank.fillBlankQuestionIds?.length ?? 0} pool ({bank.fillBlankQuestionsPerParticipant}/user)
+                        </Badge>
+                      )}
+                      {bank.enableCoding && (
+                        <Badge color="primary">
+                          Coding: {bank.codingCount ?? bank.codingQuestionIds?.length ?? 0} pool ({bank.questionsPerParticipant}/user)
+                        </Badge>
+                      )}
+                    </>
                   )}
                 </div>
               </div>
@@ -1351,8 +1449,367 @@ function QuestionBankContent() {
             />
           </div>
 
-          {/* Structured Section Pools & Round Robin Allocation */}
-          <div className="rounded-[10px] border border-slate-200 bg-[#F7F8FC]/70 p-4 space-y-3">
+          {/* Assessment Structure Selector: Standard vs Chained Multi-Stage */}
+          <div className="rounded-[10px] border border-slate-200 bg-white p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div>
+              <p className="text-xs font-bold text-slate-900">Assessment Structure Mode</p>
+              <p className="text-[11px] text-slate-500">
+                Choose Standard single-round or Chained multi-stage with per-stage timers and pass thresholds.
+              </p>
+            </div>
+            <div className="inline-flex rounded-[8px] border border-slate-200 bg-[#F7F8FC] p-1 gap-1 shrink-0">
+              <button
+                type="button"
+                onClick={() => setBankForm((p) => ({ ...p, assessmentMode: 'standard' }))}
+                className={`px-3 py-1.5 rounded-[6px] text-xs font-semibold transition-all cursor-pointer ${
+                  bankForm.assessmentMode === 'standard'
+                    ? 'bg-[#3760F8] text-white shadow-2xs'
+                    : 'text-slate-600 hover:text-slate-900'
+                }`}
+              >
+                Standard Pool
+              </button>
+              <button
+                type="button"
+                onClick={() => setBankForm((p) => ({ ...p, assessmentMode: 'chained' }))}
+                className={`px-3 py-1.5 rounded-[6px] text-xs font-semibold transition-all cursor-pointer ${
+                  bankForm.assessmentMode === 'chained'
+                    ? 'bg-[#3760F8] text-white shadow-2xs'
+                    : 'text-slate-600 hover:text-slate-900'
+                }`}
+              >
+                Chained Stages
+              </button>
+            </div>
+          </div>
+
+          {bankForm.assessmentMode === 'chained' ? (
+            <div className="rounded-[10px] border border-slate-200 bg-[#F7F8FC]/70 p-4 space-y-4">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <h4 className="text-sm font-bold text-slate-900 flex items-center gap-2">
+                    <Layers className="w-4 h-4 text-[#3760F8]" />
+                    <span>Chained Stages, Per-Stage Timers &amp; Passing Gates</span>
+                  </h4>
+                  <p className="text-[11px] text-slate-500 mt-0.5">
+                    Candidates must pass each stage&apos;s threshold to unlock the next round. Stage 3 supports Vibe Coding &amp; Debug.
+                  </p>
+                </div>
+                <Button
+                  size="sm"
+                  variant="outline"
+                  onClick={() =>
+                    setBankForm((p) => ({
+                      ...p,
+                      stages: [
+                        ...p.stages,
+                        {
+                          stageOrder: p.stages.length + 1,
+                          title: `Stage ${p.stages.length + 1}`,
+                          stageType: 'standard',
+                          durationMinutes: 30,
+                          passingCriteria: { metric: 'score_points', minPassValue: 20 },
+                          enableMcq: false,
+                          mcqQuestionsPerParticipant: 5,
+                          mcqQuestionIds: [],
+                          enableFillBlank: false,
+                          fillBlankQuestionsPerParticipant: 3,
+                          fillBlankQuestionIds: [],
+                          enableCoding: true,
+                          questionsPerParticipant: 2,
+                          codingQuestionIds: [],
+                        },
+                      ],
+                    }))
+                  }
+                  leftIcon={<Plus className="w-3.5 h-3.5 text-[#3760F8]" />}
+                >
+                  Add Stage
+                </Button>
+              </div>
+
+              <div className="space-y-4">
+                {bankForm.stages.map((stage, stageIdx) => {
+                  const updateStage = (patch: Partial<BankStageForm>) =>
+                    setBankForm((p) => ({
+                      ...p,
+                      stages: p.stages.map((s, idx) => (idx === stageIdx ? { ...s, ...patch } : s)),
+                    }));
+
+                  return (
+                    <div key={stageIdx} className="rounded-[10px] border border-slate-200 bg-white p-4 space-y-3 shadow-2xs">
+                      <div className="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-slate-100">
+                        <div className="flex items-center gap-2">
+                          <span className="w-6 h-6 rounded-md bg-[#EEF2FF] text-[#3760F8] font-poppins font-bold text-xs flex items-center justify-center">
+                            {stageIdx + 1}
+                          </span>
+                          <span className="text-xs font-bold text-slate-900">Stage {stageIdx + 1}</span>
+                          {stage.stageType === 'vibe_debug' && (
+                            <Badge color="purple">Vibe Coding + Debug</Badge>
+                          )}
+                        </div>
+                        {bankForm.stages.length > 2 && (
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setBankForm((p) => ({
+                                ...p,
+                                stages: p.stages
+                                  .filter((_, idx) => idx !== stageIdx)
+                                  .map((s, idx) => ({ ...s, stageOrder: idx + 1 })),
+                              }))
+                            }
+                            className="text-[11px] font-semibold text-rose-600 hover:text-rose-700 cursor-pointer"
+                          >
+                            Remove Stage
+                          </button>
+                        )}
+                      </div>
+
+                      <div className="grid grid-cols-1 sm:grid-cols-4 gap-3">
+                        <div className="sm:col-span-2">
+                          <label className="block text-[11px] font-semibold text-slate-600 mb-1">Stage Title *</label>
+                          <Input
+                            value={stage.title}
+                            onChange={(e) => updateStage({ title: e.target.value })}
+                            placeholder={`Stage ${stageIdx + 1} Title`}
+                          />
+                        </div>
+                        <div>
+                          <label className="block text-[11px] font-semibold text-slate-600 mb-1">Stage Timer (mins) *</label>
+                          <Input
+                            type="number"
+                            min={1}
+                            value={stage.durationMinutes}
+                            onChange={(e) =>
+                              updateStage({ durationMinutes: Math.max(1, Number(e.target.value) || 15) })
+                            }
+                          />
+                        </div>
+                        <div>
+                          <label className="block text-[11px] font-semibold text-slate-600 mb-1">Stage Mode</label>
+                          <select
+                            value={stage.stageType}
+                            onChange={(e) =>
+                              updateStage({
+                                stageType: e.target.value === 'vibe_debug' ? 'vibe_debug' : 'standard',
+                              })
+                            }
+                            className="w-full h-9 px-2.5 rounded-[8px] border border-slate-200 text-xs font-semibold text-slate-800 bg-white focus:outline-none focus:ring-2 focus:ring-[#3760F8]/30"
+                          >
+                            <option value="standard">Standard (MCQ / Fill-in / Coding)</option>
+                            <option value="vibe_debug">Vibe Coding &amp; Debug</option>
+                          </select>
+                        </div>
+                      </div>
+
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 p-3 rounded-[8px] bg-[#EEF2FF]/45 border border-indigo-200/70">
+                        <div>
+                          <label className="block text-[11px] font-semibold text-slate-700 mb-1">
+                            Passing Criteria Rule *
+                          </label>
+                          <select
+                            value={stage.passingCriteria.metric}
+                            onChange={(e) =>
+                              updateStage({
+                                passingCriteria: {
+                                  ...stage.passingCriteria,
+                                  metric: e.target.value as 'score_points' | 'correct_count' | 'percentage',
+                                },
+                              })
+                            }
+                            className="w-full h-9 px-2.5 rounded-[8px] border border-slate-200 text-xs font-semibold text-slate-800 bg-white focus:outline-none focus:ring-2 focus:ring-[#3760F8]/30"
+                          >
+                            <option value="correct_count">Minimum Correct Answers (Count)</option>
+                            <option value="score_points">Minimum Total Stage Score (Points)</option>
+                            <option value="percentage">Minimum Percentage (%)</option>
+                          </select>
+                        </div>
+                        <div>
+                          <label className="block text-[11px] font-semibold text-slate-700 mb-1">
+                            Minimum Value to Qualify *
+                          </label>
+                          <Input
+                            type="number"
+                            min={0}
+                            value={stage.passingCriteria.minPassValue}
+                            onChange={(e) =>
+                              updateStage({
+                                passingCriteria: {
+                                  ...stage.passingCriteria,
+                                  minPassValue: Math.max(0, Number(e.target.value) || 0),
+                                },
+                              })
+                            }
+                          />
+                        </div>
+                      </div>
+
+                      {(
+                        [
+                          {
+                            key: 'mcq' as const,
+                            title: 'MCQ Questions',
+                            enabledField: 'enableMcq' as const,
+                            perCandidateField: 'mcqQuestionsPerParticipant' as const,
+                            idsField: 'mcqQuestionIds' as const,
+                            qType: 'mcq' as const,
+                          },
+                          {
+                            key: 'fill_blank' as const,
+                            title: 'Fill in the Blanks Questions',
+                            enabledField: 'enableFillBlank' as const,
+                            perCandidateField: 'fillBlankQuestionsPerParticipant' as const,
+                            idsField: 'fillBlankQuestionIds' as const,
+                            qType: 'fill_blank' as const,
+                          },
+                          {
+                            key: 'coding' as const,
+                            title: 'Coding Questions',
+                            enabledField: 'enableCoding' as const,
+                            perCandidateField: 'questionsPerParticipant' as const,
+                            idsField: 'codingQuestionIds' as const,
+                            qType: 'coding' as const,
+                          },
+                        ] as const
+                      ).map((sec) => {
+                        const isEnabled = stage[sec.enabledField];
+                        const selectedSet = new Set(stage[sec.idsField]);
+                        const typePool = libraryQuestions.filter((q) => q.type === sec.qType);
+                        const qSearch = bankPickerSearch[sec.key].trim().toLowerCase();
+                        const visiblePool = qSearch
+                          ? typePool.filter(
+                              (q) =>
+                                (q.title || '').toLowerCase().includes(qSearch) ||
+                                (q.contestTitle || '').toLowerCase().includes(qSearch)
+                            )
+                          : typePool;
+
+                        return (
+                          <div key={sec.key} className="rounded-[8px] border border-slate-200 bg-[#FAFBFD] p-3 space-y-2.5">
+                            <div className="flex items-center justify-between gap-2">
+                              <label className="flex items-center gap-2 cursor-pointer text-xs font-bold text-slate-800">
+                                <input
+                                  type="checkbox"
+                                  checked={isEnabled}
+                                  onChange={(e) =>
+                                    updateStage({
+                                      [sec.enabledField]: e.target.checked,
+                                      ...(e.target.checked && Number(stage[sec.perCandidateField]) === 0
+                                        ? { [sec.perCandidateField]: sec.qType === 'coding' ? 2 : 5 }
+                                        : {}),
+                                    } as Partial<BankStageForm>)
+                                  }
+                                  className="w-4 h-4 rounded accent-[#3760F8]"
+                                />
+                                <span>{sec.title}</span>
+                              </label>
+                              <span
+                                className={`text-[11px] font-bold px-2 py-0.5 rounded-full ${
+                                  isEnabled ? 'bg-indigo-50 text-[#3760F8]' : 'bg-slate-100 text-slate-500'
+                                }`}
+                              >
+                                {isEnabled ? `Enabled (${selectedSet.size} selected)` : 'Disabled'}
+                              </span>
+                            </div>
+
+                            {isEnabled && (
+                              <div className="space-y-2 pt-1.5 border-t border-slate-100">
+                                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 items-end">
+                                  <div>
+                                    <label className="block text-[11px] font-semibold text-slate-600 mb-1">
+                                      Questions per Candidate *
+                                    </label>
+                                    <Input
+                                      type="number"
+                                      min={1}
+                                      value={stage[sec.perCandidateField]}
+                                      onChange={(e) =>
+                                        updateStage({
+                                          [sec.perCandidateField]: Math.max(1, Number(e.target.value) || 1),
+                                        } as Partial<BankStageForm>)
+                                      }
+                                    />
+                                  </div>
+                                  <div className="flex items-center gap-2">
+                                    <Input
+                                      placeholder="Search questions..."
+                                      value={bankPickerSearch[sec.key]}
+                                      onChange={(e) =>
+                                        setBankPickerSearch((p) => ({ ...p, [sec.key]: e.target.value }))
+                                      }
+                                    />
+                                    <Button
+                                      size="sm"
+                                      variant="outline"
+                                      className="h-9 text-[11px] px-2.5 shrink-0"
+                                      onClick={() => openAddQuestionModal(sec.qType, true, stageIdx + 1)}
+                                      leftIcon={<Plus className="w-3 h-3 text-[#3760F8]" />}
+                                    >
+                                      Add
+                                    </Button>
+                                  </div>
+                                </div>
+
+                                <div className="max-h-32 overflow-y-auto rounded-[8px] border border-slate-200 divide-y divide-slate-100 bg-white">
+                                  {visiblePool.length === 0 ? (
+                                    <p className="p-2.5 text-[11px] text-slate-400 text-center">
+                                      No {sec.qType.replace('_', ' ')} questions in Question Bank yet.
+                                    </p>
+                                  ) : (
+                                    visiblePool.map((q) => {
+                                      const qid = getQId(q);
+                                      const checked = selectedSet.has(qid);
+                                      return (
+                                        <label
+                                          key={qid}
+                                          className={`flex items-center justify-between gap-2 px-3 py-1.5 text-xs cursor-pointer hover:bg-[#F7F8FC] ${
+                                            checked ? 'bg-indigo-50/60 font-semibold text-slate-900' : 'text-slate-700'
+                                          }`}
+                                        >
+                                          <div className="flex items-center gap-2 min-w-0">
+                                            <input
+                                              type="checkbox"
+                                              checked={checked}
+                                              onChange={() => {
+                                                const cur = stage[sec.idsField];
+                                                const next = checked
+                                                  ? cur.filter((id) => id !== qid)
+                                                  : [...cur, qid];
+                                                updateStage({ [sec.idsField]: next } as Partial<BankStageForm>);
+                                              }}
+                                              className="w-3.5 h-3.5 rounded accent-[#3760F8]"
+                                            />
+                                            <span className="truncate">{q.title}</span>
+                                          </div>
+                                          <span className="text-[10px] font-poppins tabular-nums text-slate-400 shrink-0">
+                                            {q.marks}m
+                                          </span>
+                                        </label>
+                                      );
+                                    })
+                                  )}
+                                </div>
+                              </div>
+                            )}
+                          </div>
+                        );
+                      })}
+                    </div>
+                  );
+                })}
+              </div>
+
+              <div className="rounded-[8px] border border-indigo-200 bg-indigo-50/60 px-3.5 py-2 text-xs font-semibold text-indigo-900 flex flex-wrap items-center gap-2 font-poppins tabular-nums">
+                <CheckCircle2 className="w-4 h-4 text-[#3760F8] shrink-0" />
+                <span>
+                  Chained Blueprint ({bankForm.stages.length} Stages •{' '}
+                  {bankForm.stages.reduce((s, st) => s + (Number(st.durationMinutes) || 0), 0)} mins total)
+                </span>
+              </div>
+            </div>
+          ) : (
+            <div className="rounded-[10px] border border-slate-200 bg-[#F7F8FC]/70 p-4 space-y-3">
             <div className="flex items-center justify-between gap-2">
               <div>
                 <h4 className="text-sm font-bold text-slate-900 flex items-center gap-2">
@@ -1536,6 +1993,7 @@ function QuestionBankContent() {
               </span>
             </div>
           </div>
+          )}
 
           <div className="flex justify-end gap-2 pt-2 border-t border-slate-100">
             <Button variant="outline" size="sm" onClick={() => setBankModalOpen(false)}>
@@ -1915,6 +2373,77 @@ function QuestionBankContent() {
     </div>
   );
 }
+
+interface BankStageForm {
+  stageOrder: number;
+  title: string;
+  stageType: 'standard' | 'vibe_debug';
+  durationMinutes: number;
+  passingCriteria: {
+    metric: 'score_points' | 'correct_count' | 'percentage';
+    minPassValue: number;
+  };
+  enableMcq: boolean;
+  mcqQuestionsPerParticipant: number;
+  mcqQuestionIds: string[];
+  enableFillBlank: boolean;
+  fillBlankQuestionsPerParticipant: number;
+  fillBlankQuestionIds: string[];
+  enableCoding: boolean;
+  questionsPerParticipant: number;
+  codingQuestionIds: string[];
+}
+
+const getDefaultChainedStages = (): BankStageForm[] => [
+  {
+    stageOrder: 1,
+    title: 'Stage 1: Aptitude (MCQ)',
+    stageType: 'standard',
+    durationMinutes: 15,
+    passingCriteria: { metric: 'correct_count', minPassValue: 6 },
+    enableMcq: true,
+    mcqQuestionsPerParticipant: 10,
+    mcqQuestionIds: [],
+    enableFillBlank: false,
+    fillBlankQuestionsPerParticipant: 0,
+    fillBlankQuestionIds: [],
+    enableCoding: false,
+    questionsPerParticipant: 0,
+    codingQuestionIds: [],
+  },
+  {
+    stageOrder: 2,
+    title: 'Stage 2: Core + Coding',
+    stageType: 'standard',
+    durationMinutes: 60,
+    passingCriteria: { metric: 'score_points', minPassValue: 30 },
+    enableMcq: true,
+    mcqQuestionsPerParticipant: 3,
+    mcqQuestionIds: [],
+    enableFillBlank: true,
+    fillBlankQuestionsPerParticipant: 5,
+    fillBlankQuestionIds: [],
+    enableCoding: true,
+    questionsPerParticipant: 2,
+    codingQuestionIds: [],
+  },
+  {
+    stageOrder: 3,
+    title: 'Stage 3: Vibe Coding & Debug',
+    stageType: 'vibe_debug',
+    durationMinutes: 45,
+    passingCriteria: { metric: 'score_points', minPassValue: 20 },
+    enableMcq: false,
+    mcqQuestionsPerParticipant: 0,
+    mcqQuestionIds: [],
+    enableFillBlank: false,
+    fillBlankQuestionsPerParticipant: 0,
+    fillBlankQuestionIds: [],
+    enableCoding: true,
+    questionsPerParticipant: 2,
+    codingQuestionIds: [],
+  },
+];
 
 export default function QuestionBankPage() {
   return (

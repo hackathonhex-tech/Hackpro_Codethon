@@ -4,6 +4,7 @@ import { attemptRepository } from '../modules/attempts/attempts.repository.js';
 import { contestRepository } from '../modules/contests/contests.repository.js';
 import { attemptsService } from '../modules/attempts/attempts.service.js';
 import { assignmentsService } from '../modules/assignments/assignments.service.js';
+import { getOrderedStages, isChainedContest } from '../modules/attempts/attemptHelpers.js';
 import { calculateAttemptTiming } from '../utils/time.js';
 
 export const attemptGuard = async (req, res, next) => {
@@ -39,27 +40,59 @@ export const attemptGuard = async (req, res, next) => {
     }
 
     const isManual = contest.activationMode === 'manual';
-    const timing = calculateAttemptTiming(
-      attempt.startedAt,
-      contest.durationMinutes,
-      contest.endTime,
-      contest.gracePeriodMinutes || 0,
-      attempt.extensionSeconds || 0,
-      isManual
-    );
+    const chained = isChainedContest(contest);
+    let timing;
 
-    if (timing.isExpired) {
-      // Auto-submit and grade attempt immediately
-      try {
-        await attemptsService.finishAttempt(contestId, { userId }, 'time_expired');
-      } catch (_) {
-        await attemptRepository.update(attempt.id, {
-          status: ATTEMPT_STATUS.SUBMITTED,
-          submittedAt: new Date().toISOString(),
-          submissionReason: 'time_expired',
-        });
+    if (chained) {
+      const stages = getOrderedStages(contest);
+      const activeStage = stages.find((s) => Number(s.stageOrder) === Number(attempt.currentStage)) || stages[0];
+      const stageStarted = attempt.stageStartedAt || attempt.startedAt;
+      timing = calculateAttemptTiming(
+        stageStarted,
+        activeStage?.durationMinutes || contest.durationMinutes,
+        contest.endTime,
+        contest.gracePeriodMinutes || 0,
+        attempt.extensionSeconds || 0,
+        isManual
+      );
+      if (timing.isExpired) {
+        try {
+          const adv = await attemptsService.advanceStage(contestId, { userId }, 'stage_time_expired');
+          if (!adv?.qualified || adv?.completedAllStages) {
+            return next(ApiError.attemptLocked('Stage time expired. Your assessment has been closed.'));
+          }
+          const refreshed = await attemptRepository.findByContestAndUser(contestId, userId);
+          req.attempt = refreshed || attempt;
+          req.contest = contest;
+          req.remainingSeconds = adv.remainingSeconds ?? 0;
+          return next();
+        } catch (_) {
+          return next(ApiError.attemptLocked('Stage time expired. Your assessment has been submitted automatically.'));
+        }
       }
-      return next(ApiError.attemptLocked('Contest time has expired. Your test has been submitted automatically.'));
+    } else {
+      timing = calculateAttemptTiming(
+        attempt.startedAt,
+        contest.durationMinutes,
+        contest.endTime,
+        contest.gracePeriodMinutes || 0,
+        attempt.extensionSeconds || 0,
+        isManual
+      );
+
+      if (timing.isExpired) {
+        // Auto-submit and grade attempt immediately
+        try {
+          await attemptsService.finishAttempt(contestId, { userId }, 'time_expired');
+        } catch (_) {
+          await attemptRepository.update(attempt.id, {
+            status: ATTEMPT_STATUS.SUBMITTED,
+            submittedAt: new Date().toISOString(),
+            submissionReason: 'time_expired',
+          });
+        }
+        return next(ApiError.attemptLocked('Contest time has expired. Your test has been submitted automatically.'));
+      }
     }
 
     req.attempt = attempt;

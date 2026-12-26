@@ -5,6 +5,7 @@
 
 export const SEVERITY_BY_TYPE = {
   multiple_faces: 'high',
+  face_mismatch: 'high',
   object_detected: 'high',
   multiple_login: 'high',
   camera_blocked: 'high',
@@ -76,7 +77,7 @@ export const REPORT_PARAMETER_DEFS = [
   { key: 'device', label: 'Device / Phone', types: ['object_detected'] },
   { key: 'audio_activity', label: 'Audio / Noise', types: ['audio_noise', 'audio_mute'] },
   { key: 'camera_integrity', label: 'Camera Tamper', types: ['camera_blocked', 'static_image', 'poor_lighting', 'face_glare'] },
-  { key: 'face_gaze', label: 'Face Recognition', types: ['no_face', 'looking_away', 'face_covered'] },
+  { key: 'face_gaze', label: 'Face Recognition', types: ['no_face', 'looking_away', 'face_covered', 'face_mismatch'] },
 ];
 
 export const EVENT_FRIENDLY_LABELS = {
@@ -95,6 +96,7 @@ export const EVENT_FRIENDLY_LABELS = {
   face_covered: 'Face Hidden / Covered',
   looking_away: 'Looking Away',
   multiple_faces: 'Multiple Faces',
+  face_mismatch: 'Face Mismatch (Different Person)',
   poor_lighting: 'Low Light / Dark Environment',
   face_glare: 'Facial Glare / Backlight',
   object_detected: 'Mobile Phone / Prohibited Device',

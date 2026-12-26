@@ -207,3 +207,213 @@ export function formatDuration(secs) {
   }
   return `${m}m ${remainingSecs.toString().padStart(2, '0')}s`;
 }
+
+/** Returns true when contest is configured as a multi-stage Chained Assessment. */
+export function isChainedContest(contest) {
+  return Boolean(
+    contest?.assessmentMode === 'chained' &&
+      Array.isArray(contest?.stages) &&
+      contest.stages.length > 0
+  );
+}
+
+/** Returns ordered stage definitions for a Chained Assessment. */
+export function getOrderedStages(contest) {
+  if (!Array.isArray(contest?.stages)) return [];
+  return contest.stages
+    .slice()
+    .sort((a, b) => (Number(a?.stageOrder) || 0) - (Number(b?.stageOrder) || 0));
+}
+
+/** Builds safe stage metadata (never exposes question IDs or answer keys) for candidate views. */
+export function summarizeChainedStagesForStudent(contest, attempt = null) {
+  const stages = getOrderedStages(contest);
+  const resultsMap = new Map(
+    (Array.isArray(attempt?.stageResults) ? attempt.stageResults : []).map((r) => [
+      Number(r.stageOrder),
+      r,
+    ])
+  );
+  const currentStageOrder = Number(attempt?.currentStage) || (stages[0]?.stageOrder ?? 1);
+  const unlockedSet = new Set(
+    (Array.isArray(attempt?.unlockedStages) ? attempt.unlockedStages : [currentStageOrder]).map(Number)
+  );
+
+  return stages.map((st) => {
+    const order = Number(st.stageOrder);
+    const recorded = resultsMap.get(order);
+    let status = 'locked';
+    if (recorded?.status) {
+      status = recorded.status;
+    } else if (attempt?.status === 'submitted' && !unlockedSet.has(order)) {
+      status = 'locked';
+    } else if (order === currentStageOrder && attempt?.status === 'in_progress') {
+      status = 'active';
+    } else if (unlockedSet.has(order)) {
+      status = 'unlocked';
+    }
+
+    return {
+      stageOrder: order,
+      title: st.title,
+      stageType: st.stageType || 'standard',
+      durationMinutes: Math.max(1, Number(st.durationMinutes) || 30),
+      passingCriteria: st.passingCriteria || { metric: 'score_points', minPassValue: 0 },
+      enableMcq: Boolean(st.enableMcq),
+      mcqQuestionsPerParticipant: Number(st.mcqQuestionsPerParticipant) || 0,
+      enableFillBlank: Boolean(st.enableFillBlank),
+      fillBlankQuestionsPerParticipant: Number(st.fillBlankQuestionsPerParticipant) || 0,
+      enableCoding: Boolean(st.enableCoding),
+      questionsPerParticipant: Number(st.questionsPerParticipant) || 0,
+      status,
+      result: recorded || null,
+    };
+  });
+}
+
+/** Grades one chained stage and evaluates whether the candidate meets its passing criteria. */
+export function evaluateStageOutcome({ stage, questions = [], answers = [], submissions = [] }) {
+  let mcqTotal = 0;
+  let mcqCorrect = 0;
+  let mcqScore = 0;
+  let mcqMaxScore = 0;
+
+  let fillBlankTotal = 0;
+  let fillBlankCorrect = 0;
+  let fillBlankScore = 0;
+  let fillBlankMaxScore = 0;
+
+  let codingTotal = 0;
+  let codingCorrect = 0;
+  let codingScore = 0;
+  let codingMaxScore = 0;
+  let sampleTotal = 0;
+  let samplePassed = 0;
+  let hiddenTotal = 0;
+  let hiddenPassed = 0;
+
+  const latestSubByQuestion = new Map();
+  for (const sub of submissions || []) {
+    const qid = String(sub.questionId || '');
+    if (!qid) continue;
+    const prev = latestSubByQuestion.get(qid);
+    if (!prev || new Date(sub.createdAt || 0).getTime() >= new Date(prev.createdAt || 0).getTime()) {
+      latestSubByQuestion.set(qid, sub);
+    }
+  }
+
+  for (const q of questions || []) {
+    const qid = String(q.id || q._id);
+    const qMarks = Number(q.marks) || 10;
+
+    if (q.type === 'mcq' && stage?.enableMcq !== false) {
+      mcqMaxScore += qMarks;
+      mcqTotal += 1;
+      const ans = answers.find((a) => String(a.questionId) === qid);
+      const selected = ans?.selectedOptions || [];
+      const correctOptionIds = (q.mcqOptions || []).filter((o) => o.isCorrect).map((o) => o.id);
+      const isCorrect =
+        selected.length > 0 &&
+        selected.length === correctOptionIds.length &&
+        selected.every((id) => correctOptionIds.includes(id));
+      if (isCorrect) {
+        mcqCorrect += 1;
+        mcqScore += qMarks;
+      } else if (selected.length > 0 && q.negativeMarks) {
+        mcqScore -= Number(q.negativeMarks);
+      }
+    } else if (q.type === 'fill_blank' && stage?.enableFillBlank !== false) {
+      fillBlankMaxScore += qMarks;
+      fillBlankTotal += 1;
+      const ans = answers.find((a) => String(a.questionId) === qid);
+      const rawText = ans?.textAnswer || '';
+      const hasAttempt = rawText.trim().length > 0;
+      if (isFillBlankAnswerCorrect(q, rawText)) {
+        fillBlankCorrect += 1;
+        fillBlankScore += qMarks;
+      } else if (hasAttempt && q.negativeMarks) {
+        fillBlankScore -= Number(q.negativeMarks);
+      }
+    } else if (q.type === 'coding' && stage?.enableCoding !== false) {
+      codingMaxScore += qMarks;
+      codingTotal += 1;
+      const latestSub = latestSubByQuestion.get(qid);
+      if (latestSub && Array.isArray(latestSub.caseResults)) {
+        for (const tc of latestSub.caseResults) {
+          if (tc.isSample) {
+            sampleTotal += 1;
+            if (tc.passed) samplePassed += 1;
+          }
+          if (tc.isHidden) {
+            hiddenTotal += 1;
+            if (tc.passed) hiddenPassed += 1;
+          }
+        }
+        const pct =
+          latestSub.percentage !== undefined
+            ? Number(latestSub.percentage)
+            : latestSub.totalCases > 0
+              ? (latestSub.passedCases / latestSub.totalCases) * 100
+              : 0;
+        codingScore += Math.round((pct / 100) * qMarks);
+        if (latestSub.totalCases > 0 && latestSub.passedCases === latestSub.totalCases) {
+          codingCorrect += 1;
+        }
+      }
+    }
+  }
+
+  mcqScore = Math.max(0, mcqScore);
+  fillBlankScore = Math.max(0, fillBlankScore);
+  codingScore = Math.max(0, codingScore);
+
+  const score = mcqScore + fillBlankScore + codingScore;
+  const maxScore = mcqMaxScore + fillBlankMaxScore + codingMaxScore;
+  const correctCount = mcqCorrect + fillBlankCorrect + codingCorrect;
+  const totalCount = mcqTotal + fillBlankTotal + codingTotal;
+  const percentage = maxScore > 0 ? Math.round((score / maxScore) * 10000) / 100 : 0;
+
+  const metric = stage?.passingCriteria?.metric || 'score_points';
+  const thresholdValue = Number(stage?.passingCriteria?.minPassValue) || 0;
+
+  let qualified = true;
+  if (metric === 'correct_count') {
+    qualified = correctCount >= thresholdValue;
+  } else if (metric === 'percentage') {
+    qualified = percentage >= thresholdValue;
+  } else {
+    qualified = score >= thresholdValue;
+  }
+
+  return {
+    stageOrder: Number(stage?.stageOrder) || 1,
+    title: stage?.title || `Stage ${stage?.stageOrder || 1}`,
+    stageType: stage?.stageType || 'standard',
+    status: qualified ? 'passed' : 'eliminated',
+    qualified,
+    score,
+    maxScore,
+    correctCount,
+    totalCount,
+    percentage,
+    metric,
+    thresholdValue,
+    mcqScore,
+    mcqMaxScore,
+    mcqCorrect,
+    mcqTotal,
+    fillBlankScore,
+    fillBlankMaxScore,
+    fillBlankCorrect,
+    fillBlankTotal,
+    codingScore,
+    codingMaxScore,
+    codingCorrect,
+    codingTotal,
+    samplePassed,
+    sampleTotal,
+    hiddenPassed,
+    hiddenTotal,
+    evaluatedAt: new Date().toISOString(),
+  };
+}

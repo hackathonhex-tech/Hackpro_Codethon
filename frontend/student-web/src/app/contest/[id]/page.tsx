@@ -17,6 +17,11 @@ import {
   type FacePoseStep,
   type LightingGlareStatus,
 } from '@/lib/preExamPose';
+import {
+  extractFaceIdentitySignature,
+  saveStoredFaceSignature,
+  type FaceIdentitySignature,
+} from '@/lib/faceIdentity';
 import { Spinner } from '@/components/ui/Spinner';
 import { ContestEntrySkeleton } from '@/components/ui/Skeleton';
 import { useNavigation } from '@/components/ui/NavigationLoader';
@@ -207,6 +212,7 @@ export default function ContestEntryPage() {
   const poseCheckTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const poseMatchStreakRef = useRef(0);
   const autoStartedRef = useRef(false);
+  const frontSignatureRef = useRef<FaceIdentitySignature | null>(null);
 
   const stopCameraStream = useCallback(() => {
     if (poseCheckTimerRef.current) {
@@ -476,6 +482,19 @@ export default function ContestEntryPage() {
 
       setCaptureError(null);
       const dataUrl = canvas.toDataURL('image/jpeg', 0.85);
+      if (step === 'front') {
+        try {
+          const frontRes = detector.detect(canvas);
+          const frontLandmarks = frontRes?.faceLandmarks?.[0];
+          if (frontLandmarks) {
+            const sig = extractFaceIdentitySignature(frontLandmarks, ctx, w, h);
+            if (sig) {
+              frontSignatureRef.current = sig;
+              saveStoredFaceSignature(id, sig);
+            }
+          }
+        } catch {}
+      }
 
       if (noiseSamplesRef.current.length > 0) {
         const mean = Math.round(
@@ -756,6 +775,7 @@ export default function ContestEntryPage() {
         baselineFaceDataUrl: capturedPoses.front || undefined,
         baselineFaceLeftDataUrl: capturedPoses.left || undefined,
         baselineFaceRightDataUrl: capturedPoses.right || undefined,
+        baselineFaceSignature: frontSignatureRef.current || undefined,
         mediaVerified: requiresFaceCapture
           ? Boolean(capturedPoses.front && capturedPoses.left && capturedPoses.right && (!requiresAudioVerify || micReady))
           : true,
@@ -774,6 +794,9 @@ export default function ContestEntryPage() {
   const retakePose = useCallback((pose: FacePoseStep) => {
     autoStartedRef.current = false;
     poseMatchStreakRef.current = 0;
+    if (pose === 'front') {
+      frontSignatureRef.current = null;
+    }
     setPoseMatched(false);
     setFullFaceOk(false);
     setCaptureError(null);
@@ -1044,29 +1067,56 @@ export default function ContestEntryPage() {
                   </h2>
                 </div>
 
-                {(contest.enableMcq || contest.enableFillBlank || contest.enableCoding !== false) && (
+                {(contest as any).assessmentMode === 'chained' &&
+                Array.isArray((contest as any).stageSummaries) &&
+                (contest as any).stageSummaries.length > 0 ? (
                   <div className="space-y-1.5">
                     <span className="text-[11.5px] font-semibold text-white/85 block">
-                      Assessment Sections Progression
+                      Chained Multi-Stage Progression (Per-Stage Timer)
                     </span>
-                    <div className="flex items-center gap-2 flex-wrap text-xs font-semibold">
-                      {contest.enableMcq && (
-                        <span className="px-3 py-1 rounded-full bg-white/15 border border-white/25 text-white">
-                          1. MCQ ({contest.mcqQuestionsPerParticipant || 'Pool'})
+                    <div className="flex items-center gap-2 flex-wrap text-xs font-semibold font-poppins tabular-nums">
+                      {(contest as any).stageSummaries.map((st: any) => (
+                        <span
+                          key={st.stageOrder}
+                          className="px-3 py-1 rounded-full bg-white/15 border border-white/25 text-white"
+                        >
+                          {st.stageOrder}. {st.title} ({st.durationMinutes}m &bull; Pass &ge;{' '}
+                          {st.passingCriteria?.minPassValue ?? 0}
+                          {st.passingCriteria?.metric === 'correct_count'
+                            ? ' correct'
+                            : st.passingCriteria?.metric === 'percentage'
+                            ? '%'
+                            : ' pts'}
+                          )
                         </span>
-                      )}
-                      {contest.enableFillBlank && (
-                        <span className="px-3 py-1 rounded-full bg-white/15 border border-white/25 text-white">
-                          {contest.enableMcq ? '2' : '1'}. Fill in the Blanks ({contest.fillBlankQuestionsPerParticipant || 'Pool'})
-                        </span>
-                      )}
-                      {contest.enableCoding !== false && (
-                        <span className="px-3 py-1 rounded-full bg-white/15 border border-white/25 text-white">
-                          {[contest.enableMcq, contest.enableFillBlank].filter(Boolean).length + 1}. Coding ({contest.questionsPerParticipant ?? 2})
-                        </span>
-                      )}
+                      ))}
                     </div>
                   </div>
+                ) : (
+                  (contest.enableMcq || contest.enableFillBlank || contest.enableCoding !== false) && (
+                    <div className="space-y-1.5">
+                      <span className="text-[11.5px] font-semibold text-white/85 block">
+                        Assessment Sections Progression
+                      </span>
+                      <div className="flex items-center gap-2 flex-wrap text-xs font-semibold">
+                        {contest.enableMcq && (
+                          <span className="px-3 py-1 rounded-full bg-white/15 border border-white/25 text-white">
+                            1. MCQ ({contest.mcqQuestionsPerParticipant || 'Pool'})
+                          </span>
+                        )}
+                        {contest.enableFillBlank && (
+                          <span className="px-3 py-1 rounded-full bg-white/15 border border-white/25 text-white">
+                            {contest.enableMcq ? '2' : '1'}. Fill in the Blanks ({contest.fillBlankQuestionsPerParticipant || 'Pool'})
+                          </span>
+                        )}
+                        {contest.enableCoding !== false && (
+                          <span className="px-3 py-1 rounded-full bg-white/15 border border-white/25 text-white">
+                            {[contest.enableMcq, contest.enableFillBlank].filter(Boolean).length + 1}. Coding ({contest.questionsPerParticipant ?? 2})
+                          </span>
+                        )}
+                      </div>
+                    </div>
+                  )
                 )}
               </div>
 

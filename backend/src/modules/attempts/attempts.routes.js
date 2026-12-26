@@ -75,6 +75,12 @@ router.post(
   asyncHandler((req, res) => attemptsController.submitCode(req, res))
 );
 
+// Submit current stage in a chained assessment and check qualification
+router.post(
+  '/:id/stages/advance',
+  asyncHandler((req, res) => attemptsController.advanceStage(req, res))
+);
+
 // Final submit attempt (locks test)
 router.post(
   '/:id/finish',

@@ -87,14 +87,30 @@ export class ContestsService {
       if (!bank) {
         throw ApiError.badRequest('Selected Question Bank was not found.');
       }
+      const stageQuestionsCount = Array.isArray(bank.stages)
+        ? bank.stages.reduce(
+            (sum, s) =>
+              sum +
+              (s.mcqQuestionIds?.length || 0) +
+              (s.fillBlankQuestionIds?.length || 0) +
+              (s.codingQuestionIds?.length || 0),
+            0
+          )
+        : 0;
       const totalBankQuestions =
         (bank.mcqQuestionIds?.length || 0) +
         (bank.fillBlankQuestionIds?.length || 0) +
-        (bank.codingQuestionIds?.length || 0);
+        (bank.codingQuestionIds?.length || 0) +
+        stageQuestionsCount;
       if (totalBankQuestions === 0) {
         throw ApiError.badRequest('Selected Question Bank has no questions assigned.');
       }
     }
+
+    const isChainedBank = bank?.assessmentMode === 'chained' && Array.isArray(bank?.stages) && bank.stages.length > 0;
+    const chainedDurationMinutes = isChainedBank
+      ? bank.stages.reduce((sum, s) => sum + (Math.max(1, Number(s.durationMinutes) || 30)), 0)
+      : Number(data.durationMinutes) || 60;
 
     const enableMcq = bank ? Boolean(bank.enableMcq) : data.enableMcq === true;
     const mcqIds = bank ? bank.mcqQuestionIds || [] : [];
@@ -151,6 +167,9 @@ export class ContestsService {
     const contest = await contestRepository.create({
       ...data,
       mode,
+      assessmentMode: isChainedBank ? 'chained' : (data.assessmentMode || 'standard'),
+      stages: isChainedBank ? bank.stages : (data.stages || []),
+      durationMinutes: isChainedBank ? chainedDurationMinutes : data.durationMinutes,
       rubricId: resolvedRubricId,
       questionBankId: bank ? String(bank.id || bank._id) : data.questionBankId || undefined,
       questionBankCode: bank ? bank.code : data.questionBankCode || undefined,
@@ -173,7 +192,12 @@ export class ContestsService {
     });
 
     // Auto-scaffold structured assessment sections in candidate progression order:
-    // 1. MCQ -> 2. Fill in the Blanks -> 3. Coding
+    // For Chained Question Banks, scaffold per-stage sections & question pools via contestBankSync.
+    if (isChainedBank) {
+      return syncContestWithQuestionBank(contest, { pruneRemoved: false });
+    }
+
+    // Standard single-stage: 1. MCQ -> 2. Fill in the Blanks -> 3. Coding
     const cid = contest.id || contest._id;
     let orderIdx = 0;
     let mcqSectionId = null;

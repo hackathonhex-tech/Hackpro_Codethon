@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { CONTEST_STATUS, LEADERBOARD_DISPLAY_MODE, PROCTOR_ACTION } from '../constants/statuses.js';
+import { questionBankStageSchema } from './questionBank.schema.js';
 export const proctorConfigSchema = z.object({
     enabled: z.boolean().default(false),
     detectTabSwitch: z.boolean().default(true),
@@ -35,6 +36,8 @@ export const sebConfigSchema = z.object({
 });
 const baseContestSchema = z.object({
     mode: z.enum(['contest', 'assessment_drive']).optional().default('contest'),
+    assessmentMode: z.enum(['standard', 'chained']).optional().default('standard'),
+    stages: z.array(questionBankStageSchema).optional().default([]),
     title: z.string().min(3, 'Title must be at least 3 characters'),
     description: z.string().optional().default(''),
     instructions: z.string().optional().default(''),

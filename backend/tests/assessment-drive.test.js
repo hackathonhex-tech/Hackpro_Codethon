@@ -462,4 +462,271 @@ describe('Assessment Drive, Question Banks, Email Templates & 3-Field Login', ()
       .send({ contestId: driveId, sebToken: issuedSebToken, sebDetected: true });
     expect(sebExchangeAfterRemove.status).toBe(401);
   });
+
+  it('Enforces Chained Multi-Stage Assessment stage locking, qualification gate, per-stage timer, and completion', async () => {
+    // 1. Create bank questions for Stage 1 (MCQ) and Stage 2 (Fill-in)
+    const s1Mcq = await questionRepository.create({
+      contestId: 'global_bank',
+      sectionId: '',
+      type: 'mcq',
+      title: 'Chained Screening Q1',
+      statement: 'Time complexity of binary search?',
+      marks: 10,
+      mcqOptions: [
+        { id: 'opt-a', text: 'O(log N)', isCorrect: true },
+        { id: 'opt-b', text: 'O(N^2)', isCorrect: false },
+      ],
+    });
+    const s1McqId = s1Mcq.id || s1Mcq._id;
+
+    const s2Fib = await questionRepository.create({
+      contestId: 'global_bank',
+      sectionId: '',
+      type: 'fill_blank',
+      title: 'Chained Stage 2 Fill-in',
+      statement: 'What does HTTP 403 mean (one word)?',
+      marks: 20,
+      fillBlankConfig: {
+        acceptedAnswers: ['Forbidden'],
+        caseSensitive: false,
+        trimWhitespace: true,
+      },
+    });
+    const s2FibId = s2Fib.id || s2Fib._id;
+
+    // 2. Create 2-stage Chained Question Bank (Stage 1: 15m, >= 1 correct; Stage 2: 30m, >= 15 pts)
+    const chainedBankRes = await request(app)
+      .post('/api/v1/question-banks')
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({
+        code: 'CHAINAPI01',
+        name: 'Chained API Assessment Pool',
+        assessmentMode: 'chained',
+        stages: [
+          {
+            stageOrder: 1,
+            title: 'Stage 1: Aptitude MCQ',
+            stageType: 'standard',
+            durationMinutes: 15,
+            passingCriteria: { metric: 'correct_count', minPassValue: 1 },
+            enableMcq: true,
+            mcqQuestionsPerParticipant: 1,
+            mcqQuestionIds: [String(s1McqId)],
+            enableFillBlank: false,
+            enableCoding: false,
+          },
+          {
+            stageOrder: 2,
+            title: 'Stage 2: Core Fill-in',
+            stageType: 'standard',
+            durationMinutes: 30,
+            passingCriteria: { metric: 'score_points', minPassValue: 15 },
+            enableMcq: false,
+            enableFillBlank: true,
+            fillBlankQuestionsPerParticipant: 1,
+            fillBlankQuestionIds: [String(s2FibId)],
+            enableCoding: false,
+          },
+        ],
+      });
+    expect(chainedBankRes.status).toBe(201);
+    const bankId = chainedBankRes.body.data.id || chainedBankRes.body.data._id;
+
+    // 3. Create live Assessment Drive linked to Chained Question Bank
+    const driveRes = await request(app)
+      .post('/api/v1/contests')
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({
+        mode: 'assessment_drive',
+        title: 'Chained E2E Drive',
+        batchCode: 'CHAINDRV1',
+        questionBankId: bankId,
+        questionBankCode: 'CHAINAPI01',
+        activationMode: 'scheduled',
+        startTime: new Date(Date.now() - 60000).toISOString(),
+        endTime: new Date(Date.now() + 7200000).toISOString(),
+        durationMinutes: 45,
+        proctoringConfig: { enabled: false, faceCheck: false, sebRequired: false },
+      });
+    expect(driveRes.status).toBe(201);
+    const chainedContestId = driveRes.body.data.id || driveRes.body.data._id;
+    expect(driveRes.body.data.assessmentMode).toBe('chained');
+    expect(driveRes.body.data.durationMinutes).toBe(45);
+
+    // 4. Create Candidate A (fails Stage 1) and Candidate B (passes Stage 1 & Stage 2)
+    const pwHash = await hashPassword('ChainPass@1');
+    const candA = await userRepository.create({
+      name: 'Chain Fail Student',
+      email: 'chain.fail@test.com',
+      rollNumber: 'CHNFAIL1',
+      password: pwHash,
+      role: 'student',
+      roleId: 'student',
+      isActive: true,
+    });
+    const candB = await userRepository.create({
+      name: 'Chain Pass Student',
+      email: 'chain.pass@test.com',
+      rollNumber: 'CHNPASS1',
+      password: pwHash,
+      role: 'student',
+      roleId: 'student',
+      isActive: true,
+    });
+    await participantRepository.create({
+      id: candA.id,
+      userId: candA.id,
+      name: candA.name,
+      email: candA.email,
+      rollNumber: candA.rollNumber,
+    });
+    await participantRepository.create({
+      id: candB.id,
+      userId: candB.id,
+      name: candB.name,
+      email: candB.email,
+      rollNumber: candB.rollNumber,
+    });
+
+    const assignRes = await request(app)
+      .post('/api/v1/assignments/assign')
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({ contestId: chainedContestId, participantIds: [candA.id, candB.id], teamIds: [] });
+    expect([200, 201]).toContain(assignRes.status);
+
+    const loginA = await request(app)
+      .post('/api/v1/auth/login')
+      .send({ identifier: candA.email, password: 'ChainPass@1', batchCode: 'CHAINDRV1' });
+    const loginB = await request(app)
+      .post('/api/v1/auth/login')
+      .send({ identifier: candB.email, password: 'ChainPass@1', batchCode: 'CHAINDRV1' });
+    const tokenA = loginA.body.data.accessToken;
+    const tokenB = loginB.body.data.accessToken;
+
+    // 5. Inspect Candidate A overview & start attempt -> ONLY Stage 1 questions visible, timer ~15m
+    const ovA = await request(app)
+      .get(`/api/v1/student/contests/${chainedContestId}`)
+      .set('Authorization', `Bearer ${tokenA}`);
+    expect(ovA.status).toBe(200);
+    expect(ovA.body.data.assessmentMode).toBe('chained');
+    expect(ovA.body.data.stageSummaries).toHaveLength(2);
+
+    const startA = await request(app)
+      .post(`/api/v1/student/contests/${chainedContestId}/start`)
+      .set('Authorization', `Bearer ${tokenA}`)
+      .send({ rulesAccepted: true, privacyAccepted: true });
+    expect(startA.status).toBe(200);
+
+    const stateA = await request(app)
+      .get(`/api/v1/student/contests/${chainedContestId}/state`)
+      .set('Authorization', `Bearer ${tokenA}`);
+    expect(stateA.status).toBe(200);
+    expect(stateA.body.data.currentStage).toBe(1);
+    expect(stateA.body.data.remainingSeconds).toBeLessThanOrEqual(15 * 60 + 5);
+    expect(stateA.body.data.remainingSeconds).toBeGreaterThan(14 * 60);
+
+    const stage1QsA = stateA.body.data.sections.flatMap((s) => s.questions || []);
+    expect(stage1QsA).toHaveLength(1);
+    expect(stage1QsA[0].type).toBe('mcq');
+
+    // Attempting to save an answer for a Stage 2 question before unlocking Stage 2 must be blocked
+    const contestQuestions = await questionRepository.find({ contestId: chainedContestId });
+    const clonedS2Question = contestQuestions.find((q) => Number(q.stageOrder) === 2);
+    expect(clonedS2Question).toBeTruthy();
+
+    const lockedSaveRes = await request(app)
+      .post(`/api/v1/student/contests/${chainedContestId}/answers`)
+      .set('Authorization', `Bearer ${tokenA}`)
+      .send({
+        questionId: clonedS2Question.id || clonedS2Question._id,
+        type: 'fill_blank',
+        textAnswer: 'Forbidden',
+      });
+    expect(lockedSaveRes.status).toBe(403);
+    expect(lockedSaveRes.body.error.code).toBe('STAGE_LOCKED');
+
+    // Candidate A picks wrong MCQ option and advances -> disqualified at Stage 1
+    const wrongOptionA = stage1QsA[0].mcqOptions.find((o) => o.text === 'O(N^2)');
+    await request(app)
+      .post(`/api/v1/student/contests/${chainedContestId}/answers`)
+      .set('Authorization', `Bearer ${tokenA}`)
+      .send({
+        questionId: stage1QsA[0].id,
+        type: 'mcq',
+        selectedOptions: [wrongOptionA.id],
+      });
+
+    const advFailA = await request(app)
+      .post(`/api/v1/student/contests/${chainedContestId}/stages/advance`)
+      .set('Authorization', `Bearer ${tokenA}`)
+      .send({ reason: 'stage_submit' });
+    expect(advFailA.status).toBe(200);
+    expect(advFailA.body.data.qualified).toBe(false);
+    expect(advFailA.body.data.completedAllStages).toBe(true);
+    expect(advFailA.body.data.attempt.disqualifiedAtStage).toBe(1);
+    expect(advFailA.body.data.attempt.status).toBe('submitted');
+
+    // 6. Candidate B passes Stage 1 -> unlocks Stage 2 cleanly with 30m timer -> finishes Stage 2
+    await request(app)
+      .post(`/api/v1/student/contests/${chainedContestId}/start`)
+      .set('Authorization', `Bearer ${tokenB}`)
+      .send({ rulesAccepted: true, privacyAccepted: true });
+
+    const stateB1 = await request(app)
+      .get(`/api/v1/student/contests/${chainedContestId}/state`)
+      .set('Authorization', `Bearer ${tokenB}`);
+    const stage1QsB = stateB1.body.data.sections.flatMap((s) => s.questions || []);
+    const rightOptionB = stage1QsB[0].mcqOptions.find((o) => o.text === 'O(log N)');
+
+    await request(app)
+      .post(`/api/v1/student/contests/${chainedContestId}/answers`)
+      .set('Authorization', `Bearer ${tokenB}`)
+      .send({
+        questionId: stage1QsB[0].id,
+        type: 'mcq',
+        selectedOptions: [rightOptionB.id],
+      });
+
+    const advPassB1 = await request(app)
+      .post(`/api/v1/student/contests/${chainedContestId}/stages/advance`)
+      .set('Authorization', `Bearer ${tokenB}`)
+      .send({ reason: 'stage_submit' });
+    expect(advPassB1.status).toBe(200);
+    expect(advPassB1.body.data.qualified).toBe(true);
+    expect(advPassB1.body.data.completedAllStages).toBe(false);
+    expect(advPassB1.body.data.nextStage.stageOrder).toBe(2);
+    expect(advPassB1.body.data.remainingSeconds).toBeLessThanOrEqual(30 * 60 + 5);
+    expect(advPassB1.body.data.remainingSeconds).toBeGreaterThan(29 * 60);
+
+    // Fetch updated attempt state -> Stage 2 Fill-in is now unlocked and Stage 1 questions are gone
+    const stateB2 = await request(app)
+      .get(`/api/v1/student/contests/${chainedContestId}/state`)
+      .set('Authorization', `Bearer ${tokenB}`);
+    expect(stateB2.status).toBe(200);
+    expect(stateB2.body.data.currentStage).toBe(2);
+    const stage2QsB = stateB2.body.data.sections.flatMap((s) => s.questions || []);
+    expect(stage2QsB).toHaveLength(1);
+    expect(stage2QsB[0].type).toBe('fill_blank');
+
+    // Submit Stage 2 answer and complete final stage
+    await request(app)
+      .post(`/api/v1/student/contests/${chainedContestId}/answers`)
+      .set('Authorization', `Bearer ${tokenB}`)
+      .send({
+        questionId: stage2QsB[0].id,
+        type: 'fill_blank',
+        textAnswer: 'forbidden',
+      });
+
+    const advPassB2 = await request(app)
+      .post(`/api/v1/student/contests/${chainedContestId}/stages/advance`)
+      .set('Authorization', `Bearer ${tokenB}`)
+      .send({ reason: 'stage_submit' });
+    expect(advPassB2.status).toBe(200);
+    expect(advPassB2.body.data.qualified).toBe(true);
+    expect(advPassB2.body.data.completedAllStages).toBe(true);
+    expect(advPassB2.body.data.attempt.status).toBe('submitted');
+    expect(advPassB2.body.data.attempt.stageResults).toHaveLength(2);
+    expect(advPassB2.body.data.attempt.totalScore).toBe(30);
+  });
 });

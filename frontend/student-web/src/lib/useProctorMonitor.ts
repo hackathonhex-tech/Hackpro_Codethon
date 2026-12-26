@@ -5,10 +5,20 @@ import { proctorApi } from './api';
 import {
   analyzeFaceLightingAndGlare,
   isSebEnvironment,
+  validateFullFaceInFrame,
   withTimeout,
   CDN_MEDIAPIPE_WASM_URL,
   CDN_FACE_MODEL_URL,
 } from './preExamPose';
+import {
+  computeFaceIdentityMatch,
+  extractFaceIdentitySignature,
+  extractSignatureFromImageUrl,
+  isForwardFacingForIdentity,
+  loadStoredFaceSignature,
+  sanitizeSignaturePayload,
+  type FaceIdentitySignature,
+} from './faceIdentity';
 import { classifyObjectDetections, getFacePixelBox, type PixelBox } from './proctorObjectClassifier';
 
 export interface ProctorMonitorConfig {
@@ -36,6 +46,8 @@ interface UseProctorMonitorParams {
   attemptId: string;
   config?: ProctorMonitorConfig;
   isActiveAttempt: boolean;
+  baselineFaceSignature?: FaceIdentitySignature | null;
+  baselineFaceUrl?: string | null;
   onWarningShown?: (payload: {
     type: string;
     severity: 'low' | 'medium' | 'high';
@@ -220,6 +232,8 @@ export function useProctorMonitor({
   attemptId,
   config,
   isActiveAttempt,
+  baselineFaceSignature,
+  baselineFaceUrl,
   onWarningShown,
   onViolationLogged,
 }: UseProctorMonitorParams) {
@@ -276,6 +290,7 @@ export function useProctorMonitor({
     noFace: 0,
     multiFace: 0,
     lookingAway: 0,
+    faceMismatch: 0,
     faceCovered: 0,
     cameraBlocked: 0,
     staticImage: 0,
@@ -284,6 +299,22 @@ export function useProctorMonitor({
     faceGlare: 0,
     prohibitedObject: 0,
   });
+  const baselineSigRef = useRef<FaceIdentitySignature | null>(null);
+  const baselineFetchTriedRef = useRef(false);
+
+  useEffect(() => {
+    const incoming = sanitizeSignaturePayload(baselineFaceSignature);
+    if (incoming) {
+      baselineSigRef.current = incoming;
+      return;
+    }
+    if (!baselineSigRef.current && contestId) {
+      const stored = loadStoredFaceSignature(contestId);
+      if (stored) {
+        baselineSigRef.current = stored;
+      }
+    }
+  }, [baselineFaceSignature, contestId]);
   const onWarningShownRef = useRef(onWarningShown);
   onWarningShownRef.current = onWarningShown;
   const onViolationRef = useRef(onViolationLogged);
@@ -1024,6 +1055,17 @@ export function useProctorMonitor({
           faceLandmarkerRef.current = faceLandmarker;
           objectDetectorRef.current = objectDetector;
           setStatus((s) => ({ ...s, aiReady: Boolean(faceLandmarker || objectDetector) }));
+
+          if (faceLandmarker && !baselineSigRef.current && baselineFaceUrl && !baselineFetchTriedRef.current) {
+            baselineFetchTriedRef.current = true;
+            extractSignatureFromImageUrl(baselineFaceUrl, faceLandmarker)
+              .then((sig) => {
+                if (!cancelled && sig && !baselineSigRef.current) {
+                  baselineSigRef.current = sig;
+                }
+              })
+              .catch(() => {});
+          }
         } else {
           faceLandmarker?.close?.();
           objectDetector?.close?.();
@@ -1112,6 +1154,7 @@ export function useProctorMonitor({
             if (faceCount === 0) {
               streaksRef.current.lookingAway = 0;
               streaksRef.current.multiFace = 0;
+              streaksRef.current.faceMismatch = 0;
               streaksRef.current.faceGlare = 0;
               if (lighting.status === 'too_dark') {
                 streaksRef.current.noFace = 0;
@@ -1154,6 +1197,7 @@ export function useProctorMonitor({
             } else if (faceCount >= 2) {
               streaksRef.current.noFace = 0;
               streaksRef.current.lookingAway = 0;
+              streaksRef.current.faceMismatch = 0;
               streaksRef.current.poorLighting = 0;
               streaksRef.current.faceGlare = 0;
               streaksRef.current.multiFace += 1;
@@ -1193,6 +1237,49 @@ export function useProctorMonitor({
                 }
               } else {
                 streaksRef.current.lookingAway = Math.max(0, streaksRef.current.lookingAway - 1);
+              }
+
+              // Identity Check: Verify live forward-facing candidate matches initial baseline photo
+              const baselineSig = baselineSigRef.current;
+              const liveLandmarks = faceRes.faceLandmarks[0];
+              if (
+                baselineSig &&
+                !direction &&
+                lighting.status === 'ok' &&
+                isForwardFacingForIdentity(liveLandmarks)
+              ) {
+                const fullCheck = validateFullFaceInFrame(liveLandmarks, ctx, 448, 336);
+                if (fullCheck.valid) {
+                  const liveSig = extractFaceIdentitySignature(liveLandmarks, ctx, 448, 336);
+                  if (liveSig) {
+                    const match = computeFaceIdentityMatch(baselineSig, liveSig);
+                    if (!match.matched) {
+                      streaksRef.current.faceMismatch += 1;
+                      frameHasWarning = true;
+                      if (streaksRef.current.faceMismatch >= 3) {
+                        streaksRef.current.faceMismatch = 0;
+                        setStatus((s) => ({
+                          ...s,
+                          visionWarning:
+                            'CRITICAL: Face mismatch detected! The person writing this exam does not match your initial verification photo.',
+                        }));
+                        await emitEvidenceEvent(
+                          'face_mismatch',
+                          'high',
+                          'Candidate face does not match the verified baseline image captured at exam start.',
+                          {
+                            similarity: match.similarity,
+                            patchCosine: match.patchCosine,
+                            geomDistance: match.geomDistance,
+                          },
+                          { captureSnapshot: true, captureClip: true, cooldownMs: 12000 }
+                        );
+                      }
+                    } else {
+                      streaksRef.current.faceMismatch = Math.max(0, streaksRef.current.faceMismatch - 1);
+                    }
+                  }
+                }
               }
 
               if (lighting.status === 'too_dark') {
@@ -1357,6 +1444,7 @@ export function useProctorMonitor({
   }, [
     attemptId,
     audioEnabled,
+    baselineFaceUrl,
     captureSnapshotNow,
     config?.noiseThreshold,
     contestId,

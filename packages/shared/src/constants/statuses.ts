@@ -58,6 +58,7 @@ export const PROCTOR_VIOLATION_TYPE = {
   NO_FACE: 'no_face',
   LOOKING_AWAY: 'looking_away',
   MULTIPLE_FACES: 'multiple_faces',
+  FACE_MISMATCH: 'face_mismatch',
   OBJECT_DETECTED: 'object_detected',
   CAMERA_BLOCKED: 'camera_blocked',
   STATIC_IMAGE: 'static_image',
