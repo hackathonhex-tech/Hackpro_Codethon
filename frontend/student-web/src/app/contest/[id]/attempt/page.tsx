@@ -283,6 +283,64 @@ export default function AttemptPage() {
   const [sessionConflictWarning, setSessionConflictWarning] = useState<string | null>(null);
   const [headerWarningNotice, setHeaderWarningNotice] = useState<string | null>(null);
   const [pipMinimized, setPipMinimized] = useState(false);
+  const [pipPos, setPipPos] = useState<{ x: number; y: number } | null>(null);
+  const pipCardRef = useRef<HTMLDivElement | null>(null);
+  const pipDragRef = useRef<{
+    startX: number;
+    startY: number;
+    origX: number;
+    origY: number;
+  } | null>(null);
+
+  useEffect(() => {
+    const handlePointerMove = (e: PointerEvent) => {
+      const drag = pipDragRef.current;
+      const el = pipCardRef.current;
+      if (!drag || !el || typeof window === 'undefined') return;
+      const rect = el.getBoundingClientRect();
+      const maxX = Math.max(12, window.innerWidth - rect.width - 12);
+      const maxY = Math.max(12, window.innerHeight - rect.height - 12);
+      const nextX = Math.min(maxX, Math.max(12, drag.origX + (e.clientX - drag.startX)));
+      const nextY = Math.min(maxY, Math.max(12, drag.origY + (e.clientY - drag.startY)));
+      setPipPos({ x: nextX, y: nextY });
+    };
+
+    const handlePointerUp = () => {
+      pipDragRef.current = null;
+    };
+
+    window.addEventListener('pointermove', handlePointerMove);
+    window.addEventListener('pointerup', handlePointerUp);
+    window.addEventListener('pointercancel', handlePointerUp);
+    return () => {
+      window.removeEventListener('pointermove', handlePointerMove);
+      window.removeEventListener('pointerup', handlePointerUp);
+      window.removeEventListener('pointercancel', handlePointerUp);
+    };
+  }, []);
+
+  useEffect(() => {
+    const clampPipPosition = () => {
+      const el = pipCardRef.current;
+      if (!el || typeof window === 'undefined') return;
+      setPipPos((prev) => {
+        if (!prev) return prev;
+        const rect = el.getBoundingClientRect();
+        const maxX = Math.max(12, window.innerWidth - rect.width - 12);
+        const maxY = Math.max(12, window.innerHeight - rect.height - 12);
+        const x = Math.min(maxX, Math.max(12, prev.x));
+        const y = Math.min(maxY, Math.max(12, prev.y));
+        return x === prev.x && y === prev.y ? prev : { x, y };
+      });
+    };
+
+    const rafId = requestAnimationFrame(clampPipPosition);
+    window.addEventListener('resize', clampPipPosition);
+    return () => {
+      cancelAnimationFrame(rafId);
+      window.removeEventListener('resize', clampPipPosition);
+    };
+  }, [pipMinimized]);
   const [screenshotShield, setScreenshotShield] = useState(false);
   const [focusBlurShield, setFocusBlurShield] = useState<string | null>(null);
   const [extensionBlockReasons, setExtensionBlockReasons] = useState<string[] | null>(null);
@@ -4010,38 +4068,100 @@ export default function AttemptPage() {
         </div>
       )}
 
-      {/* ===================== LIVE WEBCAM PROCTOR PIP ===================== */}
+      {/* ===================== LIVE WEBCAM PROCTOR FLOATING CARD ===================== */}
       {attempt?.contest?.proctorConfig?.enabled &&
         attempt?.contest?.proctorConfig?.enableWebcam !== false && (
         <div
-          className={`fixed bottom-16 sm:bottom-4 left-3 z-40 rounded-[10px] border border-slate-700/80 bg-slate-900 shadow-2xl overflow-hidden transition-all ${
-            pipMinimized ? 'w-32' : 'w-36 sm:w-44'
+          ref={pipCardRef}
+          onPointerDown={(e) => {
+            if ((e.target as HTMLElement).closest('button')) return;
+            const el = pipCardRef.current;
+            if (!el) return;
+            const rect = el.getBoundingClientRect();
+            pipDragRef.current = {
+              startX: e.clientX,
+              startY: e.clientY,
+              origX: rect.left,
+              origY: rect.top,
+            };
+          }}
+          style={pipPos ? { left: pipPos.x, top: pipPos.y } : undefined}
+          title="Drag to move camera anywhere on screen"
+          className={`fixed z-40 select-none touch-none cursor-grab active:cursor-grabbing ${
+            pipPos ? '' : 'bottom-[68px] left-4'
+          } ${
+            pipMinimized
+              ? 'rounded-full bg-white/95 backdrop-blur-md border border-[#E0E1F5] shadow-[0_8px_24px_rgba(15,23,42,0.14)] px-3 py-1.5 flex items-center gap-2 font-poppins'
+              : 'w-32 sm:w-40 rounded-2xl border-2 border-white/95 ring-1 ring-[#E0E1F5] bg-slate-900 shadow-[0_14px_34px_rgba(15,23,42,0.22)] overflow-hidden group'
           }`}
         >
-          <div className="flex items-center justify-between px-2.5 py-1 bg-slate-950/90 text-[10px] font-bold text-slate-200">
-            <span className="inline-flex items-center gap-1.5">
-              <Camera className="w-3 h-3 text-emerald-400" />
-              <span>{proctorStatus.aiReady ? 'AI Eye' : 'Cam'}</span>
-            </span>
-            <button
-              type="button"
-              onClick={() => setPipMinimized((p) => !p)}
-              className="text-slate-400 hover:text-white cursor-pointer"
-              title={pipMinimized ? 'Show video preview' : 'Minimize video preview'}
-            >
-              {pipMinimized ? <ChevronUp className="w-3 h-3" /> : <ChevronDown className="w-3 h-3" />}
-            </button>
-          </div>
-          <div className={pipMinimized ? 'h-0 overflow-hidden' : 'aspect-video bg-slate-950 relative'}>
+          {pipMinimized && (
+            <div className="flex items-center gap-2">
+              <span
+                className={`w-2 h-2 rounded-full shrink-0 ${
+                  proctorStatus.cameraState === 'active'
+                    ? 'bg-emerald-500 animate-pulse'
+                    : proctorStatus.cameraState === 'denied'
+                      ? 'bg-rose-500'
+                      : 'bg-amber-500'
+                }`}
+              />
+              <Camera className="w-3.5 h-3.5 text-[#385DF5] shrink-0" />
+              <span className="text-[11px] font-medium text-[#1A1B24] whitespace-nowrap">Camera</span>
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  setPipMinimized(false);
+                }}
+                className="p-1 rounded-full hover:bg-[#EEF2FF] text-slate-500 hover:text-[#385DF5] transition-colors cursor-pointer"
+                title="Show camera preview"
+              >
+                <Maximize2 className="w-3 h-3" />
+              </button>
+            </div>
+          )}
+
+          <div
+            className={
+              pipMinimized
+                ? 'w-0 h-0 opacity-0 overflow-hidden pointer-events-none absolute'
+                : 'aspect-video bg-slate-900 relative'
+            }
+          >
             <video
               ref={previewVideoRef}
               autoPlay
               playsInline
               muted
-              className="w-full h-full object-cover scale-x-[-1]"
+              className="w-full h-full object-cover scale-x-[-1] pointer-events-none"
             />
-            {proctorStatus.cameraState === 'denied' && (
-              <div className="absolute inset-0 flex items-center justify-center p-2 text-center text-[10px] font-semibold text-rose-300 bg-slate-950/90">
+            {!pipMinimized && (
+              <>
+                <span
+                  className={`absolute top-2 left-2 w-2 h-2 rounded-full ring-2 ring-white/80 ${
+                    proctorStatus.cameraState === 'active'
+                      ? 'bg-emerald-500 animate-pulse'
+                      : proctorStatus.cameraState === 'denied'
+                        ? 'bg-rose-500'
+                        : 'bg-amber-500'
+                  }`}
+                />
+                <button
+                  type="button"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    setPipMinimized(true);
+                  }}
+                  className="absolute top-1.5 right-1.5 p-1 rounded-full bg-black/45 hover:bg-black/70 text-white backdrop-blur-xs opacity-85 group-hover:opacity-100 transition-opacity cursor-pointer"
+                  title="Minimize camera"
+                >
+                  <Minimize2 className="w-3 h-3" />
+                </button>
+              </>
+            )}
+            {proctorStatus.cameraState === 'denied' && !pipMinimized && (
+              <div className="absolute inset-0 flex items-center justify-center p-2 text-center text-[10px] font-poppins font-medium text-rose-200 bg-slate-950/90">
                 Allow webcam &amp; mic access
               </div>
             )}

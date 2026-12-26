@@ -239,20 +239,23 @@ export default function ResultsPage() {
     (attemptData as any)?.contest?.resultVisibility !== 'hidden';
 
   return (
-    <div className="min-h-screen bg-slate-50 font-poppins pb-16">
-      <header className="bg-white/90 backdrop-blur-md border-b border-slate-200/80 px-6 py-4 flex items-center justify-between sticky top-0 z-10 shadow-2xs">
-        <div className="flex items-center gap-4">
+    <div className="min-h-screen bg-[#F7F8FC] font-poppins pb-16 text-[#1A1B24]">
+      <header className="bg-white/95 backdrop-blur-md border-b border-[#E0E1F5] px-4 sm:px-8 py-3.5 flex items-center justify-between sticky top-0 z-10 shadow-[0_1px_4px_rgba(15,23,42,0.03)]">
+        <div className="flex items-center gap-3 sm:gap-4 min-w-0">
           <button
             onClick={() => router.push('/dashboard')}
-            className="flex items-center gap-1.5 text-xs font-semibold text-[#3760F8] hover:text-[#254EDB] px-3 py-1.5 rounded-lg bg-[#EEF2FF] hover:bg-[#E0E7FF] transition-colors"
+            className="flex items-center gap-1.5 text-xs font-medium text-[#385DF5] hover:text-[#254EDB] px-3 py-1.5 rounded-[8px] bg-[#EEF2FF] hover:bg-[#DCE8FF] border border-[#C7D4FC]/60 transition-colors cursor-pointer shrink-0"
           >
             <ArrowLeft className="w-3.5 h-3.5" />
             <span>Dashboard</span>
           </button>
-          <div>
-            <h1 className="text-base font-bold text-slate-900 tracking-tight">Assessment Evaluation</h1>
+          <span className="hidden sm:inline-block h-5 w-px bg-[#E0E1F5] shrink-0" />
+          <div className="min-w-0">
+            <h1 className="text-sm sm:text-base font-semibold text-[#1A1B24] tracking-tight truncate">
+              Assessment Evaluation
+            </h1>
             {contestInfo?.title && (
-              <p className="text-[11px] text-slate-400 font-medium truncate max-w-xs sm:max-w-md">
+              <p className="text-xs text-slate-500 font-normal truncate max-w-xs sm:max-w-md">
                 {contestInfo.title}
               </p>
             )}
@@ -263,13 +266,13 @@ export default function ResultsPage() {
         </Badge>
       </header>
 
-      <main className="max-w-3xl mx-auto px-4 py-8 sm:py-10 space-y-6">
+      <main className="max-w-3xl mx-auto px-4 py-8 sm:py-10 space-y-5">
         {inSeb && contestInfo?.sebConfig?.enabled && (
-          <div className="bg-[#EEF2FF] border border-indigo-200 rounded-[10px] p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-2xs">
-            <div className="flex items-start gap-2.5 text-xs text-slate-800">
-              <Lock className="w-4 h-4 text-[#3760F8] shrink-0 mt-0.5" />
+          <div className="bg-[#EEF2FF] border border-[#C7D4FC] rounded-[12px] p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-[0_2px_10px_rgba(56,93,245,0.08)]">
+            <div className="flex items-start gap-2.5 text-xs text-[#1A1B24]">
+              <Lock className="w-4 h-4 text-[#385DF5] shrink-0 mt-0.5" />
               <div>
-                <p className="font-bold text-slate-900">Safe Exam Browser Session Complete</p>
+                <p className="font-semibold text-[#1A1B24]">Safe Exam Browser Session Complete</p>
                 <p className="text-slate-600 mt-0.5">
                   {sebExitSeconds !== null
                     ? `Closing Safe Exam Browser automatically in ${sebExitSeconds}s...`
@@ -289,136 +292,128 @@ export default function ResultsPage() {
             </div>
           </div>
         )}
-        {/* Score Hero Card */}
-        <div className="bg-white rounded-[10px] border border-slate-200/90 p-8 text-center shadow-[0_3px_12px_-2px_rgba(15,23,42,0.07),0_1px_4px_0_rgba(15,23,42,0.04)] relative overflow-hidden">
-          <div className="inline-flex items-center gap-1.5 bg-[#EEF2FF] text-[#3760F8] px-3.5 py-1 rounded-full text-xs font-semibold mb-4">
-            <CheckCircle2 className="w-3.5 h-3.5" />
-            <span>Submission Recorded</span>
-          </div>
 
+        {/* Formal Score Summary Card */}
+        <div className="bg-white rounded-[12px] border border-[#E0E1F5] p-7 sm:p-9 text-center shadow-[0_6px_24px_rgba(15,23,42,0.05)]">
           {showTotalPointsEarned ? (
             <>
-              <div className="text-6xl sm:text-7xl font-extrabold text-[#3760F8] tracking-tight mb-1">
+              <div className="inline-flex items-center gap-1.5 bg-[#EEF2FF] border border-[#C7D4FC] text-[#385DF5] px-3.5 py-1 rounded-full text-xs font-medium mb-4">
+                <CheckCircle2 className="w-3.5 h-3.5" />
+                <span>Evaluation Report</span>
+              </div>
+
+              <div className="text-5xl sm:text-6xl font-semibold text-[#385DF5] font-poppins tabular-nums tracking-tight mb-1.5">
                 {totalScore}
               </div>
-              <p className="text-xs font-semibold text-slate-400 uppercase tracking-wider mb-3">
+              <p className="text-xs font-medium text-slate-500 uppercase tracking-wider mb-7">
                 Total Marks Earned
               </p>
 
-              <div className="inline-flex items-center gap-2 bg-[#EEF2FF] border border-[#C7D2FE] px-4 py-1.5 rounded-full text-xs font-semibold text-[#3760F8] mb-8 shadow-2xs">
-                <Clock className="w-3.5 h-3.5 text-[#3760F8]" />
-                <span>Time Taken to Complete: <strong className="font-mono text-slate-900 ml-1">{formattedAttemptTime}</strong></span>
-              </div>
-
-              {/* Dynamic Breakdown Cards (MCQ / Fill in the Blanks / Coding / Time) */}
+              {/* Section Score Breakdown Cards */}
               {(() => {
                 const hasMcq = Boolean(contestInfo?.enableMcq && (mcqScore > 0 || (contestInfo?.expectedMcqCount && contestInfo.expectedMcqCount > 0)));
                 const hasFill = Boolean(contestInfo?.enableFillBlank && (fillBlankScore > 0 || (contestInfo?.expectedFillBlankCount && contestInfo.expectedFillBlankCount > 0)));
-                const colCount = 2 + (hasMcq ? 1 : 0) + (hasFill ? 1 : 0);
-                const gridCols = colCount >= 4 ? 'grid-cols-2 sm:grid-cols-4' : colCount === 3 ? 'grid-cols-3' : 'grid-cols-2';
+                const hasCoding = Boolean(contestInfo?.enableCoding !== false && (codingScore > 0 || (contestInfo?.expectedCodingCount && contestInfo.expectedCodingCount > 0) || (!hasMcq && !hasFill)));
+                const cards = [
+                  ...(hasMcq ? [{ label: 'MCQ Marks', value: mcqScore }] : []),
+                  ...(hasFill ? [{ label: 'Fill in the Blanks', value: fillBlankScore }] : []),
+                  ...(hasCoding ? [{ label: 'Coding Marks', value: codingScore }] : []),
+                ];
+                const gridCols =
+                  cards.length >= 3
+                    ? 'grid-cols-1 sm:grid-cols-3'
+                    : cards.length === 2
+                      ? 'grid-cols-1 sm:grid-cols-2'
+                      : 'grid-cols-1 max-w-xs mx-auto';
                 return (
-                  <div className={`grid ${gridCols} gap-3 sm:gap-4 text-left`}>
-                    {hasMcq && (
-                      <div className="bg-slate-50/90 border border-slate-200/80 rounded-lg p-4 shadow-[0_1px_3px_rgba(15,23,42,0.04)]">
-                        <span className="text-[11px] font-semibold text-slate-500 uppercase tracking-wider">MCQ Marks</span>
-                        <div className="text-xl font-bold text-slate-900 mt-1">{mcqScore}</div>
+                  <div className={`grid ${gridCols} gap-3.5 text-left`}>
+                    {cards.map((item) => (
+                      <div
+                        key={item.label}
+                        className="bg-[#F7F8FC] border border-[#E0E1F5] rounded-[10px] px-4 py-3.5 shadow-[0_1px_4px_rgba(15,23,42,0.03)]"
+                      >
+                        <span className="text-[11px] font-medium text-slate-500 uppercase tracking-wider block">
+                          {item.label}
+                        </span>
+                        <div className="text-xl font-semibold text-[#1A1B24] font-poppins tabular-nums mt-1">
+                          {item.value}
+                        </div>
                       </div>
-                    )}
-                    {hasFill && (
-                      <div className="bg-slate-50/90 border border-slate-200/80 rounded-lg p-4 shadow-[0_1px_3px_rgba(15,23,42,0.04)]">
-                        <span className="text-[11px] font-semibold text-slate-500 uppercase tracking-wider">Fill in Marks</span>
-                        <div className="text-xl font-bold text-slate-900 mt-1">{fillBlankScore}</div>
-                      </div>
-                    )}
-                    <div className="bg-slate-50 border border-slate-100 rounded-2xl p-4">
-                      <span className="text-[11px] font-semibold text-slate-500 uppercase tracking-wider">Coding Marks</span>
-                      <div className="text-xl font-bold text-slate-900 mt-1">{codingScore}</div>
-                    </div>
-                    <div className="bg-slate-50 border border-slate-100 rounded-2xl p-4">
-                      <span className="text-[11px] font-semibold text-slate-500 uppercase tracking-wider flex items-center gap-1.5">
-                        <Clock className="w-3.5 h-3.5 text-[#3760F8]" />
-                        Time Taken
-                      </span>
-                      <div className="text-xl font-bold text-slate-900 mt-1 font-mono">{formattedAttemptTime}</div>
-                    </div>
+                    ))}
                   </div>
                 );
               })()}
             </>
           ) : (
-            <div className="py-6 space-y-3">
-              <div className="w-16 h-16 rounded-full bg-emerald-50 border border-emerald-200 text-emerald-600 flex items-center justify-center mx-auto shadow-xs">
-                <CheckCircle2 className="w-8 h-8" />
+            <div className="py-5 space-y-3">
+              <div className="w-14 h-14 rounded-full bg-emerald-50 border border-emerald-200 text-emerald-600 flex items-center justify-center mx-auto">
+                <CheckCircle2 className="w-7 h-7" />
               </div>
-              <h2 className="text-xl font-bold text-slate-900 tracking-tight">Test Completed &amp; Submitted</h2>
-              <p className="text-xs sm:text-sm text-slate-500 max-w-md mx-auto">
-                Your answers have been securely recorded. Total marks and evaluation scores are hidden by your administrator and will be released after cohort review.
+              <h2 className="text-lg sm:text-xl font-semibold text-[#1A1B24] tracking-tight">
+                Assessment Completed &amp; Submitted
+              </h2>
+              <p className="text-xs sm:text-sm text-slate-500 max-w-md mx-auto leading-relaxed">
+                Your responses have been securely recorded. Scores are hidden by your administrator and will be published after evaluation.
               </p>
-              <div className="inline-flex items-center gap-2 bg-[#EEF2FF] border border-[#C7D2FE] px-4 py-2 rounded-lg text-xs text-[#3760F8] font-semibold mt-3 shadow-2xs">
-                <Clock className="w-4 h-4 text-[#3760F8]" />
-                <span>Time Taken to Complete: <strong className="text-slate-900 font-mono text-sm ml-1">{formattedAttemptTime}</strong></span>
-              </div>
             </div>
           )}
         </div>
 
-        {/* Candidate Attempt & Time Details Card */}
-        <div className="bg-white rounded-[10px] border border-slate-200/90 p-6 sm:p-7 shadow-[0_3px_12px_-2px_rgba(15,23,42,0.07),0_1px_4px_0_rgba(15,23,42,0.04)]">
-          <div className="flex items-center justify-between mb-4 pb-3 border-b border-slate-100">
-            <div>
-              <h2 className="text-sm font-bold text-slate-900 uppercase tracking-wider">Attempt &amp; Submission Summary</h2>
-            </div>
-            <span className="text-[11px] font-mono text-slate-400">ID: {String(rawAttempt.id || rawAttempt._id || id).slice(-8)}</span>
+        {/* Attempt & Submission Details Card */}
+        <div className="bg-white rounded-[12px] border border-[#E0E1F5] p-6 sm:p-7 shadow-[0_4px_18px_rgba(15,23,42,0.05)]">
+          <div className="flex items-center justify-between mb-4 pb-3 border-b border-[#E0E1F5]">
+            <h2 className="text-xs sm:text-sm font-semibold text-[#1A1B24] uppercase tracking-wider">
+              Attempt &amp; Submission Summary
+            </h2>
+            <span className="text-xs font-poppins tabular-nums text-slate-400 font-medium">
+              Ref ID: {String(rawAttempt.id || rawAttempt._id || id).slice(-8)}
+            </span>
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
-            <div className="flex items-center gap-3 p-3.5 rounded-lg bg-slate-50/90 border border-slate-200/80 shadow-[0_1px_3px_rgba(15,23,42,0.04)]">
-              <div className="w-10 h-10 rounded-lg bg-blue-100/80 text-[#3760F8] flex items-center justify-center shrink-0">
-                <Clock className="w-5 h-5" />
-              </div>
-              <div>
-                <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">Time Taken to Complete</span>
-                <p className="text-sm font-extrabold text-slate-900 font-mono mt-0.5">{formattedAttemptTime}</p>
-              </div>
+            <div className="p-4 rounded-[10px] bg-[#F7F8FC] border border-[#E0E1F5] shadow-[0_1px_3px_rgba(15,23,42,0.03)]">
+              <span className="inline-flex items-center gap-1.5 text-[11px] font-medium text-slate-500 uppercase tracking-wider">
+                <Clock className="w-3.5 h-3.5 text-[#385DF5]" />
+                Time Taken
+              </span>
+              <p className="text-sm font-semibold text-[#1A1B24] font-poppins tabular-nums mt-1.5">
+                {formattedAttemptTime}
+              </p>
             </div>
 
-            <div className="flex items-center gap-3 p-3.5 rounded-lg bg-slate-50/90 border border-slate-200/80 shadow-[0_1px_3px_rgba(15,23,42,0.04)]">
-              <div className="w-10 h-10 rounded-lg bg-emerald-100/80 text-emerald-600 flex items-center justify-center shrink-0">
-                <CheckCircle2 className="w-5 h-5" />
-              </div>
-              <div>
-                <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">Evaluation Status</span>
-                <p className="text-sm font-bold text-emerald-700 mt-0.5">
-                  {rawAttempt.status === 'graded' ? 'Graded & Verified' : 'Submitted Successfully'}
-                </p>
-              </div>
+            <div className="p-4 rounded-[10px] bg-[#F7F8FC] border border-[#E0E1F5] shadow-[0_1px_3px_rgba(15,23,42,0.03)]">
+              <span className="inline-flex items-center gap-1.5 text-[11px] font-medium text-slate-500 uppercase tracking-wider">
+                <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600" />
+                Evaluation Status
+              </span>
+              <p className="text-sm font-semibold text-emerald-700 font-poppins mt-1.5">
+                {rawAttempt.status === 'graded' ? 'Graded & Verified' : 'Submitted Successfully'}
+              </p>
             </div>
 
-            <div className="flex items-center gap-3 p-3.5 rounded-lg bg-slate-50/90 border border-slate-200/80 shadow-[0_1px_3px_rgba(15,23,42,0.04)]">
-              <div className="w-10 h-10 rounded-lg bg-indigo-100/80 text-indigo-600 flex items-center justify-center shrink-0">
-                <Calendar className="w-5 h-5" />
-              </div>
-              <div>
-                <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">Submitted Timestamp</span>
-                <p className="text-xs font-bold text-slate-800 font-mono mt-0.5">
-                  {formatDateTime(submittedAt)}
-                </p>
-              </div>
+            <div className="p-4 rounded-[10px] bg-[#F7F8FC] border border-[#E0E1F5] shadow-[0_1px_3px_rgba(15,23,42,0.03)]">
+              <span className="inline-flex items-center gap-1.5 text-[11px] font-medium text-slate-500 uppercase tracking-wider">
+                <Calendar className="w-3.5 h-3.5 text-[#385DF5]" />
+                Submitted On
+              </span>
+              <p className="text-xs sm:text-[13px] font-medium text-[#1A1B24] font-poppins tabular-nums mt-1.5 leading-snug">
+                {formatDateTime(submittedAt)}
+              </p>
             </div>
           </div>
         </div>
 
         {/* Leaderboard */}
         {showTotalPointsEarned && leaderboard.length > 0 && (
-          <div className="bg-white rounded-[10px] border border-slate-200/90 p-5 sm:p-7 shadow-[0_3px_12px_-2px_rgba(15,23,42,0.07),0_1px_4px_0_rgba(15,23,42,0.04)]">
-            <div className="flex items-center justify-between gap-3 mb-5 pb-3 border-b border-slate-100">
+          <div className="bg-white rounded-[12px] border border-[#E0E1F5] p-6 sm:p-7 shadow-[0_4px_18px_rgba(15,23,42,0.05)]">
+            <div className="flex items-center justify-between gap-3 mb-5 pb-3 border-b border-[#E0E1F5]">
               <div>
-                <h2 className="text-base font-bold text-slate-900 tracking-tight">Contest Leaderboard</h2>
-                <p className="text-[11px] text-slate-400">
+                <h2 className="text-sm sm:text-base font-semibold text-[#1A1B24] tracking-tight">Contest Leaderboard</h2>
+                <p className="text-xs text-slate-500">
                   Ranked by highest score &bull; Tiebreaker: shortest completion time
                 </p>
               </div>
-              <span className="hidden sm:inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-slate-50 border border-slate-200/80 text-slate-600 text-xs font-semibold">
+              <span className="hidden sm:inline-flex items-center px-3 py-1 rounded-[6px] bg-[#F7F8FC] border border-[#E0E1F5] text-slate-600 text-xs font-medium">
                 Official Standings
               </span>
             </div>
@@ -429,30 +424,30 @@ export default function ResultsPage() {
                 return (
                   <div
                     key={i}
-                    className={`flex items-center justify-between gap-2.5 sm:gap-4 px-3.5 py-3 rounded-lg transition-colors ${
+                    className={`flex items-center justify-between gap-2.5 sm:gap-4 px-3.5 py-3 rounded-[8px] transition-colors ${
                       entry.isCurrentUser
-                        ? 'bg-[#EEF2FF] border border-[#C7D2FE]'
-                        : 'bg-slate-50 border border-slate-100 hover:bg-slate-100/60'
+                        ? 'bg-[#EEF2FF] border border-[#C7D4FC]'
+                        : 'bg-[#F7F8FC] border border-[#E0E1F5] hover:bg-[#EEF2FF]/40'
                     }`}
                   >
                     {/* Left: Rank & Name */}
                     <div className="flex items-center gap-2.5 sm:gap-3.5 min-w-0 flex-1">
                       <span
-                        className={`w-7 h-7 sm:w-8 sm:h-8 flex items-center justify-center rounded-lg text-xs font-bold shrink-0 ${
+                        className={`w-7 h-7 sm:w-8 sm:h-8 flex items-center justify-center rounded-[6px] text-xs font-semibold font-poppins tabular-nums shrink-0 ${
                           rankNum === 1
-                            ? 'bg-[#D3FE4F] text-[#0B0F19] shadow-xs'
+                            ? 'bg-[#D3FE4F] text-[#0B0F19] shadow-2xs'
                             : rankNum <= 3
-                            ? 'bg-[#3760F8] text-white shadow-xs'
-                            : 'bg-white border border-slate-200 text-slate-700'
+                            ? 'bg-[#385DF5] text-white shadow-2xs'
+                            : 'bg-white border border-[#E0E1F5] text-[#1A1B24]'
                         }`}
                       >
                         #{rankNum}
                       </span>
                       <div className="min-w-0 flex-1">
-                        <span className="text-xs sm:text-sm font-semibold text-slate-900 tracking-tight block truncate">
+                        <span className="text-xs sm:text-sm font-medium text-[#1A1B24] tracking-tight block truncate">
                           {entry.displayName}
                           {entry.isCurrentUser && (
-                            <span className="text-[11px] text-[#3760F8] font-bold ml-1.5">(You)</span>
+                            <span className="text-[11px] text-[#385DF5] font-semibold ml-1.5">(You)</span>
                           )}
                         </span>
                       </div>
@@ -461,13 +456,13 @@ export default function ResultsPage() {
                     {/* Right: Time & Score */}
                     <div className="flex items-center gap-2 sm:gap-3 shrink-0">
                       <span
-                        className="text-[11px] sm:text-xs font-mono text-slate-600 flex items-center gap-1 bg-white border border-slate-200 px-2 sm:px-2.5 py-1 rounded-lg shadow-2xs whitespace-nowrap"
+                        className="text-xs font-poppins tabular-nums text-slate-600 flex items-center gap-1 bg-white border border-[#E0E1F5] px-2.5 py-1 rounded-[6px] whitespace-nowrap"
                         title="Time taken to complete contest"
                       >
-                        <Clock className="w-3 h-3 sm:w-3.5 sm:h-3.5 text-slate-400 shrink-0" />
+                        <Clock className="w-3 h-3 text-slate-400 shrink-0" />
                         {entry.formattedTimeTaken || '—'}
                       </span>
-                      <span className="text-xs sm:text-sm font-extrabold text-[#3760F8] font-mono whitespace-nowrap min-w-[65px] sm:min-w-[80px] text-right">
+                      <span className="text-xs sm:text-sm font-semibold text-[#385DF5] font-poppins tabular-nums whitespace-nowrap min-w-[65px] sm:min-w-[80px] text-right">
                         {entry.totalScore} Marks
                       </span>
                     </div>
@@ -476,28 +471,28 @@ export default function ResultsPage() {
               })}
 
               {userLeaderboardEntry && !isInTop10 && (
-                <div className="mt-4 pt-3 border-t border-slate-100">
-                  <span className="text-[11px] font-semibold text-slate-400 uppercase tracking-wider block mb-2">
+                <div className="mt-4 pt-3 border-t border-[#E0E1F5]">
+                  <span className="text-[11px] font-medium text-slate-400 uppercase tracking-wider block mb-2">
                     Your Current Standings
                   </span>
-                  <div className="flex items-center justify-between gap-2.5 sm:gap-4 px-3.5 py-3 rounded-lg bg-[#EEF2FF] border border-[#C7D2FE]">
+                  <div className="flex items-center justify-between gap-2.5 sm:gap-4 px-3.5 py-3 rounded-[8px] bg-[#EEF2FF] border border-[#C7D4FC]">
                     <div className="flex items-center gap-2.5 sm:gap-3.5 min-w-0 flex-1">
-                      <span className="w-7 h-7 sm:w-8 sm:h-8 flex items-center justify-center rounded-lg text-xs font-bold bg-[#3760F8] text-white shadow-xs shrink-0">
+                      <span className="w-7 h-7 sm:w-8 sm:h-8 flex items-center justify-center rounded-[6px] text-xs font-semibold font-poppins tabular-nums bg-[#385DF5] text-white shadow-2xs shrink-0">
                         #{userLeaderboardEntry.displayRank || userLeaderboardEntry.rank}
                       </span>
                       <div className="min-w-0 flex-1">
-                        <span className="text-xs sm:text-sm font-semibold text-slate-900 tracking-tight block truncate">
+                        <span className="text-xs sm:text-sm font-medium text-[#1A1B24] tracking-tight block truncate">
                           {userLeaderboardEntry.displayName}{' '}
-                          <span className="text-[11px] text-[#3760F8] font-bold ml-1.5">(You)</span>
+                          <span className="text-[11px] text-[#385DF5] font-semibold ml-1.5">(You)</span>
                         </span>
                       </div>
                     </div>
                     <div className="flex items-center gap-2 sm:gap-3 shrink-0">
-                      <span className="text-[11px] sm:text-xs font-mono text-slate-600 flex items-center gap-1 bg-white border border-slate-200 px-2 sm:px-2.5 py-1 rounded-lg shadow-2xs whitespace-nowrap">
-                        <Clock className="w-3 h-3 sm:w-3.5 sm:h-3.5 text-slate-400 shrink-0" />
+                      <span className="text-xs font-poppins tabular-nums text-slate-600 flex items-center gap-1 bg-white border border-[#E0E1F5] px-2.5 py-1 rounded-[6px] whitespace-nowrap">
+                        <Clock className="w-3 h-3 text-slate-400 shrink-0" />
                         {userLeaderboardEntry.formattedTimeTaken || '—'}
                       </span>
-                      <span className="text-xs sm:text-sm font-extrabold text-[#3760F8] font-mono whitespace-nowrap min-w-[65px] sm:min-w-[80px] text-right">
+                      <span className="text-xs sm:text-sm font-semibold text-[#385DF5] font-poppins tabular-nums whitespace-nowrap min-w-[65px] sm:min-w-[80px] text-right">
                         {userLeaderboardEntry.totalScore} Marks
                       </span>
                     </div>
@@ -509,7 +504,11 @@ export default function ResultsPage() {
         )}
 
         <div className="flex justify-center pt-2">
-          <Button variant="outline" onClick={() => router.push('/dashboard')}>
+          <Button
+            variant="outline"
+            onClick={() => router.push('/dashboard')}
+            className="shadow-[0_2px_8px_rgba(15,23,42,0.05)]"
+          >
             Back to Dashboard
           </Button>
         </div>
