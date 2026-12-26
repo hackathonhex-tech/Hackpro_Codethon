@@ -277,37 +277,12 @@ export function ProfilePhotoCaptureModal({
         try {
           const result = landmarkerRef.current.detect(workCanvas);
           const faces = result?.faceLandmarks || [];
-          const lighting = analyzeFaceLightingAndGlare(
-            ctx,
-            workCanvas.width,
-            workCanvas.height,
-            faces[0]
-          );
-
-          if (lighting.status === 'too_dark') {
-            setCamState((prev) => ({
-              ...prev,
-              faceOptimal: false,
-              faceIssue: 'adjust',
-              faceStatusText: 'Too dark • Move to a brighter place',
-            }));
-            return;
-          }
-          if (lighting.status === 'glare' || lighting.status === 'backlight') {
-            setCamState((prev) => ({
-              ...prev,
-              faceOptimal: false,
-              faceIssue: 'adjust',
-              faceStatusText: 'Glare detected • Adjust front lighting',
-            }));
-            return;
-          }
           if (faces.length === 0) {
             setCamState((prev) => ({
               ...prev,
               faceOptimal: false,
               faceIssue: 'adjust',
-              faceStatusText: 'No face detected • Look directly at camera',
+              faceStatusText: 'No face detected • Look toward the camera',
             }));
             return;
           }
@@ -316,23 +291,7 @@ export function ProfilePhotoCaptureModal({
               ...prev,
               faceOptimal: false,
               faceIssue: 'error',
-              faceStatusText: `${faces.length} faces detected • Only candidate allowed`,
-            }));
-            return;
-          }
-
-          const fullCheck = validateFullFaceInFrame(
-            faces[0],
-            ctx,
-            workCanvas.width,
-            workCanvas.height
-          );
-          if (!fullCheck.valid) {
-            setCamState((prev) => ({
-              ...prev,
-              faceOptimal: false,
-              faceIssue: 'adjust',
-              faceStatusText: fullCheck.reason || 'Center full face inside the frame',
+              faceStatusText: `${faces.length} faces detected • Only one face allowed`,
             }));
             return;
           }
@@ -341,7 +300,7 @@ export function ProfilePhotoCaptureModal({
             ...prev,
             faceOptimal: true,
             faceIssue: 'ok',
-            faceStatusText: 'Face Centered • Lighting Optimal',
+            faceStatusText: 'Face Detected • Ready to Capture',
           }));
         } catch {}
       }, 450);
@@ -381,22 +340,12 @@ export function ProfilePhotoCaptureModal({
         landmarkerRef.current = detector;
         const result = detector.detect(canvas);
         const faces = result?.faceLandmarks || [];
-        const lighting = analyzeFaceLightingAndGlare(ctx, canvas.width, canvas.height, faces[0]);
-        if (lighting.status !== 'ok') {
-          setCaptureError(lighting.message);
-          return;
-        }
         if (faces.length === 0) {
-          setCaptureError('No face detected. Position your full face inside the frame before capturing.');
+          setCaptureError('No face detected. Position your face clearly in the camera view and try again.');
           return;
         }
         if (faces.length > 1) {
-          setCaptureError('Multiple faces detected. Ensure only you are in the frame before capturing.');
-          return;
-        }
-        const fullCheck = validateFullFaceInFrame(faces[0], ctx, canvas.width, canvas.height);
-        if (!fullCheck.valid) {
-          setCaptureError(fullCheck.reason || 'Ensure your entire face and chin are clearly visible.');
+          setCaptureError('Multiple faces detected. Ensure only your face is in view before capturing.');
           return;
         }
       }
