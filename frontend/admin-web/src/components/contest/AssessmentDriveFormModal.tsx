@@ -288,6 +288,7 @@ export function AssessmentDriveFormModal({
                   </div>
                   <select
                     value={form.questionBankId}
+                    required
                     onChange={(e) => {
                       const picked = questionBanks.find((b: any) => String(b.id || b._id) === e.target.value);
                       setForm((f) => ({
@@ -296,7 +297,11 @@ export function AssessmentDriveFormModal({
                         questionBankCode: picked?.code || '',
                       }));
                     }}
-                    className="w-full px-3 py-2 rounded-[8px] border border-slate-200 text-xs font-semibold text-slate-800 bg-white focus:outline-none focus:ring-2 focus:ring-[#3760F8]/30"
+                    className={`w-full px-3 py-2 rounded-[8px] border text-xs font-semibold text-slate-800 bg-white focus:outline-none focus:ring-2 ${
+                      form.questionBankId || form.questionBankCode
+                        ? 'border-slate-200 focus:ring-[#3760F8]/30'
+                        : 'border-amber-300 focus:ring-amber-400/30'
+                    }`}
                   >
                     <option value="">Select Question Bank Code...</option>
                     {questionBanks.map((qb: any) => (
@@ -305,6 +310,13 @@ export function AssessmentDriveFormModal({
                       </option>
                     ))}
                   </select>
+                  {!form.questionBankId && !form.questionBankCode && (
+                    <p className="text-[11px] font-medium text-amber-700 mt-1">
+                      {questionBanks.length === 0
+                        ? 'No Question Bank pools available yet. Create one in Manage Pools first.'
+                        : 'Assign a Question Bank pool before creating or saving this assessment.'}
+                    </p>
+                  )}
                 </div>
               </div>
 
@@ -644,7 +656,7 @@ export function AssessmentDriveFormModal({
             variant="outline"
             size="sm"
             onClick={() => onSubmit(true)}
-            disabled={loading || !form.title.trim()}
+            disabled={loading || !form.title.trim() || (!form.questionBankId.trim() && !form.questionBankCode.trim())}
             leftIcon={<Save className="w-3.5 h-3.5" />}
           >
             Save Draft
@@ -656,7 +668,7 @@ export function AssessmentDriveFormModal({
             <Button
               size="sm"
               loading={loading}
-              disabled={!form.title.trim()}
+              disabled={!form.title.trim() || (!form.questionBankId.trim() && !form.questionBankCode.trim())}
               onClick={() => onSubmit(false)}
               leftIcon={<Plus className="w-3.5 h-3.5" />}
             >

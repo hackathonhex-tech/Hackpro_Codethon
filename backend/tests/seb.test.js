@@ -182,6 +182,32 @@ describe('Safe Exam Browser (SEB) Integration & Unit Tests', () => {
 
   describe('SEB API & Exam Start Enforcement', () => {
     it('serves downloadable .seb config and blocks Chrome while permitting verified SEB attempts', async () => {
+      const sebMcq = await questionRepository.create({
+        contestId: 'global_bank',
+        type: 'mcq',
+        title: 'SEB Bank Q1',
+        statement: 'Pick A',
+        marks: 10,
+        mcqOptions: [
+          { text: 'A', isCorrect: true },
+          { text: 'B', isCorrect: false },
+        ],
+      });
+      const sebBankRes = await request(app)
+        .post('/api/v1/question-banks')
+        .set('Authorization', `Bearer ${adminToken}`)
+        .send({
+          code: 'SEB-BANK-26',
+          name: 'SEB Question Pool',
+          enableMcq: true,
+          mcqQuestionsPerParticipant: 1,
+          mcqQuestionIds: [String(sebMcq.id || sebMcq._id)],
+          enableFillBlank: false,
+          enableCoding: false,
+        });
+      expect(sebBankRes.status).toBe(201);
+      const sebBankId = sebBankRes.body.data.id || sebBankRes.body.data._id;
+
       const createRes = await request(app)
         .post('/api/v1/contests')
         .set('Authorization', `Bearer ${adminToken}`)
@@ -189,6 +215,7 @@ describe('Safe Exam Browser (SEB) Integration & Unit Tests', () => {
           mode: 'assessment_drive',
           title: 'SEB Locked Drive',
           batchCode: 'SEBDRIVE26',
+          questionBankId: String(sebBankId),
           activationMode: 'manual',
           status: 'live',
           isTurnedOff: false,

@@ -6,8 +6,46 @@ import { answerRepository } from '../attempts/answers.repository.js';
 import { submissionRepository } from '../submissions/submissions.repository.js';
 import { attendanceRepository } from '../attendance/attendance.repository.js';
 import { invitationsService } from '../invitations/invitations.service.js';
+import { sebLaunchTokenRepository } from '../seb/sebLaunchToken.repository.js';
+import { userRepository } from '../users/users.repository.js';
 
 export class AssignmentsService {
+  /**
+   * Check whether a candidate user is currently enrolled (individually or via team)
+   * in the given contest, checking both user.userId and linked participant.id/teamId.
+   */
+  async isUserEnrolled(contestId, user) {
+    const cid = String(contestId || '');
+    const userId = user?.userId || user?.id;
+    const email = user?.email ? String(user.email).trim().toLowerCase() : null;
+
+    if (!cid) return false;
+
+    if (userId && (await assignmentRepository.isAssigned(cid, String(userId), null))) {
+      return true;
+    }
+
+    let participant = userId ? await participantRepository.findById(String(userId)) : null;
+    if (!participant && email) {
+      participant = await participantRepository.findByEmail(email);
+    }
+
+    if (!participant) return false;
+
+    const teamId = participant.teamId ? String(participant.teamId) : null;
+    const pId = String(participant.id || participant._id || '');
+    if (pId && (await assignmentRepository.isAssigned(cid, pId, teamId))) {
+      return true;
+    }
+    if (participant.userId && (await assignmentRepository.isAssigned(cid, String(participant.userId), teamId))) {
+      return true;
+    }
+    if (teamId && (await assignmentRepository.isAssigned(cid, '__team_only__', teamId))) {
+      return true;
+    }
+
+    return false;
+  }
   async getAssignmentsByContest(contestId) {
     const list = await assignmentRepository.findByContest(contestId);
     const allParticipants = await participantRepository.find({});
@@ -110,23 +148,46 @@ export class AssignmentsService {
   }
 
   async unassign(contestId, participantId = null, teamId = null) {
+    const cid = String(contestId);
     if (participantId) {
-      const item = await assignmentRepository.findOne({ contestId, participantId });
-      if (item) await assignmentRepository.delete(item.id);
+      const pIdStr = String(participantId);
+      const participant = await participantRepository.findById(pIdStr);
+      const linkedUser = participant?.email
+        ? await userRepository.findByEmail(String(participant.email).toLowerCase())
+        : await userRepository.findById(pIdStr);
 
-      // Clean up attempt, answers, submissions, and attendance for this participant in this contest
-      const attempt = await attemptRepository.findByContestAndUser(contestId, participantId);
-      if (attempt) {
-        await attemptRepository.delete(attempt.id);
-        await answerRepository.deleteMany({ attemptId: attempt.id });
-        await submissionRepository.deleteMany({ attemptId: attempt.id });
-        const att = await attendanceRepository.findByContestAndUser(contestId, participantId);
+      const candidateIds = Array.from(
+        new Set(
+          [pIdStr, participant?.id, participant?.userId, linkedUser?.id]
+            .filter(Boolean)
+            .map(String)
+        )
+      );
+
+      for (const id of candidateIds) {
+        await assignmentRepository.deleteMany({ contestId: cid, participantId: id });
+      }
+
+      // Clean up attempts, answers, submissions, attendance, and SEB launch tokens for all linked IDs
+      for (const id of candidateIds) {
+        const attempt = await attemptRepository.findByContestAndUser(cid, id);
+        if (attempt) {
+          await attemptRepository.delete(attempt.id);
+          await answerRepository.deleteMany({ attemptId: attempt.id });
+          await submissionRepository.deleteMany({ attemptId: attempt.id });
+        }
+        const att = await attendanceRepository.findByContestAndUser(cid, id);
         if (att) await attendanceRepository.delete(att.id);
+        await sebLaunchTokenRepository.deleteMany({ contestId: cid, userId: id });
       }
     }
     if (teamId) {
-      const item = await assignmentRepository.findOne({ contestId, teamId });
-      if (item) await assignmentRepository.delete(item.id);
+      const tIdStr = String(teamId);
+      await assignmentRepository.deleteMany({ contestId: cid, teamId: tIdStr });
+      const team = await teamRepository.findById(tIdStr);
+      for (const mId of team?.memberIds || []) {
+        await sebLaunchTokenRepository.deleteMany({ contestId: cid, userId: String(mId) });
+      }
     }
     return true;
   }

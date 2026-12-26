@@ -8,6 +8,8 @@ import { refreshTokenRepository } from '../auth/refreshToken.repository.js';
 import { userRepository } from '../users/users.repository.js';
 import { roleRepository } from '../roles/roles.repository.js';
 import { sebLaunchTokenRepository } from './sebLaunchToken.repository.js';
+import { contestRepository } from '../contests/contests.repository.js';
+import { assignmentsService } from '../assignments/assignments.service.js';
 
 const PRODUCTION_PORTAL_BASE = 'https://contest.hackpro.in';
 
@@ -400,6 +402,25 @@ export async function exchangeSebLaunchToken({
   const user = await userRepository.findById(record.userId);
   if (!user || user.isActive === false) {
     throw ApiError.unauthorized('Candidate account is inactive or not found.');
+  }
+
+  const targetContestId = String(contestId || record.contestId || '');
+  const targetContest = targetContestId ? await contestRepository.findById(targetContestId) : null;
+  const isStaffAccount = user.role === SYSTEM_ROLES.SUPER_ADMIN || user.role === 'admin';
+  if (targetContest?.mode === 'assessment_drive' && !isStaffAccount) {
+    const enrolled = await assignmentsService.isUserEnrolled(targetContestId, {
+      userId: user.id,
+      email: user.email,
+    });
+    if (!enrolled) {
+      if (recordId) {
+        await sebLaunchTokenRepository.delete(recordId).catch(() => {});
+      }
+      throw ApiError.forbidden(
+        'You are not enrolled in this assessment or your access has been removed.',
+        'NOT_ENROLLED'
+      );
+    }
   }
 
   let permissions = [];

@@ -115,6 +115,13 @@ export const createContestSchema = baseContestSchema.superRefine((val, ctx) => {
         message: 'Batch code must have at least 6 characters',
       });
     }
+    if (!val.questionBankId?.trim() && !val.questionBankCode?.trim()) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['questionBankId'],
+        message: 'A Question Bank must be assigned before creating an assessment',
+      });
+    }
   }
 });
 

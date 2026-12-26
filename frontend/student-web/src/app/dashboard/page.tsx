@@ -505,29 +505,8 @@ export default function DashboardPage() {
         </div>
       </div>
 
-      {/* Bottom Pastel Readiness Card (matching Image 2 bottom card + theme) + Sign Out */}
+      {/* Bottom Sign Out */}
       <div className="flex flex-col gap-3 pt-4">
-        <div className="rounded-[10px] bg-gradient-to-br from-[#F2FCD8] via-[#E5FAEB] to-[#D8F2FE] p-4 border border-[#D0FF4A]/45 shadow-[0_4px_14px_-4px_rgba(16,185,129,0.12)] space-y-3">
-          <div className="space-y-1">
-            <h3 className="text-[13px] font-bold text-[#1A1B24] leading-snug">
-              Exam Environment Ready
-            </h3>
-            <p className="text-[11px] font-normal text-[#444655] leading-relaxed">
-              Test webcam, mic &amp; browser rules before starting your assessment.
-            </p>
-          </div>
-          <button
-            type="button"
-            onClick={() => void runQuickProctorCheck()}
-            className="w-full bg-white hover:bg-white/90 text-[#1A1B24] rounded-full px-3.5 py-2 shadow-sm hover:shadow transition-all flex items-center justify-between text-[12px] font-semibold cursor-pointer active:scale-[0.98]"
-          >
-            <span>Check Readiness</span>
-            <span className="w-6 h-6 rounded-full border border-[#E0E1F5] bg-[#F7F8FC] flex items-center justify-center text-[#385DF5]">
-              <ArrowUpRight className="w-3.5 h-3.5" />
-            </span>
-          </button>
-        </div>
-
         <button
           type="button"
           onClick={handleLogout}

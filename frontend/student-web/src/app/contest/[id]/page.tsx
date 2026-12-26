@@ -8,7 +8,9 @@ import { useAuthStore } from '@/store/authStore';
 import { detectBrowserExtensions, type ExtensionDetectionResult } from '@/lib/extensionDetector';
 import { buildSebLaunchUrls, getSebSecurityProof, type SebProof } from '@/lib/seb';
 import {
-  createPreExamFaceLandmarker,
+  preloadPreExamFaceLandmarker,
+  getSharedPreExamFaceLandmarker,
+  resetSharedPreExamFaceLandmarkerCache,
   detectPreExamHeadPose,
   analyzeFaceLightingAndGlare,
   validateFullFaceInFrame,
@@ -211,12 +213,7 @@ export default function ContestEntryPage() {
       clearInterval(poseCheckTimerRef.current);
       poseCheckTimerRef.current = null;
     }
-    if (faceDetectorRef.current) {
-      try {
-        faceDetectorRef.current.close?.();
-      } catch {}
-      faceDetectorRef.current = null;
-    }
+    faceDetectorRef.current = null;
     if (noiseTimerRef.current) {
       clearInterval(noiseTimerRef.current);
       noiseTimerRef.current = null;
@@ -242,9 +239,13 @@ export default function ContestEntryPage() {
     poseMatchStreakRef.current = 0;
   }, []);
 
-  const { data: contestData, isLoading } = useQuery({
+  const {
+    data: contestData,
+    isLoading,
+    error: contestLoadError,
+  } = useQuery({
     queryKey: ['contest', id],
-    queryFn: () => contestApi.getContest(id).catch(() => null),
+    queryFn: () => contestApi.getContest(id),
     enabled: !sebExchanging,
     retry: false,
   });
@@ -516,8 +517,22 @@ export default function ContestEntryPage() {
   }, [preStartStep, allPosesCaptured, startCameraStream, stopCameraStream]);
 
   useEffect(() => {
-    return () => stopCameraStream();
+    return () => {
+      stopCameraStream();
+      resetSharedPreExamFaceLandmarkerCache();
+    };
   }, [stopCameraStream]);
+
+  const requiresWebcamVerify = Boolean(
+    (contestData as any)?.proctorConfig?.enabled &&
+      (contestData as any)?.proctorConfig?.enableWebcam !== false
+  );
+
+  // Eagerly warm MediaPipe WASM & face model while candidate reads guidelines/checks inside SEB
+  useEffect(() => {
+    if (!requiresWebcamVerify || allPosesCaptured) return;
+    void preloadPreExamFaceLandmarker(3).catch(() => {});
+  }, [requiresWebcamVerify, allPosesCaptured]);
 
   // Real-time 3-Pose AI Face Verification (Front -> Left -> Right)
   useEffect(() => {
@@ -531,9 +546,8 @@ export default function ContestEntryPage() {
       let detector = faceDetectorRef.current;
       if (!detector) {
         try {
-          detector = await createPreExamFaceLandmarker(3);
+          detector = await getSharedPreExamFaceLandmarker(3);
           if (cancelled) {
-            detector?.close?.();
             return;
           }
           faceDetectorRef.current = detector;
@@ -766,8 +780,36 @@ export default function ContestEntryPage() {
     setCapturedPoses((prev) => ({ ...prev, [pose]: null }));
   }, []);
 
-  if (sebExchanging || isLoading || !contestData) {
+  if (sebExchanging || isLoading) {
     return <ContestEntrySkeleton />;
+  }
+
+  if (contestLoadError || !contestData) {
+    const accessErrMsg =
+      (contestLoadError as any)?.response?.data?.error?.message ||
+      (contestLoadError as any)?.response?.data?.message ||
+      'You are not enrolled in this assessment or your access has been removed.';
+    return (
+      <main className="min-h-screen bg-[#F7F8FC] flex items-center justify-center p-6 font-poppins">
+        <div className="w-full max-w-md bg-white rounded-[10px] border border-[#E0E1F5] shadow-[0_6px_24px_-4px_rgba(15,23,42,0.08)] p-7 text-center space-y-4">
+          <div className="w-12 h-12 rounded-full bg-rose-50 border border-rose-200 flex items-center justify-center mx-auto">
+            <ShieldAlert className="w-6 h-6 text-rose-600" />
+          </div>
+          <div className="space-y-1.5">
+            <h1 className="text-lg font-bold text-[#1A1B24]">Assessment Access Unavailable</h1>
+            <p className="text-xs text-[#6B6E82] leading-relaxed">{accessErrMsg}</p>
+          </div>
+          <div className="flex items-center justify-center gap-2.5 pt-2">
+            <Button size="sm" variant="outline" onClick={() => router.replace('/dashboard')}>
+              Back to Dashboard
+            </Button>
+            <Button size="sm" onClick={() => router.replace('/login')}>
+              Candidate Login
+            </Button>
+          </div>
+        </div>
+      </main>
+    );
   }
 
   const contest = contestData as {
@@ -1793,7 +1835,10 @@ export default function ContestEntryPage() {
                         <Button
                           size="sm"
                           variant="outline"
-                          onClick={() => setPoseAiRetryKey((k) => k + 1)}
+                          onClick={() => {
+                            resetSharedPreExamFaceLandmarkerCache();
+                            setPoseAiRetryKey((k) => k + 1);
+                          }}
                           className="rounded-md"
                         >
                           Retry Face Detection

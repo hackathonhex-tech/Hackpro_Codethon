@@ -32,22 +32,39 @@ export function withTimeout<T>(promise: Promise<T>, ms: number, label = 'operati
   });
 }
 
+const LOCAL_WASM_TIMEOUT_MS = 25000;
+const LOCAL_CPU_MODEL_TIMEOUT_MS = 25000;
+const CDN_TIMEOUT_MS = 15000;
+
+async function retryOnceAfterDelay<T>(fn: () => Promise<T>, delayMs = 400): Promise<T> {
+  try {
+    return await fn();
+  } catch {
+    await new Promise((resolve) => setTimeout(resolve, delayMs));
+    return fn();
+  }
+}
+
 export async function createPreExamFaceLandmarker(numFaces = 3) {
   const vision = await import('@mediapipe/tasks-vision');
   const inSeb = isSebEnvironment();
 
-  // Load same-origin WASM first (instant & SEB URL-filter safe), with CDN fallback
+  // Load same-origin WASM first (instant & SEB URL-filter safe), with a silent retry for cold SEB caches
   let fileset: any;
   try {
-    fileset = await withTimeout(
-      vision.FilesetResolver.forVisionTasks(PRE_MEDIAPIPE_WASM_URL),
-      8000,
-      'Local MediaPipe WASM'
+    fileset = await retryOnceAfterDelay(
+      () =>
+        withTimeout(
+          vision.FilesetResolver.forVisionTasks(PRE_MEDIAPIPE_WASM_URL),
+          LOCAL_WASM_TIMEOUT_MS,
+          'Local MediaPipe WASM'
+        ),
+      400
     );
   } catch {
     fileset = await withTimeout(
       vision.FilesetResolver.forVisionTasks(CDN_MEDIAPIPE_WASM_URL),
-      8000,
+      CDN_TIMEOUT_MS,
       'CDN MediaPipe WASM'
     );
   }
@@ -68,9 +85,12 @@ export async function createPreExamFaceLandmarker(numFaces = 3) {
   // Inside SEB kiosk desktop, WebGL GPU context often hangs silently — always use CPU directly
   if (inSeb) {
     try {
-      return await createWith(PRE_FACE_MODEL_URL, 'CPU', 8000);
+      return await retryOnceAfterDelay(
+        () => createWith(PRE_FACE_MODEL_URL, 'CPU', LOCAL_CPU_MODEL_TIMEOUT_MS),
+        400
+      );
     } catch {
-      return await createWith(CDN_FACE_MODEL_URL, 'CPU', 8000);
+      return await createWith(CDN_FACE_MODEL_URL, 'CPU', CDN_TIMEOUT_MS);
     }
   }
 
@@ -78,10 +98,77 @@ export async function createPreExamFaceLandmarker(numFaces = 3) {
     return await createWith(PRE_FACE_MODEL_URL, 'GPU', 4000);
   } catch {
     try {
-      return await createWith(PRE_FACE_MODEL_URL, 'CPU', 8000);
+      return await retryOnceAfterDelay(
+        () => createWith(PRE_FACE_MODEL_URL, 'CPU', LOCAL_CPU_MODEL_TIMEOUT_MS),
+        400
+      );
     } catch {
-      return await createWith(CDN_FACE_MODEL_URL, 'CPU', 8000);
+      return await createWith(CDN_FACE_MODEL_URL, 'CPU', CDN_TIMEOUT_MS);
     }
+  }
+}
+
+let sharedLandmarkerInstance: any = null;
+let sharedLandmarkerPromise: Promise<any> | null = null;
+let sharedLandmarkerNumFaces: number | null = null;
+
+/**
+ * Starts or reuses an in-flight/cached FaceLandmarker preload so cold SEB sessions
+ * finish downloading & compiling WASM while the candidate reads instructions.
+ */
+export function preloadPreExamFaceLandmarker(
+  numFaces = 3,
+  loader: (faces: number) => Promise<any> = createPreExamFaceLandmarker
+): Promise<any> {
+  if (sharedLandmarkerInstance && sharedLandmarkerNumFaces === numFaces) {
+    return Promise.resolve(sharedLandmarkerInstance);
+  }
+  if (sharedLandmarkerPromise && sharedLandmarkerNumFaces === numFaces) {
+    return sharedLandmarkerPromise;
+  }
+
+  sharedLandmarkerNumFaces = numFaces;
+  const pending = loader(numFaces)
+    .then((detector) => {
+      sharedLandmarkerInstance = detector;
+      return detector;
+    })
+    .catch((err) => {
+      if (sharedLandmarkerPromise === pending) {
+        sharedLandmarkerPromise = null;
+      }
+      throw err;
+    });
+
+  sharedLandmarkerPromise = pending;
+  return pending;
+}
+
+/**
+ * Returns a ready FaceLandmarker using the shared preload cache, performing one
+ * silent retry if the first load fails transiently (e.g. cold SEB startup).
+ */
+export async function getSharedPreExamFaceLandmarker(
+  numFaces = 3,
+  loader: (faces: number) => Promise<any> = createPreExamFaceLandmarker,
+  retryDelayMs = 600
+): Promise<any> {
+  try {
+    return await preloadPreExamFaceLandmarker(numFaces, loader);
+  } catch {
+    await new Promise((resolve) => setTimeout(resolve, retryDelayMs));
+    return preloadPreExamFaceLandmarker(numFaces, loader);
+  }
+}
+
+export function resetSharedPreExamFaceLandmarkerCache(): void {
+  sharedLandmarkerPromise = null;
+  sharedLandmarkerNumFaces = null;
+  if (sharedLandmarkerInstance) {
+    try {
+      sharedLandmarkerInstance.close?.();
+    } catch {}
+    sharedLandmarkerInstance = null;
   }
 }
 

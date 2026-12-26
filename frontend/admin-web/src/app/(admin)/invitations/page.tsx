@@ -425,118 +425,124 @@ function InvitationsContent() {
   return (
     <div className="space-y-6">
       {/* Top Header Card */}
-      <div className="bg-white p-6 rounded-[10px] border border-[#E0E1F5] shadow-[0_4px_16px_-2px_rgba(15,23,42,0.06),0_1px_4px_0_rgba(15,23,42,0.04)] flex flex-col md:flex-row md:items-center justify-between gap-4">
-        <div>
-          <div className="flex items-center gap-2">
-            <div className="p-2 bg-[#3760F8]/10 text-[#3760F8] rounded-[8px]">
+      <div className="bg-white p-6 rounded-[10px] border border-[#E0E1F5] shadow-[0_4px_16px_-2px_rgba(15,23,42,0.06),0_1px_4px_0_rgba(15,23,42,0.04)] flex flex-col lg:flex-row lg:items-center justify-between gap-5">
+        <div className="min-w-0">
+          <div className="flex items-center gap-2.5">
+            <div className="p-2 bg-[#3760F8]/10 text-[#3760F8] rounded-[8px] shrink-0">
               <Mail className="w-5 h-5" />
             </div>
             <h1 className="text-xl font-bold text-slate-900 tracking-tight">Email Invitation Hub</h1>
           </div>
-          <p className="text-xs text-slate-500 mt-1 max-w-2xl">
+          <p className="text-xs text-slate-500 mt-1.5 max-w-xl leading-relaxed">
             Dispatch official assessment invitations with unique batch codes, candidate credentials, and direct login instructions via Brevo automated email delivery.
           </p>
         </div>
 
-        {/* Sleek Custom Contest Selector + Mail Template Actions */}
-        <div className="flex flex-wrap items-center gap-2.5" ref={contestDropdownRef}>
-          <button
-            type="button"
-            onClick={() => setShowTemplatesDrawer((v) => !v)}
-            className="px-3.5 py-2 rounded-[8px] text-xs font-bold border border-slate-200 bg-white hover:bg-[#F7F8FC] text-slate-700 flex items-center gap-1.5 cursor-pointer"
-          >
-            <FileText className="w-3.5 h-3.5 text-[#3760F8]" />
-            <span>Mail Templates ({emailTemplates.length})</span>
-          </button>
-          <button
-            type="button"
-            onClick={() => {
-              setEditingTemplateId(null);
-              setTemplateForm({
-                ...INITIAL_TEMPLATE_FORM,
-                durationText: contestMeta?.durationMinutes ? `${contestMeta.durationMinutes} Minutes` : '',
-              });
-              setTemplateModalOpen(true);
-            }}
-            className="px-3.5 py-2 rounded-[8px] text-xs font-bold bg-[#3760F8] hover:bg-[#254EDB] text-white flex items-center gap-1.5 shadow-xs cursor-pointer"
-          >
-            <Plus className="w-3.5 h-3.5" />
-            <span>Create Email Template</span>
-          </button>
-          <label className="text-xs font-semibold text-slate-500 whitespace-nowrap">Assessment:</label>
-          <div className="relative">
-            {(() => {
-              const currentContestObj = contests.find((c: any) => (c.id || c._id) === activeContestId) || contests[0];
-              return (
-                <>
-                  <button
-                    type="button"
-                    onClick={() => setIsContestDropdownOpen((prev) => !prev)}
-                    className="flex items-center justify-between gap-3 px-3.5 py-2 rounded-[8px] text-xs font-semibold bg-white hover:bg-[#F7F8FC] border border-slate-200/90 text-slate-800 shadow-2xs focus:outline-hidden focus:ring-2 focus:ring-[#3760F8]/30 transition-all min-w-[240px] max-w-[340px] cursor-pointer"
-                  >
-                    <div className="flex items-center gap-2 truncate">
-                      <span className="truncate">{currentContestObj?.title || 'Select Contest'}</span>
-                      {currentContestObj?.batchCode && (
-                        <span className="text-[10px] font-poppins tabular-nums font-bold bg-[#EEF2FF] text-[#3760F8] px-1.5 py-0.5 rounded-md shrink-0">
-                          {currentContestObj.batchCode}
-                        </span>
-                      )}
-                    </div>
-                    <ChevronDown className={`w-3.5 h-3.5 text-slate-400 shrink-0 transition-transform duration-200 ${isContestDropdownOpen ? 'rotate-180 text-[#3760F8]' : ''}`} />
-                  </button>
-
-                  {isContestDropdownOpen && (
-                    <div className="absolute right-0 top-full mt-1.5 w-80 bg-white rounded-[10px] border border-slate-200 shadow-xl overflow-hidden py-1.5 z-50 animate-in fade-in zoom-in-95 duration-100">
-                      <div className="px-3 py-1.5 border-b border-slate-100 text-[10px] font-bold text-slate-400 uppercase tracking-wider">
-                        Available Assessments
-                      </div>
-                      <div className="max-h-60 overflow-y-auto py-1 divide-y divide-slate-50">
-                        {contests.map((c: any) => {
-                          const cid = c.id || c._id;
-                          const isSelected = cid === activeContestId;
-                          return (
-                            <button
-                              key={cid}
-                              type="button"
-                              onClick={() => {
-                                setSelectedContestId(cid);
-                                setSelectedParticipantIds(new Set());
-                                setIsContestDropdownOpen(false);
-                              }}
-                              className={`w-full text-left px-3.5 py-2.5 text-xs flex items-center justify-between gap-2 hover:bg-[#F7F8FC] transition-colors cursor-pointer ${
-                                isSelected ? 'bg-[#EEF2FF]/80 text-[#3760F8] font-bold' : 'text-slate-700 font-medium'
-                              }`}
-                            >
-                              <div className="flex flex-col truncate pr-2">
-                                <span className="truncate">{c.title}</span>
-                                <span className="text-[10px] font-poppins tabular-nums text-slate-400">
-                                  Batch: <strong className="text-slate-600">{c.batchCode || 'N/A'}</strong>
-                                </span>
-                              </div>
-                              {isSelected && (
-                                <div className="w-5 h-5 rounded-full bg-[#3760F8] text-white flex items-center justify-center shrink-0">
-                                  <Check className="w-3 h-3 stroke-[3]" />
-                                </div>
-                              )}
-                            </button>
-                          );
-                        })}
-                      </div>
-                    </div>
-                  )}
-                </>
-              );
-            })()}
+        {/* Aligned Template Actions + Assessment Switcher */}
+        <div className="flex flex-col sm:items-end gap-2.5 shrink-0" ref={contestDropdownRef}>
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={() => setShowTemplatesDrawer((v) => !v)}
+              className="h-9 px-3.5 rounded-[8px] text-xs font-bold border border-slate-200 bg-white hover:bg-[#F7F8FC] text-slate-700 inline-flex items-center gap-1.5 cursor-pointer transition-colors"
+            >
+              <FileText className="w-3.5 h-3.5 text-[#3760F8]" />
+              <span>Mail Templates ({emailTemplates.length})</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setEditingTemplateId(null);
+                setTemplateForm({
+                  ...INITIAL_TEMPLATE_FORM,
+                  durationText: contestMeta?.durationMinutes ? `${contestMeta.durationMinutes} Minutes` : '',
+                });
+                setTemplateModalOpen(true);
+              }}
+              className="h-9 px-3.5 rounded-[8px] text-xs font-bold bg-[#3760F8] hover:bg-[#254EDB] text-white inline-flex items-center gap-1.5 shadow-xs cursor-pointer transition-colors"
+            >
+              <Plus className="w-3.5 h-3.5" />
+              <span>Create Email Template</span>
+            </button>
           </div>
 
-          <button
-            onClick={() => refetch()}
-            disabled={isFetching}
-            className="p-2 rounded-[8px] bg-slate-100 hover:bg-slate-200 text-slate-600 transition cursor-pointer"
-            title="Refresh status"
-          >
-            <RefreshCw className={`w-4 h-4 ${isFetching ? 'animate-spin' : ''}`} />
-          </button>
+          <div className="flex items-center gap-2">
+            <label className="text-xs font-semibold text-slate-500 whitespace-nowrap">Assessment:</label>
+            <div className="relative">
+              {(() => {
+                const currentContestObj = contests.find((c: any) => (c.id || c._id) === activeContestId) || contests[0];
+                return (
+                  <>
+                    <button
+                      type="button"
+                      onClick={() => setIsContestDropdownOpen((prev) => !prev)}
+                      className="h-9 flex items-center justify-between gap-3 px-3.5 rounded-[8px] text-xs font-semibold bg-[#F7F8FC] hover:bg-white border border-slate-200/90 text-slate-800 shadow-2xs focus:outline-hidden focus:ring-2 focus:ring-[#3760F8]/30 transition-all min-w-[230px] max-w-[300px] cursor-pointer"
+                    >
+                      <div className="flex items-center gap-2 truncate">
+                        <span className="truncate">{currentContestObj?.title || 'Select Contest'}</span>
+                        {currentContestObj?.batchCode && (
+                          <span className="text-[10px] font-poppins tabular-nums font-bold bg-[#EEF2FF] text-[#3760F8] px-1.5 py-0.5 rounded-md shrink-0">
+                            {currentContestObj.batchCode}
+                          </span>
+                        )}
+                      </div>
+                      <ChevronDown className={`w-3.5 h-3.5 text-slate-400 shrink-0 transition-transform duration-200 ${isContestDropdownOpen ? 'rotate-180 text-[#3760F8]' : ''}`} />
+                    </button>
+
+                    {isContestDropdownOpen && (
+                      <div className="absolute right-0 top-full mt-1.5 w-80 bg-white rounded-[10px] border border-slate-200 shadow-xl overflow-hidden py-1.5 z-50 animate-in fade-in zoom-in-95 duration-100">
+                        <div className="px-3 py-1.5 border-b border-slate-100 text-[10px] font-bold text-slate-400 uppercase tracking-wider">
+                          Available Assessments
+                        </div>
+                        <div className="max-h-60 overflow-y-auto py-1 divide-y divide-slate-50">
+                          {contests.map((c: any) => {
+                            const cid = c.id || c._id;
+                            const isSelected = cid === activeContestId;
+                            return (
+                              <button
+                                key={cid}
+                                type="button"
+                                onClick={() => {
+                                  setSelectedContestId(cid);
+                                  setSelectedParticipantIds(new Set());
+                                  setIsContestDropdownOpen(false);
+                                }}
+                                className={`w-full text-left px-3.5 py-2.5 text-xs flex items-center justify-between gap-2 hover:bg-[#F7F8FC] transition-colors cursor-pointer ${
+                                  isSelected ? 'bg-[#EEF2FF]/80 text-[#3760F8] font-bold' : 'text-slate-700 font-medium'
+                                }`}
+                              >
+                                <div className="flex flex-col truncate pr-2">
+                                  <span className="truncate">{c.title}</span>
+                                  <span className="text-[10px] font-poppins tabular-nums text-slate-400">
+                                    Batch: <strong className="text-slate-600">{c.batchCode || 'N/A'}</strong>
+                                  </span>
+                                </div>
+                                {isSelected && (
+                                  <div className="w-5 h-5 rounded-full bg-[#3760F8] text-white flex items-center justify-center shrink-0">
+                                    <Check className="w-3 h-3 stroke-[3]" />
+                                  </div>
+                                )}
+                              </button>
+                            );
+                          })}
+                        </div>
+                      </div>
+                    )}
+                  </>
+                );
+              })()}
+            </div>
+
+            <button
+              type="button"
+              onClick={() => refetch()}
+              disabled={isFetching}
+              className="h-9 w-9 inline-flex items-center justify-center rounded-[8px] border border-slate-200 bg-white hover:bg-[#F7F8FC] text-slate-600 transition cursor-pointer shrink-0"
+              title="Refresh status"
+            >
+              <RefreshCw className={`w-4 h-4 ${isFetching ? 'animate-spin' : ''}`} />
+            </button>
+          </div>
         </div>
       </div>
 

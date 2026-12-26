@@ -2,6 +2,7 @@ import { attemptRepository } from './attempts.repository.js';
 import { answerRepository } from './answers.repository.js';
 import { contestRepository } from '../contests/contests.repository.js';
 import { assignmentRepository } from '../assignments/assignments.repository.js';
+import { assignmentsService } from '../assignments/assignments.service.js';
 import { questionRepository } from '../questions/questions.repository.js';
 import { sectionRepository } from '../sections/sections.repository.js';
 import { submissionRepository } from '../submissions/submissions.repository.js';
@@ -77,8 +78,14 @@ export class AttemptsService {
     if (!matched) {
       throw ApiError.notFound('Invalid Batch Code. No assessment found for this batch.');
     }
-    const isAssigned = await assignmentRepository.isAssigned(matched.id, user.userId);
+    const isAssigned = await assignmentsService.isUserEnrolled(matched.id, user);
     if (!isAssigned) {
+      if (matched.mode === 'assessment_drive') {
+        throw ApiError.forbidden(
+          'You are not enrolled in this assessment or your access has been removed.',
+          'NOT_ENROLLED'
+        );
+      }
       await assignmentRepository.create({
         contestId: matched.id,
         participantId: user.userId,
@@ -100,12 +107,14 @@ export class AttemptsService {
     const assignedContests = [];
 
     for (const contest of allContests) {
-      const isAssigned = await assignmentRepository.isAssigned(contest.id, user.userId, teamId);
-      const isBatchMatch = Boolean(
-        user.batchCode &&
-        contest.batchCode &&
-        contest.batchCode.trim().toLowerCase() === String(user.batchCode).trim().toLowerCase()
-      );
+      const isAssigned = await assignmentsService.isUserEnrolled(contest.id, user);
+      const isBatchMatch =
+        contest.mode !== 'assessment_drive' &&
+        Boolean(
+          user.batchCode &&
+          contest.batchCode &&
+          contest.batchCode.trim().toLowerCase() === String(user.batchCode).trim().toLowerCase()
+        );
       if (isAssigned || isBatchMatch || user.isSuperAdmin) {
         let attempt = await attemptRepository.findByContestAndUser(contest.id, user.userId);
         const isManual = contest.activationMode === 'manual';
@@ -226,12 +235,16 @@ export class AttemptsService {
     const teamId = participant?.teamId || null;
     const pId = participant?.id || user.userId;
 
-    const isAssigned =
-      (await assignmentRepository.isAssigned(contest.id, user.userId, teamId)) ||
-      (participant?.id && (await assignmentRepository.isAssigned(contest.id, participant.id, teamId)));
+    const isAssigned = await assignmentsService.isUserEnrolled(contest.id, user);
 
     if (!isAssigned && !user.isSuperAdmin && user.role !== 'admin') {
-      // Auto-assign candidate so they can take contest smoothly
+      if (contest.mode === 'assessment_drive') {
+        throw ApiError.forbidden(
+          'You are not enrolled in this assessment or your access has been removed.',
+          'NOT_ENROLLED'
+        );
+      }
+      // Auto-assign candidate so they can take open/legacy contests smoothly
       await assignmentRepository.create({
         contestId: contest.id,
         participantId: pId,
@@ -494,11 +507,15 @@ export class AttemptsService {
     }
     const teamId = participant?.teamId || null;
     const pId = participant?.id || user.userId;
-    const isAssigned =
-      (await assignmentRepository.isAssigned(contest.id, user.userId, teamId)) ||
-      (participant?.id && (await assignmentRepository.isAssigned(contest.id, participant.id, teamId)));
+    const isAssigned = await assignmentsService.isUserEnrolled(contest.id, user);
 
-    if (!isAssigned) {
+    if (!isAssigned && !user.isSuperAdmin && user.role !== 'admin') {
+      if (contest.mode === 'assessment_drive') {
+        throw ApiError.forbidden(
+          'You are not enrolled in this assessment or your access has been removed.',
+          'NOT_ENROLLED'
+        );
+      }
       await assignmentRepository.create({
         contestId: contest.id,
         participantId: pId,
@@ -674,6 +691,16 @@ export class AttemptsService {
   async getAttemptState(contestId, user, sessionMeta = {}) {
     let contest = await contestRepository.findById(contestId);
     if (!contest) throw ApiError.notFound('Contest not found');
+
+    if (contest.mode === 'assessment_drive' && !user?.isSuperAdmin && user?.role !== 'admin') {
+      const enrolled = await assignmentsService.isUserEnrolled(contestId, user);
+      if (!enrolled) {
+        throw ApiError.forbidden(
+          'Your access to this assessment has been removed.',
+          'NOT_ENROLLED'
+        );
+      }
+    }
 
     let attempt = await attemptRepository.findByContestAndUser(contestId, user.userId);
     if (!attempt) {

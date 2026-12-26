@@ -7,6 +7,9 @@ import {
   PRE_MEDIAPIPE_WASM_URL,
   PRE_FACE_MODEL_URL,
   withTimeout,
+  preloadPreExamFaceLandmarker,
+  getSharedPreExamFaceLandmarker,
+  resetSharedPreExamFaceLandmarkerCache,
 } from '../src/lib/preExamPose.ts';
 import { detectBrowserExtensions } from '../src/lib/extensionDetector.ts';
 import { isClientRunnable, runJsInBrowser } from '../src/lib/clientRunner.ts';
@@ -106,6 +109,38 @@ describe('Student Frontend Unit Tests', () => {
         withTimeout(new Promise(() => {}), 30, 'hung_seb_gpu'),
         /hung_seb_gpu timed out/
       );
+    });
+
+    it('deduplicates preload calls and auto-retries silently after a transient cold-load error', async () => {
+      resetSharedPreExamFaceLandmarkerCache();
+      let calls = 0;
+      const fakeDetector = { detect: () => ({ faceLandmarks: [] }), close: () => {} };
+      const singleLoader = async () => {
+        calls += 1;
+        return fakeDetector;
+      };
+
+      const [a, b] = await Promise.all([
+        preloadPreExamFaceLandmarker(3, singleLoader),
+        preloadPreExamFaceLandmarker(3, singleLoader),
+      ]);
+      assert.equal(a, fakeDetector);
+      assert.equal(b, fakeDetector);
+      assert.equal(calls, 1);
+
+      resetSharedPreExamFaceLandmarkerCache();
+      let flakyCalls = 0;
+      const flakyLoader = async () => {
+        flakyCalls += 1;
+        if (flakyCalls === 1) {
+          throw new Error('Cold SEB timeout');
+        }
+        return fakeDetector;
+      };
+      const recovered = await getSharedPreExamFaceLandmarker(3, flakyLoader, 10);
+      assert.equal(recovered, fakeDetector);
+      assert.equal(flakyCalls, 2);
+      resetSharedPreExamFaceLandmarkerCache();
     });
   });
 

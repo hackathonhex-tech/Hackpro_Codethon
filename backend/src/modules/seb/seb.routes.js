@@ -1,5 +1,6 @@
 import { Router } from 'express';
 import { contestRepository } from '../contests/contests.repository.js';
+import { assignmentsService } from '../assignments/assignments.service.js';
 import { authMiddleware } from '../../middleware/auth.middleware.js';
 import { ApiError } from '../../utils/ApiError.js';
 import { asyncHandler } from '../../utils/asyncHandler.js';
@@ -63,6 +64,16 @@ router.post(
     const contest = await contestRepository.findById(req.params.contestId);
     if (!contest) {
       throw ApiError.notFound('Assessment not found');
+    }
+
+    if (contest.mode === 'assessment_drive' && !req.user?.isSuperAdmin && req.user?.role !== 'admin') {
+      const enrolled = await assignmentsService.isUserEnrolled(contest.id, req.user);
+      if (!enrolled) {
+        throw ApiError.forbidden(
+          'You are not enrolled in this assessment or your access has been removed.',
+          'NOT_ENROLLED'
+        );
+      }
     }
 
     const portalBase = resolveSebPortalBase(req.body?.portalUrl || req.headers.origin || undefined);
@@ -130,11 +141,30 @@ router.get(
     const lt = String(req.query.lt || '').trim();
     if (lt) {
       const record = await sebLaunchTokenRepository.findByToken(lt);
-      if (
+      const isValidToken =
         record &&
         String(record.contestId) === String(contest.id) &&
-        (!record.expiresAt || new Date(record.expiresAt).getTime() > Date.now())
-      ) {
+        (!record.expiresAt || new Date(record.expiresAt).getTime() > Date.now());
+      if (!isValidToken) {
+        if (contest.mode === 'assessment_drive') {
+          throw ApiError.forbidden(
+            'Your SEB launch link has expired or your enrollment was removed.',
+            'NOT_ENROLLED'
+          );
+        }
+      } else {
+        if (contest.mode === 'assessment_drive') {
+          const enrolled = await assignmentsService.isUserEnrolled(contest.id, {
+            userId: record.userId,
+          });
+          if (!enrolled) {
+            await sebLaunchTokenRepository.delete(record.id || record._id).catch(() => {});
+            throw ApiError.forbidden(
+              'You are not enrolled in this assessment or your access has been removed.',
+              'NOT_ENROLLED'
+            );
+          }
+        }
         launchToken = record.token;
       }
     }
@@ -172,6 +202,16 @@ router.post(
     const contest = await contestRepository.findById(req.params.contestId);
     if (!contest) {
       throw ApiError.notFound('Assessment not found');
+    }
+
+    if (contest.mode === 'assessment_drive' && !req.user?.isSuperAdmin && req.user?.role !== 'admin') {
+      const enrolled = await assignmentsService.isUserEnrolled(contest.id, req.user);
+      if (!enrolled) {
+        throw ApiError.forbidden(
+          'You are not enrolled in this assessment or your access has been removed.',
+          'NOT_ENROLLED'
+        );
+      }
     }
 
     const portalBase = resolveSebPortalBase(req.headers.origin || undefined);

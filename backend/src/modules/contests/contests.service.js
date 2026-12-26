@@ -80,6 +80,22 @@ export class ContestsService {
       bank = await questionBanksRepository.findByCode(data.questionBankCode);
     }
 
+    if (mode === 'assessment_drive') {
+      if (!data.questionBankId && !data.questionBankCode) {
+        throw ApiError.badRequest('A Question Bank must be assigned before creating an assessment.');
+      }
+      if (!bank) {
+        throw ApiError.badRequest('Selected Question Bank was not found.');
+      }
+      const totalBankQuestions =
+        (bank.mcqQuestionIds?.length || 0) +
+        (bank.fillBlankQuestionIds?.length || 0) +
+        (bank.codingQuestionIds?.length || 0);
+      if (totalBankQuestions === 0) {
+        throw ApiError.badRequest('Selected Question Bank has no questions assigned.');
+      }
+    }
+
     const enableMcq = bank ? Boolean(bank.enableMcq) : data.enableMcq === true;
     const mcqIds = bank ? bank.mcqQuestionIds || [] : [];
     const expectedMcqCount = bank ? mcqIds.length : Number(data.expectedMcqCount) || 0;
@@ -235,11 +251,20 @@ export class ContestsService {
     if ('questionsPerParticipant' in updates) cleanUpdates.questionsPerParticipant = Number(updates.questionsPerParticipant) || 0;
     if ('questionAllocationMethod' in updates) cleanUpdates.questionAllocationMethod = updates.questionAllocationMethod || 'round_robin';
 
-    let updated = await contestRepository.update(id, cleanUpdates);
-
     const bankUpdated =
       'questionBankId' in updates ||
       'questionBankCode' in updates;
+    if (
+      contest.mode === 'assessment_drive' &&
+      bankUpdated &&
+      !updates.questionBankId &&
+      !updates.questionBankCode
+    ) {
+      throw ApiError.badRequest('A Question Bank must remain assigned to the assessment.');
+    }
+
+    let updated = await contestRepository.update(id, cleanUpdates);
+
     if (bankUpdated && (updated?.questionBankId || updated?.questionBankCode)) {
       updated = await syncContestWithQuestionBank(updated, { pruneRemoved: true });
     }

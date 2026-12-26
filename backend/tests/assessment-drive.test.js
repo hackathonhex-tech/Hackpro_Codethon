@@ -154,6 +154,21 @@ describe('Assessment Drive, Question Banks, Email Templates & 3-Field Login', ()
     const driveQuestions = await questionRepository.findByContest(driveId);
     expect(driveQuestions).toHaveLength(2);
 
+    // Reject assessment_drive creation without a Question Bank
+    const missingBankRes = await request(app)
+      .post('/api/v1/contests')
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({
+        mode: 'assessment_drive',
+        title: 'No Bank Drive',
+        batchCode: 'NOBANK99',
+        activationMode: 'manual',
+        startTime: new Date().toISOString(),
+        endTime: new Date(Date.now() + 3600000).toISOString(),
+        durationMinutes: 60,
+      });
+    expect(missingBankRes.status).toBe(400);
+
     // 3. Scheduled Assessment Drive auto-activates inside window (isTurnedOff = false, computedStatus = live)
     const pastStart = new Date(Date.now() - 10 * 60 * 1000);
     const futureEnd = new Date(Date.now() + 60 * 60 * 1000);
@@ -164,6 +179,7 @@ describe('Assessment Drive, Question Banks, Email Templates & 3-Field Login', ()
         mode: 'assessment_drive',
         title: 'Scheduled Drive 2026',
         batchCode: 'DRIVE26S',
+        questionBankId: String(bankId),
         activationMode: 'scheduled',
         startTime: pastStart.toISOString(),
         endTime: futureEnd.toISOString(),
@@ -218,6 +234,7 @@ describe('Assessment Drive, Question Banks, Email Templates & 3-Field Login', ()
         mode: 'assessment_drive',
         title: 'Batch Auth Drive',
         batchCode: 'BATCH99',
+        questionBankCode: 'QB-DRIVE-TEST',
         activationMode: 'manual',
         startTime: new Date().toISOString(),
         endTime: new Date(Date.now() + 3600000).toISOString(),
@@ -313,7 +330,7 @@ describe('Assessment Drive, Question Banks, Email Templates & 3-Field Login', ()
     expect(bankRes.status).toBe(201);
     const bankId = bankRes.body.data.id || bankRes.body.data._id;
 
-    // Create drive WITHOUT bank first
+    // Create drive with initial bank first, then switch Question Bank during Edit
     const driveRes = await request(app)
       .post('/api/v1/contests')
       .set('Authorization', `Bearer ${adminToken}`)
@@ -321,6 +338,7 @@ describe('Assessment Drive, Question Banks, Email Templates & 3-Field Login', ()
         mode: 'assessment_drive',
         title: 'Edit Sync Drive',
         batchCode: 'EDITSNC1',
+        questionBankCode: 'QB-DRIVE-TEST',
         activationMode: 'manual',
         status: 'live',
         isTurnedOff: false,
@@ -394,5 +412,54 @@ describe('Assessment Drive, Question Banks, Email Templates & 3-Field Login', ()
     expect(overview2.status).toBe(200);
     expect(overview2.body.data.totalMarks).toBe(40);
     expect(overview2.body.data.questionCount).toBe(2);
+
+    // Pre-issue an SEB launch token before removing the candidate
+    const sebLaunchRes = await request(app)
+      .post(`/api/v1/seb/launch/${driveId}`)
+      .set('Authorization', `Bearer ${stuToken}`)
+      .send({ portalUrl: 'https://contest.hackpro.in' });
+    expect(sebLaunchRes.status).toBe(200);
+    const issuedSebToken = sebLaunchRes.body.data.launchToken;
+
+    // Remove candidate from Assignments -> ALL links, dashboard, batch login & SEB handoff must stop working
+    const removeRes = await request(app)
+      .post('/api/v1/assignments/unassign')
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({ contestId: driveId, participantId: stuUser.id });
+    expect(removeRes.status).toBe(200);
+
+    const loginAfterRemove = await request(app)
+      .post('/api/v1/auth/login')
+      .send({ identifier: 'sync.student@test.com', password: 'SyncPass@1', batchCode: 'EDITSNC1' });
+    expect(loginAfterRemove.status).toBe(403);
+    expect(loginAfterRemove.body.error.code).toBe('NOT_ENROLLED');
+
+    const dashboardAfterRemove = await request(app)
+      .get('/api/v1/student/contests')
+      .set('Authorization', `Bearer ${stuToken}`);
+    expect(dashboardAfterRemove.status).toBe(200);
+    expect(dashboardAfterRemove.body.data.some((c) => String(c.id) === String(driveId))).toBe(false);
+
+    const overviewAfterRemove = await request(app)
+      .get(`/api/v1/student/contests/${driveId}`)
+      .set('Authorization', `Bearer ${stuToken}`);
+    expect(overviewAfterRemove.status).toBe(403);
+
+    const startAfterRemove = await request(app)
+      .post(`/api/v1/student/contests/${driveId}/start`)
+      .set('Authorization', `Bearer ${stuToken}`)
+      .send({ rulesAccepted: true, privacyAccepted: true });
+    expect(startAfterRemove.status).toBe(403);
+
+    const joinAfterRemove = await request(app)
+      .post('/api/v1/student/contests/join-batch')
+      .set('Authorization', `Bearer ${stuToken}`)
+      .send({ batchCode: 'EDITSNC1' });
+    expect(joinAfterRemove.status).toBe(403);
+
+    const sebExchangeAfterRemove = await request(app)
+      .post('/api/v1/seb/exchange')
+      .send({ contestId: driveId, sebToken: issuedSebToken, sebDetected: true });
+    expect(sebExchangeAfterRemove.status).toBe(401);
   });
 });

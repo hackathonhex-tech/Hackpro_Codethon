@@ -3,6 +3,7 @@ import { roleRepository } from '../roles/roles.repository.js';
 import { refreshTokenRepository } from './refreshToken.repository.js';
 import { contestRepository } from '../contests/contests.repository.js';
 import { assignmentRepository } from '../assignments/assignments.repository.js';
+import { assignmentsService } from '../assignments/assignments.service.js';
 import { participantRepository } from '../participants/participants.repository.js';
 import { attendanceRepository } from '../attendance/attendance.repository.js';
 import { comparePassword, hashPassword } from '../../utils/password.js';
@@ -99,10 +100,20 @@ export class AuthService {
             'INVALID_BATCH_CODE'
           );
         }
-        const assigned = await assignmentRepository.isAssigned(matchedBatchContest.id || matchedBatchContest._id, user.id);
+        const contestIdStr = String(matchedBatchContest.id || matchedBatchContest._id);
+        const assigned = await assignmentsService.isUserEnrolled(contestIdStr, {
+          userId: user.id,
+          email: user.email,
+        });
         if (!assigned) {
+          if (matchedBatchContest.mode === 'assessment_drive') {
+            throw ApiError.forbidden(
+              'You are not enrolled in this assessment or your access has been removed.',
+              'NOT_ENROLLED'
+            );
+          }
           const p = (await participantRepository.findById(user.id)) || (user.email ? await participantRepository.findByEmail(user.email) : null);
-          const hasContestId = p && Array.isArray(p.contestIds) && p.contestIds.map(String).includes(String(matchedBatchContest.id || matchedBatchContest._id));
+          const hasContestId = p && Array.isArray(p.contestIds) && p.contestIds.map(String).includes(contestIdStr);
           if (!hasContestId) {
             throw ApiError.forbidden('You are not enrolled in the assessment matching this batch code.', 'NOT_ENROLLED');
           }
@@ -168,11 +179,11 @@ export class AuthService {
         targetContests.push(matchedBatchContest);
       }
 
-      // Also include contests assigned to this student or matching student batchCode
+      // Also include contests assigned to this student or matching student batchCode (non-drive only)
       const studentBatch = String(user.batchCode || '').trim().toLowerCase();
       for (const c of allContests) {
         if (targetContests.some((tc) => String(tc.id) === String(c.id))) continue;
-        if (studentBatch && c.batchCode && c.batchCode.trim().toLowerCase() === studentBatch) {
+        if (c.mode !== 'assessment_drive' && studentBatch && c.batchCode && c.batchCode.trim().toLowerCase() === studentBatch) {
           targetContests.push(c);
         }
       }
@@ -188,9 +199,9 @@ export class AuthService {
         }
       } catch (_) {}
 
-      // If no contest matched yet, only attach when there is a single active live contest
+      // If no contest matched yet, only attach when there is a single active live non-drive contest
       if (targetContests.length === 0 && allContests.length > 0) {
-        const liveContests = allContests.filter((c) => c.status === 'live' && !c.isTurnedOff);
+        const liveContests = allContests.filter((c) => c.status === 'live' && !c.isTurnedOff && c.mode !== 'assessment_drive');
         if (liveContests.length === 1) {
           targetContests.push(liveContests[0]);
         }

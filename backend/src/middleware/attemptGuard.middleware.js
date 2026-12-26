@@ -3,6 +3,7 @@ import { ATTEMPT_STATUS } from '@codeathon/shared';
 import { attemptRepository } from '../modules/attempts/attempts.repository.js';
 import { contestRepository } from '../modules/contests/contests.repository.js';
 import { attemptsService } from '../modules/attempts/attempts.service.js';
+import { assignmentsService } from '../modules/assignments/assignments.service.js';
 import { calculateAttemptTiming } from '../utils/time.js';
 
 export const attemptGuard = async (req, res, next) => {
@@ -26,6 +27,15 @@ export const attemptGuard = async (req, res, next) => {
     const contest = await contestRepository.findById(contestId);
     if (!contest) {
       return next(ApiError.notFound('Contest not found', 'CONTEST_NOT_FOUND'));
+    }
+
+    if (contest.mode === 'assessment_drive' && !req.user?.isSuperAdmin && req.user?.role !== 'admin') {
+      const enrolled = await assignmentsService.isUserEnrolled(contestId, req.user);
+      if (!enrolled) {
+        return next(
+          ApiError.forbidden('Your access to this assessment has been removed.', 'NOT_ENROLLED')
+        );
+      }
     }
 
     const isManual = contest.activationMode === 'manual';

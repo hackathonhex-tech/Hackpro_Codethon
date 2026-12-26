@@ -160,6 +160,9 @@ export default function AssessmentDrivesPage() {
       if (!form.batchCode.trim() || form.batchCode.trim().length < 6) {
         throw new Error('Batch code must have at least 6 characters.');
       }
+      if (!form.questionBankId.trim() && !form.questionBankCode.trim()) {
+        throw new Error('Please assign a Question Bank before creating this assessment.');
+      }
       const payload = buildPayload(asDraft);
       if (form.activationMode !== 'manual') {
         const startMs = new Date(payload.startTime).getTime();
@@ -198,6 +201,9 @@ export default function AssessmentDrivesPage() {
       }
       if (!form.batchCode.trim() || form.batchCode.trim().length < 6) {
         throw new Error('Batch code must have at least 6 characters.');
+      }
+      if (!form.questionBankId.trim() && !form.questionBankCode.trim()) {
+        throw new Error('Please assign a Question Bank before saving this assessment.');
       }
       const payload = buildPayload(asDraft);
       if (form.activationMode !== 'manual') {

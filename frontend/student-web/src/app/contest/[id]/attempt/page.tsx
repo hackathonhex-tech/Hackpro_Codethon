@@ -535,20 +535,19 @@ export default function AttemptPage() {
 
   const flushAllAnswers = useCallback(async () => {
     const dirtyBatch = buildBatchedPayload(true);
-    const batchToSend = dirtyBatch.length > 0 ? dirtyBatch : buildBatchedPayload(false);
-    if (batchToSend.length === 0) return;
+    if (dirtyBatch.length === 0) return;
 
-    const payload = batchToSend.map(({ _snap, ...rest }) => rest);
+    const payload = dirtyBatch.map(({ _snap, ...rest }) => rest);
     await Promise.race([
       contestApi
         .saveAnswersBatch(contestId, payload)
         .then(() => {
-          for (const item of batchToSend) {
+          for (const item of dirtyBatch) {
             lastSavedSnapshotRef.current.set(item.questionId, item._snap);
           }
         })
         .catch(() => {}),
-      new Promise((resolve) => setTimeout(resolve, 2500)),
+      new Promise((resolve) => setTimeout(resolve, 1200)),
     ]);
   }, [contestId, buildBatchedPayload]);
 
@@ -556,46 +555,34 @@ export default function AttemptPage() {
   const finishMutation = useMutation({
     mutationFn: async (reason?: string) => {
       isSubmittingRef.current = true;
-      await flushAllAnswers();
-      return contestApi.finishAttempt(contestId, reason || 'user_submit');
-    },
-    onSuccess: () => {
       setExamFinished(true);
       stopMediaRef.current();
       if (typeof document !== 'undefined' && document.fullscreenElement) {
         document.exitFullscreen().catch(() => {});
       }
-      if (typeof window !== 'undefined') {
-        window.location.href = `/contest/${contestId}/results`;
-      }
+      await flushAllAnswers();
+      return contestApi.finishAttempt(contestId, reason || 'user_submit');
+    },
+    onSuccess: () => {
+      setShowSubmitConfirm(false);
+      router.replace(`/contest/${contestId}/results`);
     },
     onError: async () => {
       try {
         const latest = await contestApi.getAttemptState(contestId);
         if (latest?.status === 'submitted' || latest?.status === 'graded' || latest?.attempt?.status === 'submitted') {
-          setExamFinished(true);
-          stopMediaRef.current();
-          if (typeof document !== 'undefined' && document.fullscreenElement) {
-            document.exitFullscreen().catch(() => {});
-          }
-          if (typeof window !== 'undefined') {
-            window.location.href = `/contest/${contestId}/results`;
-          }
+          setShowSubmitConfirm(false);
+          router.replace(`/contest/${contestId}/results`);
           return;
         }
         // Retry finish once if attempt is still in_progress
         await contestApi.finishAttempt(contestId, expiredRef.current ? 'time_expired' : 'user_submit');
-        setExamFinished(true);
-        stopMediaRef.current();
-        if (typeof document !== 'undefined' && document.fullscreenElement) {
-          document.exitFullscreen().catch(() => {});
-        }
-        if (typeof window !== 'undefined') {
-          window.location.href = `/contest/${contestId}/results`;
-        }
+        setShowSubmitConfirm(false);
+        router.replace(`/contest/${contestId}/results`);
       } catch {
         isSubmittingRef.current = false;
         expiredRef.current = false;
+        setExamFinished(false);
         setIsAutoSubmitting(false);
       }
     },
@@ -654,6 +641,10 @@ export default function AttemptPage() {
     }
 
     const interval = setInterval(() => {
+      if (isSubmittingRef.current || expiredRef.current) {
+        clearInterval(interval);
+        return;
+      }
       const rem = calculateRemainingSeconds();
       setRemaining(rem);
       if (rem <= 0) {
@@ -3985,7 +3976,9 @@ export default function AttemptPage() {
       {/* ===================== CONFIRM SUBMIT MODAL ===================== */}
       <Modal
         open={showSubmitConfirm}
-        onClose={() => setShowSubmitConfirm(false)}
+        onClose={() => {
+          if (!finishMutation.isPending) setShowSubmitConfirm(false);
+        }}
         title="Confirm Assessment Submission"
       >
         <div className="space-y-4 font-poppins">
@@ -4007,28 +4000,33 @@ export default function AttemptPage() {
               type="text"
               value={submitConfirmText}
               onChange={(e) => setSubmitConfirmText(e.target.value)}
+              disabled={finishMutation.isPending}
               placeholder="Type END"
               autoFocus
               autoComplete="off"
-              className="w-full px-3.5 py-2 text-xs font-poppins font-semibold tracking-wide bg-white border border-[#E0E1F5] focus:border-[#385DF5] rounded-[8px] focus:outline-none shadow-[0_1px_4px_rgba(15,23,42,0.04)] transition-colors"
+              className="w-full px-3.5 py-2 text-xs font-poppins font-semibold tracking-wide bg-white border border-[#E0E1F5] focus:border-[#385DF5] rounded-[8px] focus:outline-none shadow-[0_1px_4px_rgba(15,23,42,0.04)] transition-colors disabled:opacity-60"
             />
           </div>
 
           <div className="flex gap-2.5 justify-end pt-2">
-            <Button variant="outline" size="sm" onClick={() => setShowSubmitConfirm(false)}>
+            <Button
+              variant="outline"
+              size="sm"
+              disabled={finishMutation.isPending}
+              onClick={() => setShowSubmitConfirm(false)}
+            >
               Keep Answering
             </Button>
             <Button
               size="sm"
               className="bg-emerald-600 hover:bg-emerald-700 shadow-[0_3px_10px_rgba(5,150,105,0.24)] disabled:opacity-50"
-              disabled={submitConfirmText.trim().toUpperCase() !== 'END'}
+              disabled={finishMutation.isPending || submitConfirmText.trim().toUpperCase() !== 'END'}
               onClick={() => {
-                setShowSubmitConfirm(false);
                 finishMutation.mutate('user_submit');
               }}
               loading={finishMutation.isPending}
             >
-              Confirm &amp; Submit Assessment
+              {finishMutation.isPending ? 'Submitting...' : 'Confirm & Submit Assessment'}
             </Button>
           </div>
         </div>

@@ -153,11 +153,41 @@ describe('Unit Tests: Question Banks, Email Templates, Scheduler, Auth Provision
   });
 
   describe('contestsService status & scheduler', () => {
-    it('auto-resolves future/active/past scheduled drives and preserves scheduled vs manual mode on toggle', async () => {
+    it('rejects assessment_drive creation without a Question Bank and auto-resolves future/active/past scheduled drives', async () => {
+      await expect(
+        contestsService.createContest({
+          mode: 'assessment_drive',
+          title: 'Missing Bank Drive',
+          batchCode: 'NOBANK1',
+          activationMode: 'manual',
+          startTime: new Date().toISOString(),
+          endTime: new Date(Date.now() + 3600000).toISOString(),
+          durationMinutes: 60,
+        })
+      ).rejects.toThrow(/Question Bank/i);
+
+      const unitQ = await questionRepository.create({
+        contestId: 'global_bank',
+        type: 'mcq',
+        title: 'Scheduler Bank Q',
+        statement: 'Pick 1',
+        marks: 10,
+      });
+      const unitBank = await questionBanksService.create({
+        code: 'SCHED-BANK-01',
+        name: 'Scheduler Unit Pool',
+        enableMcq: true,
+        mcqQuestionsPerParticipant: 1,
+        mcqQuestionIds: [String(unitQ.id || unitQ._id)],
+        enableFillBlank: false,
+        enableCoding: false,
+      });
+
       const future = await contestsService.createContest({
         mode: 'assessment_drive',
         title: 'Future Scheduled Drive',
         batchCode: 'SCHEDFUT',
+        questionBankId: String(unitBank.id),
         activationMode: 'scheduled',
         startTime: new Date(Date.now() + 3600000).toISOString(),
         endTime: new Date(Date.now() + 7200000).toISOString(),
@@ -181,6 +211,7 @@ describe('Unit Tests: Question Banks, Email Templates, Scheduler, Auth Provision
         mode: 'assessment_drive',
         title: 'Manual Unit Drive',
         batchCode: 'MANUNIT',
+        questionBankId: String(unitBank.id),
         activationMode: 'manual',
         startTime: new Date().toISOString(),
         endTime: new Date(Date.now() + 3600000).toISOString(),
@@ -232,6 +263,7 @@ describe('Unit Tests: Question Banks, Email Templates, Scheduler, Auth Provision
         mode: 'assessment_drive',
         title: 'Assign + Invite Unit Drive',
         batchCode: 'UNITASSIGN',
+        questionBankCode: 'SCHED-BANK-01',
         activationMode: 'manual',
         startTime: new Date().toISOString(),
         endTime: new Date(Date.now() + 3600000).toISOString(),
@@ -324,6 +356,7 @@ describe('Unit Tests: Question Banks, Email Templates, Scheduler, Auth Provision
         mode: 'assessment_drive',
         title: 'MCQ Image Drive',
         batchCode: 'MCQIMG1',
+        questionBankCode: 'SCHED-BANK-01',
         activationMode: 'manual',
         startTime: new Date().toISOString(),
         endTime: new Date(Date.now() + 3600000).toISOString(),
