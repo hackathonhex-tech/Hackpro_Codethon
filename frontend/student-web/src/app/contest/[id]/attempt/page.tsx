@@ -52,6 +52,8 @@ import {
   MicOff,
   Volume2,
   Lock,
+  LayoutGrid,
+  Lightbulb,
 } from 'lucide-react';
 
 interface McqOption {
@@ -1900,6 +1902,50 @@ export default function AttemptPage() {
     return sections.reduce((acc, s) => acc + (s.questions?.length || 0), 0);
   }, [sections]);
 
+  const overviewStats = useMemo(() => {
+    let completed = 0;
+    let skipped = 0;
+    let marked = 0;
+    let notVisited = 0;
+    sections.forEach((s) => {
+      s.questions.forEach((q) => {
+        const id = q._id || q.id || '';
+        const st = getQuestionJeeStatus(id);
+        if (st === 'answered' || st === 'answered_and_marked') {
+          completed++;
+          if (st === 'answered_and_marked') marked++;
+        } else if (st === 'marked_for_review') {
+          marked++;
+        } else if (st === 'not_answered') {
+          skipped++;
+        } else {
+          notVisited++;
+        }
+      });
+    });
+    return {
+      completed,
+      skipped,
+      marked,
+      notVisited,
+      notAnsweredTotal: skipped + notVisited + marked,
+    };
+  }, [sections, answers, markedForReview, visitedQuestions]);
+
+  // Visible 8-item page window for the header quick question switcher
+  const headerQuestionWindow = useMemo(() => {
+    const total = currentQuestions.length;
+    if (total === 0) return [];
+    const windowSize = 8;
+    const start = Math.floor(activeQuestionIdx / windowSize) * windowSize;
+    const end = Math.min(total, start + windowSize);
+    return currentQuestions.slice(start, end).map((q, offset) => ({
+      q,
+      idx: start + offset,
+      id: q._id || q.id || String(start + offset),
+    }));
+  }, [currentQuestions, activeQuestionIdx]);
+
   if (sebAccessBlocked) {
     return (
       <div className="min-h-screen bg-slate-50 flex items-center justify-center p-6 font-poppins">
@@ -2138,34 +2184,110 @@ export default function AttemptPage() {
       )}
 
       {/* ===================== TOP COMMAND HEADER ===================== */}
-      <header className="bg-white border-b border-slate-200 px-3 sm:px-6 py-2 sm:py-2.5 flex items-center justify-between shrink-0 z-30 shadow-xs gap-2">
-        {/* Left: Contest Title */}
-        <div className="flex items-center gap-2 min-w-0">
+      <header className="bg-white border-b border-[#E0E1F5] px-3 sm:px-6 py-2.5 flex items-center justify-between shrink-0 z-30 shadow-[0_1px_3px_rgba(15,23,42,0.03)] gap-2 font-poppins">
+        {/* Left: HACKPRO Logo + Contest Title */}
+        <div className="flex items-center gap-2.5 min-w-0">
+          <img
+            src="/logo.png"
+            alt="HACKPRO"
+            className="h-7 w-auto object-contain shrink-0"
+          />
+          <span className="hidden sm:inline-block h-4 w-px bg-[#E0E1F5] shrink-0" />
           <div className="min-w-0">
-            <h1 className="font-extrabold text-slate-900 text-sm sm:text-base tracking-tight truncate max-w-[170px] xs:max-w-[240px] sm:max-w-md">
+            <h1 className="font-semibold text-[#1A1B24] text-xs sm:text-sm tracking-tight truncate max-w-[130px] xs:max-w-[180px] sm:max-w-[230px]">
               {attempt?.contest?.title || 'Assessment'}
             </h1>
-            <p className="text-[10px] sm:text-[11px] text-slate-400 font-mono truncate hidden sm:block">
-              {currentUser?.name}
-            </p>
           </div>
         </div>
 
-        {/* Center: High-Contrast Countdown Timer */}
-        <div className="flex items-center gap-1.5 sm:gap-2 bg-slate-900 text-white px-2.5 sm:px-4 py-1 sm:py-1.5 rounded-xl shadow-sm border border-slate-800 shrink-0">
-          <Clock className={`w-3 h-3 sm:w-3.5 sm:h-3.5 ${displayRemaining < 300 ? 'text-rose-500 animate-pulse' : 'text-[#D3FE4F]'}`} />
-          <div className="flex items-center font-mono font-bold text-xs sm:text-sm text-[#D3FE4F] tracking-wider">
-            <span>{timerObj.hours}</span>:<span>{timerObj.minutes}</span>:
-            <span className={displayRemaining < 300 ? 'text-rose-400 font-black' : ''}>{timerObj.seconds}</span>
+        {/* Center: Paginated Question Navigation Strip + Overview Trigger */}
+        <div className="flex items-center gap-1 sm:gap-1.5 shrink-0">
+          <button
+            type="button"
+            onClick={navigateToPrevQuestion}
+            disabled={activeSectionIdx === 0 && activeQuestionIdx === 0}
+            title="Previous question"
+            className="hidden md:flex w-8 h-8 items-center justify-center rounded-[6px] border border-[#E0E1F5] bg-white hover:bg-[#F7F8FC] text-slate-600 disabled:opacity-40 disabled:pointer-events-none transition-colors cursor-pointer"
+          >
+            <ChevronLeft className="w-4 h-4" />
+          </button>
+
+          <div className="hidden md:flex items-center gap-1">
+            {headerQuestionWindow.map(({ id, idx }) => {
+              const st = getQuestionJeeStatus(id);
+              const isCurrent = idx === activeQuestionIdx;
+              let btnStyle = 'bg-[#F3F4F6] text-slate-700 border-[#E5E7EB] hover:bg-[#EEF2FF] hover:border-[#385DF5]/40';
+              if (isCurrent) {
+                btnStyle = 'bg-[#1A1B24] text-white border-[#1A1B24] shadow-xs';
+              } else if (st === 'answered' || st === 'answered_and_marked') {
+                btnStyle = 'bg-emerald-50 text-emerald-700 border-emerald-200 hover:bg-emerald-100';
+              } else if (st === 'marked_for_review') {
+                btnStyle = 'bg-purple-50 text-purple-700 border-purple-200 hover:bg-purple-100';
+              } else if (st === 'not_answered') {
+                btnStyle = 'bg-rose-50 text-rose-600 border-rose-200 hover:bg-rose-100';
+              }
+              return (
+                <button
+                  key={id}
+                  type="button"
+                  onClick={() => {
+                    setActiveQuestionIdx(idx);
+                    setRunResult(null);
+                    setSubmitCodeResult(null);
+                    setActiveConsoleTab('testcases');
+                    setSelectedCaseIdx(0);
+                  }}
+                  className={`w-8 h-8 rounded-[6px] border text-xs font-semibold flex items-center justify-center transition-all cursor-pointer ${btnStyle}`}
+                >
+                  {idx + 1}
+                </button>
+              );
+            })}
           </div>
+
+          <button
+            type="button"
+            onClick={() => {
+              if (activeQuestionIdx < currentQuestions.length - 1) {
+                setActiveQuestionIdx((i) => i + 1);
+                setRunResult(null);
+                setSubmitCodeResult(null);
+              } else if (activeSectionIdx < sections.length - 1) {
+                setActiveSectionIdx((s) => s + 1);
+                setActiveQuestionIdx(0);
+                setRunResult(null);
+                setSubmitCodeResult(null);
+              }
+            }}
+            disabled={activeSectionIdx === sections.length - 1 && activeQuestionIdx >= currentQuestions.length - 1}
+            title="Next question"
+            className="hidden md:flex w-8 h-8 items-center justify-center rounded-[6px] border border-[#E0E1F5] bg-white hover:bg-[#F7F8FC] text-slate-600 disabled:opacity-40 disabled:pointer-events-none transition-colors cursor-pointer"
+          >
+            <ChevronRight className="w-4 h-4" />
+          </button>
+
+          {/* Overview Popover Trigger [total | GridIcon] */}
+          <button
+            type="button"
+            onClick={() => setShowQuestionDrawer((prev) => !prev)}
+            className={`h-8 px-2.5 rounded-[6px] border text-xs font-semibold flex items-center gap-1.5 transition-all cursor-pointer ${
+              showQuestionDrawer
+                ? 'border-[#385DF5] bg-[#EEF2FF] text-[#385DF5]'
+                : 'border-[#E0E1F5] bg-white hover:bg-[#F7F8FC] text-[#1A1B24]'
+            }`}
+            title="Questions Overview"
+          >
+            <span className="font-semibold tabular-nums">{totalQuestions}</span>
+            <LayoutGrid className="w-3.5 h-3.5 text-slate-600" />
+          </button>
         </div>
 
-        {/* Right: Quick Utilities & Submit */}
-        <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
+        {/* Right: Guidelines, Live Proctor Indicator, Time Left, Submit */}
+        <div className="flex items-center gap-2 shrink-0">
           {attempt?.contest?.proctorConfig?.enabled && (
-            <div className="hidden lg:flex items-center gap-2 px-2.5 py-1 rounded-full bg-emerald-50 text-emerald-800 border border-emerald-200 text-xs font-semibold">
+            <div className="hidden xl:flex items-center gap-1.5 px-2.5 py-1 rounded-[6px] bg-[#EEF2FF] text-[#254EDB] border border-[#C7D4FC] text-[11px] font-medium">
               <span
-                className={`w-2 h-2 rounded-full ${
+                className={`w-1.5 h-1.5 rounded-full ${
                   proctorStatus.cameraState === 'active'
                     ? 'bg-emerald-500 animate-pulse'
                     : proctorStatus.cameraState === 'denied'
@@ -2175,43 +2297,52 @@ export default function AttemptPage() {
               />
               <span>
                 {proctorStatus.cameraState === 'active'
-                  ? 'AI Proctor Live'
+                  ? 'Proctor Live'
                   : proctorStatus.cameraState === 'denied'
-                    ? 'Camera Denied'
-                    : 'Proctoring Active'}
+                    ? 'Cam Denied'
+                    : 'Proctored'}
               </span>
               {proctorStatus.micState === 'active' ? (
-                <span className="inline-flex items-center gap-1 pl-1.5 border-l border-emerald-200 text-[10px]">
-                  <Mic className="w-3 h-3 text-emerald-600" />
-                  <span className="w-6 h-1.5 bg-emerald-200 rounded-full overflow-hidden inline-block">
-                    <span
-                      className="block h-full bg-emerald-600 transition-all duration-150"
-                      style={{ width: `${Math.min(100, proctorStatus.audioLevel)}%` }}
-                    />
-                  </span>
-                </span>
+                <Mic className="w-3 h-3 text-emerald-600 ml-0.5" />
               ) : proctorStatus.micState === 'muted' || proctorStatus.micState === 'denied' ? (
-                <MicOff className="w-3 h-3 text-rose-500" />
+                <MicOff className="w-3 h-3 text-rose-500 ml-0.5" />
               ) : null}
             </div>
           )}
 
-          {/* Question Palette Drawer Trigger */}
+          {/* Guidelines Modal Trigger */}
           <button
-            onClick={() => setShowQuestionDrawer(true)}
-            className="flex items-center gap-1 sm:gap-1.5 px-2.5 sm:px-3 py-1.5 text-xs font-semibold rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 shadow-2xs cursor-pointer"
-            title="Open question palette"
+            type="button"
+            onClick={() => setShowInstructionsModal(true)}
+            className="flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 text-xs font-medium rounded-[6px] border border-[#E0E1F5] bg-white hover:bg-[#F7F8FC] text-[#1A1B24] transition-colors cursor-pointer"
+            title="View Assessment Guidelines"
           >
-            <Menu className="w-3.5 h-3.5 text-slate-600" />
-            <span className="hidden md:inline">Palette</span>
-            <span className="text-[10px] bg-slate-100 text-slate-600 px-1.5 py-0.5 rounded-md font-mono font-bold">
-              {totalAnswered}/{totalQuestions}
-            </span>
+            <Lightbulb className="w-3.5 h-3.5 text-amber-500 shrink-0" />
+            <span className="hidden sm:inline">Guidelines</span>
           </button>
 
+          {/* Clean Light-Blue Time Left Pill */}
+          <div className="flex items-center gap-1.5 shrink-0">
+            <span className="hidden lg:inline text-[11px] font-medium text-slate-500">Time Left:</span>
+            <div
+              className={`flex items-center px-2.5 py-1 rounded-[6px] font-mono font-semibold text-xs sm:text-[13px] tracking-wider border transition-colors ${
+                displayRemaining < 300
+                  ? 'bg-rose-50 text-rose-700 border-rose-200 animate-pulse'
+                  : 'bg-[#DCE8FF] text-[#1E3A8A] border-[#C7D4FC]'
+              }`}
+            >
+              <span>{timerObj.hours}</span>
+              <span className="mx-0.5">:</span>
+              <span>{timerObj.minutes}</span>
+              <span className="mx-0.5">:</span>
+              <span className={displayRemaining < 300 ? 'font-bold' : ''}>{timerObj.seconds}</span>
+            </div>
+          </div>
+
           <button
+            type="button"
             onClick={() => setShowSubmitConfirm(true)}
-            className="px-3 sm:px-3.5 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs rounded-xl shadow-xs transition-all cursor-pointer"
+            className="hidden sm:inline-flex items-center px-3.5 py-1.5 bg-[#385DF5] hover:bg-[#254EDB] text-white font-semibold text-xs rounded-[6px] shadow-2xs transition-all cursor-pointer"
           >
             Submit
           </button>
@@ -2219,7 +2350,7 @@ export default function AttemptPage() {
       </header>
 
       {/* ===================== SECTION TABS & MOBILE VIEW TOGGLE ===================== */}
-      <div className="bg-white border-b border-slate-200 px-3 sm:px-6 py-1.5 sm:py-2 flex items-center justify-between gap-2 sm:gap-3 shrink-0 z-20 overflow-x-auto">
+      <div className="bg-[#F7F8FC] border-b border-[#E0E1F5] px-3 sm:px-6 py-2 flex items-center justify-between gap-2 sm:gap-3 shrink-0 z-20 overflow-x-auto font-poppins">
         <div className="flex items-center gap-2 overflow-x-auto py-0.5">
           {sections.map((sec, sIdx) => {
             const isActive = sIdx === activeSectionIdx;
@@ -2234,15 +2365,15 @@ export default function AttemptPage() {
                   setRunResult(null);
                   setSubmitCodeResult(null);
                 }}
-                className={`flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 text-xs font-bold rounded-xl transition-all border whitespace-nowrap shrink-0 cursor-pointer ${
+                className={`flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-[6px] transition-all border whitespace-nowrap shrink-0 cursor-pointer ${
                   isActive
-                    ? 'bg-[#3760F8] text-white border-[#3760F8] shadow-xs'
-                    : 'bg-slate-50 hover:bg-slate-100 text-slate-700 border-slate-200'
+                    ? 'bg-[#385DF5] text-white border-[#385DF5] shadow-2xs'
+                    : 'bg-white hover:bg-[#EEF2FF] text-[#1A1B24] border-[#E0E1F5]'
                 }`}
               >
-                {isCoding ? <Code2 className="w-3.5 h-3.5" /> : isFillBlank ? <ImageIcon className="w-3.5 h-3.5" /> : <CheckSquare className="w-3.5 h-3.5" />}
-                <span className="max-w-[130px] sm:max-w-none truncate">{sec.title}</span>
-                <span className={`text-[10px] px-1.5 py-0.2 rounded-full ${isActive ? 'bg-white/20' : 'bg-slate-200'}`}>
+                {isCoding ? <Code2 className="w-3.5 h-3.5" /> : isFillBlank ? <FileText className="w-3.5 h-3.5" /> : <CheckSquare className="w-3.5 h-3.5" />}
+                <span className="max-w-[140px] sm:max-w-none truncate">{sec.title}</span>
+                <span className={`text-[10px] px-1.5 py-0.5 rounded-[4px] font-semibold ${isActive ? 'bg-white/20 text-white' : 'bg-[#F1F3FA] text-slate-600'}`}>
                   {sec.questions?.length || 0}
                 </span>
               </button>
@@ -2252,19 +2383,19 @@ export default function AttemptPage() {
 
         {/* Mobile View Toggle (Only shown for Coding Problems on Mobile) */}
         {activeQuestion?.type === 'coding' && (
-          <div className="flex md:hidden items-center bg-slate-100 p-0.5 sm:p-1 rounded-xl border border-slate-200 shrink-0">
+          <div className="flex md:hidden items-center bg-white p-0.5 rounded-[6px] border border-[#E0E1F5] shrink-0">
             <button
               onClick={() => setMobileTab('question')}
-              className={`px-2.5 py-1 rounded-lg text-xs font-bold transition-all cursor-pointer ${
-                mobileTab === 'question' ? 'bg-white text-[#3760F8] shadow-2xs' : 'text-slate-600'
+              className={`px-2.5 py-1 rounded-[4px] text-xs font-medium transition-all cursor-pointer ${
+                mobileTab === 'question' ? 'bg-[#385DF5] text-white' : 'text-slate-600'
               }`}
             >
               Problem
             </button>
             <button
               onClick={() => setMobileTab('answer')}
-              className={`px-2.5 py-1 rounded-lg text-xs font-bold transition-all cursor-pointer ${
-                mobileTab === 'answer' ? 'bg-white text-[#3760F8] shadow-2xs' : 'text-slate-600'
+              className={`px-2.5 py-1 rounded-[4px] text-xs font-medium transition-all cursor-pointer ${
+                mobileTab === 'answer' ? 'bg-[#385DF5] text-white' : 'text-slate-600'
               }`}
             >
               Editor
@@ -2332,23 +2463,35 @@ export default function AttemptPage() {
           } ${mobileTab === 'question' ? 'flex' : 'hidden md:flex'}`}
         >
           {/* Question Sub-Header */}
-          <div className="bg-slate-50 px-5 py-3 border-b border-slate-200 flex items-center justify-between shrink-0">
-            <div className="flex items-center gap-2">
-              <span className="font-bold text-xs bg-white border border-slate-200 px-2.5 py-1 rounded-lg text-slate-900 shadow-2xs">
-                Question {activeQuestionIdx + 1} of {currentQuestions.length}
+          <div className="bg-white px-5 py-3.5 border-b border-[#E0E1F5] flex items-center justify-between shrink-0">
+            <div className="flex items-center gap-3 min-w-0">
+              <span className="font-semibold text-sm text-[#1A1B24]">
+                Question {activeQuestionIdx + 1}.
               </span>
-              <span className="text-xs font-semibold text-[#3760F8] bg-[#EEF2FF] border border-[#C7D2FE] px-2 py-0.5 rounded-lg">
-                {activeQuestion?.type === 'coding' ? 'Coding Problem' : activeQuestion?.type === 'fill_blank' ? 'Fill in the Blanks' : 'MCQ'}
+              <button
+                type="button"
+                onClick={handleToggleReview}
+                className={`inline-flex items-center gap-1 text-xs font-medium px-2 py-0.5 rounded-[5px] border transition-colors cursor-pointer ${
+                  markedForReview.has(qId)
+                    ? 'bg-purple-50 text-purple-700 border-purple-200'
+                    : 'bg-[#F7F8FC] text-slate-600 border-[#E0E1F5] hover:bg-[#EEF2FF] hover:text-[#385DF5]'
+                }`}
+              >
+                <Bookmark className="w-3 h-3 shrink-0" />
+                <span>{markedForReview.has(qId) ? 'Marked Re-visit' : 'Re-visit'}</span>
+              </button>
+              <span className="hidden sm:inline-block text-[11px] font-medium text-[#385DF5] bg-[#EEF2FF] border border-[#C7D4FC] px-2 py-0.5 rounded-[5px]">
+                {activeQuestion?.type === 'coding' ? 'Coding' : activeQuestion?.type === 'fill_blank' ? 'Fill in the Blanks' : 'MCQ'}
               </span>
             </div>
 
             {/* Marks breakdown */}
-            <div className="flex items-center gap-2 text-xs font-bold font-mono">
-              <span className="text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded-md border border-emerald-200">
-                +{activeQuestion?.marks || 1}
+            <div className="flex items-center gap-2 text-xs font-semibold shrink-0">
+              <span className="text-[#1A1B24]">
+                Marks : <span className="text-[#385DF5] font-mono">{Number(activeQuestion?.marks || 1).toFixed(2)}</span>
               </span>
               {activeQuestion?.negativeMarks ? (
-                <span className="text-rose-700 bg-rose-50 px-2 py-0.5 rounded-md border border-rose-200">
+                <span className="text-rose-600 bg-rose-50 px-1.5 py-0.5 rounded-[4px] border border-rose-200 font-mono text-[11px]">
                   -{activeQuestion.negativeMarks}
                 </span>
               ) : null}
@@ -2356,16 +2499,18 @@ export default function AttemptPage() {
           </div>
 
           {/* Question Details Body */}
-          <div className="flex-1 overflow-y-auto p-4 sm:p-6 space-y-4 pb-16 sm:pb-6">
+          <div className="flex-1 overflow-y-auto p-5 sm:p-6 space-y-4 pb-16 sm:pb-6 bg-white">
             {!activeQuestion ? (
               <div className="py-20 text-center text-xs text-slate-400">No question selected.</div>
             ) : (
               <div className="space-y-4">
-                <h3 className="text-base sm:text-lg font-bold text-slate-900 tracking-tight">
-                  {activeQuestion.title}
-                </h3>
+                {activeQuestion.title && activeQuestion.title !== activeQuestion.statement && (
+                  <h3 className="text-sm sm:text-base font-semibold text-[#1A1B24] tracking-tight">
+                    {activeQuestion.title}
+                  </h3>
+                )}
 
-                <div className="p-4 bg-slate-50/90 rounded-lg border border-slate-200 text-xs sm:text-sm text-slate-800 leading-relaxed whitespace-pre-wrap shadow-2xs">
+                <div className="text-sm text-[#1A1B24] leading-relaxed whitespace-pre-wrap">
                   {activeQuestion.statement}
                 </div>
 
@@ -2630,17 +2775,18 @@ export default function AttemptPage() {
         >
           {activeQuestion?.type === 'mcq' ? (
             /* ================== MCQ OPTION SELECTOR ================== */
-            <div className="flex-1 flex flex-col min-h-0 overflow-hidden">
-              <div className="bg-slate-50 px-5 py-3 border-b border-slate-200 flex items-center justify-between shrink-0">
-                <span className="text-xs font-bold text-slate-700 uppercase tracking-wider">
-                  {activeQuestion.isMultiSelect
-                    ? 'Multiple Choice — Select all that apply:'
-                    : 'Single Choice — Select one option:'}
+            <div className="flex-1 flex flex-col min-h-0 overflow-hidden bg-white">
+              <div className="bg-white px-5 py-3.5 border-b border-[#E0E1F5] flex items-center justify-between shrink-0">
+                <span className="text-sm font-semibold text-[#1A1B24]">
+                  Answer{' '}
+                  <span className="text-xs font-normal text-slate-500 ml-1">
+                    ({activeQuestion.isMultiSelect ? 'Select all that apply' : 'Select one option'})
+                  </span>
                 </span>
                 {currentAnswer?.selectedOptions && currentAnswer.selectedOptions.length > 0 && (
                   <button
                     onClick={handleClearResponse}
-                    className="text-xs text-rose-600 hover:text-rose-700 font-semibold"
+                    className="text-xs text-rose-600 hover:text-rose-700 font-medium cursor-pointer"
                   >
                     Clear Choice
                   </button>
@@ -2660,39 +2806,39 @@ export default function AttemptPage() {
                       (opt._id && String(so) === String(opt._id)) ||
                       String(so) === String(oIdx)
                   );
-                  const letter = String.fromCharCode(65 + oIdx);
 
                   return (
                     <div
                       key={optKey}
                       onClick={() => handleSelectOption(optKey)}
-                      className={`flex items-center gap-3.5 p-4 rounded-lg border-2 cursor-pointer transition-all ${
+                      className={`flex items-center gap-3.5 px-4 py-3.5 rounded-[8px] border cursor-pointer transition-all ${
                         isSelected
-                          ? 'border-[#3760F8] bg-[#EEF2FF] shadow-xs'
-                          : 'border-slate-200 bg-white hover:border-slate-300 hover:bg-slate-50/80 shadow-2xs'
+                          ? 'border-[#385DF5] bg-[#EEF2FF]/75 shadow-[0_2px_8px_rgba(56,93,245,0.08)]'
+                          : 'border-[#E0E1F5] bg-white hover:border-[#385DF5]/40 hover:bg-[#F7F8FC]'
                       }`}
                     >
                       <div
-                        className={`w-7 h-7 rounded-xl border-2 flex items-center justify-center shrink-0 font-bold text-xs ${
+                        className={`w-4 h-4 flex items-center justify-center shrink-0 border transition-colors ${
+                          activeQuestion.isMultiSelect ? 'rounded-[4px]' : 'rounded-full'
+                        } ${
                           isSelected
-                            ? 'border-[#3760F8] bg-[#3760F8] text-white'
-                            : 'border-slate-300 bg-slate-50 text-slate-700'
+                            ? 'border-[#385DF5] bg-[#385DF5] text-white'
+                            : 'border-slate-400 bg-white'
                         }`}
                       >
-                        {letter}
+                        {isSelected && (
+                          activeQuestion.isMultiSelect
+                            ? <Check className="w-3 h-3 stroke-[3]" />
+                            : <span className="w-1.5 h-1.5 rounded-full bg-white" />
+                        )}
                       </div>
                       <span
-                        className={`text-xs sm:text-sm flex-1 ${
-                          isSelected ? 'font-bold text-slate-900' : 'font-medium text-slate-700'
+                        className={`text-sm flex-1 leading-snug ${
+                          isSelected ? 'font-medium text-[#1A1B24]' : 'font-normal text-[#1A1B24]'
                         }`}
                       >
                         {opt.text}
                       </span>
-                      {isSelected && (
-                        <div className="w-5 h-5 rounded-full bg-[#3760F8] text-white flex items-center justify-center shrink-0">
-                          <Check className="w-3 h-3 stroke-[3]" />
-                        </div>
-                      )}
                     </div>
                   );
                 })}
@@ -2700,16 +2846,16 @@ export default function AttemptPage() {
             </div>
           ) : activeQuestion?.type === 'fill_blank' ? (
             /* ================== FILL IN THE BLANKS ANSWER PANEL ================== */
-            <div className="flex-1 flex flex-col min-h-0 overflow-hidden">
-              <div className="bg-slate-50 px-5 py-3 border-b border-slate-200 flex items-center justify-between shrink-0">
-                <span className="text-xs font-bold text-slate-700 uppercase tracking-wider">
-                  Enter Expected Output / Blank Answer
+            <div className="flex-1 flex flex-col min-h-0 overflow-hidden bg-white">
+              <div className="bg-white px-5 py-3.5 border-b border-[#E0E1F5] flex items-center justify-between shrink-0">
+                <span className="text-sm font-semibold text-[#1A1B24]">
+                  Answer <span className="text-xs font-normal text-slate-500 ml-1">(Fill in the Blanks)</span>
                 </span>
                 {currentAnswer?.textAnswer && currentAnswer.textAnswer.length > 0 && (
                   <button
                     type="button"
                     onClick={handleClearResponse}
-                    className="text-xs text-rose-600 hover:text-rose-700 font-semibold cursor-pointer"
+                    className="text-xs text-rose-600 hover:text-rose-700 font-medium cursor-pointer"
                   >
                     Clear Answer
                   </button>
@@ -2718,20 +2864,20 @@ export default function AttemptPage() {
 
               <div className="flex-1 overflow-y-auto p-6 flex flex-col justify-between gap-6">
                 <div className="space-y-4">
-                  <div className="p-4 rounded-lg bg-blue-50/70 border border-blue-200/70 text-xs text-blue-900 leading-relaxed">
-                    Inspect the question prompt and output reference image on the left panel carefully, then type your exact expected output or answer in the input box below. Your response is saved automatically.
+                  <div className="p-4 rounded-[8px] bg-[#EEF2FF]/70 border border-[#C7D4FC] text-xs text-[#1E3A8A] leading-relaxed">
+                    Inspect the question prompt and reference image on the left panel carefully, then enter your expected answer below. Your response is saved automatically.
                   </div>
                 </div>
 
-                <div className="bg-slate-50 border border-slate-200 rounded-lg p-4 space-y-2.5">
+                <div className="bg-[#F7F8FC] border border-[#E0E1F5] rounded-[8px] p-4 space-y-2.5">
                   <div className="flex items-center justify-between gap-2">
-                    <label className="text-xs font-bold text-slate-800 block">
+                    <label className="text-xs font-semibold text-[#1A1B24] block">
                       Your Answer *
                     </label>
                     <button
                       type="button"
                       onClick={() => insertNewLineInFillBlank(fillBlankDesktopRef)}
-                      className="px-2.5 py-1 rounded-lg bg-[#EEF2FF] text-[#3760F8] border border-indigo-200 text-[11px] font-bold hover:bg-[#E0E7FF] cursor-pointer"
+                      className="px-2.5 py-1 rounded-[6px] bg-[#EEF2FF] text-[#385DF5] border border-[#C7D4FC] text-[11px] font-semibold hover:bg-[#DCE8FF] cursor-pointer"
                     >
                       + Next Line (&crarr; Enter)
                     </button>
@@ -2752,7 +2898,7 @@ export default function AttemptPage() {
                     }}
                     placeholder={activeQuestion.fillBlankConfig?.placeholder || 'Type your answer here (press Enter for next line)...'}
                     style={{ userSelect: 'text', WebkitUserSelect: 'text' }}
-                    className="select-text w-full px-4 py-3 text-sm font-mono bg-white border-2 border-slate-200 focus:border-[#3760F8] rounded-xl focus:outline-none shadow-2xs transition-colors resize-y leading-relaxed"
+                    className="select-text w-full px-4 py-3 text-sm font-mono bg-white border border-[#E0E1F5] focus:border-[#385DF5] rounded-[8px] focus:outline-none shadow-2xs transition-colors resize-y leading-relaxed"
                   />
                   <p className="text-[11px] text-slate-500">
                     Tip: Enter the exact output text/value without extra commentary. Press <strong>Enter</strong> (or click <strong>+ Next Line</strong>) anytime to jump straight to line 2 without filling line 1.
@@ -3555,110 +3701,149 @@ export default function AttemptPage() {
       </div>
 
       {/* ===================== BOTTOM NAVIGATION ACTION BAR ===================== */}
-      <footer className="sticky bottom-0 z-30 bg-white border-t border-slate-200 px-3 sm:px-6 py-2.5 sm:py-3 flex items-center justify-between gap-2 sm:gap-3 shrink-0 shadow-[0_-4px_16px_rgba(0,0,0,0.08)]">
-        {/* Left: Review & Clear Actions */}
+      <footer className="sticky bottom-0 z-30 bg-white border-t border-[#E0E1F5] px-4 sm:px-6 py-2.5 flex items-center justify-between gap-2 sm:gap-3 shrink-0 shadow-[0_-2px_10px_rgba(15,23,42,0.04)] font-poppins">
+        {/* Left: Finish & Review Actions */}
         <div className="flex items-center gap-2">
           <button
+            type="button"
+            onClick={() => setShowSubmitConfirm(true)}
+            className="px-4 py-1.5 rounded-[6px] bg-[#385DF5] hover:bg-[#254EDB] text-white text-xs font-semibold shadow-2xs transition-all cursor-pointer"
+          >
+            Finish
+          </button>
+
+          <button
+            type="button"
             onClick={handleToggleReview}
-            className={`px-2.5 sm:px-3 py-1.5 rounded-xl text-xs font-bold border transition-all flex items-center gap-1 sm:gap-1.5 cursor-pointer ${
+            className={`px-2.5 sm:px-3 py-1.5 rounded-[6px] text-xs font-medium border transition-all flex items-center gap-1.5 cursor-pointer ${
               markedForReview.has(qId)
                 ? 'bg-purple-600 text-white border-purple-600'
-                : 'bg-purple-50 text-purple-700 hover:bg-purple-100 border-purple-200'
+                : 'bg-[#F7F8FC] text-slate-700 hover:bg-[#EEF2FF] border-[#E0E1F5]'
             }`}
           >
             <Bookmark className="w-3.5 h-3.5 shrink-0" />
-            <span>
-              {markedForReview.has(qId) ? 'Marked' : 'Review'}
-              <span className="hidden sm:inline">{markedForReview.has(qId) ? ' for Review' : ' Later'}</span>
+            <span className="hidden xs:inline">
+              {markedForReview.has(qId) ? 'Marked' : 'Re-visit'}
             </span>
           </button>
         </div>
 
-        {/* Right: Previous & Save/Next Buttons */}
-        <div className="flex items-center gap-2">
+        {/* Right: Candidate Email + Previous / Skip / Save & Next */}
+        <div className="flex items-center gap-2.5">
+          {currentUser?.email && (
+            <span className="hidden lg:inline text-[11px] text-slate-400 font-normal mr-1">
+              Candidate: {currentUser.email}
+            </span>
+          )}
+
           <button
+            type="button"
             onClick={navigateToPrevQuestion}
             disabled={activeSectionIdx === 0 && activeQuestionIdx === 0}
-            className="px-3 sm:px-3.5 py-1.5 text-xs font-bold rounded-xl border border-slate-200 bg-white hover:bg-slate-50 disabled:opacity-40 disabled:pointer-events-none text-slate-700 transition-all flex items-center gap-1 cursor-pointer"
+            className="px-3 py-1.5 text-xs font-medium rounded-[6px] border border-[#E0E1F5] bg-white hover:bg-[#F7F8FC] disabled:opacity-40 disabled:pointer-events-none text-slate-700 transition-all flex items-center gap-1 cursor-pointer"
           >
-            <ChevronLeft className="w-4 h-4" />
+            <ChevronLeft className="w-3.5 h-3.5" />
             <span className="hidden xs:inline">Previous</span>
           </button>
 
           {activeQuestionIdx < currentQuestions.length - 1 ? (
             <button
+              type="button"
               onClick={handleSaveAndNext}
-              className="px-4 sm:px-5 py-1.5 bg-[#3760F8] hover:bg-[#254EDB] text-white text-xs font-bold rounded-xl shadow-xs transition-all flex items-center gap-1 sm:gap-1.5 cursor-pointer"
+              className="px-4 py-1.5 bg-[#385DF5] hover:bg-[#254EDB] text-white text-xs font-semibold rounded-[6px] shadow-2xs transition-all flex items-center gap-1.5 cursor-pointer"
             >
               <span>Save &amp; Next</span>
-              <ChevronRight className="w-4 h-4" />
+              <ChevronRight className="w-3.5 h-3.5" />
             </button>
           ) : activeSectionIdx < sections.length - 1 ? (
             <button
+              type="button"
               onClick={handleSaveAndNext}
-              className="px-4 sm:px-5 py-1.5 bg-[#3760F8] hover:bg-[#254EDB] text-white text-xs font-bold rounded-xl shadow-xs transition-all flex items-center gap-1 sm:gap-1.5 cursor-pointer"
+              className="px-4 py-1.5 bg-[#385DF5] hover:bg-[#254EDB] text-white text-xs font-semibold rounded-[6px] shadow-2xs transition-all flex items-center gap-1.5 cursor-pointer"
             >
               <span>Next Section</span>
-              <ChevronRight className="w-4 h-4" />
+              <ChevronRight className="w-3.5 h-3.5" />
             </button>
           ) : (
             <button
+              type="button"
               onClick={handleSaveAndNext}
-              className="px-4 sm:px-5 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold rounded-xl shadow-xs transition-all flex items-center gap-1 sm:gap-1.5 cursor-pointer"
+              className="px-4 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold rounded-[6px] shadow-2xs transition-all flex items-center gap-1.5 cursor-pointer"
             >
-              <CheckCircle2 className="w-4 h-4 text-white" />
+              <CheckCircle2 className="w-3.5 h-3.5 text-white" />
               <span>Review &amp; Submit</span>
             </button>
           )}
         </div>
       </footer>
 
-      {/* ===================== QUESTION PALETTE DRAWER ===================== */}
+      {/* ===================== FLOATING QUESTIONS OVERVIEW POPOVER ===================== */}
       {showQuestionDrawer && (
-        <div className="fixed inset-0 z-50 bg-slate-900/40 backdrop-blur-xs flex justify-end">
-          <div className="w-full sm:w-96 max-w-full bg-white h-full shadow-2xl flex flex-col">
-            <div className="p-4 border-b border-slate-200 flex items-center justify-between">
+        <div
+          onClick={() => setShowQuestionDrawer(false)}
+          className="fixed inset-0 z-50 bg-slate-900/15 backdrop-blur-[1px] flex items-start justify-center pt-16 px-4 font-poppins"
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="w-full max-w-[460px] bg-white rounded-[12px] border border-[#E0E1F5] shadow-[0_20px_50px_-12px_rgba(15,23,42,0.22)] p-5 animate-in fade-in zoom-in-95 duration-150"
+          >
+            <div className="flex items-center justify-between pb-3 border-b border-[#E0E1F5]">
               <div>
-                <h3 className="font-bold text-sm text-slate-900">Questions Palette</h3>
-                <p className="text-[11px] text-slate-400">Jump to any question in your assessment</p>
+                <h3 className="font-semibold text-sm text-[#1A1B24]">Question&apos;s Overview</h3>
+                <p className="text-[11px] text-slate-400">
+                  {totalAnswered} of {totalQuestions} completed
+                </p>
               </div>
               <button
+                type="button"
                 onClick={() => setShowQuestionDrawer(false)}
-                className="p-1 rounded-lg text-slate-400 hover:text-slate-600"
+                className="p-1.5 rounded-[6px] text-slate-400 hover:text-[#1A1B24] hover:bg-[#F7F8FC] cursor-pointer"
               >
                 <X className="w-4 h-4" />
               </button>
             </div>
 
-            <div className="flex-1 overflow-y-auto p-4 space-y-4">
+            <div className="py-4 space-y-4 max-h-[50vh] overflow-y-auto pr-1">
               {sections.map((sec, sIdx) => (
                 <div key={sec._id || sec.id || sIdx} className="space-y-2">
-                  <span className="text-xs font-bold text-slate-700 block">{sec.title}</span>
-                  <div className="grid grid-cols-5 gap-2">
+                  {sections.length > 1 && (
+                    <span className="text-[11px] font-semibold text-slate-500 uppercase tracking-wider block">
+                      {sec.title}
+                    </span>
+                  )}
+                  <div className="grid grid-cols-6 sm:grid-cols-8 gap-2">
                     {sec.questions.map((q, qIdx) => {
                       const id = q._id || q.id || '';
                       const st = getQuestionJeeStatus(id);
                       const isCurrent = sIdx === activeSectionIdx && qIdx === activeQuestionIdx;
 
-                      let bg = 'bg-slate-100 text-slate-700 border-slate-200';
-                      if (st === 'answered') bg = 'bg-emerald-600 text-white border-emerald-700';
-                      else if (st === 'not_answered') bg = 'bg-rose-500 text-white border-rose-600';
-                      else if (st === 'marked_for_review') bg = 'bg-purple-600 text-white border-purple-700';
-                      else if (st === 'answered_and_marked') bg = 'bg-purple-600 text-white border-purple-700 ring-2 ring-emerald-400';
+                      let bg = 'bg-[#F3F4F6] text-slate-700 border-[#E5E7EB] hover:bg-[#EEF2FF] hover:border-[#385DF5]/40';
+                      if (isCurrent) {
+                        bg = 'bg-[#1A1B24] text-white border-[#1A1B24] ring-2 ring-[#385DF5]/35';
+                      } else if (st === 'answered') {
+                        bg = 'bg-emerald-600 text-white border-emerald-700';
+                      } else if (st === 'not_answered') {
+                        bg = 'bg-rose-500 text-white border-rose-600';
+                      } else if (st === 'marked_for_review') {
+                        bg = 'bg-purple-600 text-white border-purple-700';
+                      } else if (st === 'answered_and_marked') {
+                        bg = 'bg-purple-600 text-white border-purple-700 ring-2 ring-emerald-400';
+                      }
 
                       return (
                         <button
                           key={id || qIdx}
+                          type="button"
                           onClick={() => {
                             setActiveSectionIdx(sIdx);
                             setActiveQuestionIdx(qIdx);
                             setShowQuestionDrawer(false);
                             setRunResult(null);
                             setSubmitCodeResult(null);
+                            setActiveConsoleTab('testcases');
+                            setSelectedCaseIdx(0);
                           }}
-                          className={`h-9 rounded-xl font-bold text-xs flex items-center justify-center border transition-all ${bg} ${
-                            isCurrent ? 'ring-2 ring-[#3760F8] scale-105' : ''
-                          }`}
+                          className={`h-9 rounded-[6px] font-semibold text-xs flex items-center justify-center border transition-all cursor-pointer ${bg}`}
                         >
                           {qIdx + 1}
                         </button>
@@ -3668,9 +3853,61 @@ export default function AttemptPage() {
                 </div>
               ))}
             </div>
+
+            {/* Clean 2x2 Legend Matching Reference */}
+            <div className="pt-3.5 border-t border-[#E0E1F5] grid grid-cols-2 gap-y-2.5 gap-x-4 text-xs">
+              <div className="flex items-center gap-2 text-[#1A1B24] font-medium">
+                <span className="w-3.5 h-3.5 rounded-[3px] bg-emerald-600 inline-block shrink-0" />
+                <span>Completed: {overviewStats.completed}</span>
+              </div>
+              <div className="flex items-center gap-2 text-[#1A1B24] font-medium">
+                <span className="w-3.5 h-3.5 rounded-[3px] bg-rose-500 inline-block shrink-0" />
+                <span>Skipped / Visited: {overviewStats.skipped}</span>
+              </div>
+              <div className="flex items-center gap-2 text-[#1A1B24] font-medium">
+                <span className="w-3.5 h-3.5 rounded-[3px] bg-[#F3F4F6] border border-[#E5E7EB] inline-block shrink-0" />
+                <span>Not Answered: {overviewStats.notVisited}</span>
+              </div>
+              <div className="flex items-center gap-2 text-[#1A1B24] font-medium">
+                <span className="w-3.5 h-3.5 rounded-[3px] bg-[#1A1B24] inline-block shrink-0" />
+                <span>Current</span>
+              </div>
+            </div>
           </div>
         </div>
       )}
+
+      {/* ===================== GUIDELINES / INSTRUCTIONS MODAL ===================== */}
+      <Modal
+        open={showInstructionsModal}
+        onClose={() => setShowInstructionsModal(false)}
+        title="Assessment Guidelines"
+      >
+        <div className="space-y-4 font-poppins">
+          <div className="p-3.5 rounded-[8px] bg-[#EEF2FF] border border-[#C7D4FC] text-xs text-[#1E3A8A] leading-relaxed">
+            {attempt?.contest?.instructions?.trim()
+              ? attempt.contest.instructions
+              : 'Read all questions carefully before answering. Your responses are saved automatically as you progress. Keep your face centered inside the camera and avoid switching tabs or exiting fullscreen.'}
+          </div>
+
+          <div className="grid grid-cols-2 gap-2.5 text-xs">
+            <div className="p-3 rounded-[8px] bg-[#F7F8FC] border border-[#E0E1F5]">
+              <span className="text-[11px] text-slate-500 block">Total Questions</span>
+              <span className="font-semibold text-[#1A1B24] text-sm">{totalQuestions}</span>
+            </div>
+            <div className="p-3 rounded-[8px] bg-[#F7F8FC] border border-[#E0E1F5]">
+              <span className="text-[11px] text-slate-500 block">Answered So Far</span>
+              <span className="font-semibold text-[#385DF5] text-sm">{totalAnswered}</span>
+            </div>
+          </div>
+
+          <div className="flex justify-end pt-1">
+            <Button size="sm" onClick={() => setShowInstructionsModal(false)}>
+              Back to Assessment
+            </Button>
+          </div>
+        </div>
+      </Modal>
 
       {/* ===================== CONFIRM SUBMIT MODAL ===================== */}
       <Modal
