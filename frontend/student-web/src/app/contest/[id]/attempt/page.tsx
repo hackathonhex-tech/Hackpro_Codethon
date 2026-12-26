@@ -302,7 +302,14 @@ export default function AttemptPage() {
   // Drawer / Modals
   const [showQuestionDrawer, setShowQuestionDrawer] = useState(false);
   const [showSubmitConfirm, setShowSubmitConfirm] = useState(false);
+  const [submitConfirmText, setSubmitConfirmText] = useState('');
   const [showResetConfirm, setShowResetConfirm] = useState(false);
+
+  useEffect(() => {
+    if (showSubmitConfirm) {
+      setSubmitConfirmText('');
+    }
+  }, [showSubmitConfirm]);
   const [showInstructionsModal, setShowInstructionsModal] = useState(false);
   const [showQuestionPaperModal, setShowQuestionPaperModal] = useState(false);
   const [zoomedImageUrl, setZoomedImageUrl] = useState<string | null>(null);
@@ -2201,13 +2208,13 @@ export default function AttemptPage() {
         </div>
 
         {/* Center: Paginated Question Navigation Strip + Overview Trigger */}
-        <div className="flex items-center gap-1 sm:gap-1.5 shrink-0">
+        <div className="flex items-center gap-1 sm:gap-1.5 shrink-0 font-poppins">
           <button
             type="button"
             onClick={navigateToPrevQuestion}
             disabled={activeSectionIdx === 0 && activeQuestionIdx === 0}
             title="Previous question"
-            className="hidden md:flex w-8 h-8 items-center justify-center rounded-[6px] border border-[#E0E1F5] bg-white hover:bg-[#F7F8FC] text-slate-600 disabled:opacity-40 disabled:pointer-events-none transition-colors cursor-pointer"
+            className="hidden md:flex w-8 h-8 items-center justify-center rounded-[8px] border border-[#E0E1F5] bg-white hover:bg-[#F7F8FC] text-slate-600 shadow-[0_2px_6px_rgba(15,23,42,0.05)] disabled:opacity-40 disabled:pointer-events-none transition-all cursor-pointer"
           >
             <ChevronLeft className="w-4 h-4" />
           </button>
@@ -2216,15 +2223,15 @@ export default function AttemptPage() {
             {headerQuestionWindow.map(({ id, idx }) => {
               const st = getQuestionJeeStatus(id);
               const isCurrent = idx === activeQuestionIdx;
-              let btnStyle = 'bg-[#F3F4F6] text-slate-700 border-[#E5E7EB] hover:bg-[#EEF2FF] hover:border-[#385DF5]/40';
+              let btnStyle = 'bg-[#F7F8FC] text-slate-700 border-[#E0E1F5] shadow-[0_1px_4px_rgba(15,23,42,0.04)] hover:bg-[#EEF2FF] hover:border-[#385DF5]/40';
               if (isCurrent) {
-                btnStyle = 'bg-[#1A1B24] text-white border-[#1A1B24] shadow-xs';
+                btnStyle = 'bg-[#1A1B24] text-white border-[#1A1B24] shadow-[0_3px_10px_rgba(26,27,36,0.22)]';
               } else if (st === 'answered' || st === 'answered_and_marked') {
-                btnStyle = 'bg-emerald-50 text-emerald-700 border-emerald-200 hover:bg-emerald-100';
+                btnStyle = 'bg-emerald-50 text-emerald-700 border-emerald-200 shadow-[0_1px_4px_rgba(16,185,129,0.1)] hover:bg-emerald-100';
               } else if (st === 'marked_for_review') {
-                btnStyle = 'bg-purple-50 text-purple-700 border-purple-200 hover:bg-purple-100';
+                btnStyle = 'bg-purple-50 text-purple-700 border-purple-200 shadow-[0_1px_4px_rgba(147,51,234,0.1)] hover:bg-purple-100';
               } else if (st === 'not_answered') {
-                btnStyle = 'bg-rose-50 text-rose-600 border-rose-200 hover:bg-rose-100';
+                btnStyle = 'bg-rose-50 text-rose-600 border-rose-200 shadow-[0_1px_4px_rgba(244,63,94,0.1)] hover:bg-rose-100';
               }
               return (
                 <button
@@ -2237,7 +2244,7 @@ export default function AttemptPage() {
                     setActiveConsoleTab('testcases');
                     setSelectedCaseIdx(0);
                   }}
-                  className={`w-8 h-8 rounded-[6px] border text-xs font-semibold flex items-center justify-center transition-all cursor-pointer ${btnStyle}`}
+                  className={`w-8 h-8 rounded-[8px] border text-xs font-semibold font-poppins tabular-nums flex items-center justify-center transition-all cursor-pointer ${btnStyle}`}
                 >
                   {idx + 1}
                 </button>
@@ -2261,7 +2268,7 @@ export default function AttemptPage() {
             }}
             disabled={activeSectionIdx === sections.length - 1 && activeQuestionIdx >= currentQuestions.length - 1}
             title="Next question"
-            className="hidden md:flex w-8 h-8 items-center justify-center rounded-[6px] border border-[#E0E1F5] bg-white hover:bg-[#F7F8FC] text-slate-600 disabled:opacity-40 disabled:pointer-events-none transition-colors cursor-pointer"
+            className="hidden md:flex w-8 h-8 items-center justify-center rounded-[8px] border border-[#E0E1F5] bg-white hover:bg-[#F7F8FC] text-slate-600 shadow-[0_2px_6px_rgba(15,23,42,0.05)] disabled:opacity-40 disabled:pointer-events-none transition-all cursor-pointer"
           >
             <ChevronRight className="w-4 h-4" />
           </button>
@@ -2270,14 +2277,14 @@ export default function AttemptPage() {
           <button
             type="button"
             onClick={() => setShowQuestionDrawer((prev) => !prev)}
-            className={`h-8 px-2.5 rounded-[6px] border text-xs font-semibold flex items-center gap-1.5 transition-all cursor-pointer ${
+            className={`h-8 px-2.5 rounded-[8px] border text-xs font-semibold font-poppins flex items-center gap-1.5 transition-all cursor-pointer ${
               showQuestionDrawer
-                ? 'border-[#385DF5] bg-[#EEF2FF] text-[#385DF5]'
-                : 'border-[#E0E1F5] bg-white hover:bg-[#F7F8FC] text-[#1A1B24]'
+                ? 'border-[#385DF5] bg-[#EEF2FF] text-[#385DF5] shadow-[0_2px_8px_rgba(56,93,245,0.16)]'
+                : 'border-[#E0E1F5] bg-white hover:bg-[#F7F8FC] text-[#1A1B24] shadow-[0_2px_6px_rgba(15,23,42,0.05)]'
             }`}
             title="Questions Overview"
           >
-            <span className="font-semibold tabular-nums">{totalQuestions}</span>
+            <span className="font-semibold font-poppins tabular-nums">{totalQuestions}</span>
             <LayoutGrid className="w-3.5 h-3.5 text-slate-600" />
           </button>
         </div>
@@ -2285,7 +2292,7 @@ export default function AttemptPage() {
         {/* Right: Guidelines, Live Proctor Indicator, Time Left, Submit */}
         <div className="flex items-center gap-2 shrink-0">
           {attempt?.contest?.proctorConfig?.enabled && (
-            <div className="hidden xl:flex items-center gap-1.5 px-2.5 py-1 rounded-[6px] bg-[#EEF2FF] text-[#254EDB] border border-[#C7D4FC] text-[11px] font-medium">
+            <div className="hidden xl:flex items-center gap-1.5 px-2.5 py-1 rounded-[8px] bg-[#EEF2FF] text-[#254EDB] border border-[#C7D4FC] text-[11px] font-medium shadow-[0_2px_6px_rgba(56,93,245,0.08)]">
               <span
                 className={`w-1.5 h-1.5 rounded-full ${
                   proctorStatus.cameraState === 'active'
@@ -2314,21 +2321,21 @@ export default function AttemptPage() {
           <button
             type="button"
             onClick={() => setShowInstructionsModal(true)}
-            className="flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 text-xs font-medium rounded-[6px] border border-[#E0E1F5] bg-white hover:bg-[#F7F8FC] text-[#1A1B24] transition-colors cursor-pointer"
+            className="flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 text-xs font-medium rounded-[8px] border border-[#E0E1F5] bg-white hover:bg-[#F7F8FC] text-[#1A1B24] shadow-[0_2px_6px_rgba(15,23,42,0.05)] transition-all cursor-pointer"
             title="View Assessment Guidelines"
           >
             <Lightbulb className="w-3.5 h-3.5 text-amber-500 shrink-0" />
             <span className="hidden sm:inline">Guidelines</span>
           </button>
 
-          {/* Clean Light-Blue Time Left Pill */}
-          <div className="flex items-center gap-1.5 shrink-0">
+          {/* Clean Light-Blue Time Left Pill (Poppins) */}
+          <div className="flex items-center gap-1.5 shrink-0 font-poppins">
             <span className="hidden lg:inline text-[11px] font-medium text-slate-500">Time Left:</span>
             <div
-              className={`flex items-center px-2.5 py-1 rounded-[6px] font-mono font-semibold text-xs sm:text-[13px] tracking-wider border transition-colors ${
+              className={`flex items-center px-3 py-1 rounded-[8px] font-poppins tabular-nums font-semibold text-xs sm:text-[13px] tracking-wide border transition-all ${
                 displayRemaining < 300
-                  ? 'bg-rose-50 text-rose-700 border-rose-200 animate-pulse'
-                  : 'bg-[#DCE8FF] text-[#1E3A8A] border-[#C7D4FC]'
+                  ? 'bg-rose-50 text-rose-700 border-rose-200 shadow-[0_2px_8px_rgba(244,63,94,0.14)] animate-pulse'
+                  : 'bg-[#DCE8FF] text-[#1E3A8A] border-[#C7D4FC] shadow-[0_2px_8px_rgba(56,93,245,0.14)]'
               }`}
             >
               <span>{timerObj.hours}</span>
@@ -2342,7 +2349,7 @@ export default function AttemptPage() {
           <button
             type="button"
             onClick={() => setShowSubmitConfirm(true)}
-            className="hidden sm:inline-flex items-center px-3.5 py-1.5 bg-[#385DF5] hover:bg-[#254EDB] text-white font-semibold text-xs rounded-[6px] shadow-2xs transition-all cursor-pointer"
+            className="hidden sm:inline-flex items-center px-3.5 py-1.5 bg-[#385DF5] hover:bg-[#254EDB] text-white font-semibold text-xs rounded-[8px] shadow-[0_3px_10px_rgba(56,93,245,0.25)] transition-all cursor-pointer"
           >
             Submit
           </button>
@@ -2350,12 +2357,10 @@ export default function AttemptPage() {
       </header>
 
       {/* ===================== SECTION TABS & MOBILE VIEW TOGGLE ===================== */}
-      <div className="bg-[#F7F8FC] border-b border-[#E0E1F5] px-3 sm:px-6 py-2 flex items-center justify-between gap-2 sm:gap-3 shrink-0 z-20 overflow-x-auto font-poppins">
-        <div className="flex items-center gap-2 overflow-x-auto py-0.5">
+      <div className="bg-[#F7F8FC] border-b border-[#E0E1F5] px-3 sm:px-6 py-2.5 flex items-center justify-between gap-2 sm:gap-3 shrink-0 z-20 overflow-x-auto font-poppins">
+        <div className="flex items-center gap-2.5 overflow-x-auto py-0.5 px-0.5">
           {sections.map((sec, sIdx) => {
             const isActive = sIdx === activeSectionIdx;
-            const isCoding = sec.questions.some((q) => q.type === 'coding');
-            const isFillBlank = !isCoding && sec.questions.some((q) => q.type === 'fill_blank');
             return (
               <button
                 key={sec._id || sec.id || sIdx}
@@ -2365,15 +2370,18 @@ export default function AttemptPage() {
                   setRunResult(null);
                   setSubmitCodeResult(null);
                 }}
-                className={`flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-[6px] transition-all border whitespace-nowrap shrink-0 cursor-pointer ${
+                className={`flex items-center gap-2 px-3.5 py-1.5 text-xs font-medium rounded-[8px] transition-all border whitespace-nowrap shrink-0 cursor-pointer ${
                   isActive
-                    ? 'bg-[#385DF5] text-white border-[#385DF5] shadow-2xs'
-                    : 'bg-white hover:bg-[#EEF2FF] text-[#1A1B24] border-[#E0E1F5]'
+                    ? 'bg-[#385DF5] text-white border-[#385DF5] shadow-[0_4px_12px_rgba(56,93,245,0.28)]'
+                    : 'bg-white hover:bg-[#EEF2FF]/60 text-[#1A1B24] border-[#E0E1F5]/90 shadow-[0_2px_8px_rgba(15,23,42,0.06)]'
                 }`}
               >
-                {isCoding ? <Code2 className="w-3.5 h-3.5" /> : isFillBlank ? <FileText className="w-3.5 h-3.5" /> : <CheckSquare className="w-3.5 h-3.5" />}
-                <span className="max-w-[140px] sm:max-w-none truncate">{sec.title}</span>
-                <span className={`text-[10px] px-1.5 py-0.5 rounded-[4px] font-semibold ${isActive ? 'bg-white/20 text-white' : 'bg-[#F1F3FA] text-slate-600'}`}>
+                <span className="max-w-[160px] sm:max-w-none truncate">{sec.title}</span>
+                <span
+                  className={`text-[10px] px-1.5 py-0.5 rounded-[5px] font-semibold font-poppins tabular-nums ${
+                    isActive ? 'bg-white/20 text-white' : 'bg-[#F1F3FA] text-slate-600'
+                  }`}
+                >
                   {sec.questions?.length || 0}
                 </span>
               </button>
@@ -2383,19 +2391,19 @@ export default function AttemptPage() {
 
         {/* Mobile View Toggle (Only shown for Coding Problems on Mobile) */}
         {activeQuestion?.type === 'coding' && (
-          <div className="flex md:hidden items-center bg-white p-0.5 rounded-[6px] border border-[#E0E1F5] shrink-0">
+          <div className="flex md:hidden items-center bg-white p-0.5 rounded-[8px] border border-[#E0E1F5] shadow-[0_2px_6px_rgba(15,23,42,0.05)] shrink-0">
             <button
               onClick={() => setMobileTab('question')}
-              className={`px-2.5 py-1 rounded-[4px] text-xs font-medium transition-all cursor-pointer ${
-                mobileTab === 'question' ? 'bg-[#385DF5] text-white' : 'text-slate-600'
+              className={`px-2.5 py-1 rounded-[6px] text-xs font-medium transition-all cursor-pointer ${
+                mobileTab === 'question' ? 'bg-[#385DF5] text-white shadow-xs' : 'text-slate-600'
               }`}
             >
               Problem
             </button>
             <button
               onClick={() => setMobileTab('answer')}
-              className={`px-2.5 py-1 rounded-[4px] text-xs font-medium transition-all cursor-pointer ${
-                mobileTab === 'answer' ? 'bg-[#385DF5] text-white' : 'text-slate-600'
+              className={`px-2.5 py-1 rounded-[6px] text-xs font-medium transition-all cursor-pointer ${
+                mobileTab === 'answer' ? 'bg-[#385DF5] text-white shadow-xs' : 'text-slate-600'
               }`}
             >
               Editor
@@ -2427,7 +2435,7 @@ export default function AttemptPage() {
             </span>
           </div>
           <div className="flex items-center gap-2 self-end sm:self-auto">
-            <span className="text-[11px] font-mono font-bold px-2 py-0.5 rounded bg-black/20">
+            <span className="text-[11px] font-poppins tabular-nums font-bold px-2 py-0.5 rounded bg-black/20">
               {proctorCfg?.headerWarningOnly || proctorCfg?.autoSubmitOnLimit === false
                 ? `Warnings: ${Math.max(1, warningCount, violationCount)} (Unlimited)`
                 : violationCount > 0
@@ -2486,12 +2494,12 @@ export default function AttemptPage() {
             </div>
 
             {/* Marks breakdown */}
-            <div className="flex items-center gap-2 text-xs font-semibold shrink-0">
+            <div className="flex items-center gap-2 text-xs font-semibold shrink-0 font-poppins">
               <span className="text-[#1A1B24]">
-                Marks : <span className="text-[#385DF5] font-mono">{Number(activeQuestion?.marks || 1).toFixed(2)}</span>
+                Marks : <span className="text-[#385DF5] font-poppins tabular-nums">{Number(activeQuestion?.marks || 1).toFixed(2)}</span>
               </span>
               {activeQuestion?.negativeMarks ? (
-                <span className="text-rose-600 bg-rose-50 px-1.5 py-0.5 rounded-[4px] border border-rose-200 font-mono text-[11px]">
+                <span className="text-rose-600 bg-rose-50 px-1.5 py-0.5 rounded-[4px] border border-rose-200 font-poppins tabular-nums text-[11px]">
                   -{activeQuestion.negativeMarks}
                 </span>
               ) : null}
@@ -3470,7 +3478,7 @@ export default function AttemptPage() {
                                   Verdict: {runResult.verdict || 'COMPLETED'}
                                 </span>
                                 {runResult.timeMs !== undefined && (
-                                  <span className="text-slate-400 font-mono text-[11px]">{runResult.timeMs} ms</span>
+                                  <span className="text-slate-400 font-poppins tabular-nums text-[11px]">{runResult.timeMs} ms</span>
                                 )}
                               </div>
                               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
@@ -3600,7 +3608,7 @@ export default function AttemptPage() {
                                   <span className="text-[11px] font-medium text-slate-300/80 sm:hidden">
                                     Evaluation Score
                                   </span>
-                                  <span className="inline-flex items-center whitespace-nowrap font-mono font-bold text-xs bg-black/50 px-3 py-1 rounded-lg text-[#D3FE4F] border border-slate-700/80">
+                                  <span className="inline-flex items-center whitespace-nowrap font-poppins tabular-nums font-bold text-xs bg-black/50 px-3 py-1 rounded-lg text-[#D3FE4F] border border-slate-700/80">
                                     Score: {submitCodeResult.score ?? submitCodeResult.earnedScore ?? 0} / {submitCodeResult.maxScore ?? activeQuestion?.marks ?? 20} pts
                                   </span>
                                 </div>
@@ -3915,14 +3923,30 @@ export default function AttemptPage() {
         onClose={() => setShowSubmitConfirm(false)}
         title="Confirm Assessment Submission"
       >
-        <div className="space-y-4">
+        <div className="space-y-4 font-poppins">
           <p className="text-xs text-slate-600">
-            You have answered <span className="font-bold text-[#3760F8]">{totalAnswered}</span> out of{' '}
-            <span className="font-bold">{totalQuestions}</span> questions.
+            You have answered <span className="font-semibold text-[#385DF5] tabular-nums">{totalAnswered}</span> out of{' '}
+            <span className="font-semibold text-[#1A1B24] tabular-nums">{totalQuestions}</span> questions.
           </p>
 
-          <div className="p-3 bg-amber-50 border border-amber-200 rounded-xl text-amber-800 text-xs">
+          <div className="p-3 bg-amber-50 border border-amber-200 rounded-[8px] text-amber-800 text-xs leading-relaxed">
             Once submitted, your responses will be locked and sent for automatic grading. You cannot resume the exam.
+          </div>
+
+          <div className="space-y-1.5">
+            <label htmlFor="confirm-end-input" className="block text-xs font-medium text-[#1A1B24]">
+              Type <span className="font-semibold text-rose-600">END</span> to confirm final submission:
+            </label>
+            <input
+              id="confirm-end-input"
+              type="text"
+              value={submitConfirmText}
+              onChange={(e) => setSubmitConfirmText(e.target.value)}
+              placeholder="Type END"
+              autoFocus
+              autoComplete="off"
+              className="w-full px-3.5 py-2 text-xs font-poppins font-semibold tracking-wide bg-white border border-[#E0E1F5] focus:border-[#385DF5] rounded-[8px] focus:outline-none shadow-[0_1px_4px_rgba(15,23,42,0.04)] transition-colors"
+            />
           </div>
 
           <div className="flex gap-2.5 justify-end pt-2">
@@ -3931,7 +3955,8 @@ export default function AttemptPage() {
             </Button>
             <Button
               size="sm"
-              className="bg-emerald-600 hover:bg-emerald-700"
+              className="bg-emerald-600 hover:bg-emerald-700 shadow-[0_3px_10px_rgba(5,150,105,0.24)] disabled:opacity-50"
+              disabled={submitConfirmText.trim().toUpperCase() !== 'END'}
               onClick={() => {
                 setShowSubmitConfirm(false);
                 finishMutation.mutate('user_submit');
@@ -4033,7 +4058,7 @@ export default function AttemptPage() {
           </div>
           <div className="p-3 bg-rose-50 border border-rose-200 rounded-xl text-xs text-rose-900 font-semibold flex items-center justify-between">
             <span>Recorded Violations:</span>
-            <span className="font-mono font-extrabold text-sm text-rose-700">
+            <span className="font-poppins tabular-nums font-extrabold text-sm text-rose-700">
               {Math.max(1, violationCount)} / {attempt?.contest?.proctorConfig?.maxViolations || 5}
             </span>
           </div>
