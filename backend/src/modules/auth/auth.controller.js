@@ -2,6 +2,10 @@ import { authService } from './auth.service.js';
 import { getCookieOptions } from '../../utils/jwt.js';
 import { successResponse } from '../../utils/response.js';
 import { participantRepository } from '../participants/participants.repository.js';
+import { userRepository } from '../users/users.repository.js';
+import { saveProfilePhoto } from '../media/media.routes.js';
+import { deleteObjectFromR2 } from '../../utils/r2Storage.js';
+import { ApiError } from '../../utils/ApiError.js';
 
 export class AuthController {
   async login(req, res) {
@@ -48,6 +52,13 @@ export class AuthController {
     let user = { ...req.user };
     try {
       if (req.user?.userId || req.user?.email) {
+        const dbUser =
+          (req.user?.userId ? await userRepository.findById(req.user.userId) : null) ||
+          (req.user?.email ? await userRepository.findByEmail(req.user.email) : null);
+        if (dbUser) {
+          user.profilePhotoUrl = dbUser.profilePhotoUrl || null;
+          user.avatarChoice = dbUser.avatarChoice || (dbUser.profilePhotoUrl ? 'photo' : 'male');
+        }
         const participant =
           (await participantRepository.findById(req.user?.userId)) ||
           (await participantRepository.findByEmail(req.user?.email));
@@ -58,11 +69,75 @@ export class AuthController {
             yearOrSemester: participant.yearOrSemester || '3rd Year / Semester 6',
             teamId: participant.teamId,
             rollNumber: participant.rollNumber || user.rollNumber,
+            profilePhotoUrl: user.profilePhotoUrl || participant.profilePhotoUrl || null,
           };
         }
       }
     } catch (e) {}
     return successResponse(res, { user });
+  }
+
+  async updateProfilePhoto(req, res) {
+    const userId = req.user?.userId;
+    if (!userId) {
+      throw ApiError.unauthorized('Authentication required');
+    }
+    const dbUser =
+      (await userRepository.findById(userId)) ||
+      (req.user?.email ? await userRepository.findByEmail(req.user.email) : null);
+    if (!dbUser) {
+      throw ApiError.notFound('User account not found');
+    }
+
+    const saved = await saveProfilePhoto({
+      dataUrl: req.body?.dataUrl,
+      userId: dbUser.id,
+    });
+
+    if (dbUser.profilePhotoR2Key && dbUser.profilePhotoR2Key !== saved.r2Key) {
+      await deleteObjectFromR2(dbUser.profilePhotoR2Key).catch(() => {});
+    }
+
+    await userRepository.update(dbUser.id, {
+      profilePhotoUrl: saved.url,
+      profilePhotoR2Key: saved.r2Key || null,
+      avatarChoice: 'photo',
+    });
+
+    try {
+      const participant =
+        (await participantRepository.findById(dbUser.id)) ||
+        (dbUser.email ? await participantRepository.findByEmail(dbUser.email) : null);
+      if (participant) {
+        await participantRepository.update(participant.id, {
+          profilePhotoUrl: saved.url,
+        });
+      }
+    } catch (_) {}
+
+    return successResponse(res, {
+      profilePhotoUrl: saved.url,
+      avatarChoice: 'photo',
+    });
+  }
+
+  async updateAvatarPreference(req, res) {
+    const userId = req.user?.userId;
+    if (!userId) {
+      throw ApiError.unauthorized('Authentication required');
+    }
+    const choice = String(req.body?.avatarChoice || '').trim().toLowerCase();
+    if (!['male', 'female', 'photo'].includes(choice)) {
+      throw ApiError.badRequest('Invalid avatar preference. Choose male, female, or photo.');
+    }
+    const dbUser =
+      (await userRepository.findById(userId)) ||
+      (req.user?.email ? await userRepository.findByEmail(req.user.email) : null);
+    if (!dbUser) {
+      throw ApiError.notFound('User account not found');
+    }
+    await userRepository.update(dbUser.id, { avatarChoice: choice });
+    return successResponse(res, { avatarChoice: choice });
   }
 
   async forgotPassword(req, res) {

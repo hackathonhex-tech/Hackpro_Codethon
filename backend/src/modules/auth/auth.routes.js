@@ -32,6 +32,18 @@ router.get(
 );
 
 router.post(
+  '/profile-photo',
+  authMiddleware,
+  asyncHandler((req, res) => authController.updateProfilePhoto(req, res))
+);
+
+router.patch(
+  '/avatar',
+  authMiddleware,
+  asyncHandler((req, res) => authController.updateAvatarPreference(req, res))
+);
+
+router.post(
   '/forgot-password',
   validateBody(forgotPasswordSchema),
   asyncHandler((req, res) => authController.forgotPassword(req, res))

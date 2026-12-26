@@ -11,15 +11,27 @@ const EXTENSION_PROTOCOLS = [
 ];
 
 const KNOWN_EXTENSION_SELECTORS: Array<{ selector: string; label: string }> = [
-  { selector: 'grammarly-desktop-integration, grammarly-extension, [data-grammarly-shadow-root]', label: 'Grammarly Extension' },
+  { selector: 'grammarly-desktop-integration, grammarly-extension, [data-grammarly-shadow-root], [data-gr-ext-installed]', label: 'Grammarly Extension' },
   { selector: '#sider-root, #sider-ai, .sider-root', label: 'Sider AI Extension' },
   { selector: '#monica-content-root, [id^="monica-"]', label: 'Monica AI Extension' },
   { selector: '#chatgpt-sidebar, [id*="chatgpt-extension"]', label: 'ChatGPT Browser Extension' },
-  { selector: '#merlin-root, #harpa-root, #maxai-root, #liner-root, #glasp-root', label: 'AI Assistant Extension' },
-  { selector: '#quillbot-extension, [data-quillbot-root], #wordtune-root', label: 'AI Writing Extension' },
+  { selector: '#merlin-root, #harpa-root, #maxai-root, #liner-root, #glasp-root, #gauth-root', label: 'AI Assistant Extension' },
+  { selector: '#quillbot-extension, [data-quillbot-root], #wordtune-root, [data-lt-installed]', label: 'AI Writing / Paraphrasing Extension' },
   { selector: '#absolute-enable-right-click, [data-allow-copy]', label: 'Copy/Right-Click Unlocker Extension' },
-  { selector: '[data-lastpass-root], com-1password-button, [data-bitwarden-watching]', label: 'Autofill / Password Extension' },
+  { selector: '[data-lastpass-root], [data-lastpass-infield], com-1password-button, com-1password-extension, [data-bitwarden-watching]', label: 'Autofill / Password Manager Extension' },
+  { selector: '#loom-companion-mv3, [data-darkreader-mode], meta[name="darkreader"], [data-immersive-translate-walked], .immersive-translate-target-wrapper', label: 'Screen / Overlay / Translator Extension' },
   { selector: '[data-extension-id]', label: 'Injected Browser Extension Widget' },
+];
+
+const EXTENSION_ROOT_ATTRIBUTES: Array<{ attr: string; label: string }> = [
+  { attr: 'data-gr-ext-installed', label: 'Grammarly Extension' },
+  { attr: 'data-new-gr-c-s-check-loaded', label: 'Grammarly Extension' },
+  { attr: 'data-lt-installed', label: 'LanguageTool Extension' },
+  { attr: 'data-darkreader-mode', label: 'Dark Reader Extension' },
+  { attr: 'data-darkreader-scheme', label: 'Dark Reader Extension' },
+  { attr: 'cz-shortcut-listen', label: 'ColorZilla / Shortcut Extension' },
+  { attr: 'data-adblock-key', label: 'AdBlocker Extension' },
+  { attr: 'data-honey-extension', label: 'Honey Shopping Extension' },
 ];
 
 const ALLOWED_CUSTOM_TAGS = new Set(['NEXT-ROUTE-ANNOUNCER', 'VERCEL-LIVE-FEEDBACK']);
@@ -104,6 +116,42 @@ export function detectBrowserExtensions(): ExtensionDetectionResult {
   ) {
     reasons.add('Browser event protection tampered with (Copy/Paste or script blocker extension)');
   }
+
+  // 6. Check HTML / Body root attributes injected by content scripts
+  try {
+    const roots = [document.documentElement, document.body].filter(Boolean) as HTMLElement[];
+    for (const root of roots) {
+      for (const item of EXTENSION_ROOT_ATTRIBUTES) {
+        if (root.hasAttribute(item.attr)) {
+          reasons.add(item.label);
+        }
+      }
+      if (root.classList?.contains('vsc-initialized')) {
+        reasons.add('Video Speed Controller Extension');
+      }
+    }
+  } catch {}
+
+  // 7. Check extension-injected stylesheets or window hooks
+  try {
+    const styles = document.querySelectorAll('style[class*="darkreader"], style[data-styled-extension], link[rel="stylesheet"]');
+    for (let i = 0; i < styles.length; i++) {
+      const el = styles[i];
+      if (el.tagName === 'STYLE') {
+        reasons.add('Extension-injected stylesheet (e.g., Dark Reader)');
+        break;
+      }
+      const href = el.getAttribute('href');
+      if (startsWithExtensionProtocol(href)) {
+        reasons.add('Extension stylesheet loaded into page');
+        break;
+      }
+    }
+    const winAny = window as any;
+    if (winAny.__GRAMMARLY__ || winAny.__QUILLBOT__ || winAny.__SIDER__ || winAny.__MONICA__) {
+      reasons.add('Active AI / Writing extension runtime detected');
+    }
+  } catch {}
 
   const list = Array.from(reasons);
   return {

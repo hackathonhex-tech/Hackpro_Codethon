@@ -5,7 +5,7 @@ import React from 'react';
 export function Skeleton({ className = '', style }: { className?: string; style?: React.CSSProperties }) {
   return (
     <div
-      className={`animate-pulse bg-slate-200/80 rounded-xl ${className}`}
+      className={`skeleton-shimmer rounded-xl ${className}`}
       style={style}
     />
   );
@@ -13,94 +13,57 @@ export function Skeleton({ className = '', style }: { className?: string; style?
 
 export function DashboardSkeleton() {
   return (
-    <div className="min-h-screen bg-slate-50 p-4 sm:p-8 space-y-6 max-w-7xl mx-auto font-poppins">
-      {/* Top Header Placeholder */}
-      <div className="flex items-center justify-between py-2 border-b border-slate-200/60 pb-4">
-        <div className="flex items-center gap-3">
-          <Skeleton className="w-10 h-10 rounded-xl" />
-          <div className="space-y-1.5">
-            <Skeleton className="w-32 h-4" />
-            <Skeleton className="w-24 h-3" />
+    <div className="min-h-screen bg-[#F7F8FC] flex font-poppins">
+      {/* Sidebar Skeleton */}
+      <aside className="hidden lg:flex w-60 xl:w-64 shrink-0 bg-white border-r border-[#E0E1F5] p-4 flex-col justify-between">
+        <div className="space-y-6">
+          <div className="flex items-center gap-2.5 px-2 pt-1">
+            <Skeleton className="w-9 h-9 rounded-lg" />
+            <div className="space-y-1.5">
+              <Skeleton className="w-24 h-4" />
+              <Skeleton className="w-28 h-3" />
+            </div>
           </div>
-        </div>
-        <div className="flex items-center gap-3">
-          <Skeleton className="w-28 h-8 rounded-full" />
-          <Skeleton className="w-9 h-9 rounded-full" />
-        </div>
-      </div>
-
-      {/* Hero Welcome Banner */}
-      <div className="rounded-[10px] bg-slate-900/90 p-7 space-y-4 shadow-[0_6px_18px_-4px_rgba(15,23,42,0.22)] relative overflow-hidden">
-        <div className="space-y-2 max-w-md">
-          <Skeleton className="w-24 h-4 bg-slate-800" />
-          <Skeleton className="w-64 h-8 bg-slate-800" />
-          <Skeleton className="w-96 h-4 bg-slate-800" />
-        </div>
-        <div className="pt-2 flex items-center gap-3">
-          <Skeleton className="w-36 h-10 rounded-xl bg-slate-800" />
-        </div>
-      </div>
-
-      {/* Main Content Layout */}
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
-        {/* Left Assessment Cards */}
-        <div className="lg:col-span-2 space-y-4">
-          <div className="flex items-center justify-between pb-2">
-            <Skeleton className="w-48 h-6" />
-            <Skeleton className="w-40 h-8 rounded-xl" />
-          </div>
-
-          <div className="flex gap-2 pb-2">
-            <Skeleton className="w-20 h-7 rounded-lg" />
-            <Skeleton className="w-20 h-7 rounded-lg" />
-            <Skeleton className="w-24 h-7 rounded-lg" />
-          </div>
-
-          <div className="space-y-3.5">
+          <div className="space-y-2">
             {[1, 2, 3].map((i) => (
-              <div
-                key={i}
-                className="p-5 rounded-lg bg-white border border-slate-200/90 shadow-[0_2px_6px_-1px_rgba(15,23,42,0.06)] space-y-3"
-              >
-                <div className="flex items-center justify-between">
-                  <div className="flex gap-2">
-                    <Skeleton className="w-16 h-5 rounded-full" />
-                    <Skeleton className="w-20 h-5 rounded-full" />
-                  </div>
-                  <Skeleton className="w-24 h-8 rounded-xl" />
-                </div>
-                <div className="space-y-1.5">
-                  <Skeleton className="w-56 h-5" />
-                  <Skeleton className="w-full max-w-sm h-3" />
-                </div>
-                <div className="flex gap-4 pt-1">
-                  <Skeleton className="w-24 h-4" />
-                  <Skeleton className="w-20 h-4" />
-                </div>
-              </div>
+              <Skeleton key={i} className="w-full h-10 rounded-full" />
             ))}
           </div>
         </div>
+        <Skeleton className="w-full h-36 rounded-[10px]" />
+      </aside>
 
-        {/* Right Candidate Profile Card */}
-        <div className="space-y-4">
-          <div className="p-6 rounded-[10px] bg-white border border-slate-200/90 shadow-[0_3px_12px_-2px_rgba(15,23,42,0.07),0_1px_4px_0_rgba(15,23,42,0.04)] space-y-5">
-            <div className="flex items-center justify-between border-b border-slate-100 pb-4">
-              <Skeleton className="w-32 h-4" />
-              <Skeleton className="w-16 h-4 rounded-full" />
-            </div>
-            <div className="flex flex-col items-center text-center space-y-3 py-2">
-              <Skeleton className="w-20 h-20 rounded-full" />
-              <div className="space-y-1.5 w-full flex flex-col items-center">
-                <Skeleton className="w-36 h-5" />
-                <Skeleton className="w-48 h-3" />
-              </div>
-            </div>
-            <div className="space-y-2.5 pt-2">
-              <Skeleton className="w-full h-8 rounded-xl" />
-              <Skeleton className="w-full h-8 rounded-xl" />
-            </div>
+      {/* Main Content Skeleton */}
+      <div className="flex-1 min-w-0 p-5 sm:p-7 space-y-5">
+        <div className="flex items-center justify-between gap-4">
+          <div className="space-y-2">
+            <Skeleton className="w-60 h-7" />
+            <Skeleton className="w-72 h-4" />
           </div>
+          <div className="flex items-center gap-2">
+            <Skeleton className="w-36 h-9 rounded-full" />
+            <Skeleton className="w-10 h-10 rounded-full" />
+          </div>
+        </div>
+
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
+          <div className="lg:col-span-5 rounded-[10px] bg-[#385DF5]/80 p-6 h-72 space-y-4">
+            <Skeleton className="w-36 h-6 rounded-full bg-white/25" />
+            <Skeleton className="w-56 h-8 bg-white/25" />
+            <Skeleton className="w-40 h-10 rounded-full bg-white/25" />
+          </div>
+          <Skeleton className="lg:col-span-3 h-72 rounded-[10px]" />
+          <Skeleton className="lg:col-span-4 h-72 rounded-[10px]" />
+        </div>
+
+        <div className="bg-white rounded-[10px] border border-[#E0E1F5] p-6 space-y-4">
+          <div className="flex items-center justify-between">
+            <Skeleton className="w-48 h-6" />
+            <Skeleton className="w-72 h-9 rounded-full" />
+          </div>
+          {[1, 2].map((i) => (
+            <Skeleton key={i} className="w-full h-24 rounded-lg" />
+          ))}
         </div>
       </div>
     </div>
@@ -109,41 +72,75 @@ export function DashboardSkeleton() {
 
 export function ContestEntrySkeleton() {
   return (
-    <div className="min-h-screen bg-slate-50 p-4 sm:p-8 flex flex-col items-center justify-center font-poppins">
-      <div className="max-w-2xl w-full space-y-6">
-        <div className="bg-white rounded-[10px] border border-slate-200/90 p-8 shadow-[0_3px_12px_-2px_rgba(15,23,42,0.07),0_1px_4px_0_rgba(15,23,42,0.04)] space-y-6 text-center">
-          <div className="flex justify-center">
-            <Skeleton className="w-16 h-16 rounded-2xl" />
-          </div>
-          <div className="space-y-2 flex flex-col items-center">
-            <Skeleton className="w-72 h-7" />
-            <Skeleton className="w-96 h-4" />
+    <div className="min-h-screen bg-[#F7F8FC] flex flex-col font-poppins">
+      <div className="bg-white/95 border-b border-[#E0E1F5] px-4 sm:px-6 py-3.5 flex items-center justify-between">
+        <div className="flex items-center gap-3.5">
+          <Skeleton className="w-28 h-8 rounded-lg" />
+          <Skeleton className="w-40 h-5 rounded-md" />
+        </div>
+        <Skeleton className="w-28 h-6 rounded-full" />
+      </div>
+
+      <div className="flex-1 max-w-6xl mx-auto w-full px-4 sm:px-6 py-6 sm:py-8">
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-stretch">
+          <div className="lg:col-span-7 flex flex-col gap-5 h-full">
+            <div className="bg-white rounded-[10px] border border-[#E0E1F5] p-6 space-y-5 shadow-[0_3px_12px_-2px_rgba(15,23,42,0.06)]">
+              <div className="space-y-2">
+                <Skeleton className="w-36 h-3 rounded-md" />
+                <Skeleton className="w-64 h-7 rounded-md" />
+              </div>
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 p-3.5 rounded-lg bg-[#F7F8FC] border border-[#E0E1F5]">
+                {[1, 2, 3, 4].map((i) => (
+                  <div key={i} className="space-y-1.5">
+                    <Skeleton className="w-16 h-3 rounded-md" />
+                    <Skeleton className="w-20 h-4 rounded-md" />
+                  </div>
+                ))}
+              </div>
+              <div className="flex gap-2">
+                <Skeleton className="w-24 h-7 rounded-md" />
+                <Skeleton className="w-32 h-7 rounded-md" />
+                <Skeleton className="w-24 h-7 rounded-md" />
+              </div>
+            </div>
+
+            <div className="flex-1 bg-white rounded-[10px] border border-[#E0E1F5] p-6 space-y-4 shadow-[0_3px_12px_-2px_rgba(15,23,42,0.06)] flex flex-col justify-between">
+              <div className="space-y-4">
+                <div className="flex items-center gap-2.5">
+                  <Skeleton className="w-7 h-7 rounded-md" />
+                  <Skeleton className="w-48 h-5 rounded-md" />
+                </div>
+                <div className="space-y-3">
+                  {[1, 2, 3, 4, 5].map((i) => (
+                    <div key={i} className="flex items-center gap-2.5">
+                      <Skeleton className="w-5 h-5 rounded-full shrink-0" />
+                      <Skeleton className="w-full h-3.5 rounded-md" />
+                    </div>
+                  ))}
+                </div>
+              </div>
+              <Skeleton className="w-full h-8 rounded-md" />
+            </div>
           </div>
 
-          <div className="grid grid-cols-3 gap-3 p-4 rounded-2xl bg-slate-50 border border-slate-200/80">
-            <div className="space-y-1 flex flex-col items-center">
-              <Skeleton className="w-16 h-3" />
-              <Skeleton className="w-12 h-5" />
+          <div className="lg:col-span-5 flex flex-col h-full">
+            <div className="flex-1 bg-white rounded-[10px] border border-[#E0E1F5] p-6 space-y-4 shadow-[0_3px_12px_-2px_rgba(15,23,42,0.06)] flex flex-col justify-between">
+              <div className="space-y-4">
+                <Skeleton className="w-52 h-5 rounded-md" />
+                <Skeleton className="w-full h-11 rounded-lg" />
+                <div className="grid grid-cols-2 gap-2.5">
+                  {[1, 2, 3, 4].map((i) => (
+                    <Skeleton key={i} className="w-full h-11 rounded-lg" />
+                  ))}
+                </div>
+                <Skeleton className="w-full h-24 rounded-lg" />
+              </div>
+              <div className="space-y-3 pt-2">
+                <Skeleton className="w-full h-14 rounded-lg" />
+                <Skeleton className="w-full h-14 rounded-lg" />
+                <Skeleton className="w-full h-11 rounded-lg" />
+              </div>
             </div>
-            <div className="space-y-1 flex flex-col items-center">
-              <Skeleton className="w-16 h-3" />
-              <Skeleton className="w-12 h-5" />
-            </div>
-            <div className="space-y-1 flex flex-col items-center">
-              <Skeleton className="w-16 h-3" />
-              <Skeleton className="w-12 h-5" />
-            </div>
-          </div>
-
-          <div className="space-y-2 text-left p-4 rounded-2xl border border-slate-200">
-            <Skeleton className="w-32 h-4 mb-2" />
-            <Skeleton className="w-full h-3" />
-            <Skeleton className="w-full h-3" />
-            <Skeleton className="w-3/4 h-3" />
-          </div>
-
-          <div className="flex justify-center pt-2">
-            <Skeleton className="w-48 h-12 rounded-2xl" />
           </div>
         </div>
       </div>

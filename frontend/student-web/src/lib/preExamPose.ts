@@ -1,6 +1,30 @@
 /**
- * Pre-exam 3-pose face verification math helper using MediaPipe FaceLandmarker keypoints.
+ * Pre-exam 3-pose & profile face verification math helper using MediaPipe FaceLandmarker keypoints.
  */
+
+export const PRE_MEDIAPIPE_WASM_URL =
+  'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@1.4.0/wasm';
+export const PRE_FACE_MODEL_URL =
+  'https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task';
+
+export async function createPreExamFaceLandmarker(numFaces = 3) {
+  const vision = await import('@mediapipe/tasks-vision');
+  const fileset = await vision.FilesetResolver.forVisionTasks(PRE_MEDIAPIPE_WASM_URL);
+  return vision.FaceLandmarker.createFromOptions(fileset, {
+    baseOptions: { modelAssetPath: PRE_FACE_MODEL_URL, delegate: 'GPU' },
+    runningMode: 'IMAGE',
+    numFaces,
+    minFaceDetectionConfidence: 0.5,
+    minFacePresenceConfidence: 0.5,
+  }).catch(() =>
+    vision.FaceLandmarker.createFromOptions(fileset, {
+      baseOptions: { modelAssetPath: PRE_FACE_MODEL_URL, delegate: 'CPU' },
+      runningMode: 'IMAGE',
+      numFaces,
+      minFaceDetectionConfidence: 0.5,
+    })
+  );
+}
 
 export type FacePoseStep = 'front' | 'left' | 'right';
 export type LightingGlareStatus = 'ok' | 'too_dark' | 'glare' | 'backlight';

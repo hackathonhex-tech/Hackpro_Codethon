@@ -38,6 +38,18 @@ import {
   Download,
   Monitor,
   Laptop,
+  BookOpen,
+  ChevronRight,
+  ChevronDown,
+  Code2,
+  Layers,
+  FileEdit,
+  ClipboardX,
+  Maximize2,
+  MousePointerClick,
+  Database,
+  FileCheck2,
+  MonitorCheck,
 } from 'lucide-react';
 
 const PRE_MEDIAPIPE_WASM_URL =
@@ -66,10 +78,13 @@ export default function ContestEntryPage() {
   const { startNavigation, stopNavigation } = useNavigation();
 
   const [currentNow, setCurrentNow] = useState<number>(Date.now());
-  const [preStartStep, setPreStartStep] = useState<'none' | 'rules' | 'camera'>('none');
+  const [preStartStep, setPreStartStep] = useState<'none' | 'camera'>('none');
   const [rulesAccepted, setRulesAccepted] = useState(false);
   const [privacyAccepted, setPrivacyAccepted] = useState(false);
   const [showPrivacyModal, setShowPrivacyModal] = useState(false);
+  const [legalDocTab, setLegalDocTab] = useState<'privacy' | 'terms'>('privacy');
+  const [openPrivacySection, setOpenPrivacySection] = useState<'none' | 'purpose' | 'storage'>('none');
+  const [consentExpanded, setConsentExpanded] = useState(true);
   const [capturedPoses, setCapturedPoses] = useState<{
     front: string | null;
     left: string | null;
@@ -863,21 +878,102 @@ export default function ContestEntryPage() {
 
   const secondsUntilStart = startMs && currentNow < startMs ? Math.max(0, Math.floor((startMs - currentNow) / 1000)) : 0;
 
+  const proctorEnabled = Boolean(contest.proctorConfig?.enabled);
+  const canProceedConsent = rulesAccepted && (!proctorEnabled || privacyAccepted);
+
+  const conductRules: Array<{ title: string; body: string }> = [
+    {
+      title: '1. Webcam & Face Verification:',
+      body: 'Keep your face clearly visible and centered in the webcam throughout the assessment. Complete the face verification process before starting.',
+    },
+    {
+      title: '2. Quiet Environment:',
+      body: 'Sit in a well-lit, quiet environment. Ensure that no other person is present or assisting you during the assessment.',
+    },
+    {
+      title: '3. Stay in Fullscreen Mode:',
+      body: 'Do not exit fullscreen mode, switch browser tabs, navigate away from the assessment window or open unauthorised applications.',
+    },
+    {
+      title: '4. No Unauthorised Assistance:',
+      body: 'Do not use mobile phones, secondary devices, external assistance, unauthorised websites, AI tools or prohibited reference materials.',
+    },
+    {
+      title: '5. Copy & Paste Restrictions:',
+      body: 'Copying, pasting, or using restricted keyboard shortcuts is prohibited unless explicitly permitted for your assessment.',
+    },
+    {
+      title: '6. Single Active Session:',
+      body: 'Only one active browser session is permitted per candidate. Do not open the assessment in multiple tabs, browsers or devices.',
+    },
+    {
+      title: '7. Assessment Timer:',
+      body: 'Your assessment timer starts immediately after successful face verification. Manage your time carefully.',
+    },
+    {
+      title: '8. Automatic Submission:',
+      body: 'Your answers will be automatically submitted when the assessment timer expires. Ensure you complete your responses within the allotted time.',
+    },
+    {
+      title: '9. Internet Connectivity:',
+      body: 'Maintain a stable internet connection throughout the assessment. Avoid refreshing or closing the assessment window.',
+    },
+    {
+      title: '10. Proctoring & Monitoring:',
+      body: 'Your assessment activity may be monitored through webcam, microphone, screen and browser monitoring, depending on the assessment configuration.',
+    },
+    {
+      title: '11. Technical Issues:',
+      body: 'If you encounter any technical difficulties, contact the Hackpro support team or your assessment coordinator immediately.',
+    },
+  ];
+
+  const dataCollectionItems: Array<{ label: string; desc: string }> = [
+    { label: 'Webcam:', desc: 'Identity photographs, face verification snapshots and video recordings, where enabled.' },
+    { label: 'Microphone:', desc: 'Audio clips or microphone activity information, where enabled.' },
+    { label: 'Screen Monitoring:', desc: 'Screenshots, screen recordings and browser activity, where enabled.' },
+    { label: 'Device Information:', desc: 'IP address, browser details, device information and session logs.' },
+    { label: 'Assessment Activity:', desc: 'Responses, submissions and suspicious activity alerts.' },
+  ];
+
+  const proctorFeatureTiles = [
+    contest.proctorConfig?.blockCopyPaste
+      ? { label: 'Clipboard Disabled', icon: ClipboardX }
+      : null,
+    contest.proctorConfig?.enforceFullscreen
+      ? { label: 'Fullscreen Required', icon: Maximize2 }
+      : null,
+    contest.proctorConfig?.blockRightClick
+      ? { label: 'Right-Click Blocked', icon: MousePointerClick }
+      : null,
+    contest.proctorConfig?.enableWebcam !== false || contest.proctorConfig?.enableAudioMonitor !== false
+      ? {
+          label:
+            contest.proctorConfig?.enableWebcam !== false && contest.proctorConfig?.enableAudioMonitor !== false
+              ? 'AI Webcam & Audio Monitor'
+              : contest.proctorConfig?.enableWebcam !== false
+              ? 'AI Webcam Monitor'
+              : 'Audio Monitor Active',
+          icon: Camera,
+        }
+      : null,
+    contest.proctorConfig?.blockTabSwitch
+      ? { label: 'Tab Switch Tracked', icon: MonitorCheck }
+      : null,
+  ].filter(Boolean) as Array<{ label: string; icon: any }>;
+
   return (
-    <div className="min-h-screen bg-slate-50 flex flex-col font-poppins">
-      {/* Top Header */}
-      <header className="bg-white/90 backdrop-blur-md border-b border-slate-200/80 px-6 py-4 flex items-center justify-between sticky top-0 z-10 shadow-2xs">
-        <div className="flex items-center gap-4">
-          <button
-            onClick={() => router.push('/dashboard')}
-            className="flex items-center gap-1.5 text-xs font-semibold text-[#3760F8] hover:text-[#254EDB] px-3 py-1.5 rounded-lg bg-[#EEF2FF] hover:bg-[#E0E7FF] transition-colors"
-          >
-            <ArrowLeft className="w-3.5 h-3.5" />
-            <span>Dashboard</span>
-          </button>
-          <h1 className="text-base font-bold text-slate-900 tracking-tight">{contest?.title || 'Contest Overview'}</h1>
+    <div className="min-h-screen bg-[#F7F8FC] flex flex-col font-poppins text-[#1A1B24]">
+      {/* Top Portal Bar with Theme Accent Underline */}
+      <header className="bg-white border-b-2 border-[#385DF5] px-4 sm:px-8 py-2.5 flex items-center justify-between sticky top-0 z-10 shadow-[0_1px_4px_rgba(15,23,42,0.04)]">
+        <div className="flex items-center gap-3 min-w-0">
+          <img src="/logo.png" alt="HACKPRO" className="h-8 w-auto object-contain shrink-0" />
+          <div className="h-5 w-px bg-[#E0E1F5] shrink-0" />
+          <span className="text-xs font-medium text-[#5D6073] whitespace-nowrap">
+            Assessment Portal
+          </span>
         </div>
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-2 shrink-0">
           {sebRequired && (
             <Badge color={sebProof.detected ? 'green' : 'blue'}>
               {sebProof.detected ? 'SEB Verified' : 'SEB Required'}
@@ -889,399 +985,690 @@ export default function ContestEntryPage() {
         </div>
       </header>
 
-      <main className="flex-1 max-w-3xl mx-auto w-full px-4 py-8 sm:py-10 space-y-6">
-        {/* Contest Details Card */}
-        <div className="bg-white rounded-[10px] border border-slate-200/90 p-6 sm:p-8 shadow-[0_3px_12px_-2px_rgba(15,23,42,0.07),0_1px_4px_0_rgba(15,23,42,0.04)] space-y-6">
-          <div className="flex items-start justify-between gap-4">
-            <div>
-              <span className="text-xs font-semibold text-[#3760F8] uppercase tracking-wider">Assessment Specifications</span>
-              <h2 className="text-xl font-bold text-slate-900 mt-1 tracking-tight">{contest?.title || 'Contest'}</h2>
-            </div>
-          </div>
-
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-4 pt-2">
-            <div className="bg-slate-50/90 border border-slate-200/80 rounded-lg p-4 shadow-[0_1px_3px_rgba(15,23,42,0.04)]">
-              <div className="flex items-center gap-1.5 text-slate-400 mb-1">
-                <Clock className="w-3.5 h-3.5" />
-                <span className="text-xs font-medium">Duration</span>
-              </div>
-              <div className="text-base font-bold text-slate-900">
-                {contest?.durationMinutes ? formatDuration(contest.durationMinutes) : '—'}
-              </div>
-            </div>
-
-            <div className="bg-slate-50/90 border border-slate-200/80 rounded-lg p-4 shadow-[0_1px_3px_rgba(15,23,42,0.04)]">
-              <div className="flex items-center gap-1.5 text-slate-400 mb-1">
-                <Award className="w-3.5 h-3.5" />
-                <span className="text-xs font-medium">Total Marks</span>
-              </div>
-              <div className="text-base font-bold text-[#3760F8]">
-                {contest?.totalMarks ?? '—'} pts
-              </div>
-            </div>
-
-            <div className="bg-slate-50/90 border border-slate-200/80 rounded-lg p-4 shadow-[0_1px_3px_rgba(15,23,42,0.04)]">
-              <div className="flex items-center gap-1.5 text-slate-400 mb-1">
-                <Calendar className="w-3.5 h-3.5" />
-                <span className="text-xs font-medium">Starts</span>
-              </div>
-              <div className="text-xs font-semibold text-slate-800">
-                {isManual ? 'Manual Control' : (start ? start.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : '—')}
-              </div>
-              <div className="text-[10px] text-slate-600">
-                {isManual ? 'Starts when you click Start' : (start ? start.toLocaleDateString() : '')}
-              </div>
-            </div>
-
-            <div className="bg-slate-50/90 border border-slate-200/80 rounded-lg p-4 shadow-[0_1px_3px_rgba(15,23,42,0.04)]">
-              <div className="flex items-center gap-1.5 text-slate-400 mb-1">
-                <Calendar className="w-3.5 h-3.5" />
-                <span className="text-xs font-medium">Ends</span>
-              </div>
-              <div className="text-xs font-semibold text-slate-800">
-                {isManual ? (contest?.durationMinutes ? `${formatDuration(contest.durationMinutes)} timer` : 'Admin Controlled') : (end ? end.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : '—')}
-              </div>
-              <div className="text-[10px] text-slate-600">
-                {isManual ? 'Auto-submits on expiry' : (end ? end.toLocaleDateString() : '')}
-              </div>
-            </div>
-          </div>
-
-          {contest?.description && (
-            <p className="text-slate-600 text-xs sm:text-sm border-t border-slate-100 pt-4 leading-relaxed">
-              {contest.description}
-            </p>
-          )}
+      <main className="flex-1 max-w-6xl mx-auto w-full px-4 sm:px-6 py-4 sm:py-5">
+        {/* Sub-Breadcrumb Strip */}
+        <div className="flex items-center gap-2.5 text-xs mb-4">
+          <button
+            type="button"
+            onClick={() => router.push('/dashboard')}
+            className="inline-flex items-center gap-1.5 font-semibold text-[#444655] hover:text-[#385DF5] px-3 py-1.5 rounded-full bg-white border border-[#E0E1F5] hover:border-[#385DF5]/40 shadow-2xs transition-colors cursor-pointer"
+          >
+            <ArrowLeft className="w-3.5 h-3.5" />
+            <span>Dashboard</span>
+          </button>
+          <span className="text-[#9A9DB0]">/</span>
+          <span className="font-bold text-[#385DF5] truncate">{contest?.title || 'Assessment'}</span>
         </div>
 
-        {/* Instructions */}
-        <div className="bg-white rounded-[10px] border border-slate-200/90 p-6 sm:p-8 shadow-[0_3px_12px_-2px_rgba(15,23,42,0.07),0_1px_4px_0_rgba(15,23,42,0.04)] space-y-4">
-          <div className="flex items-center gap-2 text-slate-900">
-            <Info className="w-5 h-5 text-[#3760F8]" />
-            <h3 className="text-base font-bold tracking-tight">Instructions &amp; Code of Conduct</h3>
-          </div>
-          {contest?.instructions && contest.instructions.trim().length > 0 && (
-            <div className="p-4 rounded-lg bg-slate-50 border border-slate-200/80 text-xs sm:text-sm text-slate-700 leading-relaxed whitespace-pre-line">
-              {contest.instructions}
-            </div>
-          )}
-          <ul className="grid gap-2.5 text-xs sm:text-sm text-slate-600 leading-relaxed">
-            <li className="flex items-start gap-2.5">
-              <CheckCircle className="w-4 h-4 text-emerald-500 flex-shrink-0 mt-0.5" />
-              <span>Read all questions carefully. You may navigate freely across all sections and problems.</span>
-            </li>
-            <li className="flex items-start gap-2.5">
-              <CheckCircle className="w-4 h-4 text-emerald-500 flex-shrink-0 mt-0.5" />
-              <span>Your timer starts immediately once you click <strong>Start Test</strong>. Timer is synchronized server-side.</span>
-            </li>
-            <li className="flex items-start gap-2.5">
-              <CheckCircle className="w-4 h-4 text-emerald-500 flex-shrink-0 mt-0.5" />
-              <span>All MCQ answers and coding drafts are automatically saved every 30 seconds.</span>
-            </li>
-            <li className="flex items-start gap-2.5">
-              <CheckCircle className="w-4 h-4 text-emerald-500 flex-shrink-0 mt-0.5" />
-              <span>The test will automatically lock and submit when the timer expires.</span>
-            </li>
-          </ul>
-        </div>
-
-        {/* Proctoring Rules */}
-        {contest?.proctorConfig?.enabled && (
-          <div className="bg-amber-50/70 border border-amber-200/80 rounded-[10px] p-6 sm:p-7 shadow-[0_3px_12px_-2px_rgba(15,23,42,0.06),0_1px_4px_0_rgba(15,23,42,0.03)] space-y-3">
-            <div className="flex items-center gap-2 text-amber-900">
-              <ShieldAlert className="w-5 h-5 text-amber-600" />
-              <h3 className="text-base font-bold tracking-tight">Automated Proctoring Rules Active</h3>
-            </div>
-            <div className="grid sm:grid-cols-2 gap-2 text-xs text-amber-950 font-medium pt-1">
-              {contest.proctorConfig.blockTabSwitch && (
-                <div className="bg-white/90 border border-amber-200/70 rounded-lg px-3 py-2 flex items-center gap-2 shadow-2xs">
-                  <span className="w-2 h-2 rounded-full bg-amber-500" />
-                  <span>Tab switching is tracked and logged.</span>
-                </div>
-              )}
-              {contest.proctorConfig.blockCopyPaste && (
-                <div className="bg-white/90 border border-amber-200/70 rounded-lg px-3 py-2 flex items-center gap-2 shadow-2xs">
-                  <span className="w-2 h-2 rounded-full bg-amber-500" />
-                  <span>Clipboard copy and paste is prohibited.</span>
-                </div>
-              )}
-              {contest.proctorConfig.enforceFullscreen && (
-                <div className="bg-white/90 border border-amber-200/70 rounded-lg px-3 py-2 flex items-center gap-2 shadow-2xs">
-                  <span className="w-2 h-2 rounded-full bg-amber-500" />
-                  <span>Full-screen mode is required throughout.</span>
-                </div>
-              )}
-              {contest.proctorConfig.blockRightClick && (
-                <div className="bg-white/90 border border-amber-200/70 rounded-lg px-3 py-2 flex items-center gap-2 shadow-2xs">
-                  <span className="w-2 h-2 rounded-full bg-amber-500" />
-                  <span>Context menu (right-click) is disabled.</span>
-                </div>
-              )}
-              {contest.proctorConfig.enableWebcam !== false && (
-                <div className="bg-white/90 border border-amber-200/70 rounded-lg px-3 py-2 flex items-center gap-2 shadow-2xs">
-                  <span className="w-2 h-2 rounded-full bg-amber-500" />
-                  <span>AI webcam face &amp; object monitoring active.</span>
-                </div>
-              )}
-              {contest.proctorConfig.enableAudioMonitor !== false && (
-                <div className="bg-white/90 border border-amber-200/70 rounded-lg px-3 py-2 flex items-center gap-2 shadow-2xs">
-                  <span className="w-2 h-2 rounded-full bg-amber-500" />
-                  <span>Background noise &amp; audio monitor active.</span>
-                </div>
-              )}
-            </div>
-            {contest.proctorConfig.headerWarningOnly || contest.proctorConfig.autoSubmitOnLimit === false ? (
-              <p className="text-[11px] text-amber-800 pt-1">
-                Note: Security warnings are logged and displayed in the top header without auto-terminating your exam.
-              </p>
-            ) : contest.proctorConfig.maxViolations ? (
-              <p className="text-[11px] text-amber-800 pt-1">
-                Note: Exceeding <strong>{contest.proctorConfig.maxViolations} violations</strong> will automatically submit and terminate your test.
-              </p>
-            ) : null}
-          </div>
-        )}
-
-        {/* Action Button */}
-        <div className="flex flex-col items-center justify-center pt-2">
-          {isLive ? (
-            sebRequired && !sebProof.detected ? (
-              <div className="w-full bg-[#EEF2FF]/70 border-2 border-[#3760F8]/30 rounded-[10px] p-6 shadow-[0_3px_12px_-2px_rgba(55,96,248,0.1)] space-y-4 text-left">
-                <div className="flex items-start gap-3">
-                  <div className="w-10 h-10 rounded-lg bg-[#3760F8] text-white flex items-center justify-center shrink-0">
-                    <Lock className="w-5 h-5" />
-                  </div>
-                  <div className="min-w-0 flex-1">
-                    <h4 className="text-sm font-extrabold text-slate-900">
-                      Safe Exam Browser (SEB) Required to Start
-                    </h4>
-                    <p className="text-xs text-slate-600 mt-1 leading-relaxed">
-                      This assessment enforces OS-level lockdown using <strong>Safe Exam Browser</strong> (free &amp; open-source). You cannot take it in Chrome or Edge.
-                    </p>
-                  </div>
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-stretch">
+          {/* Left Column: Assessment Specifications & Instructions */}
+          <div className="lg:col-span-7 flex flex-col gap-5 h-full">
+            {/* Assessment Specifications Card */}
+            <div
+              className="rounded-lg bg-gradient-to-br from-[#385DF5] via-[#2B52EB] to-[#1E40C8] text-white p-5 sm:p-6 shadow-[0_10px_24px_-6px_rgba(35,76,230,0.38)] space-y-5 animate-stagger-item"
+              style={{ animationDelay: '40ms' }}
+            >
+              <div className="flex flex-wrap items-start justify-between gap-4">
+                <div>
+                  <span className="text-[11px] font-semibold text-white/75 uppercase tracking-wider block">
+                    Assessment Specifications
+                  </span>
+                  <h2 className="text-2xl font-extrabold text-white mt-0.5 tracking-tight">
+                    {contest?.title || 'Assessment'}
+                  </h2>
                 </div>
 
-                <div className="bg-white border border-slate-200 rounded-lg p-4 space-y-3 text-xs text-slate-700">
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <p className="font-bold text-slate-900">Follow these 2 quick steps:</p>
-                    <button
-                      type="button"
-                      onClick={() => router.push(`/seb-setup?contestId=${encodeURIComponent(id)}`)}
-                      className="text-[11px] font-bold text-[#3760F8] hover:underline cursor-pointer"
-                    >
-                      Open HACKPRO SEB Setup &amp; Install Guide &rarr;
-                    </button>
-                  </div>
-                  <div className="space-y-2">
-                    <p>
-                      <strong>1. Download &amp; Install Safe Exam Browser (if not installed):</strong>
-                    </p>
-                    <div className="flex flex-wrap items-center gap-2">
-                      <button
-                        type="button"
-                        onClick={() => handleDownloadSebInstaller('windows')}
-                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#EEF2FF] hover:bg-[#E0E7FF] text-[#3760F8] font-bold border border-indigo-200 transition-colors cursor-pointer"
-                      >
-                        <Monitor className="w-3.5 h-3.5" />
-                        <span>
-                          Download for Windows (.exe)
-                          {sebInstallers?.windows?.version ? ` v${sebInstallers.windows.version}` : ''}
+                {(contest.enableMcq || contest.enableFillBlank || contest.enableCoding !== false) && (
+                  <div className="space-y-1.5">
+                    <span className="text-[11.5px] font-semibold text-white/85 block">
+                      Assessment Sections Progression
+                    </span>
+                    <div className="flex items-center gap-2 flex-wrap text-xs font-semibold">
+                      {contest.enableMcq && (
+                        <span className="px-3 py-1 rounded-full bg-white/15 border border-white/25 text-white">
+                          1. MCQ ({contest.mcqQuestionsPerParticipant || 'Pool'})
                         </span>
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => handleDownloadSebInstaller('macos')}
-                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-800 font-bold border border-slate-200 transition-colors cursor-pointer"
-                      >
-                        <Laptop className="w-3.5 h-3.5" />
-                        <span>
-                          Download for macOS (.dmg)
-                          {sebInstallers?.macos?.version ? ` v${sebInstallers.macos.version}` : ''}
+                      )}
+                      {contest.enableFillBlank && (
+                        <span className="px-3 py-1 rounded-full bg-[#D0FF4A] text-[#161F00] font-bold shadow-xs">
+                          {contest.enableMcq ? '2' : '1'}. Fill in the Blanks ({contest.fillBlankQuestionsPerParticipant || 'Pool'})
                         </span>
-                      </button>
+                      )}
+                      {contest.enableCoding !== false && (
+                        <span className="px-3 py-1 rounded-full bg-white/15 border border-white/25 text-white">
+                          {[contest.enableMcq, contest.enableFillBlank].filter(Boolean).length + 1}. Coding ({contest.questionsPerParticipant ?? 2})
+                        </span>
+                      )}
                     </div>
                   </div>
-                  <p>
-                    <strong>2. Launch Exam Locked Down:</strong> Click <strong>Open in Safe Exam Browser</strong> below (or download the <code>.seb</code> file and double-click it). You cannot start the assessment outside SEB.
-                  </p>
+                )}
+              </div>
+
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-4 pt-3.5 border-t border-white/20 sm:divide-x sm:divide-white/20">
+                <div className="sm:pr-3">
+                  <span className="text-[11px] font-medium text-white/75 block mb-0.5">Duration</span>
+                  <div className="text-sm font-bold text-white">
+                    {contest?.durationMinutes ? formatDuration(contest.durationMinutes) : '—'}
+                  </div>
                 </div>
 
-                {sebLaunchError && (
-                  <p className="text-xs font-semibold text-rose-700 bg-rose-50 border border-rose-200 rounded-xl px-3 py-2">
-                    {sebLaunchError}
-                  </p>
-                )}
+                <div className="sm:pl-4">
+                  <span className="text-[11px] font-medium text-white/75 block mb-0.5">Total Marks</span>
+                  <div className="text-sm font-extrabold text-[#D0FF4A]">
+                    {contest?.totalMarks ?? '—'} pts
+                  </div>
+                </div>
 
-                <div className="flex flex-wrap items-center gap-2.5">
-                  <Button
-                    size="sm"
-                    loading={sebLaunching === 'launch'}
-                    disabled={sebLaunching !== null}
-                    onClick={() => void handleSebAction('launch')}
-                    leftIcon={<Lock className="w-3.5 h-3.5" />}
-                  >
-                    Open in Safe Exam Browser
-                  </Button>
-                  <Button
-                    size="sm"
-                    variant="outline"
-                    loading={sebLaunching === 'download'}
-                    disabled={sebLaunching !== null}
-                    onClick={() => void handleSebAction('download')}
-                    leftIcon={<Download className="w-3.5 h-3.5 text-[#3760F8]" />}
-                  >
-                    Download Exam Config (.seb)
-                  </Button>
-                  <Button
-                    size="sm"
-                    variant="ghost"
-                    loading={checkingSeb}
-                    onClick={() => void refreshSebCheck()}
-                    leftIcon={<RotateCcw className="w-3.5 h-3.5" />}
-                  >
-                    Re-check SEB
-                  </Button>
+                <div className="sm:pl-4">
+                  <span className="text-[11px] font-medium text-white/75 block mb-0.5">Starts</span>
+                  <div className="text-xs font-bold text-white leading-snug">
+                    {isManual
+                      ? (requiresFaceCapture ? 'After Verify' : 'Manual')
+                      : (start ? start.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : '—')}
+                  </div>
+                  {!isManual && start && (
+                    <div className="text-[10.5px] text-white/75">{start.toLocaleDateString()}</div>
+                  )}
+                </div>
+
+                <div className="sm:pl-4">
+                  <span className="text-[11px] font-medium text-white/75 block mb-0.5">Ends</span>
+                  <div className="text-xs font-bold text-white leading-snug">
+                    {isManual
+                      ? 'Auto-submit'
+                      : (end ? end.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : '—')}
+                  </div>
+                  {!isManual && end && (
+                    <div className="text-[10.5px] text-white/75">{end.toLocaleDateString()}</div>
+                  )}
                 </div>
               </div>
-            ) : contest?.proctorConfig?.enabled && !sebProof.detected && extensionCheck.detected ? (
-              <div className="w-full bg-rose-50 border-2 border-rose-300 rounded-[10px] p-6 shadow-[0_3px_12px_-2px_rgba(225,29,72,0.1)] space-y-3 text-left">
-                <div className="flex items-start gap-3">
-                  <div className="w-10 h-10 rounded-lg bg-rose-100 text-rose-600 flex items-center justify-center shrink-0">
-                    <ShieldAlert className="w-5 h-5" />
-                  </div>
-                  <div className="min-w-0 flex-1">
-                    <h4 className="text-sm font-extrabold text-rose-900">
-                      Browser Extension Detected — Cannot Start Assessment
-                    </h4>
-                    <p className="text-xs text-rose-800 mt-1 leading-relaxed">
-                      Active Chrome/Edge extensions or page-script tampering were detected. Extensions must be turned OFF before starting a proctored exam.
+
+              {contest?.description && (
+                <p className="text-white/90 text-xs border-t border-white/20 pt-3 leading-relaxed">
+                  {contest.description}
+                </p>
+              )}
+            </div>
+
+            {/* HACKPRO – Assessment Instructions Card */}
+            <div
+              className="flex-1 flex flex-col justify-between bg-white rounded-lg border border-[#E0E1F5] p-5 sm:p-6 shadow-[0_3px_14px_-4px_rgba(15,23,42,0.06)] gap-4 animate-stagger-item"
+              style={{ animationDelay: '90ms' }}
+            >
+              <div className="space-y-3">
+                <div className="flex items-start justify-between gap-3 pb-3 border-b border-[#E0E1F5]/70">
+                  <div>
+                    <h3 className="text-base font-bold text-[#1A1B24] tracking-tight">
+                      HACKPRO &ndash; Assessment Instructions
+                    </h3>
+                    <p className="text-xs text-[#5D6073] mt-0.5">
+                      Please read the following instructions carefully before starting your assessment.
                     </p>
                   </div>
+                  <span className="text-xs font-semibold text-[#385DF5] bg-[#EEF2FF] border border-[#E0E1F5] rounded-md px-3 py-1 shrink-0">
+                    {conductRules.length} Guidelines
+                  </span>
                 </div>
-                {extensionCheck.reasons.length > 0 && (
-                  <ul className="bg-white/90 border border-rose-200 rounded-xl p-3 space-y-1 text-[11px] font-semibold text-rose-800">
-                    {extensionCheck.reasons.map((r, idx) => (
-                      <li key={idx}>&bull; {r}</li>
+
+                {contest?.instructions && contest.instructions.trim().length > 0 && (
+                  <div className="p-3 rounded-md bg-[#F7F8FC] border border-[#E0E1F5] text-xs text-[#444655] leading-relaxed whitespace-pre-line">
+                    {contest.instructions}
+                  </div>
+                )}
+
+                <ul className="divide-y divide-[#E0E1F5]/65">
+                  {conductRules.map((item, idx) => (
+                    <li
+                      key={idx}
+                      className="flex items-start gap-3 py-2.5 first:pt-1 last:pb-1 text-xs text-[#444655] leading-relaxed animate-stagger-item"
+                      style={{ animationDelay: `${130 + idx * 50}ms` }}
+                    >
+                      <span
+                        className="w-6 h-6 rounded-full bg-[#E5FAEB] border border-emerald-200 text-[#006E2D] flex items-center justify-center shrink-0 mt-0.5 animate-tick-pop"
+                        style={{ animationDelay: `${155 + idx * 50}ms` }}
+                      >
+                        <CheckCircle className="w-3.5 h-3.5" />
+                      </span>
+                      <span className="pt-0.5">
+                        <strong className="text-[#1A1B24] font-semibold">
+                          {item.title.replace(/^\d+\.\s*/, '')}
+                        </strong>{' '}
+                        {item.body}
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+
+              {/* Important Reminder */}
+              <div className="rounded-md bg-[#F4F6FF] border border-[#E0E1F5] px-4 py-2.5">
+                <p className="text-[11.5px] text-[#444655] leading-relaxed">
+                  <strong className="text-[#1A1B24]">Important Reminder:</strong> Any violation of assessment instructions may be flagged for review by the assessment administrator and may result in further action under the assessment rules.
+                </p>
+              </div>
+            </div>
+          </div>
+
+          {/* Right Column: Assessment Privacy & Proctoring — Reference Layout in HACKPRO Blue */}
+          <div className="lg:col-span-5 flex flex-col h-full">
+            <div
+              className="flex-1 flex flex-col justify-between bg-white rounded-lg border border-[#E0E1F5] p-5 sm:p-6 shadow-[0_3px_14px_-4px_rgba(15,23,42,0.06)] gap-4 animate-stagger-item"
+              style={{ animationDelay: '120ms' }}
+            >
+              <div className="space-y-4">
+                {/* Card Title + Status Pill */}
+                <div className="flex items-start justify-between gap-2">
+                  <h3 className="text-base font-bold text-[#1A1B24] leading-snug">
+                    Assessment Privacy &amp; Proctoring
+                  </h3>
+                  <span
+                    className={`text-[11px] font-semibold rounded-full px-3 py-1 shrink-0 border ${
+                      proctorEnabled
+                        ? 'bg-[#E5FAEB] text-[#006E2D] border-emerald-200'
+                        : 'bg-[#EEF2FF] text-[#385DF5] border-[#E0E1F5]'
+                    }`}
+                  >
+                    {proctorEnabled ? 'Proctoring Enabled' : 'Standard Mode'}
+                  </span>
+                </div>
+
+                {/* 2x2 Proctoring Tiles */}
+                {proctorEnabled && proctorFeatureTiles.length > 0 && (
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                    {proctorFeatureTiles.map((tile, idx) => (
+                      <div
+                        key={tile.label}
+                        className={`bg-[#F4F6FF] border border-[#E0E1F5] rounded-lg px-3.5 py-2.5 flex items-center text-xs font-semibold text-[#1A1B24] animate-stagger-item ${
+                          proctorFeatureTiles.length % 2 === 1 && idx === proctorFeatureTiles.length - 1
+                            ? 'sm:col-span-2'
+                            : ''
+                        }`}
+                        style={{ animationDelay: `${170 + idx * 55}ms` }}
+                      >
+                        <span className="leading-snug">{tile.label}</span>
+                      </div>
                     ))}
-                  </ul>
+                  </div>
                 )}
-                <div className="bg-white/80 border border-rose-200/80 rounded-xl p-3 text-[11px] text-slate-700 space-y-1 leading-relaxed">
-                  <p className="font-bold text-slate-900">How to fix in 10 seconds:</p>
-                  <p>1. Open <strong>chrome://extensions</strong> (or <strong>edge://extensions</strong>) and switch OFF all extensions, then click <strong>Reload Page</strong>.</p>
-                  <p>2. Or press <strong>Ctrl + Shift + N</strong> to open an <strong>Incognito / InPrivate</strong> window (with extensions disabled) and log in there.</p>
-                </div>
-                <div className="flex flex-wrap items-center gap-2.5 pt-1">
-                  <Button
-                    size="sm"
-                    variant="outline"
-                    onClick={() => runExtensionCheck()}
-                    leftIcon={<RotateCcw className="w-3.5 h-3.5" />}
-                  >
-                    Re-Scan Browser
-                  </Button>
-                  <Button
-                    size="sm"
-                    onClick={() => window.location.reload()}
-                  >
-                    Reload Page
-                  </Button>
+
+                {/* Violation Limit Callout Box */}
+                {proctorEnabled && (
+                  contest.proctorConfig?.headerWarningOnly || contest.proctorConfig?.autoSubmitOnLimit === false ? (
+                    <div className="rounded-lg bg-[#F4F6FF] border border-[#E0E1F5] px-3.5 py-2.5 text-xs text-[#444655]">
+                      Security warnings are logged and shown in the top bar without auto-terminating your exam.
+                    </div>
+                  ) : contest.proctorConfig?.maxViolations ? (
+                    <div className="rounded-lg bg-[#F4F6FF] border border-[#E0E1F5] px-3.5 py-2.5 text-xs text-[#444655]">
+                      Exceeding <strong className="text-[#385DF5]">{contest.proctorConfig.maxViolations} violations</strong> will automatically submit and end your exam.
+                    </div>
+                  ) : null
+                )}
+
+                {/* 3 Structured Accordion Rows Matching Reference Design */}
+                <div className="space-y-2.5 pt-1">
+                  {/* 1. Purpose of Collection */}
+                  <div className="rounded-lg border border-[#E0E1F5] bg-white overflow-hidden">
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setOpenPrivacySection((prev) => (prev === 'purpose' ? 'none' : 'purpose'))
+                      }
+                      className="w-full px-3.5 py-3 flex items-center justify-between gap-2 text-left hover:bg-[#F7F8FC] transition-colors cursor-pointer"
+                    >
+                      <span className="text-xs font-bold text-[#1A1B24]">
+                        Purpose of Collection
+                      </span>
+                      {openPrivacySection === 'purpose' ? (
+                        <ChevronDown className="w-4 h-4 text-[#5D6073]" />
+                      ) : (
+                        <ChevronRight className="w-4 h-4 text-[#5D6073]" />
+                      )}
+                    </button>
+                    {openPrivacySection === 'purpose' && (
+                      <div className="px-3.5 pb-3.5 pt-1 border-t border-[#E0E1F5]/70 bg-[#F7F8FC]/60 text-[11.5px] text-[#444655] space-y-2 leading-relaxed">
+                        <p>
+                          To maintain assessment integrity and verify your identity, Hackpro may collect and process:
+                        </p>
+                        <ul className="space-y-1">
+                          {dataCollectionItems.map((item) => (
+                            <li key={item.label} className="flex items-start gap-1.5">
+                              <span className="w-1.5 h-1.5 rounded-full bg-[#385DF5] shrink-0 mt-1.5" />
+                              <span>
+                                <strong className="text-[#1A1B24]">{item.label}</strong> {item.desc}
+                              </span>
+                            </li>
+                          ))}
+                        </ul>
+                        <p>
+                          This information is used to verify candidate identity, monitor examination activities, prevent unauthorised assistance and maintain assessment integrity.
+                        </p>
+                      </div>
+                    )}
+                  </div>
+
+                  {/* 2. Data Storage & Privacy */}
+                  <div className="rounded-lg border border-[#E0E1F5] bg-white overflow-hidden">
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setOpenPrivacySection((prev) => (prev === 'storage' ? 'none' : 'storage'))
+                      }
+                      className="w-full px-3.5 py-3 flex items-center justify-between gap-2 text-left hover:bg-[#F7F8FC] transition-colors cursor-pointer"
+                    >
+                      <span className="text-xs font-bold text-[#1A1B24]">
+                        Data Storage &amp; Privacy
+                      </span>
+                      {openPrivacySection === 'storage' ? (
+                        <ChevronDown className="w-4 h-4 text-[#5D6073]" />
+                      ) : (
+                        <ChevronRight className="w-4 h-4 text-[#5D6073]" />
+                      )}
+                    </button>
+                    {openPrivacySection === 'storage' && (
+                      <div className="px-3.5 pb-3.5 pt-1 border-t border-[#E0E1F5]/70 bg-[#F7F8FC]/60 text-[11.5px] text-[#444655] space-y-2 leading-relaxed">
+                        <p>
+                          Your proctoring data is stored securely with restricted access and may be shared with the authorised organisation conducting your assessment. Data is retained and deleted in accordance with applicable retention requirements.
+                        </p>
+                        <p>
+                          <strong className="text-[#1A1B24]">Your Privacy Rights:</strong> You may request access, correction or erasure of your personal data under the Digital Personal Data Protection Act, 2023.
+                        </p>
+                        <div className="flex flex-wrap items-center gap-2 pt-1">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setLegalDocTab('privacy');
+                              setShowPrivacyModal(true);
+                            }}
+                            className="text-[11px] font-semibold text-[#385DF5] hover:underline cursor-pointer"
+                          >
+                            Assessment Proctoring &amp; Privacy Policy
+                          </button>
+                          <span className="text-[#CBD5E1]">&bull;</span>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setLegalDocTab('terms');
+                              setShowPrivacyModal(true);
+                            }}
+                            className="text-[11px] font-semibold text-[#385DF5] hover:underline cursor-pointer"
+                          >
+                            Assessment Terms &amp; Conditions
+                          </button>
+                        </div>
+                      </div>
+                    )}
+                  </div>
+
+                  {/* 3. Your Consent Accordion (Open by Default with Modern Checkboxes) */}
+                  {isLive && (
+                    <div className="rounded-lg border border-[#E0E1F5] bg-white overflow-hidden">
+                      <button
+                        type="button"
+                        onClick={() => setConsentExpanded((prev) => !prev)}
+                        className="w-full px-3.5 py-3 flex items-center justify-between gap-2 text-left hover:bg-[#F7F8FC] transition-colors cursor-pointer"
+                      >
+                        <span className="text-xs font-bold text-[#1A1B24]">
+                          Your Consent
+                        </span>
+                        {consentExpanded ? (
+                          <ChevronDown className="w-4 h-4 text-[#5D6073]" />
+                        ) : (
+                          <ChevronRight className="w-4 h-4 text-[#5D6073]" />
+                        )}
+                      </button>
+                      {consentExpanded && (
+                        <div className="px-3.5 pb-3.5 pt-2 border-t border-[#E0E1F5]/70 space-y-2">
+                          <label
+                            className={`group flex items-start gap-2.5 p-2.5 rounded-md border cursor-pointer transition-all duration-200 select-none ${
+                              rulesAccepted
+                                ? 'border-[#385DF5] bg-[#EEF2FF]/65'
+                                : 'border-[#E0E1F5] bg-[#F7F8FC] hover:border-[#385DF5]/45 hover:bg-white'
+                            }`}
+                          >
+                            <input
+                              type="checkbox"
+                              checked={rulesAccepted}
+                              onChange={(e) => setRulesAccepted(e.target.checked)}
+                              className="sr-only"
+                            />
+                            <span
+                              className={`w-4.5 h-4.5 mt-0.5 rounded-[5px] border flex items-center justify-center shrink-0 transition-all duration-200 ${
+                                rulesAccepted
+                                  ? 'bg-[#385DF5] border-[#385DF5] text-white'
+                                  : 'bg-white border-slate-300 group-hover:border-[#385DF5]'
+                              }`}
+                              style={{ width: 18, height: 18 }}
+                            >
+                              {rulesAccepted && (
+                                <svg viewBox="0 0 12 10" fill="none" className="w-2.5 h-2.5 animate-tick-pop">
+                                  <path
+                                    d="M1.5 5.2L4.5 8.2L10.5 1.8"
+                                    stroke="currentColor"
+                                    strokeWidth="2"
+                                    strokeLinecap="round"
+                                    strokeLinejoin="round"
+                                  />
+                                </svg>
+                              )}
+                            </span>
+                            <span className="text-[11px] font-medium text-[#1A1B24] leading-snug">
+                              I have read and understood the Proctoring Privacy Policy and the monitoring activities applicable to this assessment.
+                            </span>
+                          </label>
+
+                          <label
+                            className={`group flex items-start gap-2.5 p-2.5 rounded-md border cursor-pointer transition-all duration-200 select-none ${
+                              privacyAccepted
+                                ? 'border-[#385DF5] bg-[#EEF2FF]/65'
+                                : 'border-[#E0E1F5] bg-[#F7F8FC] hover:border-[#385DF5]/45 hover:bg-white'
+                            }`}
+                          >
+                            <input
+                              type="checkbox"
+                              checked={privacyAccepted}
+                              onChange={(e) => setPrivacyAccepted(e.target.checked)}
+                              className="sr-only"
+                            />
+                            <span
+                              className={`w-4.5 h-4.5 mt-0.5 rounded-[5px] border flex items-center justify-center shrink-0 transition-all duration-200 ${
+                                privacyAccepted
+                                  ? 'bg-[#385DF5] border-[#385DF5] text-white'
+                                  : 'bg-white border-slate-300 group-hover:border-[#385DF5]'
+                              }`}
+                              style={{ width: 18, height: 18 }}
+                            >
+                              {privacyAccepted && (
+                                <svg viewBox="0 0 12 10" fill="none" className="w-2.5 h-2.5 animate-tick-pop">
+                                  <path
+                                    d="M1.5 5.2L4.5 8.2L10.5 1.8"
+                                    stroke="currentColor"
+                                    strokeWidth="2"
+                                    strokeLinecap="round"
+                                    strokeLinejoin="round"
+                                  />
+                                </svg>
+                              )}
+                            </span>
+                            <span className="text-[11px] font-medium text-[#1A1B24] leading-snug">
+                              I consent to the processing of my personal data for the disclosed proctoring purposes, where consent is the applicable legal basis.
+                            </span>
+                          </label>
+
+                          <div className="flex flex-wrap items-center gap-2 pt-0.5 text-[10.5px]">
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setLegalDocTab('privacy');
+                                setShowPrivacyModal(true);
+                              }}
+                              className="font-semibold text-[#385DF5] hover:underline cursor-pointer"
+                            >
+                              Read Privacy Policy
+                            </button>
+                            <span className="text-[#CBD5E1]">&bull;</span>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setLegalDocTab('terms');
+                                setShowPrivacyModal(true);
+                              }}
+                              className="font-semibold text-[#385DF5] hover:underline cursor-pointer"
+                            >
+                              Terms &amp; Conditions
+                            </button>
+                          </div>
+                        </div>
+                      )}
+                    </div>
+                  )}
                 </div>
               </div>
-            ) : (
-              <Button
-                size="lg"
-                onClick={() => {
-                  const extRes = runExtensionCheck();
-                  if (extRes.detected) return;
-                  setRulesAccepted(false);
-                  setPrivacyAccepted(false);
-                  setCapturedPoses({ front: null, left: null, right: null });
-                  autoStartedRef.current = false;
-                  setCameraError(null);
-                  setPreStartStep('rules');
-                }}
-                className="px-10 py-3.5 text-sm font-semibold rounded-lg shadow-[0_2px_8px_-1px_rgba(55,96,248,0.45)] hover:shadow-[0_6px_16px_-4px_rgba(55,96,248,0.5)]"
-                leftIcon={<Play className="w-4 h-4 fill-white" />}
-              >
-                Start Assessment Now
-              </Button>
-            )
-          ) : isUpcoming ? (
-            <div className="text-center bg-white border border-slate-200/90 rounded-[10px] p-6 sm:p-8 shadow-[0_3px_12px_-2px_rgba(15,23,42,0.07),0_1px_4px_0_rgba(15,23,42,0.04)] max-w-md w-full space-y-3">
-              <div className="w-10 h-10 rounded-lg bg-amber-50 border border-amber-200 flex items-center justify-center mx-auto text-amber-600">
-                <Clock className="w-5 h-5 animate-pulse" />
-              </div>
-              <div>
-                <h4 className="text-base font-bold text-slate-900">
-                  {isManual ? 'Assessment is Currently Turned OFF' : 'Assessment Opens Soon'}
-                </h4>
-                {isManual ? (
-                  <p className="text-xs text-slate-500 mt-1.5 leading-relaxed">
-                    This contest is set to Manual Activation mode. Waiting for the administrator to turn the assessment LIVE. This page will update automatically as soon as it is turned on.
-                  </p>
-                ) : secondsUntilStart > 0 ? (
-                  <div className="mt-2.5">
-                    <span className="text-[11px] font-semibold text-slate-400 uppercase tracking-wider block">Live Countdown</span>
-                    <span className="text-3xl font-mono font-black text-[#3760F8] tracking-tight">
-                      {formatCountdown(secondsUntilStart)}
-                    </span>
-                    <p className="text-xs text-slate-500 mt-1">
-                      Unlocks at {start ? start.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : 'start time'}. Your test will unlock automatically without refreshing.
-                    </p>
+
+              {/* Action & Environment Gates */}
+              <div className="pt-1">
+                {isLive ? (
+                  sebRequired && !sebProof.detected ? (
+                    <div className="w-full bg-[#EEF2FF]/70 border border-[#385DF5]/30 rounded-lg p-4 space-y-3 text-left">
+                      <div className="flex items-start gap-2.5">
+                        <div className="w-8 h-8 rounded-lg bg-[#385DF5] text-white flex items-center justify-center shrink-0">
+                          <Lock className="w-4 h-4" />
+                        </div>
+                        <div className="min-w-0 flex-1">
+                          <h4 className="text-xs font-bold text-[#1A1B24]">
+                            Safe Exam Browser (SEB) Required to Start
+                          </h4>
+                          <p className="text-[11px] text-[#444655] mt-0.5 leading-relaxed">
+                            This assessment enforces OS-level lockdown using <strong>Safe Exam Browser</strong>. You cannot take it in Chrome or Edge.
+                          </p>
+                        </div>
+                      </div>
+
+                      <div className="bg-white border border-[#E0E1F5] rounded-lg p-3 space-y-2 text-[11px] text-[#444655]">
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <p className="font-bold text-[#1A1B24]">1. Install SEB (if needed):</p>
+                          <button
+                            type="button"
+                            onClick={() => router.push(`/seb-setup?contestId=${encodeURIComponent(id)}`)}
+                            className="font-semibold text-[#385DF5] hover:underline cursor-pointer"
+                          >
+                            Setup Guide &rarr;
+                          </button>
+                        </div>
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <button
+                            type="button"
+                            onClick={() => handleDownloadSebInstaller('windows')}
+                            className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md bg-[#EEF2FF] hover:bg-[#E0E7FF] text-[#385DF5] font-semibold border border-indigo-200 transition-colors cursor-pointer"
+                          >
+                            <Monitor className="w-3 h-3" />
+                            <span>Windows (.exe){sebInstallers?.windows?.version ? ` v${sebInstallers.windows.version}` : ''}</span>
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => handleDownloadSebInstaller('macos')}
+                            className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md bg-slate-100 hover:bg-slate-200 text-slate-800 font-semibold border border-slate-200 transition-colors cursor-pointer"
+                          >
+                            <Laptop className="w-3 h-3" />
+                            <span>macOS (.dmg){sebInstallers?.macos?.version ? ` v${sebInstallers.macos.version}` : ''}</span>
+                          </button>
+                        </div>
+                        <p>
+                          <strong>2. Launch Locked Down:</strong> Open in Safe Exam Browser below or double-click the downloaded <code>.seb</code> file.
+                        </p>
+                      </div>
+
+                      {sebLaunchError && (
+                        <p className="text-[11px] font-semibold text-rose-700 bg-rose-50 border border-rose-200 rounded-lg px-3 py-2">
+                          {sebLaunchError}
+                        </p>
+                      )}
+
+                      <div className="flex flex-wrap items-center gap-2">
+                        <Button
+                          size="sm"
+                          loading={sebLaunching === 'launch'}
+                          disabled={sebLaunching !== null}
+                          onClick={() => void handleSebAction('launch')}
+                          leftIcon={<Lock className="w-3.5 h-3.5" />}
+                        >
+                          Open in Safe Exam Browser
+                        </Button>
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          loading={sebLaunching === 'download'}
+                          disabled={sebLaunching !== null}
+                          onClick={() => void handleSebAction('download')}
+                          leftIcon={<Download className="w-3.5 h-3.5 text-[#385DF5]" />}
+                        >
+                          Download Config (.seb)
+                        </Button>
+                        <Button
+                          size="sm"
+                          variant="ghost"
+                          loading={checkingSeb}
+                          onClick={() => void refreshSebCheck()}
+                          leftIcon={<RotateCcw className="w-3.5 h-3.5" />}
+                        >
+                          Re-check SEB
+                        </Button>
+                      </div>
+                    </div>
+                  ) : contest?.proctorConfig?.enabled && !sebProof.detected && extensionCheck.detected ? (
+                    <div className="w-full bg-rose-50 border border-rose-300 rounded-lg p-4 space-y-2.5 text-left">
+                      <div className="flex items-start gap-2.5">
+                        <div className="w-8 h-8 rounded-lg bg-rose-100 text-rose-600 flex items-center justify-center shrink-0">
+                          <ShieldAlert className="w-4 h-4" />
+                        </div>
+                        <div className="min-w-0 flex-1">
+                          <h4 className="text-xs font-bold text-rose-900">
+                            Browser Extension Detected — Cannot Start
+                          </h4>
+                          <p className="text-[11px] text-rose-800 mt-0.5 leading-relaxed">
+                            Turn OFF all browser extensions or open an Incognito/InPrivate window before starting a proctored exam.
+                          </p>
+                        </div>
+                      </div>
+                      {extensionCheck.reasons.length > 0 && (
+                        <ul className="bg-white/90 border border-rose-200 rounded-lg p-2.5 space-y-1 text-[11px] font-semibold text-rose-800">
+                          {extensionCheck.reasons.map((r, idx) => (
+                            <li key={idx}>&bull; {r}</li>
+                          ))}
+                        </ul>
+                      )}
+                      <div className="flex flex-wrap items-center gap-2 pt-0.5">
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          onClick={() => runExtensionCheck()}
+                          leftIcon={<RotateCcw className="w-3.5 h-3.5" />}
+                        >
+                          Re-Scan Browser
+                        </Button>
+                        <Button
+                          size="sm"
+                          onClick={() => window.location.reload()}
+                        >
+                          Reload Page
+                        </Button>
+                      </div>
+                    </div>
+                  ) : requiresFaceCapture ? (
+                    <Button
+                      size="lg"
+                      disabled={!canProceedConsent}
+                      onClick={() => {
+                        const extRes = runExtensionCheck();
+                        if (extRes.detected) return;
+                        setCapturedPoses({ front: null, left: null, right: null });
+                        autoStartedRef.current = false;
+                        setCameraError(null);
+                        setPreStartStep('camera');
+                      }}
+                      className="w-full py-3 text-xs sm:text-sm font-semibold rounded-lg shadow-[0_3px_10px_-2px_rgba(56,93,245,0.45)] hover:shadow-[0_6px_16px_-4px_rgba(56,93,245,0.5)]"
+                    >
+                      Proceed to 3-Pose Face Capture &rarr;
+                    </Button>
+                  ) : (
+                    <Button
+                      size="lg"
+                      disabled={!canProceedConsent || startMutation.isPending}
+                      loading={startMutation.isPending}
+                      onClick={() => {
+                        const extRes = runExtensionCheck();
+                        if (extRes.detected) return;
+                        startMutation.mutate();
+                      }}
+                      className="w-full py-3 text-xs sm:text-sm font-semibold rounded-lg shadow-[0_3px_10px_-2px_rgba(56,93,245,0.45)] hover:shadow-[0_6px_16px_-4px_rgba(56,93,245,0.5)]"
+                      leftIcon={<Play className="w-4 h-4 fill-white" />}
+                    >
+                      Begin Assessment
+                    </Button>
+                  )
+                ) : isUpcoming ? (
+                  <div className="text-center bg-[#F7F8FC] border border-[#E0E1F5] rounded-lg p-5 w-full space-y-2.5">
+                    <div className="w-9 h-9 rounded-lg bg-amber-50 border border-amber-200 flex items-center justify-center mx-auto text-amber-600">
+                      <Clock className="w-4 h-4 animate-pulse" />
+                    </div>
+                    <div>
+                      <h4 className="text-sm font-bold text-[#1A1B24]">
+                        {isManual ? 'Assessment is Currently Turned OFF' : 'Assessment Opens Soon'}
+                      </h4>
+                      {isManual ? (
+                        <p className="text-[11px] text-[#5D6073] mt-1 leading-relaxed">
+                          Waiting for the administrator to turn the assessment LIVE. This page will unlock automatically.
+                        </p>
+                      ) : secondsUntilStart > 0 ? (
+                        <div className="mt-2">
+                          <span className="text-[10px] font-semibold text-[#7D8094] uppercase tracking-wider block">
+                            Live Countdown
+                          </span>
+                          <span className="text-2xl font-poppins tabular-nums font-bold text-[#385DF5] tracking-tight">
+                            {formatCountdown(secondsUntilStart)}
+                          </span>
+                          <p className="text-[11px] text-[#5D6073] mt-1">
+                            Unlocks at {start ? start.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : 'start time'} automatically.
+                          </p>
+                        </div>
+                      ) : (
+                        <p className="text-[11px] text-[#5D6073] mt-1">
+                          {rawStatus === 'draft'
+                            ? 'This assessment is currently in draft mode.'
+                            : 'Preparing test session. Unlocking in real-time...'}
+                        </p>
+                      )}
+                    </div>
                   </div>
                 ) : (
-                  <p className="text-xs text-slate-500 mt-1">
-                    {rawStatus === 'draft'
-                      ? 'This assessment is currently in draft mode.'
-                      : 'Preparing test session. Unlocking in real-time...'}
-                  </p>
+                  <div className="text-center bg-[#F7F8FC] border border-[#E0E1F5] rounded-lg p-5 w-full">
+                    <p className="text-sm font-bold text-[#1A1B24]">Contest Closed</p>
+                    <p className="text-xs text-[#5D6073] mt-1">
+                      {isTurnedOff
+                        ? 'This assessment has been turned off by the administrator.'
+                        : 'This test has officially concluded.'}
+                    </p>
+                  </div>
                 )}
+
+                {startMutation.isError && (
+                  <div className="flex items-center gap-2 px-3.5 py-2 rounded-lg bg-rose-50 border border-rose-200 text-rose-700 text-xs font-medium">
+                    <ShieldAlert className="w-4 h-4 shrink-0 text-rose-600" />
+                    <span>
+                      {(startMutation.error as any)?.response?.data?.error?.message ||
+                        (startMutation.error as any)?.response?.data?.message ||
+                        (startMutation.error as any)?.message ||
+                        'Failed to start. Please try again.'}
+                    </span>
+                  </div>
+                )}
+
+                <button
+                  type="button"
+                  onClick={() => router.push('/dashboard')}
+                  className="w-full text-center text-xs font-semibold text-[#444655] hover:text-[#1A1B24] py-1.5 rounded-lg hover:bg-[#F7F8FC] transition-colors cursor-pointer"
+                >
+                  Cancel
+                </button>
               </div>
             </div>
-          ) : (
-            <div className="text-center bg-white border border-slate-200/90 rounded-[10px] p-6 shadow-[0_3px_12px_-2px_rgba(15,23,42,0.07),0_1px_4px_0_rgba(15,23,42,0.04)] max-w-sm">
-              <p className="text-sm font-semibold text-slate-800">Contest Closed</p>
-              <p className="text-xs text-slate-500 mt-1">
-                {isTurnedOff
-                  ? 'This assessment has been turned off by the administrator.'
-                  : 'This test has officially concluded.'}
-              </p>
-            </div>
-          )}
-
-          {startMutation.isError && (
-            <div className="flex items-center gap-2 mt-3 px-4 py-2 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs font-medium">
-              <ShieldAlert className="w-4 h-4 shrink-0 text-rose-600" />
-              <span>
-                {(startMutation.error as any)?.response?.data?.error?.message ||
-                  (startMutation.error as any)?.response?.data?.message ||
-                  (startMutation.error as any)?.message ||
-                  'Failed to start. Please try again.'}
-              </span>
-            </div>
-          )}
+          </div>
         </div>
       </main>
 
-      {/* Pre-Start Gate Modal: Step 1 (Rules & Regulations) -> Step 2 (Face Image Capture) */}
-      {preStartStep !== 'none' && (
-        <div className="fixed inset-0 z-50 bg-slate-900/75 backdrop-blur-sm flex items-center justify-center p-4">
-          <div className="bg-white rounded-[10px] border border-slate-200/90 max-w-xl w-full shadow-2xl overflow-hidden flex flex-col max-h-[92vh]">
-            <div className="px-6 py-4 border-b border-slate-100 bg-slate-50/80 flex items-center justify-between">
-              <div className="flex items-center gap-2.5">
-                <div className="w-8 h-8 rounded-lg bg-[#EEF2FF] text-[#3760F8] flex items-center justify-center">
-                  {preStartStep === 'rules' ? <ShieldCheck className="w-4 h-4" /> : <Camera className="w-4 h-4" />}
-                </div>
-                <div>
-                  <span className="text-[10px] font-bold uppercase tracking-wider text-[#3760F8] block">
-                    {preStartStep === 'rules'
-                      ? (requiresFaceCapture ? 'Step 1 of 2 • Pre-Exam Agreement' : 'Pre-Exam Agreement')
-                      : 'Step 2 of 2 • Identity & Face Verification'}
-                  </span>
-                  <h3 className="text-sm font-extrabold text-slate-900">
-                    {preStartStep === 'rules' ? 'Rules, Proctoring & Privacy Consent' : '3-Pose Face Verification (Front • Left • Right)'}
-                  </h3>
-                </div>
+      {/* Pre-Start Gate Modal: 3-Pose Face Verification */}
+      {preStartStep === 'camera' && (
+        <div className="fixed inset-0 z-50 bg-slate-900/65 backdrop-blur-sm flex items-center justify-center p-3 sm:p-4 font-poppins">
+          <div className="bg-[#FAFBFD] rounded-lg border border-[#E0E1F5] max-w-3xl w-full shadow-[0_24px_60px_-15px_rgba(15,23,42,0.28),0_4px_20px_-4px_rgba(56,93,245,0.1)] overflow-hidden flex flex-col max-h-[94vh]">
+            {/* Clean Simple Header */}
+            <div className="px-5 py-3 border-b border-[#E0E1F5]/80 bg-white flex items-center justify-between shrink-0">
+              <div>
+                <h3 className="text-base font-bold text-[#1A1B24] tracking-tight">
+                  Face Verification
+                </h3>
+                <p className="text-[11.5px] text-[#5D6073]">
+                  Capture Front, Left, and Right poses to begin your assessment
+                </p>
               </div>
               <button
                 type="button"
@@ -1289,258 +1676,101 @@ export default function ContestEntryPage() {
                   stopCameraStream();
                   setPreStartStep('none');
                 }}
-                className="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-200/60 transition-colors"
+                className="p-1.5 rounded-md text-[#5D6073] hover:text-[#1A1B24] hover:bg-[#F7F8FC] transition-colors cursor-pointer"
                 title="Close"
               >
                 <X className="w-4 h-4" />
               </button>
             </div>
 
-            <div className="p-6 overflow-y-auto space-y-4">
-              {preStartStep === 'rules' ? (
-                <>
-                  <div className="bg-blue-50/70 border border-blue-200/70 rounded-2xl p-4 space-y-2">
-                    <p className="text-xs font-bold text-slate-900">Assessment Sections Progression</p>
-                    <div className="flex items-center gap-2 flex-wrap text-[11px] font-semibold">
-                      {contest.enableMcq && (
-                        <span className="px-2.5 py-1 rounded-lg bg-white border border-purple-200 text-purple-700">
-                          1. MCQ ({contest.mcqQuestionsPerParticipant || 'Pool'})
-                        </span>
-                      )}
-                      {contest.enableFillBlank && (
-                        <span className="px-2.5 py-1 rounded-lg bg-white border border-amber-200 text-amber-800">
-                          {contest.enableMcq ? '2' : '1'}. Fill in the Blanks ({contest.fillBlankQuestionsPerParticipant || 'Pool'})
-                        </span>
-                      )}
-                      {contest.enableCoding !== false && (
-                        <span className="px-2.5 py-1 rounded-lg bg-white border border-blue-200 text-[#3760F8]">
-                          {[contest.enableMcq, contest.enableFillBlank].filter(Boolean).length + 1}. Coding ({contest.questionsPerParticipant ?? 2})
-                        </span>
-                      )}
-                    </div>
-                  </div>
-
-                  {contest.instructions && (
-                    <div className="bg-slate-50 border border-slate-200 rounded-2xl p-4 text-xs text-slate-700 whitespace-pre-wrap leading-relaxed">
-                      <span className="font-bold text-slate-900 block mb-1">Contest Instructions:</span>
-                      {contest.instructions}
-                    </div>
-                  )}
-
-                  <ul className="space-y-2.5 text-xs text-slate-700 leading-relaxed">
-                    {requiresFaceCapture && (
-                      <li className="flex items-start gap-2.5">
-                        <CheckCircle className="w-4 h-4 text-emerald-500 shrink-0 mt-0.5" />
-                        <span>Keep your webcam centered on your face and your environment quiet throughout the exam.</span>
-                      </li>
-                    )}
-                    <li className="flex items-start gap-2.5">
-                      <CheckCircle className="w-4 h-4 text-emerald-500 shrink-0 mt-0.5" />
-                      <span>Do not switch tabs, exit fullscreen mode, copy/paste, or use prohibited secondary devices.</span>
-                    </li>
-                    <li className="flex items-start gap-2.5">
-                      <CheckCircle className="w-4 h-4 text-emerald-500 shrink-0 mt-0.5" />
-                      <span>
-                        {requiresFaceCapture
-                          ? 'Your timer begins right after Face Verification and automatically submits your answers when time expires.'
-                          : 'Your timer begins right after starting and automatically submits your answers when time expires.'}
-                      </span>
-                    </li>
-                    <li className="flex items-start gap-2.5">
-                      <CheckCircle className="w-4 h-4 text-emerald-500 shrink-0 mt-0.5" />
-                      <span>Only one active browser session per candidate is permitted.</span>
-                    </li>
-                  </ul>
-
-                  <label className="flex items-start gap-3 p-3.5 rounded-2xl border border-slate-200 bg-slate-50/70 cursor-pointer hover:border-[#3760F8]/50 transition-colors">
-                    <input
-                      type="checkbox"
-                      checked={rulesAccepted}
-                      onChange={(e) => setRulesAccepted(e.target.checked)}
-                      className="w-4 h-4 mt-0.5 accent-[#3760F8] rounded cursor-pointer shrink-0"
+            <div className="p-4 sm:p-5 overflow-y-auto scrollbar-thin space-y-3">
+              {/* Unified Hardware & Noise Status Strip */}
+              <div className="flex flex-wrap items-center justify-between gap-2 px-3.5 py-2 rounded-md bg-white border border-[#E0E1F5] text-xs shadow-[0_2px_10px_-3px_rgba(15,23,42,0.06)]">
+                <div className="flex flex-wrap items-center gap-3 font-medium text-[#1A1B24]">
+                  <span className="inline-flex items-center gap-1.5">
+                    <span
+                      className={`w-2 h-2 rounded-full ${
+                        cameraReady || allPosesCaptured ? 'bg-[#006E2D]' : 'bg-[#BA1A1A]'
+                      }`}
                     />
-                    <span className="text-xs font-semibold text-slate-800">
-                      I have read and agree to abide by all Assessment Rules, Proctoring Policies, and Code of Conduct.
-                    </span>
-                  </label>
+                    Camera: {cameraReady || allPosesCaptured ? 'Ready' : 'Required'}
+                  </span>
+                  <span className="text-[#CBD5E1]">|</span>
+                  <span className="inline-flex items-center gap-1.5">
+                    <span
+                      className={`w-2 h-2 rounded-full ${
+                        !requiresAudioVerify || micReady ? 'bg-[#006E2D]' : 'bg-[#BA1A1A]'
+                      }`}
+                    />
+                    Microphone: {!requiresAudioVerify ? 'Optional' : micReady ? 'Ready' : 'Required'}
+                  </span>
+                </div>
 
-                  {contest.proctorConfig?.enabled && (
-                    <div className="rounded-2xl border border-blue-200/80 bg-blue-50/40 p-3.5 space-y-2.5">
-                      <div className="flex items-center justify-between gap-2">
-                        <span className="inline-flex items-center gap-1.5 text-xs font-bold text-slate-900">
-                          <Lock className="w-3.5 h-3.5 text-[#3760F8]" />
-                          Proctoring &amp; Privacy Notice
-                        </span>
+                {requiresAudioVerify && ambientNoiseAvg !== null && (
+                  <span className="text-[11.5px] font-medium text-[#5D6073]">
+                    Noise: <strong className="text-[#385DF5]">{ambientNoiseAvg}%</strong> (Limit{' '}
+                    {Math.min(85, Math.max(24, Math.round(ambientNoiseAvg + Math.max(15, ambientNoiseAvg * 0.45))))}%)
+                  </span>
+                )}
+              </div>
+
+              {cameraError ? (
+                <div className="bg-white border border-rose-200 rounded-md p-5 text-center space-y-3 shadow-[0_4px_14px_-4px_rgba(225,29,72,0.1)]">
+                  <p className="text-xs font-semibold text-rose-800">{cameraError}</p>
+                  <Button size="sm" variant="outline" onClick={startCameraStream} className="rounded-md">
+                    Retry Camera &amp; Mic Access
+                  </Button>
+                </div>
+              ) : allPosesCaptured ? (
+                <div className="space-y-3.5 text-center pt-1">
+                  <div className="grid grid-cols-3 gap-3">
+                    {(['front', 'left', 'right'] as const).map((poseKey) => (
+                      <div
+                        key={poseKey}
+                        className="bg-white rounded-lg p-2 border border-[#E0E1F5] shadow-[0_6px_18px_-6px_rgba(15,23,42,0.12),0_2px_6px_-1px_rgba(15,23,42,0.05)] space-y-2 transition-shadow hover:shadow-[0_10px_24px_-6px_rgba(15,23,42,0.16)]"
+                      >
+                        <div className="relative rounded-md overflow-hidden border border-emerald-300/80 bg-slate-900 aspect-[16/10]">
+                          <img
+                            src={capturedPoses[poseKey]!}
+                            alt={`${poseKey} pose`}
+                            className="w-full h-full object-cover scale-x-[-1]"
+                          />
+                          <span className="absolute bottom-1.5 right-1.5 bg-[#006E2D]/95 backdrop-blur-xs text-white text-[10px] font-semibold px-2 py-0.5 rounded-sm capitalize shadow-xs">
+                            {poseKey} ✓
+                          </span>
+                        </div>
                         <button
                           type="button"
-                          onClick={() => setShowPrivacyModal(true)}
-                          className="text-[11px] font-bold text-[#3760F8] hover:underline cursor-pointer"
+                          onClick={() => retakePose(poseKey)}
+                          className="w-full py-1.5 px-2 rounded-md border border-[#E0E1F5] bg-[#F7F8FC] hover:bg-[#EEF2FF] hover:border-[#385DF5]/40 text-[11px] font-semibold text-[#1A1B24] cursor-pointer transition-all capitalize"
                         >
-                          View Full Privacy Policy
+                          Retake {poseKey}
                         </button>
                       </div>
-                      <p className="text-[11px] text-slate-600 leading-relaxed">
-                        {requiresFaceCapture
-                          ? 'This assessment captures Front, Left & Right face verification photos, webcam integrity snapshots/clips on flagged events, and room noise levels solely for exam invigilation by authorized administrators.'
-                          : 'This assessment monitors browser focus, tab switches, fullscreen exit, and clipboard actions solely for exam integrity verification.'}
-                      </p>
-                      <label className="flex items-start gap-2.5 cursor-pointer pt-0.5">
-                        <input
-                          type="checkbox"
-                          checked={privacyAccepted}
-                          onChange={(e) => setPrivacyAccepted(e.target.checked)}
-                          className="w-4 h-4 mt-0.5 accent-[#3760F8] rounded cursor-pointer shrink-0"
-                        />
-                        <span className="text-xs font-semibold text-slate-800">
-                          I consent to the collection and processing of proctoring media &amp; telemetry under the Privacy Policy.
-                        </span>
-                      </label>
-                    </div>
-                  )}
-                </>
+                    ))}
+                  </div>
+                  <div className="flex flex-wrap items-center justify-between gap-2 px-1 pt-0.5">
+                    <p className="text-xs font-semibold text-[#006E2D]">
+                      All 3 poses verified. Click Begin Assessment to continue.
+                    </p>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        autoStartedRef.current = false;
+                        setCapturedPoses({ front: null, left: null, right: null });
+                      }}
+                      className="text-xs font-semibold text-[#385DF5] hover:underline cursor-pointer"
+                    >
+                      Retake All
+                    </button>
+                  </div>
+                </div>
               ) : (
-                <>
-                  <p className="text-xs text-slate-600 leading-relaxed">
-                    Manually capture 3 clear <strong>full-face</strong> photos (<strong>1. Front</strong> &rarr; <strong>2. Left</strong> &rarr; <strong>3. Right</strong>). Position your entire face &amp; chin clearly inside the frame and click the Capture button for each angle. You can retake any angle individually before starting.
-                  </p>
-
-                  {/* 3-Step Pose Progress Pills */}
-                  <div className="grid grid-cols-3 gap-2 text-[11px] font-bold">
-                    {(
-                      [
-                        { key: 'front', label: '1. Front' },
-                        { key: 'left', label: '2. Left Turn' },
-                        { key: 'right', label: '3. Right Turn' },
-                      ] as const
-                    ).map((step) => {
-                      const done = Boolean(capturedPoses[step.key]);
-                      const active = activePoseStep === step.key;
-                      return (
-                        <div
-                          key={step.key}
-                          className={`px-2.5 py-2 rounded-xl border text-center transition-colors ${
-                            done
-                              ? 'bg-emerald-50 border-emerald-300 text-emerald-800'
-                              : active
-                                ? 'bg-[#EEF2FF] border-[#3760F8] text-[#3760F8]'
-                                : 'bg-slate-50 border-slate-200 text-slate-400'
-                          }`}
-                        >
-                          {done ? `✓ ${step.label}` : step.label}
-                        </div>
-                      );
-                    })}
-                  </div>
-
-                  {/* Live Camera & Microphone Hardware Requirement Indicators */}
-                  <div className="grid grid-cols-2 gap-2.5">
-                    <div className={`px-3 py-2 rounded-xl border text-xs font-bold flex items-center gap-2 ${
-                      cameraReady || allPosesCaptured
-                        ? 'bg-emerald-50 border-emerald-200 text-emerald-800'
-                        : 'bg-rose-50 border-rose-200 text-rose-700'
-                    }`}>
-                      <Camera className="w-4 h-4 shrink-0" />
-                      <span>{cameraReady || allPosesCaptured ? 'Camera: ON' : 'Camera: Required'}</span>
-                    </div>
-                    <div className={`px-3 py-2 rounded-xl border text-xs font-bold flex items-center gap-2 ${
-                      !requiresAudioVerify || micReady
-                        ? 'bg-emerald-50 border-emerald-200 text-emerald-800'
-                        : 'bg-rose-50 border-rose-200 text-rose-700'
-                    }`}>
-                      {!requiresAudioVerify || micReady ? <Mic className="w-4 h-4 shrink-0" /> : <MicOff className="w-4 h-4 shrink-0" />}
-                      <span>
-                        {!requiresAudioVerify ? 'Audio: Optional' : micReady ? 'Microphone: ON' : 'Microphone: Required'}
-                      </span>
-                    </div>
-                  </div>
-
-                  {requiresAudioVerify && ambientNoiseAvg !== null && (
-                    <div className="flex items-center justify-between px-3.5 py-2 rounded-xl bg-slate-50 border border-slate-200 text-xs">
-                      <span className="font-semibold text-slate-600">
-                        Environment Noise Baseline (Auto-calibrated)
-                      </span>
-                      <span className="font-extrabold text-[#3760F8]">
-                        {ambientNoiseAvg}% avg &bull; Alert above {Math.min(85, Math.max(24, Math.round(ambientNoiseAvg + Math.max(15, ambientNoiseAvg * 0.45))))}%
-                      </span>
-                    </div>
-                  )}
-
-                  {cameraError ? (
-                    <div className="bg-rose-50 border border-rose-200 rounded-2xl p-5 text-center space-y-3">
-                      <ShieldAlert className="w-8 h-8 text-rose-600 mx-auto" />
-                      <p className="text-xs font-semibold text-rose-800">{cameraError}</p>
-                      <Button size="sm" variant="outline" onClick={startCameraStream}>
-                        Retry Camera &amp; Mic Access
-                      </Button>
-                    </div>
-                  ) : allPosesCaptured ? (
-                    <div className="space-y-3 text-center">
-                      <div className="grid grid-cols-3 gap-2.5">
-                        {(['front', 'left', 'right'] as const).map((poseKey) => (
-                          <div key={poseKey} className="space-y-1.5">
-                            <div className="relative rounded-xl overflow-hidden border-2 border-emerald-400 bg-slate-900 aspect-video">
-                              <img src={capturedPoses[poseKey]!} alt={`${poseKey} pose`} className="w-full h-full object-cover scale-x-[-1]" />
-                              <span className="absolute bottom-1.5 right-1.5 bg-emerald-600 text-white text-[9px] font-bold px-2 py-0.5 rounded-full uppercase">
-                                {poseKey} ✓
-                              </span>
-                            </div>
-                            <button
-                              type="button"
-                              onClick={() => retakePose(poseKey)}
-                              className="w-full inline-flex items-center justify-center gap-1 py-1 px-2 rounded-lg border border-slate-200 bg-slate-50 hover:bg-slate-100 text-[11px] font-bold text-slate-700 cursor-pointer transition-colors"
-                            >
-                              <RotateCcw className="w-3 h-3" />
-                              <span className="capitalize">Retake {poseKey}</span>
-                            </button>
-                          </div>
-                        ))}
-                      </div>
-                      <p className="text-xs font-bold text-emerald-700">
-                        All 3 poses verified! Review or retake Left / Right / Front above, then click <strong>Begin Assessment</strong>.
-                      </p>
-                      <Button
-                        size="sm"
-                        variant="outline"
-                        onClick={() => {
-                          autoStartedRef.current = false;
-                          setCapturedPoses({ front: null, left: null, right: null });
-                        }}
-                        leftIcon={<RotateCcw className="w-3.5 h-3.5" />}
-                      >
-                        Retake All 3 Poses
-                      </Button>
-                    </div>
-                  ) : (
-                    <div className="space-y-3 text-center">
-                      {(capturedPoses.front || capturedPoses.left || capturedPoses.right) && (
-                        <div className="grid grid-cols-3 gap-2">
-                          {(['front', 'left', 'right'] as const).map((poseKey) =>
-                            capturedPoses[poseKey] ? (
-                              <div key={poseKey} className="space-y-1">
-                                <div className="relative rounded-lg overflow-hidden border border-emerald-400 bg-slate-900 aspect-video">
-                                  <img src={capturedPoses[poseKey]!} alt={`${poseKey} captured`} className="w-full h-full object-cover scale-x-[-1]" />
-                                  <span className="absolute bottom-1 right-1 bg-emerald-600 text-white text-[8px] font-bold px-1.5 py-0.5 rounded uppercase">
-                                    {poseKey} ✓
-                                  </span>
-                                </div>
-                                <button
-                                  type="button"
-                                  onClick={() => retakePose(poseKey)}
-                                  className="w-full inline-flex items-center justify-center gap-1 py-0.5 px-1.5 rounded border border-slate-200 bg-slate-50 hover:bg-slate-100 text-[10px] font-bold text-slate-700 cursor-pointer"
-                                >
-                                  <RotateCcw className="w-2.5 h-2.5" />
-                                  <span className="capitalize">Retake {poseKey}</span>
-                                </button>
-                              </div>
-                            ) : (
-                              <div key={poseKey} className="rounded-lg border border-dashed border-slate-200 bg-slate-50 flex items-center justify-center aspect-video text-[10px] font-semibold text-slate-400 capitalize">
-                                {poseKey} pending
-                              </div>
-                            )
-                          )}
-                        </div>
-                      )}
-                      <div className="relative rounded-2xl overflow-hidden border-2 border-slate-300 bg-slate-900 max-w-sm mx-auto aspect-video flex items-center justify-center">
+                <div className="grid grid-cols-1 md:grid-cols-12 gap-4 items-stretch">
+                  {/* Left Fixed Column: Live Camera Feed + Fixed Capture CTA (Zero Layout Jump) */}
+                  <div className="md:col-span-7 flex flex-col justify-between gap-3">
+                    <div className="bg-white p-2 rounded-lg border border-[#E0E1F5] shadow-[0_8px_24px_-6px_rgba(15,23,42,0.14)]">
+                      <div className="relative rounded-md overflow-hidden bg-slate-900 w-full aspect-[16/10] flex items-center justify-center">
                         <video
                           ref={videoRef}
                           autoPlay
@@ -1550,7 +1780,7 @@ export default function ContestEntryPage() {
                         />
                         <div className="pointer-events-none absolute inset-0 flex items-center justify-center">
                           <div
-                            className={`w-32 h-40 rounded-full border-2 border-dashed shadow-[0_0_0_9999px_rgba(15,23,42,0.28)] transition-colors ${
+                            className={`w-28 h-36 rounded-full border-2 border-dashed shadow-[0_0_0_9999px_rgba(15,23,42,0.2)] transition-colors ${
                               preExamFaceCount > 1 || (poseAiReady && (preExamFaceCount === 0 || !fullFaceOk))
                                 ? 'border-rose-400'
                                 : lightingStatus !== 'ok'
@@ -1561,211 +1791,290 @@ export default function ContestEntryPage() {
                             }`}
                           />
                         </div>
-                        <div className="absolute bottom-2 inset-x-2 px-2.5 py-1 rounded-lg bg-slate-950/80 text-white text-[11px] font-bold">
-                          {poseHint}
+                        <div className="absolute bottom-2 inset-x-2 px-3 py-1.5 rounded-md bg-slate-950/80 backdrop-blur-xs text-white text-[11px] font-medium leading-snug text-center">
+                          {lightingMessage || poseHint}
                         </div>
                       </div>
-
-                      {lightingMessage && (
-                        <div className="max-w-sm mx-auto flex items-center gap-2 px-3 py-2 rounded-xl bg-amber-50 border border-amber-200 text-amber-900 text-xs font-semibold text-left">
-                          <ShieldAlert className="w-4 h-4 shrink-0 text-amber-600" />
-                          <span>{lightingMessage}</span>
-                        </div>
-                      )}
-
-                      {poseAiReady && preExamFaceCount > 1 && (
-                        <div className="max-w-sm mx-auto flex items-center gap-2 px-3 py-2 rounded-xl bg-rose-50 border border-rose-200 text-rose-800 text-xs font-semibold text-left">
-                          <ShieldAlert className="w-4 h-4 shrink-0 text-rose-600" />
-                          <span>
-                            Individual candidate verification only ({preExamFaceCount} faces detected). Ask anyone else to step out of camera view.
-                          </span>
-                        </div>
-                      )}
-
-                      {poseAiUnavailable && (
-                        <div className="max-w-sm mx-auto space-y-2 px-3.5 py-2.5 rounded-xl bg-rose-50 border border-rose-200 text-rose-800 text-xs font-semibold">
-                          <p>Face verification AI failed to initialize. Face detection is mandatory before entering this assessment.</p>
-                          <Button
-                            size="sm"
-                            variant="outline"
-                            onClick={() => setPoseAiRetryKey((k) => k + 1)}
-                            leftIcon={<RotateCcw className="w-3.5 h-3.5" />}
-                          >
-                            Retry Face Detection
-                          </Button>
-                        </div>
-                      )}
-
-                      {captureError && (
-                        <div className="max-w-sm mx-auto flex items-center gap-2 px-3 py-2 rounded-xl bg-rose-50 border border-rose-300 text-rose-800 text-xs font-semibold text-left">
-                          <ShieldAlert className="w-4 h-4 shrink-0 text-rose-600" />
-                          <span>{captureError}</span>
-                        </div>
-                      )}
-
-                      <Button
-                        size="md"
-                        onClick={() => activePoseStep !== 'done' && captureCurrentPoseFrame(activePoseStep)}
-                        disabled={
-                          !cameraReady ||
-                          (requiresAudioVerify && !micReady) ||
-                          !poseAiReady ||
-                          preExamFaceCount !== 1 ||
-                          lightingStatus !== 'ok' ||
-                          !fullFaceOk ||
-                          !poseMatched
-                        }
-                        leftIcon={<Camera className="w-4 h-4" />}
-                      >
-                        {!cameraReady || (requiresAudioVerify && !micReady)
-                          ? 'Allow Camera & Mic First...'
-                          : poseAiUnavailable
-                            ? 'Face Verification Required'
-                            : !poseAiReady
-                              ? 'Loading Face Detection...'
-                              : preExamFaceCount === 0
-                                ? 'Waiting for Face Detection...'
-                                : preExamFaceCount > 1
-                                  ? 'Multiple Faces — Only 1 Allowed'
-                                  : lightingStatus === 'too_dark'
-                                    ? 'Too Dark — Move to Brighter Place'
-                                    : lightingStatus === 'glare' || lightingStatus === 'backlight'
-                                      ? 'Glare Detected — Shift Position'
-                                      : !fullFaceOk
-                                        ? 'Show Full Face Inside Frame'
-                                        : activePoseStep === 'front'
-                                          ? 'Capture Front Photo'
-                                          : activePoseStep === 'left'
-                                            ? 'Capture Left Photo'
-                                            : 'Capture Right Photo'}
-                      </Button>
                     </div>
-                  )}
 
-                  {startMutation.isError && (
-                    <div className="flex items-center gap-2 px-4 py-2.5 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs font-medium">
-                      <ShieldAlert className="w-4 h-4 shrink-0 text-rose-600" />
-                      <span>
-                        {(startMutation.error as any)?.response?.data?.error?.message ||
-                          (startMutation.error as any)?.response?.data?.message ||
-                          (startMutation.error as any)?.message ||
-                          'Failed to start assessment.'}
-                      </span>
-                    </div>
-                  )}
-                </>
+                    {poseAiReady && preExamFaceCount > 1 && (
+                      <div className="px-3 py-2 rounded-md bg-rose-50 border border-rose-200 text-rose-800 text-xs font-medium">
+                        Only 1 face allowed ({preExamFaceCount} detected). Ask anyone else to step out of view.
+                      </div>
+                    )}
+
+                    {poseAiUnavailable && (
+                      <div className="space-y-2 px-3.5 py-2.5 rounded-md bg-rose-50 border border-rose-200 text-rose-800 text-xs font-medium text-center">
+                        <p>Face verification AI failed to initialize.</p>
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          onClick={() => setPoseAiRetryKey((k) => k + 1)}
+                          className="rounded-md"
+                        >
+                          Retry Face Detection
+                        </Button>
+                      </div>
+                    )}
+
+                    {captureError && (
+                      <div className="px-3 py-2 rounded-md bg-rose-50 border border-rose-300 text-rose-800 text-xs font-medium">
+                        {captureError}
+                      </div>
+                    )}
+
+                    <Button
+                      size="md"
+                      className="w-full rounded-md py-2.5 shadow-[0_6px_16px_-4px_rgba(56,93,245,0.45)]"
+                      onClick={() => activePoseStep !== 'done' && captureCurrentPoseFrame(activePoseStep)}
+                      disabled={
+                        !cameraReady ||
+                        (requiresAudioVerify && !micReady) ||
+                        !poseAiReady ||
+                        preExamFaceCount !== 1 ||
+                        lightingStatus !== 'ok' ||
+                        !fullFaceOk ||
+                        !poseMatched
+                      }
+                    >
+                      {!cameraReady || (requiresAudioVerify && !micReady)
+                        ? 'Allow Camera & Mic First...'
+                        : poseAiUnavailable
+                          ? 'Face Verification Required'
+                          : !poseAiReady
+                            ? 'Loading Face Detection...'
+                            : preExamFaceCount === 0
+                              ? 'Waiting for Face Detection...'
+                              : preExamFaceCount > 1
+                                ? 'Multiple Faces — Only 1 Allowed'
+                                : lightingStatus === 'too_dark'
+                                  ? 'Too Dark — Move to Brighter Place'
+                                  : lightingStatus === 'glare' || lightingStatus === 'backlight'
+                                    ? 'Glare Detected — Shift Position'
+                                    : !fullFaceOk
+                                      ? 'Show Full Face Inside Frame'
+                                      : activePoseStep === 'front'
+                                        ? 'Capture Front Photo'
+                                        : activePoseStep === 'left'
+                                          ? 'Capture Left Photo'
+                                          : 'Capture Right Photo'}
+                    </Button>
+                  </div>
+
+                  {/* Right Static Column: 3 Fixed-Height Pose Cards (No Vertical Jump) */}
+                  <div className="md:col-span-5 flex flex-col justify-between gap-2.5">
+                    {(
+                      [
+                        { key: 'front', title: '1. Front Pose', hint: 'Look directly at camera' },
+                        { key: 'left', title: '2. Left Turn', hint: 'Turn head slightly left' },
+                        { key: 'right', title: '3. Right Turn', hint: 'Turn head slightly right' },
+                      ] as const
+                    ).map((step) => {
+                      const photo = capturedPoses[step.key];
+                      const active = activePoseStep === step.key;
+                      return (
+                        <div
+                          key={step.key}
+                          className={`flex-1 bg-white rounded-lg p-2.5 border flex items-center gap-3 transition-all shadow-[0_3px_12px_-3px_rgba(15,23,42,0.08)] ${
+                            photo
+                              ? 'border-emerald-200 bg-[#F8FEFA]'
+                              : active
+                                ? 'border-[#385DF5] ring-2 ring-[#385DF5]/10'
+                                : 'border-[#E0E1F5]'
+                          }`}
+                        >
+                          <div className="w-24 aspect-[16/10] rounded-md overflow-hidden shrink-0 bg-[#F7F8FC] border border-[#E0E1F5] flex items-center justify-center">
+                            {photo ? (
+                              <img
+                                src={photo}
+                                alt={`${step.key} captured`}
+                                className="w-full h-full object-cover scale-x-[-1]"
+                              />
+                            ) : (
+                              <span
+                                className={`text-[10.5px] font-semibold ${
+                                  active ? 'text-[#385DF5]' : 'text-[#9A9DB0]'
+                                }`}
+                              >
+                                {active ? 'Active' : 'Pending'}
+                              </span>
+                            )}
+                          </div>
+
+                          <div className="min-w-0 flex-1 space-y-1">
+                            <div className="flex items-center justify-between gap-1.5">
+                              <p className="text-xs font-bold text-[#1A1B24] truncate">{step.title}</p>
+                              {photo && (
+                                <span className="text-[10px] font-semibold text-[#006E2D] bg-[#E5FAEB] px-1.5 py-0.5 rounded-sm shrink-0">
+                                  ✓ Done
+                                </span>
+                              )}
+                            </div>
+                            <p className="text-[11px] text-[#5D6073] truncate">{step.hint}</p>
+                            {photo && (
+                              <button
+                                type="button"
+                                onClick={() => retakePose(step.key)}
+                                className="text-[11px] font-semibold text-[#385DF5] hover:underline cursor-pointer"
+                              >
+                                Retake
+                              </button>
+                            )}
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
+
+              {startMutation.isError && (
+                <div className="px-4 py-2.5 rounded-md bg-rose-50 border border-rose-200 text-rose-700 text-xs font-medium">
+                  {(startMutation.error as any)?.response?.data?.error?.message ||
+                    (startMutation.error as any)?.response?.data?.message ||
+                    (startMutation.error as any)?.message ||
+                    'Failed to start assessment.'}
+                </div>
               )}
             </div>
 
-            <div className="px-6 py-4 border-t border-slate-100 bg-slate-50/70 flex items-center justify-between gap-3">
-              {preStartStep === 'rules' ? (
-                <>
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    onClick={() => setPreStartStep('none')}
-                  >
-                    Cancel
-                  </Button>
-                  {requiresFaceCapture ? (
-                    <Button
-                      size="sm"
-                      disabled={!rulesAccepted || (Boolean(contest.proctorConfig?.enabled) && !privacyAccepted)}
-                      onClick={() => {
-                        autoStartedRef.current = false;
-                        setCapturedPoses({ front: null, left: null, right: null });
-                        setPreStartStep('camera');
-                      }}
-                    >
-                      Proceed to 3-Pose Face Capture &rarr;
-                    </Button>
-                  ) : (
-                    <Button
-                      size="sm"
-                      disabled={!rulesAccepted || (Boolean(contest.proctorConfig?.enabled) && !privacyAccepted) || startMutation.isPending}
-                      loading={startMutation.isPending}
-                      onClick={() => startMutation.mutate()}
-                      leftIcon={<Play className="w-3.5 h-3.5 fill-white" />}
-                    >
-                      Begin Assessment
-                    </Button>
-                  )}
-                </>
-              ) : (
-                <>
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    onClick={() => {
-                      stopCameraStream();
-                      setPreStartStep('rules');
-                    }}
-                  >
-                    &larr; Back to Rules
-                  </Button>
-                  <Button
-                    size="sm"
-                    disabled={!allPosesCaptured || (requiresAudioVerify && !micReady) || startMutation.isPending}
-                    loading={startMutation.isPending}
-                    onClick={() => startMutation.mutate()}
-                    leftIcon={<Play className="w-3.5 h-3.5 fill-white" />}
-                  >
-                    Begin Assessment
-                  </Button>
-                </>
-              )}
+            <div className="px-6 py-3.5 border-t border-[#E0E1F5]/80 bg-white flex items-center justify-between gap-3 shrink-0">
+              <Button
+                variant="outline"
+                size="sm"
+                className="rounded-md shadow-[0_1px_3px_rgba(15,23,42,0.06)]"
+                onClick={() => {
+                  stopCameraStream();
+                  setPreStartStep('none');
+                }}
+              >
+                Cancel
+              </Button>
+              <Button
+                size="sm"
+                className="rounded-md shadow-[0_6px_16px_-4px_rgba(56,93,245,0.45)]"
+                disabled={!allPosesCaptured || (requiresAudioVerify && !micReady) || startMutation.isPending}
+                loading={startMutation.isPending}
+                onClick={() => startMutation.mutate()}
+                leftIcon={<Play className="w-3.5 h-3.5 fill-white" />}
+              >
+                Begin Assessment
+              </Button>
             </div>
           </div>
         </div>
       )}
 
-      {/* Privacy Policy Details Modal */}
+      {/* Privacy Policy & Terms Details Modal */}
       {showPrivacyModal && (
         <div className="fixed inset-0 z-[60] bg-slate-900/80 backdrop-blur-sm flex items-center justify-center p-4">
-          <div className="bg-white rounded-[10px] border border-slate-200/90 max-w-lg w-full shadow-2xl overflow-hidden flex flex-col max-h-[85vh]">
-            <div className="px-6 py-4 border-b border-slate-100 bg-slate-50 flex items-center justify-between">
+          <div className="bg-white rounded-[10px] border border-[#E0E1F5] max-w-lg w-full shadow-2xl overflow-hidden flex flex-col max-h-[85vh]">
+            <div className="px-6 py-4 border-b border-slate-100 bg-[#F7F8FC] flex items-center justify-between">
               <div className="flex items-center gap-2">
-                <Lock className="w-4 h-4 text-[#3760F8]" />
-                <h3 className="text-sm font-extrabold text-slate-900">Assessment Proctoring &amp; Privacy Policy</h3>
+                <Lock className="w-4 h-4 text-[#385DF5]" />
+                <h3 className="text-sm font-bold text-[#1A1B24]">
+                  {legalDocTab === 'privacy'
+                    ? 'Assessment Proctoring & Privacy Policy'
+                    : 'Assessment Terms & Conditions'}
+                </h3>
               </div>
               <button
                 type="button"
                 onClick={() => setShowPrivacyModal(false)}
-                className="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-200/60"
+                className="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-200/60 cursor-pointer"
               >
                 <X className="w-4 h-4" />
               </button>
             </div>
-            <div className="p-6 overflow-y-auto space-y-3 text-xs text-slate-700 leading-relaxed">
-              <div>
-                <h4 className="font-bold text-slate-900">1. Information Collected During Proctored Exams</h4>
-                <p className="mt-1">
-                  When AI proctoring is enabled, HACKPRO captures pre-exam identity photos (Front, Left, and Right face poses), periodic verification snapshots, short audio/video clips triggered by anomaly detection, ambient microphone volume levels, and browser integrity events (tab switches, window focus changes, side-panel detection, and restricted shortcuts).
-                </p>
-              </div>
-              <div>
-                <h4 className="font-bold text-slate-900">2. Purpose of Processing</h4>
-                <p className="mt-1">
-                  All media and telemetry are processed exclusively to verify candidate identity, prevent unauthorized assistance, and provide audit evidence to authorized contest administrators and evaluators.
-                </p>
-              </div>
-              <div>
-                <h4 className="font-bold text-slate-900">3. Storage, Security &amp; Access</h4>
-                <p className="mt-1">
-                  Captured images and clips are stored in private encrypted object storage accessible only via time-limited signed links inside the Admin Console. Your biometric/webcam media is never sold, shared with third-party advertisers, or used for commercial profiling.
-                </p>
-              </div>
-              <div>
-                <h4 className="font-bold text-slate-900">4. Deletion &amp; Retention</h4>
-                <p className="mt-1">
-                  Administrators may permanently delete candidate proctoring reports and associated media at any time, or retain records strictly for the institutional assessment evaluation period.
-                </p>
-              </div>
+
+            {/* Document Tabs */}
+            <div className="px-6 pt-3 pb-2 border-b border-[#E0E1F5] bg-white flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() => setLegalDocTab('privacy')}
+                className={`px-3 py-1.5 rounded-md text-xs font-semibold transition-colors cursor-pointer ${
+                  legalDocTab === 'privacy'
+                    ? 'bg-[#385DF5] text-white'
+                    : 'bg-[#F7F8FC] text-[#444655] hover:text-[#1A1B24]'
+                }`}
+              >
+                Proctoring &amp; Privacy Policy
+              </button>
+              <button
+                type="button"
+                onClick={() => setLegalDocTab('terms')}
+                className={`px-3 py-1.5 rounded-md text-xs font-semibold transition-colors cursor-pointer ${
+                  legalDocTab === 'terms'
+                    ? 'bg-[#385DF5] text-white'
+                    : 'bg-[#F7F8FC] text-[#444655] hover:text-[#1A1B24]'
+                }`}
+              >
+                Terms &amp; Conditions
+              </button>
             </div>
-            <div className="px-6 py-3.5 border-t border-slate-100 bg-slate-50 flex justify-end gap-2">
+
+            <div className="p-6 overflow-y-auto space-y-3 text-xs text-[#444655] leading-relaxed">
+              {legalDocTab === 'privacy' ? (
+                <>
+                  <div>
+                    <h4 className="font-bold text-[#1A1B24]">1. Information Collected During Proctored Assessments</h4>
+                    <p className="mt-1">
+                      When proctoring is enabled, Hackpro may collect webcam identity verification photographs (Front, Left, and Right poses), periodic snapshots and recordings, microphone audio monitoring signals, screen monitoring and browser telemetry, device details (IP address, browser, session logs), and assessment activity records.
+                    </p>
+                  </div>
+                  <div>
+                    <h4 className="font-bold text-[#1A1B24]">2. Purpose of Collection</h4>
+                    <p className="mt-1">
+                      This information is used strictly to verify candidate identity, monitor examination activities, prevent unauthorised assistance, and maintain assessment integrity on behalf of the authorised conducting organisation.
+                    </p>
+                  </div>
+                  <div>
+                    <h4 className="font-bold text-[#1A1B24]">3. Data Storage &amp; Security</h4>
+                    <p className="mt-1">
+                      Your proctoring data is stored securely with restricted access and time-limited signed links, and may be shared only with the authorised organisation conducting your assessment. Data is retained and deleted in accordance with applicable retention requirements.
+                    </p>
+                  </div>
+                  <div>
+                    <h4 className="font-bold text-[#1A1B24]">4. Your Privacy Rights (DPDP Act, 2023)</h4>
+                    <p className="mt-1">
+                      You may request access, correction, or erasure of your personal data and exercise other applicable rights under the Digital Personal Data Protection Act, 2023 by contacting the assessment administrator or Hackpro support team.
+                    </p>
+                  </div>
+                </>
+              ) : (
+                <>
+                  <div>
+                    <h4 className="font-bold text-[#1A1B24]">1. Candidate Integrity &amp; Fair Play</h4>
+                    <p className="mt-1">
+                      You confirm that you are taking the assessment independently without secondary devices, mobile phones, AI tools, unauthorised websites, or external assistance.
+                    </p>
+                  </div>
+                  <div>
+                    <h4 className="font-bold text-[#1A1B24]">2. Lockdown &amp; Session Rules</h4>
+                    <p className="mt-1">
+                      Only one active session per candidate is permitted. Switching browser tabs, exiting fullscreen mode, copying/pasting restricted content, or opening external applications may be logged and flagged to the administrator.
+                    </p>
+                  </div>
+                  <div>
+                    <h4 className="font-bold text-[#1A1B24]">3. Timer, Auto-Save &amp; Submission</h4>
+                    <p className="mt-1">
+                      Your server-synchronized timer starts immediately after completing face verification (or upon beginning the assessment) and automatically submits saved responses upon expiry.
+                    </p>
+                  </div>
+                  <div>
+                    <h4 className="font-bold text-[#1A1B24]">4. Administrative Review</h4>
+                    <p className="mt-1">
+                      Any flagged violation of these instructions or proctoring rules is subject to review by the authorised assessment administrator and may result in disqualification or further action under assessment policies.
+                    </p>
+                  </div>
+                </>
+              )}
+            </div>
+            <div className="px-6 py-3.5 border-t border-slate-100 bg-[#F7F8FC] flex justify-end gap-2">
               <Button
                 size="sm"
                 onClick={() => {
+                  setRulesAccepted(true);
                   setPrivacyAccepted(true);
                   setShowPrivacyModal(false);
                 }}

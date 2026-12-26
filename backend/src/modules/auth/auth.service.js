@@ -314,7 +314,11 @@ export class AuthService {
     }
 
     return {
-      user: tokenPayload,
+      user: {
+        ...tokenPayload,
+        profilePhotoUrl: user.profilePhotoUrl || null,
+        avatarChoice: user.avatarChoice || (user.profilePhotoUrl ? 'photo' : 'male'),
+      },
       accessToken,
       refreshToken,
       redirectPath,
@@ -396,7 +400,11 @@ export class AuthService {
     });
 
     return {
-      user: tokenPayload,
+      user: {
+        ...tokenPayload,
+        profilePhotoUrl: user.profilePhotoUrl || null,
+        avatarChoice: user.avatarChoice || (user.profilePhotoUrl ? 'photo' : 'male'),
+      },
       accessToken: newAccessToken,
       refreshToken: newRefreshToken,
     };

@@ -1,4 +1,4 @@
-@import url('https://fonts.googleapis.com/css2?family=Poppins:wght@300;400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=Poppins:wght@300;400;500;600;700;800&family=Spline+Sans+Mono:wght@500;600&family=JetBrains+Mono:wght@400;500;600&display=swap');
 
 @tailwind base;
 @tailwind components;
@@ -56,6 +56,10 @@
 @layer utilities {
   .font-poppins {
     font-family: 'Poppins', sans-serif;
+  }
+
+  .font-spline {
+    font-family: 'Spline Sans Mono', monospace;
   }
 
   .font-mono {
@@ -175,6 +179,56 @@
   pre.font-mono::-webkit-scrollbar-corner,
   .compiler-scrollbar::-webkit-scrollbar-corner {
     background-color: #0D1117;
+  }
+
+  @keyframes skeletonShimmer {
+    0% {
+      background-position: 200% 0;
+    }
+    100% {
+      background-position: -200% 0;
+    }
+  }
+
+  .skeleton-shimmer {
+    background: linear-gradient(90deg, #E8ECF6 25%, #F7F9FF 50%, #E8ECF6 75%);
+    background-size: 200% 100%;
+    animation: skeletonShimmer 1.45s ease-in-out infinite;
+  }
+
+  @keyframes staggerFadeIn {
+    0% {
+      opacity: 0;
+      transform: translateY(8px);
+    }
+    100% {
+      opacity: 1;
+      transform: translateY(0);
+    }
+  }
+
+  .animate-stagger-item {
+    opacity: 0;
+    animation: staggerFadeIn 0.38s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+  }
+
+  @keyframes tickBadgePop {
+    0% {
+      opacity: 0;
+      transform: scale(0.55);
+    }
+    70% {
+      opacity: 1;
+      transform: scale(1.12);
+    }
+    100% {
+      opacity: 1;
+      transform: scale(1);
+    }
+  }
+
+  .animate-tick-pop {
+    animation: tickBadgePop 0.28s cubic-bezier(0.22, 1, 0.36, 1) forwards;
   }
 }
 

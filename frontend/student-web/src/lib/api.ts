@@ -42,6 +42,16 @@ export const authApi = {
     const res = await apiClient.post('/auth/reset-password', { token, newPassword });
     return res.data.data;
   },
+
+  uploadProfilePhoto: async (dataUrl: string) => {
+    const res = await apiClient.post('/auth/profile-photo', { dataUrl });
+    return res.data.data as { profilePhotoUrl: string; avatarChoice: 'photo' };
+  },
+
+  updateAvatarPreference: async (avatarChoice: 'male' | 'female' | 'photo') => {
+    const res = await apiClient.patch('/auth/avatar', { avatarChoice });
+    return res.data.data as { avatarChoice: 'male' | 'female' | 'photo' };
+  },
 };
 
 export const contestApi = {
