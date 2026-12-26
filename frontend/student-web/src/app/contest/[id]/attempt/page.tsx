@@ -2683,69 +2683,76 @@ export default function AttemptPage() {
                 )}
 
                 {activeQuestion.type === 'coding' && (
-                  <div className="space-y-4 pt-2 text-xs">
+                  <div className="space-y-4 pt-2 text-xs font-poppins">
                     {activeQuestion.codingConfig?.inputFormat && (
-                      <div className="p-3 bg-slate-50 rounded-xl border border-slate-200 space-y-1">
-                        <span className="font-bold text-slate-700 uppercase text-[10px] tracking-wider block">Input Format</span>
-                        <p className="text-slate-600 font-mono text-[11px] whitespace-pre-wrap">{activeQuestion.codingConfig.inputFormat}</p>
+                      <div className="p-4 bg-[#F7F8FC] rounded-[10px] border border-[#E0E1F5] shadow-[0_2px_8px_rgba(15,23,42,0.04)] space-y-1.5">
+                        <span className="font-semibold text-[#1A1B24] uppercase text-[11px] tracking-wider block">Input Format</span>
+                        <p className="text-slate-600 font-poppins tabular-nums text-xs leading-relaxed whitespace-pre-wrap">{activeQuestion.codingConfig.inputFormat}</p>
                       </div>
                     )}
 
                     {activeQuestion.codingConfig?.outputFormat && (
-                      <div className="p-3 bg-slate-50 rounded-xl border border-slate-200 space-y-1">
-                        <span className="font-bold text-slate-700 uppercase text-[10px] tracking-wider block">Output Format</span>
-                        <p className="text-slate-600 font-mono text-[11px] whitespace-pre-wrap">{activeQuestion.codingConfig.outputFormat}</p>
+                      <div className="p-4 bg-[#F7F8FC] rounded-[10px] border border-[#E0E1F5] shadow-[0_2px_8px_rgba(15,23,42,0.04)] space-y-1.5">
+                        <span className="font-semibold text-[#1A1B24] uppercase text-[11px] tracking-wider block">Output Format</span>
+                        <p className="text-slate-600 font-poppins tabular-nums text-xs leading-relaxed whitespace-pre-wrap">{activeQuestion.codingConfig.outputFormat}</p>
                       </div>
                     )}
 
                     {activeQuestion.codingConfig?.constraints && (
-                      <div className="p-3 bg-slate-50 rounded-xl border border-slate-200 space-y-1">
-                        <span className="font-bold text-slate-700 uppercase text-[10px] tracking-wider block">Constraints</span>
-                        <p className="text-slate-600 font-mono text-[11px] whitespace-pre-wrap">{activeQuestion.codingConfig.constraints}</p>
+                      <div className="p-4 bg-[#F7F8FC] rounded-[10px] border border-[#E0E1F5] shadow-[0_2px_8px_rgba(15,23,42,0.04)] space-y-1.5">
+                        <span className="font-semibold text-[#1A1B24] uppercase text-[11px] tracking-wider block">Constraints</span>
+                        <p className="text-slate-600 font-poppins tabular-nums text-xs leading-relaxed whitespace-pre-wrap">{activeQuestion.codingConfig.constraints}</p>
                       </div>
                     )}
 
-                    {/* HackerRank-style Public / Sample Test Cases */}
+                    {/* Clean Theme-Matched Public / Sample Test Cases */}
                     {activeQuestion.codingConfig?.sampleTestCases && activeQuestion.codingConfig.sampleTestCases.length > 0 && (
-                      <div className="space-y-3 pt-2">
+                      <div className="space-y-3.5 pt-2">
                         <div className="flex items-center gap-2">
-                          <Terminal className="w-4 h-4 text-[#3760F8]" />
-                          <h4 className="text-xs font-bold text-slate-800 uppercase tracking-wider">
+                          <Terminal className="w-4 h-4 text-[#385DF5]" />
+                          <h4 className="text-xs font-semibold text-[#1A1B24] uppercase tracking-wider font-poppins">
                             Sample Test Cases (Public)
                           </h4>
                         </div>
 
                         {activeQuestion.codingConfig.sampleTestCases.map((tc, idx) => (
-                          <div key={tc.id || idx} className="rounded-xl border border-slate-200 overflow-hidden bg-slate-50/70 shadow-2xs">
-                            <div className="bg-slate-100/90 px-3.5 py-1.5 border-b border-slate-200 flex items-center justify-between text-xs">
-                              <span className="font-bold text-slate-800">Sample Case {idx}</span>
-                              <span className="text-[10px] font-mono text-emerald-700 font-bold bg-emerald-50 px-2 py-0.5 rounded border border-emerald-200">Public Testcase</span>
+                          <div
+                            key={tc.id || idx}
+                            className="rounded-[10px] border border-[#E0E1F5] overflow-hidden bg-white shadow-[0_4px_14px_rgba(15,23,42,0.05)]"
+                          >
+                            <div className="bg-[#F7F8FC] px-4 py-2.5 border-b border-[#E0E1F5] flex items-center justify-between text-xs">
+                              <span className="font-semibold text-[#1A1B24] font-poppins tabular-nums">
+                                Sample Case {idx}
+                              </span>
+                              <span className="text-[11px] font-poppins font-medium text-emerald-700 bg-emerald-50 px-2.5 py-0.5 rounded-[6px] border border-emerald-200/80 shadow-[0_1px_3px_rgba(16,185,129,0.08)]">
+                                Public Testcase
+                              </span>
                             </div>
 
-                            <div className="p-3.5 space-y-2.5 font-mono">
-                              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                            <div className="p-4 space-y-3 font-poppins">
+                              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
                                 <div>
-                                  <span className="font-sans font-bold text-[10px] text-slate-500 uppercase tracking-wider block mb-1">
+                                  <span className="font-poppins font-semibold text-[11px] text-slate-500 uppercase tracking-wider block mb-1.5">
                                     Sample Input {idx}
                                   </span>
-                                  <pre className="p-2.5 bg-slate-900 text-slate-100 rounded-lg overflow-x-auto whitespace-pre-wrap text-[11px] leading-relaxed">
+                                  <pre className="p-3.5 bg-[#F7F8FC] text-[#1A1B24] border border-[#E0E1F5] rounded-[8px] overflow-x-auto whitespace-pre-wrap text-[13px] font-poppins tabular-nums leading-relaxed min-h-[76px] shadow-[inset_0_1px_2px_rgba(15,23,42,0.03)]">
                                     {tc.input}
                                   </pre>
                                 </div>
 
                                 <div>
-                                  <span className="font-sans font-bold text-[10px] text-slate-500 uppercase tracking-wider block mb-1">
+                                  <span className="font-poppins font-semibold text-[11px] text-[#385DF5] uppercase tracking-wider block mb-1.5">
                                     Sample Output {idx}
                                   </span>
-                                  <pre className="p-2.5 bg-slate-900 text-emerald-400 rounded-lg overflow-x-auto whitespace-pre-wrap text-[11px] leading-relaxed font-semibold">
+                                  <pre className="p-3.5 bg-[#EEF2FF]/75 text-[#1E3A8A] border border-[#C7D4FC] rounded-[8px] overflow-x-auto whitespace-pre-wrap text-[13px] font-poppins font-semibold tabular-nums leading-relaxed min-h-[76px] shadow-[inset_0_1px_2px_rgba(56,93,245,0.05)]">
                                     {tc.expectedOutput || (tc as any).output}
                                   </pre>
                                 </div>
                               </div>
 
                               {tc.explanation && (
-                                <div className="font-sans text-[11px] text-slate-700 bg-white p-2.5 rounded-lg border border-slate-200 leading-relaxed">
-                                  <span className="font-bold text-slate-900">Explanation: </span>
+                                <div className="font-poppins text-xs text-slate-700 bg-[#F7F8FC] p-3.5 rounded-[8px] border border-[#E0E1F5] leading-relaxed">
+                                  <span className="font-semibold text-[#1A1B24]">Explanation: </span>
                                   {tc.explanation}
                                 </div>
                               )}
@@ -2757,9 +2764,9 @@ export default function AttemptPage() {
 
                     {/* Fallback Examples block if no sampleTestCases */}
                     {(!activeQuestion.codingConfig?.sampleTestCases || activeQuestion.codingConfig.sampleTestCases.length === 0) && activeQuestion.codingConfig?.examples && (
-                      <div className="p-3 bg-slate-50 rounded-xl border border-slate-200 space-y-1">
-                        <span className="font-bold text-slate-700 uppercase text-[10px] tracking-wider block">Sample Examples</span>
-                        <pre className="text-slate-800 font-mono text-[11px] whitespace-pre-wrap bg-white p-2.5 rounded-lg border border-slate-200">
+                      <div className="p-4 bg-[#F7F8FC] rounded-[10px] border border-[#E0E1F5] shadow-[0_2px_8px_rgba(15,23,42,0.04)] space-y-2">
+                        <span className="font-semibold text-[#1A1B24] uppercase text-[11px] tracking-wider block">Sample Examples</span>
+                        <pre className="text-[#1A1B24] font-poppins tabular-nums text-[13px] whitespace-pre-wrap bg-white p-3.5 rounded-[8px] border border-[#E0E1F5] leading-relaxed">
                           {activeQuestion.codingConfig.examples}
                         </pre>
                       </div>
@@ -3354,9 +3361,9 @@ export default function AttemptPage() {
                 <div className="flex-1 overflow-y-auto dark-scrollbar">
                   {/* TAB 1: TEST CASES & CUSTOM INPUT */}
                   {activeConsoleTab === 'testcases' && (
-                    <div className="p-3.5 space-y-3 font-mono">
+                    <div className="p-4 space-y-3.5 font-poppins">
                       {/* Case Selection & Custom Input Switcher Bar */}
-                      <div className="flex items-center gap-1.5 overflow-x-auto pb-1">
+                      <div className="flex items-center gap-2 overflow-x-auto pb-1">
                         {((activeQuestion?.codingConfig?.sampleTestCases && activeQuestion.codingConfig.sampleTestCases.length > 0)
                           ? activeQuestion.codingConfig.sampleTestCases
                           : [{ input: '', expectedOutput: '' }]
@@ -3368,10 +3375,10 @@ export default function AttemptPage() {
                               setShowCustomInput(false);
                               setSelectedCaseIdx(idx);
                             }}
-                            className={`px-3 py-1 rounded-lg text-xs font-bold transition-all cursor-pointer ${
+                            className={`px-3.5 py-1.5 rounded-[8px] text-xs font-semibold font-poppins tabular-nums transition-all cursor-pointer ${
                               !showCustomInput && selectedCaseIdx === idx
-                                ? 'bg-[#3760F8] text-white shadow-xs'
-                                : 'bg-slate-800/80 text-slate-300 hover:bg-slate-700'
+                                ? 'bg-[#385DF5] text-white shadow-[0_3px_10px_rgba(56,93,245,0.3)]'
+                                : 'bg-slate-800/80 text-slate-300 hover:bg-slate-700 border border-slate-700/60'
                             }`}
                           >
                             Case {idx}
@@ -3381,10 +3388,10 @@ export default function AttemptPage() {
                         <button
                           type="button"
                           onClick={() => setShowCustomInput(true)}
-                          className={`px-3 py-1 rounded-lg text-xs font-bold transition-all cursor-pointer flex items-center gap-1 ${
+                          className={`px-3.5 py-1.5 rounded-[8px] text-xs font-semibold font-poppins transition-all cursor-pointer flex items-center gap-1 ${
                             showCustomInput
-                              ? 'bg-[#3760F8] text-white shadow-xs'
-                              : 'bg-slate-800/80 text-slate-300 hover:bg-slate-700'
+                              ? 'bg-[#385DF5] text-white shadow-[0_3px_10px_rgba(56,93,245,0.3)]'
+                              : 'bg-slate-800/80 text-slate-300 hover:bg-slate-700 border border-slate-700/60'
                           }`}
                         >
                           <span>Custom Input</span>
@@ -3393,14 +3400,14 @@ export default function AttemptPage() {
 
                       {showCustomInput ? (
                         <div className="space-y-1.5">
-                          <label className="text-[11px] font-sans font-bold text-slate-400 uppercase tracking-wider block">
+                          <label className="text-[11px] font-poppins font-semibold text-slate-400 uppercase tracking-wider block">
                             Custom Stdin:
                           </label>
                           <textarea
                             rows={5}
                             value={customInput}
                             onChange={(e) => setCustomInput(e.target.value)}
-                            className="w-full font-mono text-xs p-3 rounded-xl bg-slate-900 border border-slate-800 text-slate-100 focus:outline-none focus:border-[#3760F8] resize-none"
+                            className="w-full font-poppins tabular-nums text-xs p-3.5 rounded-[10px] bg-[#161B22] border border-slate-700/80 text-slate-100 focus:outline-none focus:border-[#385DF5] resize-none"
                             placeholder="Type custom standard input to test with..."
                           />
                         </div>
@@ -3408,21 +3415,21 @@ export default function AttemptPage() {
                         <div className="space-y-3">
                           {/* Selected Case Preview */}
                           {activeQuestion?.codingConfig?.sampleTestCases && activeQuestion.codingConfig.sampleTestCases[selectedCaseIdx] && (
-                            <div className="p-3 bg-slate-900/60 rounded-xl border border-slate-800">
-                              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                            <div className="p-3.5 bg-[#161B22] rounded-[10px] border border-slate-700/80">
+                              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
                                 <div>
-                                  <span className="font-sans font-bold text-[10px] text-slate-400 uppercase tracking-wider block mb-1">
+                                  <span className="font-poppins font-semibold text-[11px] text-slate-400 uppercase tracking-wider block mb-1.5">
                                     Input:
                                   </span>
-                                  <pre className="p-2.5 bg-black/70 text-slate-200 rounded-lg text-xs whitespace-pre-wrap border border-slate-800/80 font-mono h-24 overflow-y-auto">
+                                  <pre className="p-3 bg-[#0D1117] text-slate-200 rounded-[8px] text-[13px] whitespace-pre-wrap border border-slate-700/70 font-poppins tabular-nums h-24 overflow-y-auto leading-relaxed">
                                     {activeQuestion.codingConfig.sampleTestCases[selectedCaseIdx].input}
                                   </pre>
                                 </div>
                                 <div>
-                                  <span className="font-sans font-bold text-[10px] text-slate-400 uppercase tracking-wider block mb-1">
+                                  <span className="font-poppins font-semibold text-[11px] text-slate-400 uppercase tracking-wider block mb-1.5">
                                     Expected Output:
                                   </span>
-                                  <pre className="p-2.5 bg-black/70 text-emerald-400 rounded-lg text-xs whitespace-pre-wrap border border-slate-800/80 font-mono font-bold h-24 overflow-y-auto">
+                                  <pre className="p-3 bg-[#0D1117] text-emerald-400 rounded-[8px] text-[13px] whitespace-pre-wrap border border-slate-700/70 font-poppins font-semibold tabular-nums h-24 overflow-y-auto leading-relaxed">
                                     {activeQuestion.codingConfig.sampleTestCases[selectedCaseIdx].expectedOutput}
                                   </pre>
                                 </div>
@@ -3472,8 +3479,8 @@ export default function AttemptPage() {
 
                           {/* Case B: Custom Input Run */}
                           {!runResult?.error && runResult?.isCustomInput && (
-                            <div className="p-4 space-y-3 font-mono text-xs">
-                              <div className="flex items-center justify-between bg-slate-800/60 px-3 py-1.5 rounded-xl border border-slate-700 font-sans">
+                            <div className="p-4 space-y-3 font-poppins text-xs">
+                              <div className="flex items-center justify-between bg-[#161B22] px-3 py-1.5 rounded-xl border border-slate-700/80">
                                 <span className={`font-bold ${runResult.passed ? 'text-emerald-400' : 'text-amber-400'}`}>
                                   Verdict: {runResult.verdict || 'COMPLETED'}
                                 </span>
@@ -3483,12 +3490,12 @@ export default function AttemptPage() {
                               </div>
                               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                                 <div>
-                                  <span className="text-[10px] font-sans font-bold text-slate-400 uppercase tracking-wider block mb-1">Your Input:</span>
-                                  <pre className="p-2.5 bg-black/80 text-slate-200 rounded-lg text-[11px] whitespace-pre-wrap border border-slate-800 font-mono h-20 overflow-y-auto">{runResult.input}</pre>
+                                  <span className="text-[10px] font-poppins font-semibold text-slate-400 uppercase tracking-wider block mb-1">Your Input:</span>
+                                  <pre className="p-2.5 bg-[#0D1117] text-slate-200 rounded-lg text-xs whitespace-pre-wrap border border-slate-700/80 font-poppins tabular-nums h-20 overflow-y-auto">{runResult.input}</pre>
                                 </div>
                                 <div>
-                                  <span className="text-[10px] font-sans font-bold text-slate-400 uppercase tracking-wider block mb-1">Your Output:</span>
-                                  <pre className="p-2.5 bg-black/80 text-emerald-400 rounded-lg text-[11px] whitespace-pre-wrap border border-slate-800 font-mono h-20 overflow-y-auto">{runResult.stdout || '(No output produced)'}</pre>
+                                  <span className="text-[10px] font-poppins font-semibold text-slate-400 uppercase tracking-wider block mb-1">Your Output:</span>
+                                  <pre className="p-2.5 bg-[#0D1117] text-emerald-400 rounded-lg text-xs whitespace-pre-wrap border border-slate-700/80 font-poppins tabular-nums h-20 overflow-y-auto">{runResult.stdout || '(No output produced)'}</pre>
                                 </div>
                               </div>
                               {runResult.stderr && (
@@ -3546,21 +3553,21 @@ export default function AttemptPage() {
 
                               {/* Selected Case Breakdown - 3 Column Grid */}
                               {runResult.cases[selectedCaseIdx] && (
-                                <div className="p-3.5 space-y-2.5 text-xs font-mono">
+                                <div className="p-3.5 space-y-2.5 text-xs font-poppins">
                                   <div className="grid grid-cols-1 md:grid-cols-3 gap-2.5">
                                     <div>
-                                      <span className="font-sans font-bold text-[10px] text-slate-400 uppercase tracking-wider block mb-1">Compiler Input:</span>
-                                      <pre className="p-2.5 bg-black/80 text-slate-200 rounded-lg text-[11px] whitespace-pre-wrap border border-slate-800 font-mono h-24 overflow-y-auto">{runResult.cases[selectedCaseIdx].input}</pre>
+                                      <span className="font-poppins font-semibold text-[10px] text-slate-400 uppercase tracking-wider block mb-1">Compiler Input:</span>
+                                      <pre className="p-2.5 bg-[#0D1117] text-slate-200 rounded-lg text-xs whitespace-pre-wrap border border-slate-700/80 font-poppins tabular-nums h-24 overflow-y-auto">{runResult.cases[selectedCaseIdx].input}</pre>
                                     </div>
                                     <div>
-                                      <span className="font-sans font-bold text-[10px] text-slate-400 uppercase tracking-wider block mb-1">Your Output:</span>
-                                      <pre className={`p-2.5 bg-black/80 rounded-lg text-[11px] whitespace-pre-wrap border font-mono h-24 overflow-y-auto ${runResult.cases[selectedCaseIdx].passed ? 'text-emerald-400 border-emerald-900/40' : 'text-rose-400 border-rose-900/40'}`}>
+                                      <span className="font-poppins font-semibold text-[10px] text-slate-400 uppercase tracking-wider block mb-1">Your Output:</span>
+                                      <pre className={`p-2.5 bg-[#0D1117] rounded-lg text-xs whitespace-pre-wrap border font-poppins tabular-nums h-24 overflow-y-auto ${runResult.cases[selectedCaseIdx].passed ? 'text-emerald-400 border-emerald-900/50' : 'text-rose-400 border-rose-900/50'}`}>
                                         {runResult.cases[selectedCaseIdx].actualOutput || '(No output produced)'}
                                       </pre>
                                     </div>
                                     <div>
-                                      <span className="font-sans font-bold text-[10px] text-slate-400 uppercase tracking-wider block mb-1">Expected Output:</span>
-                                      <pre className="p-2.5 bg-black/80 text-emerald-400 rounded-lg text-[11px] whitespace-pre-wrap border border-slate-800 font-bold font-mono h-24 overflow-y-auto">{runResult.cases[selectedCaseIdx].expectedOutput}</pre>
+                                      <span className="font-poppins font-semibold text-[10px] text-slate-400 uppercase tracking-wider block mb-1">Expected Output:</span>
+                                      <pre className="p-2.5 bg-[#0D1117] text-emerald-400 rounded-lg text-xs whitespace-pre-wrap border border-slate-700/80 font-semibold font-poppins tabular-nums h-24 overflow-y-auto">{runResult.cases[selectedCaseIdx].expectedOutput}</pre>
                                     </div>
                                   </div>
                                   {runResult.cases[selectedCaseIdx].stderr && (
@@ -3640,12 +3647,12 @@ export default function AttemptPage() {
                                   </div>
 
                                   {submitCodeResult.cases[selectedCaseIdx] && (
-                                    <div className="p-3 bg-slate-900/60 rounded-xl border border-slate-800 space-y-2 text-xs font-mono">
-                                      <div className="flex items-center justify-between text-[11px] font-sans">
-                                        <span className="font-bold text-slate-300">
+                                    <div className="p-3 bg-[#161B22] rounded-xl border border-slate-700/80 space-y-2 text-xs font-poppins">
+                                      <div className="flex items-center justify-between text-[11px]">
+                                        <span className="font-semibold text-slate-300">
                                           {submitCodeResult.cases[selectedCaseIdx].isHidden ? 'Hidden Test Case' : 'Sample Test Case'}
                                         </span>
-                                        <span className={`font-bold ${submitCodeResult.cases[selectedCaseIdx].passed ? 'text-emerald-400' : 'text-rose-400'}`}>
+                                        <span className={`font-semibold ${submitCodeResult.cases[selectedCaseIdx].passed ? 'text-emerald-400' : 'text-rose-400'}`}>
                                           {submitCodeResult.cases[selectedCaseIdx].passed ? 'Passed ✓' : submitCodeResult.cases[selectedCaseIdx].verdict === 'RUNTIME_ERROR' ? 'Runtime Error ✗' : 'Failed ✗'}
                                         </span>
                                       </div>
@@ -3654,18 +3661,18 @@ export default function AttemptPage() {
                                         <div className="space-y-2 pt-1">
                                           <div className="grid grid-cols-1 md:grid-cols-3 gap-2.5">
                                             <div>
-                                              <span className="font-sans font-bold text-[10px] text-slate-400 uppercase tracking-wider block mb-1">Compiler Input:</span>
-                                              <pre className="p-2 bg-black/80 text-slate-200 rounded-lg text-[11px] whitespace-pre-wrap font-mono h-24 overflow-y-auto border border-slate-800/80">{submitCodeResult.cases[selectedCaseIdx].input || '(Empty)'}</pre>
+                                              <span className="font-poppins font-semibold text-[10px] text-slate-400 uppercase tracking-wider block mb-1">Compiler Input:</span>
+                                              <pre className="p-2.5 bg-[#0D1117] text-slate-200 rounded-lg text-xs whitespace-pre-wrap font-poppins tabular-nums h-24 overflow-y-auto border border-slate-700/80">{submitCodeResult.cases[selectedCaseIdx].input || '(Empty)'}</pre>
                                             </div>
                                             <div>
-                                              <span className="font-sans font-bold text-[10px] text-slate-400 uppercase tracking-wider block mb-1">Your Output:</span>
-                                              <pre className={`p-2 bg-black/80 rounded-lg text-[11px] whitespace-pre-wrap font-mono h-24 overflow-y-auto border border-slate-800/80 ${submitCodeResult.cases[selectedCaseIdx].passed ? 'text-emerald-400' : 'text-rose-400'}`}>
+                                              <span className="font-poppins font-semibold text-[10px] text-slate-400 uppercase tracking-wider block mb-1">Your Output:</span>
+                                              <pre className={`p-2.5 bg-[#0D1117] rounded-lg text-xs whitespace-pre-wrap font-poppins tabular-nums h-24 overflow-y-auto border border-slate-700/80 ${submitCodeResult.cases[selectedCaseIdx].passed ? 'text-emerald-400' : 'text-rose-400'}`}>
                                                 {submitCodeResult.cases[selectedCaseIdx].actualOutput || '(No output produced)'}
                                               </pre>
                                             </div>
                                             <div>
-                                              <span className="font-sans font-bold text-[10px] text-slate-400 uppercase tracking-wider block mb-1">Expected Output:</span>
-                                              <pre className="p-2 bg-black/80 text-emerald-400 rounded-lg text-[11px] whitespace-pre-wrap font-bold font-mono h-24 overflow-y-auto border border-slate-800/80">{submitCodeResult.cases[selectedCaseIdx].expectedOutput || '(Empty)'}</pre>
+                                              <span className="font-poppins font-semibold text-[10px] text-slate-400 uppercase tracking-wider block mb-1">Expected Output:</span>
+                                              <pre className="p-2.5 bg-[#0D1117] text-emerald-400 rounded-lg text-xs whitespace-pre-wrap font-semibold font-poppins tabular-nums h-24 overflow-y-auto border border-slate-700/80">{submitCodeResult.cases[selectedCaseIdx].expectedOutput || '(Empty)'}</pre>
                                             </div>
                                           </div>
                                           {submitCodeResult.cases[selectedCaseIdx].stderr && (
