@@ -48,7 +48,7 @@ export default function LeaderboardIndexPage() {
           <Spinner size="lg" />
         </div>
       ) : contests.length === 0 ? (
-        <div className="bg-white rounded-2xl border border-slate-200/80 p-12 text-center shadow-xs">
+        <div className="bg-white rounded-[10px] border border-[#E0E1F5] p-12 text-center shadow-[0_4px_16px_-2px_rgba(15,23,42,0.06),0_1px_4px_0_rgba(15,23,42,0.04)]">
           <Trophy className="w-12 h-12 text-slate-300 mx-auto mb-3" />
           <h3 className="text-sm font-bold text-slate-800">No Assessment Contests Available</h3>
           <p className="text-xs text-slate-500 mt-1 max-w-sm mx-auto">
@@ -67,12 +67,12 @@ export default function LeaderboardIndexPage() {
             return (
               <div
                 key={cid}
-                className="bg-white rounded-2xl border border-slate-200/80 p-5 shadow-xs hover:shadow-md transition-shadow flex flex-col justify-between group"
+                className="bg-white rounded-[10px] border border-[#E0E1F5] p-5 shadow-[0_4px_16px_-2px_rgba(15,23,42,0.06),0_1px_4px_0_rgba(15,23,42,0.04)] hover:shadow-md transition-shadow flex flex-col justify-between group"
               >
                 <div>
                   <div className="flex items-start justify-between gap-2 mb-3">
                     <Badge color="primary" dot>Live Leaderboard</Badge>
-                    <span className="text-[11px] font-mono text-slate-400 flex items-center gap-1">
+                    <span className="text-[11px] font-poppins tabular-nums text-slate-400 flex items-center gap-1">
                       <Clock className="w-3 h-3" />
                       {c.durationMinutes || 60}m
                     </span>

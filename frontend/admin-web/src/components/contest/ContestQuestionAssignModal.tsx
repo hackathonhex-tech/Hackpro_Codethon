@@ -148,7 +148,7 @@ export function ContestQuestionAssignModal({
     <Modal open={open} onClose={onClose} title="Assign Questions from Question Bank" size="lg">
       <div className="space-y-4">
         {errorMsg && (
-          <div className="flex items-center gap-2.5 p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs font-medium">
+          <div className="flex items-center gap-2.5 p-3 rounded-[8px] bg-rose-50 border border-rose-200 text-rose-700 text-xs font-medium">
             <AlertCircle className="w-4 h-4 shrink-0" />
             <span>{errorMsg}</span>
           </div>
@@ -164,7 +164,7 @@ export function ContestQuestionAssignModal({
                 setSourceContestId(e.target.value);
                 setSelectedIds([]);
               }}
-              className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs font-semibold text-slate-800 focus:border-[#3760F8] focus:bg-white focus:outline-hidden"
+              className="w-full rounded-[8px] border border-slate-200 bg-[#F7F8FC] px-3 py-2 text-xs font-semibold text-slate-800 focus:border-[#3760F8] focus:bg-white focus:outline-hidden"
             >
               <option value="all">All Other Contests &amp; Bank</option>
               {otherContests.map((c: any) => {
@@ -183,7 +183,7 @@ export function ContestQuestionAssignModal({
             <select
               value={typeFilter}
               onChange={(e) => setTypeFilter(e.target.value as 'all' | 'coding' | 'mcq' | 'fill_blank')}
-              className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs font-semibold text-slate-800 focus:border-[#3760F8] focus:bg-white focus:outline-hidden"
+              className="w-full rounded-[8px] border border-slate-200 bg-[#F7F8FC] px-3 py-2 text-xs font-semibold text-slate-800 focus:border-[#3760F8] focus:bg-white focus:outline-hidden"
             >
               <option value="all">All Types</option>
               <option value="mcq">MCQ Only</option>
@@ -198,7 +198,7 @@ export function ContestQuestionAssignModal({
               <select
                 value={targetSectionId}
                 onChange={(e) => setTargetSectionId(e.target.value)}
-                className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs font-semibold text-slate-800 focus:border-[#3760F8] focus:bg-white focus:outline-hidden"
+                className="w-full rounded-[8px] border border-slate-200 bg-[#F7F8FC] px-3 py-2 text-xs font-semibold text-slate-800 focus:border-[#3760F8] focus:bg-white focus:outline-hidden"
               >
                 {sections.map((sec) => {
                   const sid = String(sec._id || sec.id || '');
@@ -210,7 +210,7 @@ export function ContestQuestionAssignModal({
                 })}
               </select>
             ) : (
-              <div className="rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-[11px] text-slate-500 flex items-center gap-1.5">
+              <div className="rounded-[8px] border border-slate-200 bg-[#F7F8FC] px-3 py-2 text-[11px] text-slate-500 flex items-center gap-1.5">
                 <Layers className="w-3.5 h-3.5 text-[#3760F8] shrink-0" />
                 <span>Auto-creates section</span>
               </div>
@@ -237,7 +237,7 @@ export function ContestQuestionAssignModal({
         </div>
 
         {/* Questions Checklist */}
-        <div className="border border-slate-200 rounded-2xl overflow-hidden bg-white max-h-80 overflow-y-auto divide-y divide-slate-100">
+        <div className="border border-slate-200 rounded-[10px] overflow-hidden bg-white max-h-80 overflow-y-auto divide-y divide-slate-100">
           {isLoading ? (
             <div className="flex justify-center py-12">
               <Spinner size="md" />
@@ -257,10 +257,10 @@ export function ContestQuestionAssignModal({
                   key={qid}
                   className={`flex items-start gap-3 p-3.5 transition-colors ${
                     assigned
-                      ? 'bg-slate-50/80 opacity-65 cursor-not-allowed'
+                      ? 'bg-[#F7F8FC]/80 opacity-65 cursor-not-allowed'
                       : isSelected
                       ? 'bg-[#EEF2FF]/70 cursor-pointer'
-                      : 'hover:bg-slate-50 cursor-pointer'
+                      : 'hover:bg-[#F7F8FC] cursor-pointer'
                   }`}
                 >
                   <input
@@ -286,7 +286,7 @@ export function ContestQuestionAssignModal({
                           </span>
                         )}
                       </Badge>
-                      <span className="text-[10px] font-mono font-bold text-[#3760F8] bg-[#EEF2FF] px-1.5 py-0.5 rounded">
+                      <span className="text-[10px] font-poppins tabular-nums font-bold text-[#3760F8] bg-[#EEF2FF] px-1.5 py-0.5 rounded">
                         {q.marks} Marks
                       </span>
                       {q.contestTitle && (

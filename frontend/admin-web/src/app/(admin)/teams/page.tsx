@@ -179,7 +179,7 @@ export default function TeamsPage() {
       <Modal open={showCreate} onClose={() => setShowCreate(false)} title="Create New Team" size="md">
         <div className="space-y-4">
           {errorMsg && (
-            <div className="flex items-center gap-2.5 p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs font-medium">
+            <div className="flex items-center gap-2.5 p-3 rounded-[8px] bg-rose-50 border border-rose-200 text-rose-700 text-xs font-medium">
               <AlertCircle className="w-4 h-4 shrink-0" />
               <span>{errorMsg}</span>
             </div>
@@ -200,7 +200,7 @@ export default function TeamsPage() {
                 {form.memberIds.length} Selected
               </span>
             </div>
-            <div className="border border-slate-200 rounded-2xl max-h-56 overflow-y-auto divide-y divide-slate-100 bg-slate-50/40">
+            <div className="border border-slate-200 rounded-[10px] max-h-56 overflow-y-auto divide-y divide-slate-100 bg-[#F7F8FC]/40">
               {participants.length === 0 ? (
                 <div className="p-4 text-center text-xs text-slate-400">
                   No candidates available. Please add candidates in the Participants section first.
@@ -221,7 +221,7 @@ export default function TeamsPage() {
                         checked={checked}
                         onChange={() => toggleMember(p._id)}
                       />
-                      <span className="text-xs font-mono text-slate-500 font-semibold">{p.rollNumber}</span>
+                      <span className="text-xs font-poppins tabular-nums text-slate-500 font-semibold">{p.rollNumber}</span>
                       <span className="text-xs font-medium text-slate-800">{p.name}</span>
                     </label>
                   );
@@ -250,7 +250,7 @@ export default function TeamsPage() {
       <Modal open={!!editTeam} onClose={() => setEditTeam(null)} title="Edit Team Roster" size="md">
         <div className="space-y-4">
           {errorMsg && (
-            <div className="flex items-center gap-2.5 p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs font-medium">
+            <div className="flex items-center gap-2.5 p-3 rounded-[8px] bg-rose-50 border border-rose-200 text-rose-700 text-xs font-medium">
               <AlertCircle className="w-4 h-4 shrink-0" />
               <span>{errorMsg}</span>
             </div>
@@ -270,7 +270,7 @@ export default function TeamsPage() {
                 {form.memberIds.length} Selected
               </span>
             </div>
-            <div className="border border-slate-200 rounded-2xl max-h-56 overflow-y-auto divide-y divide-slate-100 bg-slate-50/40">
+            <div className="border border-slate-200 rounded-[10px] max-h-56 overflow-y-auto divide-y divide-slate-100 bg-[#F7F8FC]/40">
               {participants.map((p) => {
                 const checked = form.memberIds.includes(p._id);
                 return (
@@ -286,7 +286,7 @@ export default function TeamsPage() {
                       checked={checked}
                       onChange={() => toggleMember(p._id)}
                     />
-                    <span className="text-xs font-mono text-slate-500 font-semibold">{p.rollNumber}</span>
+                    <span className="text-xs font-poppins tabular-nums text-slate-500 font-semibold">{p.rollNumber}</span>
                     <span className="text-xs font-medium text-slate-800">{p.name}</span>
                   </label>
                 );

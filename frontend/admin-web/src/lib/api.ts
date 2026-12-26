@@ -237,16 +237,34 @@ export const questionBanksApi = {
   },
 };
 
+export interface EmailTemplatePayload {
+  templateId: string;
+  subject: string;
+  content: string;
+  companyName?: string;
+  assessmentDate?: string;
+  startTime?: string;
+  endTime?: string;
+  durationText?: string;
+  supportedOs?: string;
+  sebGuideUrl?: string;
+  sebDownloadUrl?: string;
+  supportEmail?: string;
+  supportPhone?: string;
+  supportUrl?: string;
+  companyWebsite?: string;
+}
+
 export const emailTemplatesApi = {
   list: async () => {
     const res = await apiClient.get('/email-templates');
     return res.data.data;
   },
-  create: async (data: { templateId: string; subject: string; content: string }) => {
+  create: async (data: EmailTemplatePayload) => {
     const res = await apiClient.post('/email-templates', data);
     return res.data.data;
   },
-  update: async (id: string, data: Partial<{ templateId: string; subject: string; content: string }>) => {
+  update: async (id: string, data: Partial<EmailTemplatePayload>) => {
     const res = await apiClient.patch(`/email-templates/${id}`, data);
     return res.data.data;
   },

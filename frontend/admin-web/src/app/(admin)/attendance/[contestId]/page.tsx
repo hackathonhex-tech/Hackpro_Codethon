@@ -150,7 +150,7 @@ export default function AttendancePage() {
       key: 'rollNumber',
       header: 'Superset ID',
       render: (r: AttendanceRecord) => (
-        <span className="font-mono font-bold text-xs text-slate-800 bg-slate-100 px-2 py-0.5 rounded-md">
+        <span className="font-poppins tabular-nums font-bold text-xs text-slate-800 bg-slate-100 px-2 py-0.5 rounded-md">
           {(r.rollNumber && r.rollNumber !== 'null' ? r.rollNumber : '—').replace(/^EMP/i, '')}
         </span>
       ),
@@ -164,7 +164,7 @@ export default function AttendancePage() {
             {r.participantName || r.name || r.userName || 'Candidate'}
           </span>
           {r.email && r.email !== '—' && (
-            <span className="text-[11px] text-slate-500 font-mono mt-0.5">
+            <span className="text-[11px] text-slate-500 font-poppins tabular-nums mt-0.5">
               {r.email}
             </span>
           )}
@@ -245,7 +245,7 @@ export default function AttendancePage() {
       key: 'startedAt',
       header: 'Login Check-in',
       render: (r: AttendanceRecord) => (
-        <span className="text-xs text-slate-500 font-mono">
+        <span className="text-xs text-slate-500 font-poppins tabular-nums">
           {formatTime(r.startedAt)}
         </span>
       ),
@@ -254,7 +254,7 @@ export default function AttendancePage() {
       key: 'submittedAt',
       header: 'Final Turn-in',
       render: (r: AttendanceRecord) => (
-        <span className="text-xs text-slate-500 font-mono">
+        <span className="text-xs text-slate-500 font-poppins tabular-nums">
           {formatTime(r.submittedAt)}
         </span>
       ),
@@ -274,8 +274,8 @@ export default function AttendancePage() {
             </div>
           </div>
           <div className="text-right">
-            <p className="text-xs font-mono font-bold text-slate-900">Generated: {new Date().toLocaleString()}</p>
-            <p className="text-[11px] text-slate-500 font-mono">Contest ID: {contestId}</p>
+            <p className="text-xs font-poppins tabular-nums font-bold text-slate-900">Generated: {new Date().toLocaleString()}</p>
+            <p className="text-[11px] text-slate-500 font-poppins tabular-nums">Contest ID: {contestId}</p>
           </div>
         </div>
         <div className="mt-3 p-3 bg-slate-100 rounded-lg flex items-center justify-between text-xs font-medium text-slate-800">
@@ -292,7 +292,7 @@ export default function AttendancePage() {
         <div className="flex items-center gap-3">
           <Link
             href={`/contests/${contestId}?tab=attendance`}
-            className="flex items-center gap-1.5 text-xs font-semibold text-[#3760F8] hover:text-[#254EDB] px-3 py-1.5 rounded-xl bg-[#EEF2FF] hover:bg-[#E0E7FF] transition-colors"
+            className="flex items-center gap-1.5 text-xs font-semibold text-[#3760F8] hover:text-[#254EDB] px-3 py-1.5 rounded-[8px] bg-[#EEF2FF] hover:bg-[#E0E7FF] transition-colors"
           >
             <ArrowLeft className="w-3.5 h-3.5" />
             <span>Contest Management</span>
@@ -341,45 +341,45 @@ export default function AttendancePage() {
 
       {/* Roster Overview Cards */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 print:hidden">
-        <div className="bg-white rounded-2xl border border-slate-200/80 p-5 shadow-xs space-y-1">
+        <div className="bg-white rounded-[10px] border border-[#E0E1F5] p-5 shadow-[0_4px_16px_-2px_rgba(15,23,42,0.06),0_1px_4px_0_rgba(15,23,42,0.04)] space-y-1">
           <div className="flex items-center justify-between text-xs font-semibold text-slate-500">
             <span>Enrolled Total</span>
             <Users className="w-4 h-4 text-slate-400" />
           </div>
-          <div className="text-2xl sm:text-3xl font-extrabold text-slate-900 font-mono">
+          <div className="text-2xl sm:text-3xl font-extrabold text-slate-900 font-poppins tabular-nums">
             {stats.total}
           </div>
           <p className="text-[11px] text-slate-400">Total assigned candidates</p>
         </div>
 
-        <div className="bg-white rounded-2xl border border-emerald-200 p-5 shadow-xs space-y-1">
+        <div className="bg-white rounded-[10px] border border-emerald-200 p-5 shadow-[0_4px_16px_-2px_rgba(15,23,42,0.06),0_1px_4px_0_rgba(15,23,42,0.04)] space-y-1">
           <div className="flex items-center justify-between text-xs font-semibold text-emerald-700">
             <span>Attending</span>
             <UserCheck className="w-4 h-4 text-emerald-600" />
           </div>
-          <div className="text-2xl sm:text-3xl font-extrabold text-emerald-600 font-mono">
+          <div className="text-2xl sm:text-3xl font-extrabold text-emerald-600 font-poppins tabular-nums">
             {stats.present}
           </div>
           <p className="text-[11px] text-slate-400">Present in assessment</p>
         </div>
 
-        <div className="bg-white rounded-2xl border border-[#C7D2FE] p-5 shadow-xs space-y-1">
+        <div className="bg-white rounded-[10px] border border-[#C7D2FE] p-5 shadow-[0_4px_16px_-2px_rgba(15,23,42,0.06),0_1px_4px_0_rgba(15,23,42,0.04)] space-y-1">
           <div className="flex items-center justify-between text-xs font-semibold text-[#3760F8]">
             <span>Submitted</span>
             <CheckCircle2 className="w-4 h-4 text-[#3760F8]" />
           </div>
-          <div className="text-2xl sm:text-3xl font-extrabold text-[#3760F8] font-mono">
+          <div className="text-2xl sm:text-3xl font-extrabold text-[#3760F8] font-poppins tabular-nums">
             {stats.completed}
           </div>
           <p className="text-[11px] text-slate-400">Tests finalized and submitted</p>
         </div>
 
-        <div className="bg-white rounded-2xl border border-slate-200/80 p-5 shadow-xs space-y-1">
+        <div className="bg-white rounded-[10px] border border-[#E0E1F5] p-5 shadow-[0_4px_16px_-2px_rgba(15,23,42,0.06),0_1px_4px_0_rgba(15,23,42,0.04)] space-y-1">
           <div className="flex items-center justify-between text-xs font-semibold text-slate-500">
             <span>Not Started / Absent</span>
             <UserX className="w-4 h-4 text-slate-400" />
           </div>
-          <div className="text-2xl sm:text-3xl font-extrabold text-slate-500 font-mono">
+          <div className="text-2xl sm:text-3xl font-extrabold text-slate-500 font-poppins tabular-nums">
             {stats.absent}
           </div>
           <p className="text-[11px] text-slate-400">Yet to begin assessment</p>
@@ -387,7 +387,7 @@ export default function AttendancePage() {
       </div>
 
       {/* Filter Toolbar */}
-      <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3 bg-white p-3.5 rounded-2xl border border-slate-200/80 shadow-xs print:hidden">
+      <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3 bg-white p-3.5 rounded-[10px] border border-[#E0E1F5] shadow-[0_4px_16px_-2px_rgba(15,23,42,0.06),0_1px_4px_0_rgba(15,23,42,0.04)] print:hidden">
         <div className="overflow-x-auto scrollbar-none pb-1 sm:pb-0">
           <PillTabs
             items={[

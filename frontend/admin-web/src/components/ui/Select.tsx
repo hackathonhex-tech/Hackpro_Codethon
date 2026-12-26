@@ -133,12 +133,12 @@ export const Select = forwardRef<HTMLSelectElement, SelectProps>(
           disabled={disabled}
           onClick={() => !disabled && setIsOpen((prev) => !prev)}
           className={`
-            w-full flex items-center justify-between rounded-xl font-medium text-slate-800 bg-white
-            border transition-all duration-150 cursor-pointer shadow-2xs text-left
-            hover:border-slate-300 hover:bg-slate-50/50
+            w-full flex items-center justify-between rounded-[8px] font-poppins font-medium text-[#1A1B24] bg-white
+            border transition-all duration-150 cursor-pointer shadow-[0_1px_3px_rgba(15,23,42,0.04)] text-left
+            hover:border-slate-300 hover:bg-[#F7F8FC]
             focus:outline-none focus:ring-2 focus:ring-[#3760F8]/20 focus:border-[#3760F8]
-            disabled:opacity-50 disabled:cursor-not-allowed disabled:bg-slate-50
-            ${isOpen ? 'border-[#3760F8] ring-2 ring-[#3760F8]/20 bg-slate-50/40' : error ? 'border-rose-300' : 'border-slate-200/90'}
+            disabled:opacity-50 disabled:cursor-not-allowed disabled:bg-[#F7F8FC]
+            ${isOpen ? 'border-[#3760F8] ring-2 ring-[#3760F8]/20 bg-[#F7F8FC]' : error ? 'border-rose-300' : 'border-[#E0E1F5]'}
             ${sizeClasses}
             ${paddingWithLeftIcon}
             ${className}
@@ -161,7 +161,7 @@ export const Select = forwardRef<HTMLSelectElement, SelectProps>(
 
         {/* Custom High-End Popover Dropdown Menu */}
         {isOpen && (
-          <div className="absolute left-0 right-0 z-50 mt-1.5 bg-white rounded-2xl border border-slate-200/90 shadow-xl overflow-hidden py-1.5 max-h-64 overflow-y-auto animate-in fade-in zoom-in-95 duration-100">
+          <div className="absolute left-0 right-0 z-50 mt-1.5 bg-white rounded-[10px] border border-[#E0E1F5] shadow-[0_12px_32px_rgba(15,23,42,0.12)] overflow-hidden py-1.5 max-h-64 overflow-y-auto animate-in fade-in zoom-in-95 duration-100">
             {parsedOptions.length === 0 ? (
               <div className="px-3.5 py-2.5 text-xs text-slate-400 italic">No options available</div>
             ) : (
@@ -178,7 +178,7 @@ export const Select = forwardRef<HTMLSelectElement, SelectProps>(
                       ${
                         isSelected
                           ? 'bg-[#EEF2FF] text-[#3760F8]'
-                          : 'text-slate-700 hover:bg-slate-50 hover:text-slate-900'
+                          : 'text-slate-700 hover:bg-[#F7F8FC] hover:text-slate-900'
                       }
                       ${opt.disabled ? 'opacity-40 cursor-not-allowed' : 'cursor-pointer'}
                     `}

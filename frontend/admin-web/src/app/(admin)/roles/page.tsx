@@ -152,7 +152,7 @@ export default function RolesPage() {
       key: 'permCount',
       header: 'Granted Permissions',
       render: (r: Role) => (
-        <span className="text-xs font-mono font-bold text-slate-700 bg-slate-100 px-2.5 py-1 rounded-lg border border-slate-200">
+        <span className="text-xs font-poppins tabular-nums font-bold text-slate-700 bg-slate-100 px-2.5 py-1 rounded-lg border border-slate-200">
           {(r.permissions || []).length} Scope Keys
         </span>
       ),
@@ -212,7 +212,7 @@ export default function RolesPage() {
       <Modal open={showCreate} onClose={() => setShowCreate(false)} title="Create Custom Role" size="lg">
         <div className="space-y-4 max-h-[75vh] overflow-y-auto pr-1">
           {errorMsg && (
-            <div className="flex items-center gap-2.5 p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs font-medium">
+            <div className="flex items-center gap-2.5 p-3 rounded-[8px] bg-rose-50 border border-rose-200 text-rose-700 text-xs font-medium">
               <AlertCircle className="w-4 h-4 shrink-0" />
               <span>{errorMsg}</span>
             </div>
@@ -234,7 +234,7 @@ export default function RolesPage() {
               </span>
             </div>
 
-            <div className="border border-slate-200 rounded-2xl overflow-hidden max-h-72 overflow-y-auto bg-slate-50/40 divide-y divide-slate-200">
+            <div className="border border-slate-200 rounded-[10px] overflow-hidden max-h-72 overflow-y-auto bg-[#F7F8FC]/40 divide-y divide-slate-200">
               {permModules.map((group) => (
                 <div key={group.module}>
                   <div className="bg-slate-100/90 px-4 py-2 text-[11px] font-bold text-slate-700 uppercase tracking-wider border-b border-slate-200">
@@ -248,7 +248,7 @@ export default function RolesPage() {
                       return (
                         <label
                           key={key}
-                          className={`flex items-center gap-2.5 p-2 rounded-xl text-xs cursor-pointer transition-colors ${
+                          className={`flex items-center gap-2.5 p-2 rounded-[8px] text-xs cursor-pointer transition-colors ${
                             checked ? 'bg-[#EEF2FF] text-[#3760F8] font-semibold' : 'hover:bg-white text-slate-700'
                           }`}
                         >
@@ -291,7 +291,7 @@ export default function RolesPage() {
       <Modal open={!!editRole} onClose={() => setEditRole(null)} title="Edit Role Permissions" size="lg">
         <div className="space-y-4 max-h-[75vh] overflow-y-auto pr-1">
           {errorMsg && (
-            <div className="flex items-center gap-2.5 p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs font-medium">
+            <div className="flex items-center gap-2.5 p-3 rounded-[8px] bg-rose-50 border border-rose-200 text-rose-700 text-xs font-medium">
               <AlertCircle className="w-4 h-4 shrink-0" />
               <span>{errorMsg}</span>
             </div>
@@ -312,7 +312,7 @@ export default function RolesPage() {
               </span>
             </div>
 
-            <div className="border border-slate-200 rounded-2xl overflow-hidden max-h-72 overflow-y-auto bg-slate-50/40 divide-y divide-slate-200">
+            <div className="border border-slate-200 rounded-[10px] overflow-hidden max-h-72 overflow-y-auto bg-[#F7F8FC]/40 divide-y divide-slate-200">
               {permModules.map((group) => (
                 <div key={group.module}>
                   <div className="bg-slate-100/90 px-4 py-2 text-[11px] font-bold text-slate-700 uppercase tracking-wider border-b border-slate-200">
@@ -326,7 +326,7 @@ export default function RolesPage() {
                       return (
                         <label
                           key={key}
-                          className={`flex items-center gap-2.5 p-2 rounded-xl text-xs cursor-pointer transition-colors ${
+                          className={`flex items-center gap-2.5 p-2 rounded-[8px] text-xs cursor-pointer transition-colors ${
                             checked ? 'bg-[#EEF2FF] text-[#3760F8] font-semibold' : 'hover:bg-white text-slate-700'
                           }`}
                         >

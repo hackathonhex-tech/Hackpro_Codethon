@@ -1,7 +1,13 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { escapeHtml, highlightCode } from '../src/lib/codeHighlight.ts';
-import { detectPreExamHeadPose, analyzeFaceLightingAndGlare } from '../src/lib/preExamPose.ts';
+import {
+  detectPreExamHeadPose,
+  analyzeFaceLightingAndGlare,
+  PRE_MEDIAPIPE_WASM_URL,
+  PRE_FACE_MODEL_URL,
+  withTimeout,
+} from '../src/lib/preExamPose.ts';
 import { detectBrowserExtensions } from '../src/lib/extensionDetector.ts';
 import { isClientRunnable, runJsInBrowser } from '../src/lib/clientRunner.ts';
 import { getCodeCompletions, applyCompletionToCode } from '../src/lib/codeAutocomplete.ts';
@@ -89,6 +95,17 @@ describe('Student Frontend Unit Tests', () => {
 
       const okRes = analyzeFaceLightingAndGlare(makeCtx(() => [125, 125, 125]), 100, 100);
       assert.equal(okRes.status, 'ok');
+    });
+
+    it('uses same-origin MediaPipe paths for SEB compatibility and enforces load timeouts', async () => {
+      assert.equal(PRE_MEDIAPIPE_WASM_URL, '/mediapipe/wasm');
+      assert.equal(PRE_FACE_MODEL_URL, '/mediapipe/models/face_landmarker.task');
+      const ok = await withTimeout(Promise.resolve('loaded'), 200, 'fast');
+      assert.equal(ok, 'loaded');
+      await assert.rejects(
+        withTimeout(new Promise(() => {}), 30, 'hung_seb_gpu'),
+        /hung_seb_gpu timed out/
+      );
     });
   });
 

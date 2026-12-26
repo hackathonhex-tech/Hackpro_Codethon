@@ -114,7 +114,7 @@ export function ContestAttendanceTab({ contestId }: { contestId: string }) {
       key: 'rollNumber',
       header: 'Superset ID',
       render: (r: AttendanceRecord) => (
-        <span className="font-mono font-bold text-xs text-slate-800 bg-slate-100 px-2 py-0.5 rounded-md">
+        <span className="font-poppins tabular-nums font-bold text-xs text-slate-800 bg-slate-100 px-2 py-0.5 rounded-md">
           {(r.rollNumber && r.rollNumber !== 'null' ? r.rollNumber : '—').replace(/^EMP/i, '')}
         </span>
       ),
@@ -126,7 +126,7 @@ export function ContestAttendanceTab({ contestId }: { contestId: string }) {
         <div className="flex flex-col">
           <span className="text-xs font-semibold text-slate-900 tracking-tight">{r.participantName}</span>
           {r.email && r.email !== '—' && (
-            <span className="text-[11px] text-slate-500 font-mono mt-0.5">{r.email}</span>
+            <span className="text-[11px] text-slate-500 font-poppins tabular-nums mt-0.5">{r.email}</span>
           )}
         </div>
       ),
@@ -158,7 +158,7 @@ export function ContestAttendanceTab({ contestId }: { contestId: string }) {
       key: 'startedAt',
       header: 'Started At',
       render: (r: AttendanceRecord) => (
-        <span className="text-xs text-slate-500 font-mono">
+        <span className="text-xs text-slate-500 font-poppins tabular-nums">
           {r.testStartTimestamp ? new Date(r.testStartTimestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' }) : '—'}
         </span>
       ),
@@ -167,7 +167,7 @@ export function ContestAttendanceTab({ contestId }: { contestId: string }) {
       key: 'submittedAt',
       header: 'Submitted At',
       render: (r: AttendanceRecord) => (
-        <span className="text-xs text-slate-500 font-mono">
+        <span className="text-xs text-slate-500 font-poppins tabular-nums">
           {r.submitTimestamp ? new Date(r.submitTimestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' }) : '—'}
         </span>
       ),
@@ -221,7 +221,7 @@ export function ContestAttendanceTab({ contestId }: { contestId: string }) {
   return (
     <div className="space-y-6">
       {/* Top action row */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 bg-white p-5 rounded-2xl border border-slate-200/80 shadow-xs">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 bg-white p-5 rounded-[10px] border border-[#E0E1F5] shadow-[0_4px_16px_-2px_rgba(15,23,42,0.06),0_1px_4px_0_rgba(15,23,42,0.04)]">
         <div>
           <h2 className="text-lg font-bold text-slate-900 tracking-tight flex items-center gap-2">
             <UserCheck className="w-5 h-5 text-[#3760F8]" />
@@ -278,41 +278,41 @@ export function ContestAttendanceTab({ contestId }: { contestId: string }) {
 
       {/* KPI Stats */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-        <div className="bg-white rounded-2xl border border-slate-200/80 p-4 shadow-xs">
+        <div className="bg-white rounded-[10px] border border-[#E0E1F5] p-4 shadow-[0_4px_16px_-2px_rgba(15,23,42,0.06),0_1px_4px_0_rgba(15,23,42,0.04)]">
           <div className="flex items-center justify-between text-xs font-semibold text-slate-500 mb-1">
             <span>Enrolled Total</span>
             <Users className="w-4 h-4 text-slate-400" />
           </div>
-          <div className="text-2xl font-extrabold text-slate-900 font-mono">{stats.total}</div>
+          <div className="text-2xl font-extrabold text-slate-900 font-poppins tabular-nums">{stats.total}</div>
         </div>
 
-        <div className="bg-white rounded-2xl border border-amber-200/80 p-4 shadow-xs">
+        <div className="bg-white rounded-[10px] border border-amber-200/80 p-4 shadow-[0_4px_16px_-2px_rgba(15,23,42,0.06),0_1px_4px_0_rgba(15,23,42,0.04)]">
           <div className="flex items-center justify-between text-xs font-semibold text-amber-700 mb-1">
             <span>Started Test</span>
             <Clock className="w-4 h-4 text-amber-600" />
           </div>
-          <div className="text-2xl font-extrabold text-amber-600 font-mono">{stats.started}</div>
+          <div className="text-2xl font-extrabold text-amber-600 font-poppins tabular-nums">{stats.started}</div>
         </div>
 
-        <div className="bg-white rounded-2xl border border-emerald-200/80 p-4 shadow-xs">
+        <div className="bg-white rounded-[10px] border border-emerald-200/80 p-4 shadow-[0_4px_16px_-2px_rgba(15,23,42,0.06),0_1px_4px_0_rgba(15,23,42,0.04)]">
           <div className="flex items-center justify-between text-xs font-semibold text-emerald-700 mb-1">
             <span>Submitted</span>
             <CheckCircle2 className="w-4 h-4 text-emerald-600" />
           </div>
-          <div className="text-2xl font-extrabold text-emerald-600 font-mono">{stats.submitted}</div>
+          <div className="text-2xl font-extrabold text-emerald-600 font-poppins tabular-nums">{stats.submitted}</div>
         </div>
 
-        <div className="bg-white rounded-2xl border border-slate-200/80 p-4 shadow-xs">
+        <div className="bg-white rounded-[10px] border border-[#E0E1F5] p-4 shadow-[0_4px_16px_-2px_rgba(15,23,42,0.06),0_1px_4px_0_rgba(15,23,42,0.04)]">
           <div className="flex items-center justify-between text-xs font-semibold text-slate-500 mb-1">
             <span>Not Started / Absent</span>
             <UserX className="w-4 h-4 text-slate-400" />
           </div>
-          <div className="text-2xl font-extrabold text-slate-500 font-mono">{stats.absent}</div>
+          <div className="text-2xl font-extrabold text-slate-500 font-poppins tabular-nums">{stats.absent}</div>
         </div>
       </div>
 
       {/* Filters Toolbar */}
-      <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3 bg-white p-3.5 rounded-2xl border border-slate-200/80 shadow-xs">
+      <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3 bg-white p-3.5 rounded-[10px] border border-[#E0E1F5] shadow-[0_4px_16px_-2px_rgba(15,23,42,0.06),0_1px_4px_0_rgba(15,23,42,0.04)]">
         <div className="overflow-x-auto scrollbar-none pb-1 sm:pb-0">
           <PillTabs
             items={[

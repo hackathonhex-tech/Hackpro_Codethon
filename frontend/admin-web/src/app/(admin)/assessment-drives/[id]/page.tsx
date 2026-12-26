@@ -200,7 +200,7 @@ export default function AssessmentDriveHubPage() {
         <div className="flex items-start sm:items-center gap-3">
           <Link
             href="/assessment-drives"
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-xs font-semibold text-slate-700"
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-[8px] border border-slate-200 bg-white hover:bg-[#F7F8FC] text-xs font-semibold text-slate-700"
           >
             <ArrowLeft className="w-3.5 h-3.5" />
             <span>Assessment Drives</span>
@@ -214,12 +214,12 @@ export default function AssessmentDriveHubPage() {
                 {isOff ? 'OFFLINE (OFF)' : computedStatus === 'live' ? 'LIVE (ON)' : String(computedStatus).toUpperCase()}
               </Badge>
               {drive?.batchCode && (
-                <span className="text-xs font-bold font-mono px-2.5 py-0.5 rounded-md bg-[#EEF2FF] text-[#3760F8] border border-[#C7D2FE]">
+                <span className="text-xs font-bold font-poppins tabular-nums px-2.5 py-0.5 rounded-md bg-[#EEF2FF] text-[#3760F8] border border-[#C7D2FE]">
                   Batch: {drive.batchCode}
                 </span>
               )}
               {drive?.questionBankCode && (
-                <span className="text-xs font-bold font-mono px-2.5 py-0.5 rounded-md bg-emerald-50 text-emerald-700 border border-emerald-200 inline-flex items-center gap-1">
+                <span className="text-xs font-bold font-poppins tabular-nums px-2.5 py-0.5 rounded-md bg-emerald-50 text-emerald-700 border border-emerald-200 inline-flex items-center gap-1">
                   <Layers className="w-3.5 h-3.5" />
                   QB: {drive.questionBankCode}
                 </span>
@@ -284,7 +284,7 @@ export default function AssessmentDriveHubPage() {
             <button
               key={t.key}
               onClick={() => setTab(t.key)}
-              className={`flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs font-bold transition-all whitespace-nowrap cursor-pointer ${
+              className={`flex items-center gap-2 px-4 py-2.5 rounded-[8px] text-xs font-bold transition-all whitespace-nowrap cursor-pointer ${
                 isActive
                   ? 'bg-[#3760F8] text-white shadow-xs'
                   : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100/80'
@@ -301,7 +301,7 @@ export default function AssessmentDriveHubPage() {
       {activeTab === 'assignments' ? (
         <ContestAssignmentsTab contestId={contestId} isAssessmentDrive />
       ) : activeTab === 'invitations' ? (
-        <div className="bg-white p-6 rounded-2xl border border-slate-200/80 shadow-xs space-y-4">
+        <div className="bg-white p-6 rounded-[10px] border border-[#E0E1F5] shadow-[0_4px_16px_-2px_rgba(15,23,42,0.06),0_1px_4px_0_rgba(15,23,42,0.04)] space-y-4">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
             <div>
               <h3 className="text-base font-bold text-slate-900 tracking-tight flex items-center gap-2">

@@ -149,7 +149,17 @@ export class InvitationsService {
   /**
    * Send single invitation via Brevo SMTP API
    */
-  async sendSingleEmail({ toEmail, toName, portalPassword, contestTitle, portalUrl, durationMinutes, customTemplate = null }) {
+  async sendSingleEmail({
+    toEmail,
+    toName,
+    portalPassword,
+    contestTitle,
+    portalUrl,
+    durationMinutes,
+    contestStartTime = null,
+    contestEndTime = null,
+    customTemplate = null,
+  }) {
     const apiKey = env.BREVO_API_KEY;
     const senderEmail = env.BREVO_SENDER_EMAIL;
 
@@ -168,6 +178,8 @@ export class InvitationsService {
         password: portalPassword || '',
         portalUrl,
         durationMinutes,
+        contestStartTime,
+        contestEndTime,
       });
       subject = rendered.subject;
       htmlContent = rendered.htmlContent;
@@ -299,6 +311,8 @@ export class InvitationsService {
         title: contest.title,
         batchCode: contest.batchCode,
         durationMinutes: contest.durationMinutes,
+        startTime: contest.startTime,
+        endTime: contest.endTime,
         portalUrl: resolveCandidatePortalUrl(env.STUDENT_PORTAL_URL),
       },
       stats: {
@@ -354,6 +368,8 @@ export class InvitationsService {
               contestTitle: contest.title,
               portalUrl,
               durationMinutes: contest.durationMinutes,
+              contestStartTime: contest.startTime,
+              contestEndTime: contest.endTime,
               customTemplate,
             });
 

@@ -2,28 +2,87 @@
  * Pre-exam 3-pose & profile face verification math helper using MediaPipe FaceLandmarker keypoints.
  */
 
-export const PRE_MEDIAPIPE_WASM_URL =
+export const PRE_MEDIAPIPE_WASM_URL = '/mediapipe/wasm';
+export const PRE_FACE_MODEL_URL = '/mediapipe/models/face_landmarker.task';
+export const CDN_MEDIAPIPE_WASM_URL =
   'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@1.4.0/wasm';
-export const PRE_FACE_MODEL_URL =
+export const CDN_FACE_MODEL_URL =
   'https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task';
+
+export function isSebEnvironment(): boolean {
+  if (typeof window === 'undefined') return false;
+  if ((window as any).SafeExamBrowser) return true;
+  const ua = typeof navigator !== 'undefined' ? navigator.userAgent || '' : '';
+  return /\bSEB\b|SafeExamBrowser/i.test(ua);
+}
+
+export function withTimeout<T>(promise: Promise<T>, ms: number, label = 'operation'): Promise<T> {
+  return new Promise<T>((resolve, reject) => {
+    const timer = setTimeout(() => reject(new Error(`${label} timed out after ${ms}ms`)), ms);
+    promise.then(
+      (val) => {
+        clearTimeout(timer);
+        resolve(val);
+      },
+      (err) => {
+        clearTimeout(timer);
+        reject(err);
+      }
+    );
+  });
+}
 
 export async function createPreExamFaceLandmarker(numFaces = 3) {
   const vision = await import('@mediapipe/tasks-vision');
-  const fileset = await vision.FilesetResolver.forVisionTasks(PRE_MEDIAPIPE_WASM_URL);
-  return vision.FaceLandmarker.createFromOptions(fileset, {
-    baseOptions: { modelAssetPath: PRE_FACE_MODEL_URL, delegate: 'GPU' },
-    runningMode: 'IMAGE',
-    numFaces,
-    minFaceDetectionConfidence: 0.4,
-    minFacePresenceConfidence: 0.4,
-  }).catch(() =>
-    vision.FaceLandmarker.createFromOptions(fileset, {
-      baseOptions: { modelAssetPath: PRE_FACE_MODEL_URL, delegate: 'CPU' },
-      runningMode: 'IMAGE',
-      numFaces,
-      minFaceDetectionConfidence: 0.4,
-    })
-  );
+  const inSeb = isSebEnvironment();
+
+  // Load same-origin WASM first (instant & SEB URL-filter safe), with CDN fallback
+  let fileset: any;
+  try {
+    fileset = await withTimeout(
+      vision.FilesetResolver.forVisionTasks(PRE_MEDIAPIPE_WASM_URL),
+      8000,
+      'Local MediaPipe WASM'
+    );
+  } catch {
+    fileset = await withTimeout(
+      vision.FilesetResolver.forVisionTasks(CDN_MEDIAPIPE_WASM_URL),
+      8000,
+      'CDN MediaPipe WASM'
+    );
+  }
+
+  const createWith = async (modelAssetPath: string, delegate: 'CPU' | 'GPU', timeoutMs: number) =>
+    withTimeout(
+      vision.FaceLandmarker.createFromOptions(fileset, {
+        baseOptions: { modelAssetPath, delegate },
+        runningMode: 'IMAGE',
+        numFaces,
+        minFaceDetectionConfidence: 0.4,
+        minFacePresenceConfidence: 0.4,
+      }),
+      timeoutMs,
+      `FaceLandmarker (${delegate})`
+    );
+
+  // Inside SEB kiosk desktop, WebGL GPU context often hangs silently — always use CPU directly
+  if (inSeb) {
+    try {
+      return await createWith(PRE_FACE_MODEL_URL, 'CPU', 8000);
+    } catch {
+      return await createWith(CDN_FACE_MODEL_URL, 'CPU', 8000);
+    }
+  }
+
+  try {
+    return await createWith(PRE_FACE_MODEL_URL, 'GPU', 4000);
+  } catch {
+    try {
+      return await createWith(PRE_FACE_MODEL_URL, 'CPU', 8000);
+    } catch {
+      return await createWith(CDN_FACE_MODEL_URL, 'CPU', 8000);
+    }
+  }
 }
 
 export type FacePoseStep = 'front' | 'left' | 'right';

@@ -8,6 +8,7 @@ import { useAuthStore } from '@/store/authStore';
 import { detectBrowserExtensions, type ExtensionDetectionResult } from '@/lib/extensionDetector';
 import { buildSebLaunchUrls, getSebSecurityProof, type SebProof } from '@/lib/seb';
 import {
+  createPreExamFaceLandmarker,
   detectPreExamHeadPose,
   analyzeFaceLightingAndGlare,
   validateFullFaceInFrame,
@@ -51,11 +52,6 @@ import {
   FileCheck2,
   MonitorCheck,
 } from 'lucide-react';
-
-const PRE_MEDIAPIPE_WASM_URL =
-  'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@1.4.0/wasm';
-const PRE_FACE_MODEL_URL =
-  'https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task';
 
 function formatDuration(minutes: number) {
   const h = Math.floor(minutes / 60);
@@ -414,6 +410,10 @@ export default function ContestEntryPage() {
       : !capturedPoses.right
         ? 'right'
         : 'done';
+  const activePoseStepRef = useRef<FacePoseStep | 'done'>(activePoseStep);
+  useEffect(() => {
+    activePoseStepRef.current = activePoseStep;
+  }, [activePoseStep]);
 
   const captureCurrentPoseFrame = useCallback(
     (step: FacePoseStep) => {
@@ -531,24 +531,7 @@ export default function ContestEntryPage() {
       let detector = faceDetectorRef.current;
       if (!detector) {
         try {
-          const vision = await import('@mediapipe/tasks-vision');
-          if (cancelled) return;
-          const fileset = await vision.FilesetResolver.forVisionTasks(PRE_MEDIAPIPE_WASM_URL);
-          if (cancelled) return;
-          detector = await vision.FaceLandmarker.createFromOptions(fileset, {
-            baseOptions: { modelAssetPath: PRE_FACE_MODEL_URL, delegate: 'GPU' },
-            runningMode: 'IMAGE',
-            numFaces: 3,
-            minFaceDetectionConfidence: 0.4,
-            minFacePresenceConfidence: 0.4,
-          }).catch(() =>
-            vision.FaceLandmarker.createFromOptions(fileset, {
-              baseOptions: { modelAssetPath: PRE_FACE_MODEL_URL, delegate: 'CPU' },
-              runningMode: 'IMAGE',
-              numFaces: 3,
-              minFaceDetectionConfidence: 0.4,
-            })
-          );
+          detector = await createPreExamFaceLandmarker(3);
           if (cancelled) {
             detector?.close?.();
             return;
@@ -576,7 +559,8 @@ export default function ContestEntryPage() {
       workCanvas.height = 240;
 
       poseCheckTimerRef.current = setInterval(() => {
-        if (cancelled || activePoseStep === 'done') return;
+        const currentStep = activePoseStepRef.current;
+        if (cancelled || currentStep === 'done') return;
         const video = videoRef.current;
         if (!video || video.readyState < 2 || !video.videoWidth || !video.videoHeight) return;
         const ctx = workCanvas.getContext('2d', { willReadFrequently: true });
@@ -641,22 +625,22 @@ export default function ContestEntryPage() {
           const detected = detectPreExamHeadPose(res.faceLandmarks[0]);
           if (!detected) return;
 
-          if (detected.pose === activePoseStep) {
+          if (detected.pose === currentStep) {
             poseMatchStreakRef.current += 1;
             setPoseMatched(true);
             const poseLabel =
-              activePoseStep === 'front'
+              currentStep === 'front'
                 ? 'Front full face verified! Click "Capture Front Photo" below.'
-                : activePoseStep === 'left'
+                : currentStep === 'left'
                   ? 'Left angle verified! Click "Capture Left Photo" below.'
                   : 'Right angle verified! Click "Capture Right Photo" below.';
             setPoseHint(poseLabel);
           } else {
             poseMatchStreakRef.current = 0;
             setPoseMatched(false);
-            if (activePoseStep === 'front') {
+            if (currentStep === 'front') {
               setPoseHint('Look STRAIGHT into the camera.');
-            } else if (activePoseStep === 'left') {
+            } else if (currentStep === 'left') {
               setPoseHint('Slowly turn your head to your LEFT.');
             } else {
               setPoseHint('Slowly turn your head to your RIGHT.');
@@ -676,7 +660,7 @@ export default function ContestEntryPage() {
         poseCheckTimerRef.current = null;
       }
     };
-  }, [preStartStep, cameraReady, allPosesCaptured, activePoseStep, captureCurrentPoseFrame, poseAiRetryKey]);
+  }, [preStartStep, cameraReady, allPosesCaptured, poseAiRetryKey]);
 
   // 1-second live ticker for dynamic wall-clock updates
   useEffect(() => {

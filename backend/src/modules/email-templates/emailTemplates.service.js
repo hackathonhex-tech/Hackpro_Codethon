@@ -69,6 +69,63 @@ export function wrapWithHackproEmailLayout({ headline = '', bodyHtml = '', foote
 </html>`;
 }
 
+const TEMPLATE_EXTRA_FIELDS = [
+  'companyName',
+  'assessmentDate',
+  'startTime',
+  'endTime',
+  'durationText',
+  'supportedOs',
+  'sebGuideUrl',
+  'sebDownloadUrl',
+  'supportEmail',
+  'supportPhone',
+  'supportUrl',
+  'companyWebsite',
+];
+
+function extractExtraFields(data = {}) {
+  const out = {};
+  for (const key of TEMPLATE_EXTRA_FIELDS) {
+    if (data[key] !== undefined) {
+      out[key] = String(data[key] ?? '').trim();
+    }
+  }
+  return out;
+}
+
+function formatIstDate(isoString) {
+  if (!isoString) return '';
+  try {
+    const d = new Date(isoString);
+    if (Number.isNaN(d.getTime())) return '';
+    return d.toLocaleDateString('en-IN', {
+      timeZone: 'Asia/Kolkata',
+      day: '2-digit',
+      month: 'short',
+      year: 'numeric',
+    });
+  } catch {
+    return '';
+  }
+}
+
+function formatIstTime(isoString) {
+  if (!isoString) return '';
+  try {
+    const d = new Date(isoString);
+    if (Number.isNaN(d.getTime())) return '';
+    return d.toLocaleTimeString('en-IN', {
+      timeZone: 'Asia/Kolkata',
+      hour: '2-digit',
+      minute: '2-digit',
+      hour12: true,
+    });
+  } catch {
+    return '';
+  }
+}
+
 export class EmailTemplatesService {
   async getAll() {
     const all = await emailTemplatesRepository.find({});
@@ -99,6 +156,7 @@ export class EmailTemplatesService {
       templateId: cleanId,
       subject: data.subject.trim(),
       content: data.content,
+      ...extractExtraFields(data),
       createdAt: now,
       updatedAt: now,
     });
@@ -107,7 +165,7 @@ export class EmailTemplatesService {
   async update(id, data) {
     const existing = await emailTemplatesRepository.findById(id);
     if (!existing) throw ApiError.notFound('Email template not found');
-    const cleanUpdates = { ...data, updatedAt: new Date().toISOString() };
+    const cleanUpdates = { ...data, ...extractExtraFields(data), updatedAt: new Date().toISOString() };
     if (data.templateId) {
       const cleanId = String(data.templateId).trim().toUpperCase();
       const dup = await emailTemplatesRepository.findByTemplateId(cleanId);
@@ -126,28 +184,84 @@ export class EmailTemplatesService {
   }
 
   /**
-   * Renders an admin-authored email template with candidate & credentials placeholders.
+   * Renders an admin-authored email template with candidate, contest, SEB & support placeholders.
    * Never interpolates batchCode so batch codes stay undisclosed until live start.
    */
   renderTemplate(template, vars = {}) {
-    const replacements = {
-      '{{candidateName}}': String(vars.candidateName || 'Candidate'),
-      '{{assessmentTitle}}': String(vars.assessmentTitle || 'Technical Assessment'),
-      '{{contestTitle}}': String(vars.assessmentTitle || 'Technical Assessment'),
-      '{{email}}': String(vars.email || ''),
-      '{{password}}': String(vars.password || ''),
-      '{{portalUrl}}': String(vars.portalUrl || ''),
-      '{{durationMinutes}}': String(vars.durationMinutes || 60),
+    const resolvedPortal = resolveCandidatePortalUrl(vars.portalUrl);
+    const durationNum = Number(vars.durationMinutes) || 60;
+
+    const companyName = String(vars.companyName || template.companyName || 'Hackpro Partner').trim();
+    const assessmentTitle = String(vars.assessmentTitle || 'Technical Assessment').trim();
+    const candidateName = String(vars.candidateName || 'Candidate').trim();
+    const assessmentDate = String(
+      vars.assessmentDate || template.assessmentDate || formatIstDate(vars.contestStartTime) || 'As Scheduled'
+    ).trim();
+    const startTime = String(
+      vars.startTime || template.startTime || formatIstTime(vars.contestStartTime) || 'As Scheduled'
+    ).trim();
+    const endTime = String(
+      vars.endTime || template.endTime || formatIstTime(vars.contestEndTime) || 'As Scheduled'
+    ).trim();
+    const durationText = String(vars.durationText || template.durationText || `${durationNum} Minutes`).trim();
+    const supportedOs = String(
+      vars.supportedOs || template.supportedOs || 'Windows 10 / 11 (64-bit) or macOS 12+'
+    ).trim();
+    const sebGuideUrl = String(
+      vars.sebGuideUrl || template.sebGuideUrl || 'https://contest.hackpro.in/seb-setup'
+    ).trim();
+    const sebDownloadUrl = String(
+      vars.sebDownloadUrl || template.sebDownloadUrl || 'https://safeexambrowser.org/download_en.html'
+    ).trim();
+    const supportEmail = String(vars.supportEmail || template.supportEmail || 'support@hackpro.in').trim();
+    const supportPhone = String(vars.supportPhone || template.supportPhone || 'Available via Support Portal').trim();
+    const supportUrl = String(vars.supportUrl || template.supportUrl || 'https://contest.hackpro.in').trim();
+    const companyWebsite = String(vars.companyWebsite || template.companyWebsite || 'https://hackpro.in').trim();
+    const email = String(vars.email || '').trim();
+    const password = String(vars.password || '').trim();
+
+    const safeReplacements = {
+      // Curly brace placeholders
+      '{{candidateName}}': candidateName,
+      '{{companyName}}': companyName,
+      '{{assessmentTitle}}': assessmentTitle,
+      '{{contestTitle}}': assessmentTitle,
+      '{{assessmentDate}}': assessmentDate,
+      '{{startTime}}': startTime,
+      '{{endTime}}': endTime,
+      '{{durationMinutes}}': String(durationNum),
+      '{{duration}}': durationText,
+      '{{email}}': email,
+      '{{password}}': password,
+      '{{portalUrl}}': resolvedPortal,
+      '{{supportedOs}}': supportedOs,
+      '{{sebGuideUrl}}': sebGuideUrl,
+      '{{sebDownloadUrl}}': sebDownloadUrl,
+      '{{supportEmail}}': supportEmail,
+      '{{supportPhone}}': supportPhone,
+      '{{supportUrl}}': supportUrl,
+      '{{companyWebsite}}': companyWebsite,
+      // Square bracket aliases (matching user's exact invitation draft!)
+      '[Candidate Name]': candidateName,
+      '[Company Name]': companyName,
+      '[Assessment Name]': assessmentTitle,
+      '[Date]': assessmentDate,
+      '[Start Time]': startTime,
+      '[End Time]': endTime,
+      '[Duration]': durationText,
+      '[Candidate Email]': email,
+      '[Unique Password]': password,
+      '[Supported OS]': supportedOs,
+      '[SEB Installation Guide URL]': sebGuideUrl,
+      '[SEB Download URL]': sebDownloadUrl,
+      '[Support Email]': supportEmail,
+      '[Support Contact Number]': supportPhone,
+      '[Technical Support URL]': supportUrl,
+      '[Company Website]': companyWebsite,
     };
 
     const rawContent = String(template.content || '');
     const looksLikeHtml = /<(p|div|table|tr|td|br|h[1-6]|ul|ol|li|strong|em|a|span|html|body)\b/i.test(rawContent);
-
-    const resolvedPortal = resolveCandidatePortalUrl(vars.portalUrl);
-    const safeReplacements = {
-      ...replacements,
-      '{{portalUrl}}': resolvedPortal,
-    };
 
     let subject = String(template.subject || 'Assessment Invitation');
     let body = rawContent;
@@ -162,26 +276,27 @@ export class EmailTemplatesService {
           .replace(/(https?:\/\/[^\s<]+)/g, '<a href="$1" style="color:#3760F8;text-decoration:underline;font-weight:600;">$1</a>')
           .replace(/\r?\n/g, '<br />');
 
-    const credentialBlock = vars.password
+    const credentialBlock = password
       ? `
       <div style="margin-top:20px;padding:16px 20px;background:#F8FAFC;border:1px solid #E2E8F0;border-radius:12px;">
         <p style="margin:0 0 8px 0;font-size:11px;font-weight:800;color:#475569;text-transform:uppercase;letter-spacing:0.6px;">Candidate Portal Credentials</p>
         <p style="margin:4px 0;font-size:13px;color:#0F172A;"><strong>Portal Login URL:</strong> <a href="${resolvedPortal}" style="color:#3760F8;font-weight:600;">${resolvedPortal}</a></p>
-        <p style="margin:4px 0;font-size:13px;color:#0F172A;"><strong>Registered Email:</strong> <code style="font-family:monospace;">${escapeHtml(vars.email)}</code></p>
-        <p style="margin:4px 0;font-size:13px;color:#0F172A;"><strong>Unique Portal Password:</strong> <code style="background:#EEF2FF;color:#3730A3;padding:2px 8px;border-radius:6px;font-weight:700;font-family:monospace;">${escapeHtml(vars.password)}</code></p>
+        <p style="margin:4px 0;font-size:13px;color:#0F172A;"><strong>Registered Email:</strong> <code style="font-family:monospace;">${escapeHtml(email)}</code></p>
+        <p style="margin:4px 0;font-size:13px;color:#0F172A;"><strong>Unique Portal Password:</strong> <code style="background:#EEF2FF;color:#3730A3;padding:2px 8px;border-radius:6px;font-weight:700;font-family:monospace;">${escapeHtml(password)}</code></p>
         <p style="margin:10px 0 0 0;font-size:12px;color:#64748B;"><em>Note: Your Batch Code will be announced right before the assessment starts. Enter Email + Password + Batch Code on login.</em></p>
       </div>`
       : '';
 
+    const hasInlinePassword = password && body.includes(password);
     const bodyHtml = `
       <div style="font-size:14px;line-height:1.7;color:#334155;">${formattedBody}</div>
-      ${body.includes(String(vars.password || '__NONE__')) ? '' : credentialBlock}
+      ${hasInlinePassword ? '' : credentialBlock}
     `;
 
     const htmlContent = wrapWithHackproEmailLayout({
       headline: subject,
       bodyHtml,
-      footerEmail: vars.email,
+      footerEmail: email,
     });
 
     return { subject, htmlContent };

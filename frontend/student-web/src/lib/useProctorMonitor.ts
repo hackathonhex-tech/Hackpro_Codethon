@@ -2,7 +2,13 @@
 
 import { useEffect, useRef, useState, useCallback } from 'react';
 import { proctorApi } from './api';
-import { analyzeFaceLightingAndGlare } from './preExamPose';
+import {
+  analyzeFaceLightingAndGlare,
+  isSebEnvironment,
+  withTimeout,
+  CDN_MEDIAPIPE_WASM_URL,
+  CDN_FACE_MODEL_URL,
+} from './preExamPose';
 import { classifyObjectDetections, getFacePixelBox, type PixelBox } from './proctorObjectClassifier';
 
 export interface ProctorMonitorConfig {
@@ -64,11 +70,10 @@ interface PostCaptureState {
   finalizeFn: (() => Promise<void>) | null;
 }
 
-const MEDIAPIPE_WASM_URL =
-  'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@1.4.0/wasm';
-const FACE_MODEL_URL =
-  'https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task';
-const OBJECT_MODEL_URL =
+const MEDIAPIPE_WASM_URL = '/mediapipe/wasm';
+const FACE_MODEL_URL = '/mediapipe/models/face_landmarker.task';
+const OBJECT_MODEL_URL = '/mediapipe/models/efficientdet_lite0.tflite';
+const CDN_OBJECT_MODEL_URL =
   'https://storage.googleapis.com/mediapipe-models/object_detector/efficientdet_lite0/float16/1/efficientdet_lite0.tflite';
 
 const PROHIBITED_LABELS = new Set([
@@ -941,47 +946,84 @@ export function useProctorMonitor({
 
       if (!webcamEnabled) return;
 
-      // 3. Load MediaPipe FaceLandmarker + ObjectDetector lazily
+      // 3. Load MediaPipe FaceLandmarker + ObjectDetector lazily (same-origin first + CPU in SEB)
       try {
         const vision = await import('@mediapipe/tasks-vision');
         if (cancelled) return;
-        const fileset = await vision.FilesetResolver.forVisionTasks(MEDIAPIPE_WASM_URL);
+        const inSeb = isSebEnvironment();
+
+        let fileset: any;
+        try {
+          fileset = await withTimeout(
+            vision.FilesetResolver.forVisionTasks(MEDIAPIPE_WASM_URL),
+            8000,
+            'Local Proctor WASM'
+          );
+        } catch {
+          fileset = await withTimeout(
+            vision.FilesetResolver.forVisionTasks(CDN_MEDIAPIPE_WASM_URL),
+            8000,
+            'CDN Proctor WASM'
+          );
+        }
         if (cancelled) return;
 
-        const [faceLandmarker, objectDetector] = await Promise.all([
-          vision.FaceLandmarker.createFromOptions(fileset, {
-            baseOptions: { modelAssetPath: FACE_MODEL_URL, delegate: 'GPU' },
-            runningMode: 'IMAGE',
-            numFaces: 4,
-            minFaceDetectionConfidence: 0.42,
-            minFacePresenceConfidence: 0.42,
-          }).catch(() =>
+        const createFace = (modelPath: string, delegate: 'CPU' | 'GPU', timeoutMs: number) =>
+          withTimeout(
             vision.FaceLandmarker.createFromOptions(fileset, {
-              baseOptions: { modelAssetPath: FACE_MODEL_URL, delegate: 'CPU' },
+              baseOptions: { modelAssetPath: modelPath, delegate },
               runningMode: 'IMAGE',
               numFaces: 4,
               minFaceDetectionConfidence: 0.42,
-            })
-          ),
-          vision.ObjectDetector.createFromOptions(fileset, {
-            baseOptions: { modelAssetPath: OBJECT_MODEL_URL, delegate: 'GPU' },
-            runningMode: 'IMAGE',
-            maxResults: 10,
-            scoreThreshold: 0.25,
-          }).catch(() =>
+              minFacePresenceConfidence: 0.42,
+            }),
+            timeoutMs,
+            `Proctor FaceLandmarker (${delegate})`
+          );
+
+        const createObject = (modelPath: string, delegate: 'CPU' | 'GPU', timeoutMs: number) =>
+          withTimeout(
             vision.ObjectDetector.createFromOptions(fileset, {
-              baseOptions: { modelAssetPath: OBJECT_MODEL_URL, delegate: 'CPU' },
+              baseOptions: { modelAssetPath: modelPath, delegate },
               runningMode: 'IMAGE',
               maxResults: 10,
               scoreThreshold: 0.25,
-            })
-          ),
+            }),
+            timeoutMs,
+            `Proctor ObjectDetector (${delegate})`
+          );
+
+        const loadFace = async () => {
+          if (inSeb) {
+            return createFace(FACE_MODEL_URL, 'CPU', 8000).catch(() =>
+              createFace(CDN_FACE_MODEL_URL, 'CPU', 8000)
+            );
+          }
+          return createFace(FACE_MODEL_URL, 'GPU', 4000)
+            .catch(() => createFace(FACE_MODEL_URL, 'CPU', 8000))
+            .catch(() => createFace(CDN_FACE_MODEL_URL, 'CPU', 8000));
+        };
+
+        const loadObject = async () => {
+          if (inSeb) {
+            return createObject(OBJECT_MODEL_URL, 'CPU', 8000).catch(() =>
+              createObject(CDN_OBJECT_MODEL_URL, 'CPU', 8000)
+            );
+          }
+          return createObject(OBJECT_MODEL_URL, 'GPU', 4000)
+            .catch(() => createObject(OBJECT_MODEL_URL, 'CPU', 8000))
+            .catch(() => createObject(CDN_OBJECT_MODEL_URL, 'CPU', 8000));
+        };
+
+        const [faceLandmarker, objectDetector] = await Promise.all([
+          loadFace().catch(() => null),
+          loadObject().catch(() => null),
         ]);
 
         if (!cancelled) {
           faceLandmarkerRef.current = faceLandmarker;
           objectDetectorRef.current = objectDetector;
-          setStatus((s) => ({ ...s, aiReady: true }));
+          setStatus((s) => ({ ...s, aiReady: Boolean(faceLandmarker || objectDetector) }));
         } else {
           faceLandmarker?.close?.();
           objectDetector?.close?.();

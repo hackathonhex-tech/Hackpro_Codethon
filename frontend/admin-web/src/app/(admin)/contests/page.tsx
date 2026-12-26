@@ -221,7 +221,7 @@ function ContestFormInputs({
       </div>
 
       {/* Activation Mode Selector */}
-      <div className="space-y-2 p-3.5 bg-slate-50 rounded-2xl border border-slate-200">
+      <div className="space-y-2 p-3.5 bg-[#F7F8FC] rounded-[10px] border border-slate-200">
         <span className="text-[11px] font-bold text-slate-700 uppercase tracking-wider block">
           Activation Mode *
         </span>
@@ -229,7 +229,7 @@ function ContestFormInputs({
           <button
             type="button"
             onClick={() => setForm((f) => ({ ...f, activationMode: 'scheduled' }))}
-            className={`p-3 rounded-xl border text-left transition-all cursor-pointer ${
+            className={`p-3 rounded-[8px] border text-left transition-all cursor-pointer ${
               (form.activationMode || 'scheduled') === 'scheduled'
                 ? 'border-[#3760F8] bg-blue-50/60 text-[#3760F8] ring-2 ring-[#3760F8]/20 font-bold'
                 : 'border-slate-200 bg-white text-slate-600 hover:border-slate-300'
@@ -247,7 +247,7 @@ function ContestFormInputs({
           <button
             type="button"
             onClick={() => setForm((f) => ({ ...f, activationMode: 'manual' }))}
-            className={`p-3 rounded-xl border text-left transition-all cursor-pointer ${
+            className={`p-3 rounded-[8px] border text-left transition-all cursor-pointer ${
               form.activationMode === 'manual'
                 ? 'border-emerald-600 bg-emerald-50/60 text-emerald-800 ring-2 ring-emerald-600/20 font-bold'
                 : 'border-slate-200 bg-white text-slate-600 hover:border-slate-300'
@@ -265,7 +265,7 @@ function ContestFormInputs({
       </div>
 
       {form.activationMode === 'manual' ? (
-        <div className="p-3 bg-emerald-50 border border-emerald-200 rounded-xl text-xs text-emerald-800 space-y-1">
+        <div className="p-3 bg-emerald-50 border border-emerald-200 rounded-[8px] text-xs text-emerald-800 space-y-1">
           <p className="font-bold flex items-center gap-1.5">
             <Power className="w-3.5 h-3.5 text-emerald-600" />
             Manual Control Active
@@ -337,7 +337,7 @@ function ContestFormInputs({
       />
 
       {/* Question Pool & Structured 3-Section Allocation Settings */}
-      <div className="border border-slate-200 rounded-2xl p-4 space-y-3.5 bg-slate-50/70">
+      <div className="border border-slate-200 rounded-[10px] p-4 space-y-3.5 bg-[#F7F8FC]/70">
         <div className="flex items-center justify-between">
           <div>
             <p className="text-xs font-bold text-slate-800 flex items-center gap-1.5">
@@ -354,7 +354,7 @@ function ContestFormInputs({
         </div>
 
         {/* Section 1: MCQ Pool */}
-        <div className="bg-white border border-slate-200/90 rounded-xl p-3 space-y-2.5">
+        <div className="bg-white border border-slate-200/90 rounded-[8px] p-3 space-y-2.5">
           <div className="flex items-center justify-between">
             <label className="flex items-center gap-2.5 cursor-pointer">
               <input
@@ -403,7 +403,7 @@ function ContestFormInputs({
         </div>
 
         {/* Section 2: Fill in the Blanks Pool */}
-        <div className="bg-white border border-slate-200/90 rounded-xl p-3 space-y-2.5">
+        <div className="bg-white border border-slate-200/90 rounded-[8px] p-3 space-y-2.5">
           <div className="flex items-center justify-between">
             <label className="flex items-center gap-2.5 cursor-pointer">
               <input
@@ -452,7 +452,7 @@ function ContestFormInputs({
         </div>
 
         {/* Section 3: Coding Pool */}
-        <div className="bg-white border border-slate-200/90 rounded-xl p-3 space-y-2.5">
+        <div className="bg-white border border-slate-200/90 rounded-[8px] p-3 space-y-2.5">
           <div className="flex items-center justify-between">
             <label className="flex items-center gap-2.5 cursor-pointer">
               <input
@@ -503,7 +503,7 @@ function ContestFormInputs({
         </div>
 
         {/* Allocation Info Pill */}
-        <div className="p-2.5 bg-blue-50/70 border border-blue-200/60 rounded-xl flex items-center gap-2 text-xs text-blue-900">
+        <div className="p-2.5 bg-blue-50/70 border border-blue-200/60 rounded-[8px] flex items-center gap-2 text-xs text-blue-900">
           <CheckCircle2 className="w-4 h-4 text-[#3760F8] shrink-0" />
           <span className="text-[11px]">
             <strong>Round Robin Allocation:</strong> Each candidate gets{' '}
@@ -517,7 +517,7 @@ function ContestFormInputs({
       </div>
 
       {/* Safe Exam Browser (SEB) OS Lockdown — Placed upfront for instant visibility */}
-      <div className="border border-indigo-200/90 rounded-2xl p-4 space-y-2.5 bg-indigo-50/50">
+      <div className="border border-indigo-200/90 rounded-[10px] p-4 space-y-2.5 bg-indigo-50/50">
         <div className="flex items-center justify-between gap-2">
           <div className="flex items-center gap-2">
             <Lock className="w-4 h-4 text-[#3760F8]" />
@@ -577,7 +577,7 @@ function ContestFormInputs({
       </div>
 
       {/* Security Proctoring Section */}
-      <div className="border border-slate-200 rounded-2xl p-4 space-y-3 bg-slate-50/50">
+      <div className="border border-slate-200 rounded-[10px] p-4 space-y-3 bg-[#F7F8FC]/50">
         <div className="flex items-center gap-2.5">
           <input
             type="checkbox"
@@ -633,7 +633,7 @@ function ContestFormInputs({
             </div>
 
             {/* AI Image, Webcam & Audio Proctoring Controls */}
-            <div className="p-3 rounded-xl bg-white border border-slate-200/90 space-y-2.5">
+            <div className="p-3 rounded-[8px] bg-white border border-slate-200/90 space-y-2.5">
               <div className="flex items-center justify-between gap-2">
                 <label className="flex items-center gap-2 cursor-pointer font-bold text-slate-800">
                   <input
@@ -719,7 +719,7 @@ function ContestFormInputs({
                 </label>
               </div>
 
-              <div className="rounded-xl border border-amber-200 bg-amber-50/70 p-3 flex items-center justify-between gap-3">
+              <div className="rounded-[8px] border border-amber-200 bg-amber-50/70 p-3 flex items-center justify-between gap-3">
                 <div className="min-w-0">
                   <div className="flex items-center gap-2">
                     <span className="text-xs font-bold text-slate-900">
@@ -761,7 +761,7 @@ function ContestFormInputs({
       </div>
 
       {/* Leaderboard Settings */}
-      <div className="border border-slate-200 rounded-2xl p-4 space-y-2.5 bg-slate-50/50">
+      <div className="border border-slate-200 rounded-[10px] p-4 space-y-2.5 bg-[#F7F8FC]/50">
         <p className="text-xs font-bold text-slate-800">Leaderboard Configuration</p>
         <div className="flex flex-wrap gap-4 text-xs text-slate-700">
           <label className="flex items-center gap-2 cursor-pointer">
@@ -786,7 +786,7 @@ function ContestFormInputs({
       </div>
 
       {/* Score & Results Configuration */}
-      <div className="border border-slate-200 rounded-2xl p-4 space-y-2.5 bg-slate-50/50">
+      <div className="border border-slate-200 rounded-[10px] p-4 space-y-2.5 bg-[#F7F8FC]/50">
         <p className="text-xs font-bold text-slate-800">Score &amp; Results Configuration</p>
         <label className="flex items-center gap-2 cursor-pointer text-xs text-slate-700">
           <input
@@ -803,7 +803,7 @@ function ContestFormInputs({
       </div>
 
       {/* Coding Submission Limits & Execution Quotas */}
-      <div className="border border-slate-200 rounded-2xl p-4 space-y-3 bg-slate-50/50">
+      <div className="border border-slate-200 rounded-[10px] p-4 space-y-3 bg-[#F7F8FC]/50">
         <div>
           <p className="text-xs font-bold text-slate-800">Coding Submission Limits &amp; Execution Quotas</p>
           <p className="text-[11px] text-slate-500">Configure compiler run rate limits and submission quotas for algorithmic challenges.</p>
@@ -1142,9 +1142,9 @@ export default function ContestsPage() {
             {c.title}
           </Link>
           <div className="flex items-center gap-2 mt-0.5">
-            <span className="text-[11px] text-slate-400 font-mono">ID: {c._id.slice(-6)}</span>
+            <span className="text-[11px] text-slate-400 font-poppins tabular-nums">ID: {c._id.slice(-6)}</span>
             {c.batchCode && (
-              <span className="text-[10px] font-bold font-mono px-2 py-0.5 rounded-md bg-[#EEF2FF] text-[#3760F8] border border-[#C7D2FE]">
+              <span className="text-[10px] font-bold font-poppins tabular-nums px-2 py-0.5 rounded-md bg-[#EEF2FF] text-[#3760F8] border border-[#C7D2FE]">
                 Batch: {c.batchCode}
               </span>
             )}
@@ -1192,7 +1192,7 @@ export default function ContestsPage() {
       key: 'duration',
       header: 'Duration',
       render: (c: Contest) => (
-        <span className="text-xs font-mono font-medium text-slate-700">{c.durationMinutes} mins</span>
+        <span className="text-xs font-poppins tabular-nums font-medium text-slate-700">{c.durationMinutes} mins</span>
       ),
     },
     {
@@ -1315,7 +1315,7 @@ export default function ContestsPage() {
       <Modal open={showCreate} onClose={() => setShowCreate(false)} title="Create New Assessment Contest" size="lg">
         <div className="space-y-4 max-h-[75vh] overflow-y-auto pr-1">
           {errorMsg && (
-            <div className="flex items-center gap-2.5 p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs font-medium">
+            <div className="flex items-center gap-2.5 p-3 rounded-[8px] bg-rose-50 border border-rose-200 text-rose-700 text-xs font-medium">
               <AlertCircle className="w-4 h-4 shrink-0" />
               <span>{errorMsg}</span>
             </div>
@@ -1342,7 +1342,7 @@ export default function ContestsPage() {
       <Modal open={!!editContest} onClose={() => setEditContest(null)} title="Edit Contest Settings" size="lg">
         <div className="space-y-4 max-h-[75vh] overflow-y-auto pr-1">
           {errorMsg && (
-            <div className="flex items-center gap-2.5 p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs font-medium">
+            <div className="flex items-center gap-2.5 p-3 rounded-[8px] bg-rose-50 border border-rose-200 text-rose-700 text-xs font-medium">
               <AlertCircle className="w-4 h-4 shrink-0" />
               <span>{errorMsg}</span>
             </div>

@@ -24,10 +24,10 @@ export function Table<T>({
 }: TableProps<T>) {
   if (loading) {
     return (
-      <div className="overflow-hidden rounded-2xl border border-slate-200/80 bg-white shadow-xs">
+      <div className="overflow-hidden rounded-[10px] border border-[#E0E1F5] bg-white shadow-[0_4px_16px_-2px_rgba(15,23,42,0.06),0_1px_4px_0_rgba(15,23,42,0.04)] font-poppins">
         <div className="overflow-x-auto">
-          <table className="min-w-full divide-y divide-slate-200/80">
-            <thead className="bg-slate-50/80">
+          <table className="min-w-full divide-y divide-[#E0E1F5]">
+            <thead className="bg-[#F7F8FC]">
               <tr>
                 {columns.map((c) => (
                   <th
@@ -64,10 +64,10 @@ export function Table<T>({
   }
 
   return (
-    <div className="overflow-hidden rounded-2xl border border-slate-200/80 bg-white shadow-xs">
+    <div className="overflow-hidden rounded-[10px] border border-[#E0E1F5] bg-white shadow-[0_4px_16px_-2px_rgba(15,23,42,0.06),0_1px_4px_0_rgba(15,23,42,0.04)] font-poppins">
       <div className="overflow-x-auto">
-        <table className="min-w-full divide-y divide-slate-200/80">
-          <thead className="bg-slate-50/80 backdrop-blur-xs">
+        <table className="min-w-full divide-y divide-[#E0E1F5]">
+          <thead className="bg-[#F7F8FC] backdrop-blur-xs">
             <tr>
               {columns.map((c) => (
                 <th
@@ -90,7 +90,7 @@ export function Table<T>({
               </tr>
             ) : (
               data.map((row) => (
-                <tr key={rowKey(row)} className="hover:bg-slate-50/70 transition-colors">
+                <tr key={rowKey(row)} className="hover:bg-[#F7F8FC]/70 transition-colors">
                   {columns.map((c) => (
                     <td key={c.key} className="px-5 py-3.5 text-sm text-slate-800">
                       {c.render ? c.render(row) : ((row as Record<string, unknown>)[c.key] as React.ReactNode)}

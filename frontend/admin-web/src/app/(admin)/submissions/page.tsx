@@ -212,7 +212,7 @@ export default function SubmissionsPage() {
         const idx = processedSubmissions.indexOf(s);
         return (
           <span
-            className={`inline-flex items-center justify-center w-6 h-6 rounded-full font-mono font-bold text-xs ${
+            className={`inline-flex items-center justify-center w-6 h-6 rounded-full font-poppins tabular-nums font-bold text-xs ${
               idx === 0
                 ? 'bg-amber-100 text-amber-800'
                 : idx === 1
@@ -231,7 +231,7 @@ export default function SubmissionsPage() {
       key: 'rollNumber',
       header: 'Employee ID',
       render: (s: Submission) => (
-        <span className="font-mono font-bold text-xs text-slate-800 bg-slate-100 px-2 py-0.5 rounded-md">
+        <span className="font-poppins tabular-nums font-bold text-xs text-slate-800 bg-slate-100 px-2 py-0.5 rounded-md">
           {s.rollNumber || (s as any).rollNo || '—'}
         </span>
       ),
@@ -276,7 +276,7 @@ export default function SubmissionsPage() {
       key: 'totalScore',
       header: 'Score',
       render: (s: Submission) => (
-        <span className="text-xs font-mono font-extrabold text-[#3760F8]">
+        <span className="text-xs font-poppins tabular-nums font-extrabold text-[#3760F8]">
           {s.finalScore ?? s.totalScore ?? 0} pts
         </span>
       ),
@@ -285,7 +285,7 @@ export default function SubmissionsPage() {
       key: 'submittedAt',
       header: 'Locked / Submitted At',
       render: (s: Submission) => (
-        <span className="text-xs font-mono text-slate-500">
+        <span className="text-xs font-poppins tabular-nums text-slate-500">
           {s.submittedAt
             ? new Date(s.submittedAt).toLocaleString([], { dateStyle: 'short', timeStyle: 'short' })
             : '—'}
@@ -362,7 +362,7 @@ export default function SubmissionsPage() {
       </div>
 
       {/* Filter and Sorting Controls */}
-      <div className="flex flex-col lg:flex-row items-stretch lg:items-center justify-between gap-4 bg-white p-4 rounded-2xl border border-slate-200/80 shadow-xs print:hidden">
+      <div className="flex flex-col lg:flex-row items-stretch lg:items-center justify-between gap-4 bg-white p-4 rounded-[10px] border border-[#E0E1F5] shadow-[0_4px_16px_-2px_rgba(15,23,42,0.06),0_1px_4px_0_rgba(15,23,42,0.04)] print:hidden">
         {/* Status Filter Pill Tabs */}
         <div className="overflow-x-auto scrollbar-none pb-1 lg:pb-0">
           <PillTabs
@@ -401,7 +401,7 @@ export default function SubmissionsPage() {
                 setSearch(e.target.value);
                 setPage(1);
               }}
-              className="w-full pl-9 pr-3.5 py-1.5 text-xs border border-slate-200/90 rounded-xl focus:ring-2 focus:ring-[#3760F8]/20 focus:outline-none bg-slate-50/50 hover:bg-white transition-all min-h-[36px]"
+              className="w-full pl-9 pr-3.5 py-1.5 text-xs border border-slate-200/90 rounded-[8px] focus:ring-2 focus:ring-[#3760F8]/20 focus:outline-none bg-[#F7F8FC]/50 hover:bg-white transition-all min-h-[36px]"
             />
           </div>
 
@@ -448,7 +448,7 @@ export default function SubmissionsPage() {
       {/* Revoke Modal */}
       <Modal open={!!revokeModal} onClose={() => setRevokeModal(null)} title="Revoke Locked Submission">
         <div className="space-y-4">
-          <div className="flex items-start gap-3 p-3.5 rounded-xl bg-amber-50 border border-amber-200">
+          <div className="flex items-start gap-3 p-3.5 rounded-[8px] bg-amber-50 border border-amber-200">
             <AlertTriangle className="w-5 h-5 text-amber-600 shrink-0 mt-0.5" />
             <div className="text-xs text-amber-800 space-y-1">
               <p className="font-bold">Emergency Re-attempt Protocol</p>
@@ -459,25 +459,25 @@ export default function SubmissionsPage() {
             </div>
           </div>
 
-          <div className="p-3 bg-slate-50 rounded-xl border border-slate-100 text-xs space-y-1">
+          <div className="p-3 bg-[#F7F8FC] rounded-[8px] border border-slate-100 text-xs space-y-1">
             <p>
               <span className="font-semibold text-slate-600">Candidate:</span>{' '}
               <span className="font-bold text-slate-900">{revokeModal?.participantName}</span>
             </p>
             <p>
               <span className="font-semibold text-slate-600">Employee ID:</span>{' '}
-              <span className="font-mono text-slate-800">{revokeModal?.rollNumber}</span>
+              <span className="font-poppins tabular-nums text-slate-800">{revokeModal?.rollNumber}</span>
             </p>
             <p>
               <span className="font-semibold text-slate-600">Current Score:</span>{' '}
-              <span className="font-mono font-bold text-[#3760F8]">
+              <span className="font-poppins tabular-nums font-bold text-[#3760F8]">
                 {revokeModal?.finalScore ?? revokeModal?.totalScore ?? 0} pts
               </span>
             </p>
           </div>
 
           {errorMsg && (
-            <div className="flex items-center gap-2.5 p-3 rounded-xl bg-rose-50 border border-rose-200 text-xs font-semibold text-rose-700">
+            <div className="flex items-center gap-2.5 p-3 rounded-[8px] bg-rose-50 border border-rose-200 text-xs font-semibold text-rose-700">
               <AlertCircle className="w-4 h-4 shrink-0 text-rose-600" />
               <span>{errorMsg}</span>
             </div>
@@ -499,7 +499,7 @@ export default function SubmissionsPage() {
             placeholder="e.g. 15"
           />
 
-          <div className="p-3 bg-slate-50 border border-slate-200/90 rounded-xl space-y-1.5">
+          <div className="p-3 bg-[#F7F8FC] border border-slate-200/90 rounded-[8px] space-y-1.5">
             <label className="flex items-center gap-2.5 cursor-pointer text-xs font-semibold text-slate-800">
               <input
                 type="checkbox"

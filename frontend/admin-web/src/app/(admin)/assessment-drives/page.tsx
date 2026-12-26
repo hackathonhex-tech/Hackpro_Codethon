@@ -307,14 +307,14 @@ export default function AssessmentDrivesPage() {
             {c.title}
           </Link>
           <div className="flex items-center gap-2 mt-0.5 flex-wrap">
-            <span className="text-[11px] text-slate-400 font-mono">ID: {String(c._id || c.id).slice(-6)}</span>
+            <span className="text-[11px] text-slate-400 font-poppins tabular-nums">ID: {String(c._id || c.id).slice(-6)}</span>
             {c.batchCode && (
-              <span className="text-[10px] font-bold font-mono px-2 py-0.5 rounded-md bg-[#EEF2FF] text-[#3760F8] border border-[#C7D2FE]">
+              <span className="text-[10px] font-bold font-poppins tabular-nums px-2 py-0.5 rounded-md bg-[#EEF2FF] text-[#3760F8] border border-[#C7D2FE]">
                 Batch: {c.batchCode}
               </span>
             )}
             {c.questionBankCode && (
-              <span className="text-[10px] font-bold font-mono px-2 py-0.5 rounded-md bg-emerald-50 text-emerald-700 border border-emerald-200 inline-flex items-center gap-1">
+              <span className="text-[10px] font-bold font-poppins tabular-nums px-2 py-0.5 rounded-md bg-emerald-50 text-emerald-700 border border-emerald-200 inline-flex items-center gap-1">
                 <Layers className="w-3 h-3" />
                 QB: {c.questionBankCode}
               </span>
@@ -361,7 +361,7 @@ export default function AssessmentDrivesPage() {
       key: 'duration',
       header: 'Duration',
       render: (c: AssessmentDrive) => (
-        <span className="text-xs font-mono font-medium text-slate-700">{c.durationMinutes} mins</span>
+        <span className="text-xs font-poppins tabular-nums font-medium text-slate-700">{c.durationMinutes} mins</span>
       ),
     },
     {

@@ -648,7 +648,7 @@ function QuestionBankContent() {
       </div>
 
       {/* Saved Question Bank Pools (Ready for Assessment Drives) */}
-      <div className="bg-white p-5 rounded-2xl border border-slate-200/80 shadow-xs space-y-3">
+      <div className="bg-white p-5 rounded-[10px] border border-[#E0E1F5] shadow-[0_4px_16px_-2px_rgba(15,23,42,0.06),0_1px_4px_0_rgba(15,23,42,0.04)] space-y-3">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
           <div>
             <h2 className="text-sm font-bold text-slate-900 flex items-center gap-2">
@@ -663,7 +663,7 @@ function QuestionBankContent() {
         </div>
 
         {savedBanks.length === 0 ? (
-          <div className="rounded-xl border border-dashed border-slate-200 bg-slate-50/70 px-4 py-5 text-center text-xs text-slate-500">
+          <div className="rounded-[8px] border border-dashed border-slate-200 bg-[#F7F8FC]/70 px-4 py-5 text-center text-xs text-slate-500">
             No Question Bank Pools saved yet. Click <strong>Create Question Bank</strong> above to configure section pools and assign questions with a reusable code.
           </div>
         ) : (
@@ -671,11 +671,11 @@ function QuestionBankContent() {
             {savedBanks.map((bank: any) => (
               <div
                 key={bank.id}
-                className="p-4 rounded-xl border border-slate-200 bg-slate-50/60 hover:border-[#3760F8]/40 transition-colors space-y-2.5"
+                className="p-4 rounded-[8px] border border-slate-200 bg-[#F7F8FC]/60 hover:border-[#3760F8]/40 transition-colors space-y-2.5"
               >
                 <div className="flex items-start justify-between gap-2">
                   <div className="min-w-0">
-                    <span className="inline-block font-mono text-[11px] font-extrabold px-2 py-0.5 rounded-md bg-[#EEF2FF] text-[#3760F8] border border-indigo-200">
+                    <span className="inline-block font-poppins tabular-nums text-[11px] font-extrabold px-2 py-0.5 rounded-md bg-[#EEF2FF] text-[#3760F8] border border-indigo-200">
                       {bank.code}
                     </span>
                     <h3 className="text-sm font-bold text-slate-900 mt-1.5 truncate">{bank.name}</h3>
@@ -728,7 +728,7 @@ function QuestionBankContent() {
 
       {/* Success Toast Banner */}
       {successMsg && (
-        <div className="p-4 rounded-2xl bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs font-semibold flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-2xs">
+        <div className="p-4 rounded-[10px] bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs font-semibold flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-[0_4px_16px_-2px_rgba(15,23,42,0.06),0_1px_4px_0_rgba(15,23,42,0.04)]">
           <div className="flex items-center gap-2">
             <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
             <span>{successMsg}</span>
@@ -753,7 +753,7 @@ function QuestionBankContent() {
       )}
 
       {/* Filter & Source Contest Dropdown Toolbar */}
-      <div className="bg-white p-4 rounded-2xl border border-slate-200/80 shadow-xs space-y-3">
+      <div className="bg-white p-4 rounded-[10px] border border-[#E0E1F5] shadow-[0_4px_16px_-2px_rgba(15,23,42,0.06),0_1px_4px_0_rgba(15,23,42,0.04)] space-y-3">
         <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
           <div className="flex flex-col sm:flex-row sm:items-center gap-3 flex-1">
             <div className="w-full sm:max-w-xs">
@@ -783,7 +783,7 @@ function QuestionBankContent() {
               <button
                 type="button"
                 onClick={() => setIsDropdownOpen((prev) => !prev)}
-                className="flex items-center justify-between gap-3 px-3.5 py-2 rounded-full text-xs font-semibold bg-white hover:bg-slate-50 border border-slate-200/90 text-slate-800 shadow-2xs focus:outline-hidden focus:ring-2 focus:ring-[#3760F8]/30 transition-all min-w-[230px] max-w-[340px] cursor-pointer"
+                className="flex items-center justify-between gap-3 px-3.5 py-2 rounded-full text-xs font-semibold bg-white hover:bg-[#F7F8FC] border border-slate-200/90 text-slate-800 shadow-2xs focus:outline-hidden focus:ring-2 focus:ring-[#3760F8]/30 transition-all min-w-[230px] max-w-[340px] cursor-pointer"
               >
                 <div className="flex items-center gap-2 truncate">
                   <span className="truncate">
@@ -794,7 +794,7 @@ function QuestionBankContent() {
                       : 'All Contests'}
                   </span>
                   {activeSourceContest?.batchCode && (
-                    <span className="text-[10px] font-mono font-bold bg-[#EEF2FF] text-[#3760F8] px-1.5 py-0.5 rounded-md shrink-0">
+                    <span className="text-[10px] font-poppins tabular-nums font-bold bg-[#EEF2FF] text-[#3760F8] px-1.5 py-0.5 rounded-md shrink-0">
                       {activeSourceContest.batchCode}
                     </span>
                   )}
@@ -807,7 +807,7 @@ function QuestionBankContent() {
               </button>
 
               {isDropdownOpen && (
-                <div className="absolute right-0 top-full mt-1.5 w-80 bg-white rounded-2xl border border-slate-200 shadow-xl overflow-hidden py-1.5 z-50 animate-in fade-in zoom-in-95 duration-100">
+                <div className="absolute right-0 top-full mt-1.5 w-80 bg-white rounded-[10px] border border-slate-200 shadow-xl overflow-hidden py-1.5 z-50 animate-in fade-in zoom-in-95 duration-100">
                   <div className="px-3 py-1.5 border-b border-slate-100 text-[10px] font-bold text-slate-400 uppercase tracking-wider">
                     Filter By Source Contest
                   </div>
@@ -819,7 +819,7 @@ function QuestionBankContent() {
                         setSelectedIds([]);
                         setIsDropdownOpen(false);
                       }}
-                      className={`w-full text-left px-3.5 py-2.5 text-xs flex items-center justify-between gap-2 hover:bg-slate-50 transition-colors cursor-pointer ${
+                      className={`w-full text-left px-3.5 py-2.5 text-xs flex items-center justify-between gap-2 hover:bg-[#F7F8FC] transition-colors cursor-pointer ${
                         sourceContestFilter === 'all'
                           ? 'bg-[#EEF2FF]/80 text-[#3760F8] font-bold'
                           : 'text-slate-700 font-medium'
@@ -827,7 +827,7 @@ function QuestionBankContent() {
                     >
                       <div className="flex flex-col truncate pr-2">
                         <span className="truncate">All Contests</span>
-                        <span className="text-[10px] font-mono text-slate-400">Show questions from every contest</span>
+                        <span className="text-[10px] font-poppins tabular-nums text-slate-400">Show questions from every contest</span>
                       </div>
                       {sourceContestFilter === 'all' && (
                         <div className="w-5 h-5 rounded-full bg-[#3760F8] text-white flex items-center justify-center shrink-0">
@@ -848,7 +848,7 @@ function QuestionBankContent() {
                             setSelectedIds([]);
                             setIsDropdownOpen(false);
                           }}
-                          className={`w-full text-left px-3.5 py-2.5 text-xs flex items-center justify-between gap-2 hover:bg-slate-50 transition-colors cursor-pointer ${
+                          className={`w-full text-left px-3.5 py-2.5 text-xs flex items-center justify-between gap-2 hover:bg-[#F7F8FC] transition-colors cursor-pointer ${
                             isSelected
                               ? 'bg-[#EEF2FF]/80 text-[#3760F8] font-bold'
                               : 'text-slate-700 font-medium'
@@ -856,7 +856,7 @@ function QuestionBankContent() {
                         >
                           <div className="flex flex-col truncate pr-2">
                             <span className="truncate">{c.title}</span>
-                            <span className="text-[10px] font-mono text-slate-400">
+                            <span className="text-[10px] font-poppins tabular-nums text-slate-400">
                               Batch: <strong className="text-slate-600">{c.batchCode || 'N/A'}</strong>
                             </span>
                           </div>
@@ -892,7 +892,7 @@ function QuestionBankContent() {
           <Spinner size="lg" />
         </div>
       ) : filteredQuestions.length === 0 ? (
-        <div className="bg-white rounded-2xl border border-slate-200/80 p-16 text-center space-y-3 shadow-xs">
+        <div className="bg-white rounded-[10px] border border-[#E0E1F5] p-16 text-center space-y-3 shadow-[0_4px_16px_-2px_rgba(15,23,42,0.06),0_1px_4px_0_rgba(15,23,42,0.04)]">
           <FileQuestion className="w-10 h-10 text-slate-300 mx-auto" />
           <p className="text-sm font-semibold text-slate-700">No questions found</p>
           <p className="text-xs text-slate-400">
@@ -911,7 +911,7 @@ function QuestionBankContent() {
           </div>
         </div>
       ) : (
-        <div className="bg-white rounded-2xl border border-slate-200/80 shadow-xs overflow-hidden divide-y divide-slate-100">
+        <div className="bg-white rounded-[10px] border border-[#E0E1F5] shadow-[0_4px_16px_-2px_rgba(15,23,42,0.06),0_1px_4px_0_rgba(15,23,42,0.04)] overflow-hidden divide-y divide-slate-100">
           {filteredQuestions.map((q, idx) => {
             const qid = getQId(q);
             const isSelected = selectedIds.includes(qid);
@@ -922,7 +922,7 @@ function QuestionBankContent() {
               <div
                 key={qid || idx}
                 className={`flex flex-col sm:flex-row sm:items-center justify-between gap-4 px-5 py-4 transition-colors ${
-                  isSelected ? 'bg-[#EEF2FF]/60' : 'hover:bg-slate-50/70'
+                  isSelected ? 'bg-[#EEF2FF]/60' : 'hover:bg-[#F7F8FC]/70'
                 }`}
               >
                 <div className="flex items-start gap-3.5 min-w-0 flex-1">
@@ -948,7 +948,7 @@ function QuestionBankContent() {
                           </span>
                         )}
                       </Badge>
-                      <span className="text-[11px] font-mono font-bold text-[#3760F8] bg-[#EEF2FF] px-2 py-0.5 rounded-md border border-[#C7D2FE]">
+                      <span className="text-[11px] font-poppins tabular-nums font-bold text-[#3760F8] bg-[#EEF2FF] px-2 py-0.5 rounded-md border border-[#C7D2FE]">
                         {q.marks} Marks
                       </span>
                       {q.contestTitle && (
@@ -957,12 +957,12 @@ function QuestionBankContent() {
                         </span>
                       )}
                       {q.type === 'coding' && (
-                        <span className="text-[11px] text-slate-400 font-mono">
+                        <span className="text-[11px] text-slate-400 font-poppins tabular-nums">
                           {testCasesCount} test cases
                         </span>
                       )}
                       {q.type === 'mcq' && (
-                        <span className="text-[11px] text-slate-400 font-mono inline-flex items-center gap-1">
+                        <span className="text-[11px] text-slate-400 font-poppins tabular-nums inline-flex items-center gap-1">
                           <span className="text-slate-600 font-semibold">
                             {q.isMultiSelect ? 'Multiple Choice' : 'Single Choice'}
                           </span>
@@ -977,7 +977,7 @@ function QuestionBankContent() {
                         </span>
                       )}
                       {q.type === 'fill_blank' && (
-                        <span className="text-[11px] text-slate-400 font-mono inline-flex items-center gap-1">
+                        <span className="text-[11px] text-slate-400 font-poppins tabular-nums inline-flex items-center gap-1">
                           {q.fillBlankConfig?.promptImageUrl && (
                             <span className="inline-flex items-center gap-1 text-[#3760F8] font-semibold">
                               <ImageIcon className="w-3 h-3" /> Image
@@ -1038,13 +1038,13 @@ function QuestionBankContent() {
       >
         <div className="space-y-4">
           {errorMsg && (
-            <div className="flex items-center gap-2.5 p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs font-medium">
+            <div className="flex items-center gap-2.5 p-3 rounded-[8px] bg-rose-50 border border-rose-200 text-rose-700 text-xs font-medium">
               <AlertCircle className="w-4 h-4 shrink-0" />
               <span>{errorMsg}</span>
             </div>
           )}
 
-          <div className="p-3.5 rounded-xl bg-[#EEF2FF]/70 border border-[#C7D2FE] text-xs text-slate-700">
+          <div className="p-3.5 rounded-[8px] bg-[#EEF2FF]/70 border border-[#C7D2FE] text-xs text-slate-700">
             Selected questions will be cloned cleanly into the target contest so editing marks or test cases later will not affect the source contest. Already-assigned questions are automatically skipped.
           </div>
 
@@ -1053,7 +1053,7 @@ function QuestionBankContent() {
             <select
               value={targetContestId}
               onChange={(e) => setTargetContestId(e.target.value)}
-              className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs font-semibold text-slate-800 focus:border-[#3760F8] focus:bg-white focus:outline-hidden"
+              className="w-full rounded-[8px] border border-slate-200 bg-[#F7F8FC] px-3 py-2 text-xs font-semibold text-slate-800 focus:border-[#3760F8] focus:bg-white focus:outline-hidden"
             >
               <option value="">Select target contest...</option>
               {contests.map((c: any) => {
@@ -1074,7 +1074,7 @@ function QuestionBankContent() {
                 <select
                   value={targetSectionId}
                   onChange={(e) => setTargetSectionId(e.target.value)}
-                  className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs font-semibold text-slate-800 focus:border-[#3760F8] focus:bg-white focus:outline-hidden"
+                  className="w-full rounded-[8px] border border-slate-200 bg-[#F7F8FC] px-3 py-2 text-xs font-semibold text-slate-800 focus:border-[#3760F8] focus:bg-white focus:outline-hidden"
                 >
                   {targetSections.map((sec: any) => {
                     const sid = String(sec.id || sec._id);
@@ -1086,7 +1086,7 @@ function QuestionBankContent() {
                   })}
                 </select>
               ) : (
-                <div className="p-3 rounded-xl bg-slate-50 border border-slate-200 text-xs text-slate-500 flex items-center gap-2">
+                <div className="p-3 rounded-[8px] bg-[#F7F8FC] border border-slate-200 text-xs text-slate-500 flex items-center gap-2">
                   <Layers className="w-4 h-4 text-[#3760F8] shrink-0" />
                   <span>No sections in this contest yet — a default &ldquo;Coding Assessment&rdquo; section will be created automatically.</span>
                 </div>
@@ -1133,7 +1133,7 @@ function QuestionBankContent() {
 
             <div className="space-y-1">
               <h4 className="font-bold text-slate-800">Problem Statement</h4>
-              <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-200 whitespace-pre-wrap text-slate-700 leading-relaxed max-h-60 overflow-y-auto">
+              <div className="p-3.5 rounded-[8px] bg-[#F7F8FC] border border-slate-200 whitespace-pre-wrap text-slate-700 leading-relaxed max-h-60 overflow-y-auto">
                 {previewQuestion.statement || '—'}
               </div>
             </div>
@@ -1143,7 +1143,7 @@ function QuestionBankContent() {
                 {previewQuestion.codingConfig.inputFormat && (
                   <div>
                     <h4 className="font-bold text-slate-800 mb-1">Input Format</h4>
-                    <p className="p-2.5 rounded-lg bg-slate-50 border border-slate-200 whitespace-pre-wrap text-slate-600">
+                    <p className="p-2.5 rounded-lg bg-[#F7F8FC] border border-slate-200 whitespace-pre-wrap text-slate-600">
                       {previewQuestion.codingConfig.inputFormat}
                     </p>
                   </div>
@@ -1151,7 +1151,7 @@ function QuestionBankContent() {
                 {previewQuestion.codingConfig.outputFormat && (
                   <div>
                     <h4 className="font-bold text-slate-800 mb-1">Output Format</h4>
-                    <p className="p-2.5 rounded-lg bg-slate-50 border border-slate-200 whitespace-pre-wrap text-slate-600">
+                    <p className="p-2.5 rounded-lg bg-[#F7F8FC] border border-slate-200 whitespace-pre-wrap text-slate-600">
                       {previewQuestion.codingConfig.outputFormat}
                     </p>
                   </div>
@@ -1162,17 +1162,17 @@ function QuestionBankContent() {
                   </h4>
                   <div className="space-y-2 max-h-48 overflow-y-auto">
                     {(previewQuestion.codingConfig.testCases || []).map((tc, i) => (
-                      <div key={tc.id || i} className="p-2.5 rounded-xl border border-slate-200 bg-white space-y-1 font-mono">
+                      <div key={tc.id || i} className="p-2.5 rounded-[8px] border border-slate-200 bg-white space-y-1 font-poppins tabular-nums">
                         <div className="flex items-center justify-between text-[10px] text-slate-400">
                           <span>Case #{i + 1}</span>
                           <span>{tc.isHidden ? 'Hidden' : 'Sample'}</span>
                         </div>
                         <div className="grid grid-cols-2 gap-2 text-[11px]">
-                          <div className="bg-slate-50 p-1.5 rounded">
+                          <div className="bg-[#F7F8FC] p-1.5 rounded">
                             <span className="text-slate-400 block text-[10px]">Input:</span>
                             <pre className="whitespace-pre-wrap text-slate-700">{tc.input || '—'}</pre>
                           </div>
-                          <div className="bg-slate-50 p-1.5 rounded">
+                          <div className="bg-[#F7F8FC] p-1.5 rounded">
                             <span className="text-slate-400 block text-[10px]">Expected:</span>
                             <pre className="whitespace-pre-wrap text-slate-700">{tc.expectedOutput || tc.output || '—'}</pre>
                           </div>
@@ -1192,7 +1192,7 @@ function QuestionBankContent() {
                       <ImageIcon className="w-3.5 h-3.5 text-[#3760F8]" />
                       <span>Prompt Image</span>
                     </h4>
-                    <div className="p-3 rounded-xl bg-slate-50 border border-slate-200 flex items-center justify-center">
+                    <div className="p-3 rounded-[8px] bg-[#F7F8FC] border border-slate-200 flex items-center justify-center">
                       <img
                         src={resolveMediaUrl(previewQuestion.promptImageUrl)}
                         alt={previewQuestion.title || 'MCQ prompt image'}
@@ -1214,7 +1214,7 @@ function QuestionBankContent() {
                       {previewQuestion.mcqOptions?.map((opt, idx) => (
                         <div
                           key={opt.id || idx}
-                          className={`p-2.5 rounded-xl border flex items-center justify-between ${
+                          className={`p-2.5 rounded-[8px] border flex items-center justify-between ${
                             opt.isCorrect
                               ? 'border-emerald-300 bg-emerald-50 text-emerald-900 font-semibold'
                               : 'border-slate-200 bg-white text-slate-700'
@@ -1238,7 +1238,7 @@ function QuestionBankContent() {
                       <ImageIcon className="w-3.5 h-3.5 text-[#3760F8]" />
                       <span>Prompt Image</span>
                     </h4>
-                    <div className="p-3 rounded-xl bg-slate-50 border border-slate-200 flex items-center justify-center">
+                    <div className="p-3 rounded-[8px] bg-[#F7F8FC] border border-slate-200 flex items-center justify-center">
                       <img
                         src={resolveMediaUrl(previewQuestion.fillBlankConfig.promptImageUrl)}
                         alt={previewQuestion.title || 'Question prompt image'}
@@ -1256,11 +1256,11 @@ function QuestionBankContent() {
                     </Badge>
                   </div>
                   {(previewQuestion.fillBlankConfig.acceptedAnswers || []).length > 0 ? (
-                    <div className="flex flex-wrap gap-1.5 p-2.5 rounded-xl bg-emerald-50/70 border border-emerald-200">
+                    <div className="flex flex-wrap gap-1.5 p-2.5 rounded-[8px] bg-emerald-50/70 border border-emerald-200">
                       {previewQuestion.fillBlankConfig.acceptedAnswers?.map((ans, idx) => (
                         <span
                           key={idx}
-                          className="px-2.5 py-1 rounded-lg bg-white border border-emerald-300 text-emerald-900 font-mono text-[11px] font-semibold"
+                          className="px-2.5 py-1 rounded-lg bg-white border border-emerald-300 text-emerald-900 font-poppins tabular-nums text-[11px] font-semibold"
                         >
                           {ans}
                         </span>
@@ -1317,7 +1317,7 @@ function QuestionBankContent() {
       >
         <div className="space-y-4">
           {bankError && (
-            <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs font-semibold flex items-center gap-2">
+            <div className="p-3 rounded-[8px] bg-rose-50 border border-rose-200 text-rose-700 text-xs font-semibold flex items-center gap-2">
               <AlertCircle className="w-4 h-4 shrink-0" />
               <span>{bankError}</span>
             </div>
@@ -1352,7 +1352,7 @@ function QuestionBankContent() {
           </div>
 
           {/* Structured Section Pools & Round Robin Allocation */}
-          <div className="rounded-2xl border border-slate-200 bg-slate-50/70 p-4 space-y-3">
+          <div className="rounded-[10px] border border-slate-200 bg-[#F7F8FC]/70 p-4 space-y-3">
             <div className="flex items-center justify-between gap-2">
               <div>
                 <h4 className="text-sm font-bold text-slate-900 flex items-center gap-2">
@@ -1407,7 +1407,7 @@ function QuestionBankContent() {
                 : typePool;
 
               return (
-                <div key={sec.key} className="rounded-xl border border-slate-200 bg-white p-3.5 space-y-3">
+                <div key={sec.key} className="rounded-[8px] border border-slate-200 bg-white p-3.5 space-y-3">
                   <div className="flex items-center justify-between gap-2">
                     <label className="flex items-center gap-2.5 cursor-pointer text-xs font-bold text-slate-900">
                       <input
@@ -1477,7 +1477,7 @@ function QuestionBankContent() {
                         </Button>
                       </div>
 
-                      <div className="max-h-40 overflow-y-auto rounded-xl border border-slate-200 divide-y divide-slate-100 bg-slate-50/40">
+                      <div className="max-h-40 overflow-y-auto rounded-[8px] border border-slate-200 divide-y divide-slate-100 bg-[#F7F8FC]/40">
                         {visiblePool.length === 0 ? (
                           <div className="p-3 text-center space-y-2">
                             <p className="text-[11px] text-slate-400">
@@ -1512,7 +1512,7 @@ function QuestionBankContent() {
                                   />
                                   <span className="truncate">{q.title}</span>
                                 </div>
-                                <span className="text-[10px] font-mono text-slate-400 shrink-0">
+                                <span className="text-[10px] font-poppins tabular-nums text-slate-400 shrink-0">
                                   {q.marks}m &bull; {q.contestTitle || 'Bank'}
                                 </span>
                               </label>
@@ -1526,7 +1526,7 @@ function QuestionBankContent() {
               );
             })}
 
-            <div className="rounded-xl border border-indigo-200 bg-indigo-50/60 px-3.5 py-2 text-xs font-semibold text-indigo-800 flex flex-wrap items-center gap-2">
+            <div className="rounded-[8px] border border-indigo-200 bg-indigo-50/60 px-3.5 py-2 text-xs font-semibold text-indigo-800 flex flex-wrap items-center gap-2">
               <CheckCircle2 className="w-4 h-4 text-[#3760F8]" />
               <span>
                 Round Robin Allocation:
@@ -1562,7 +1562,7 @@ function QuestionBankContent() {
       >
         <div className="space-y-4">
           {addQError && (
-            <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs font-semibold flex items-center gap-2">
+            <div className="p-3 rounded-[8px] bg-rose-50 border border-rose-200 text-rose-700 text-xs font-semibold flex items-center gap-2">
               <AlertCircle className="w-4 h-4 shrink-0" />
               <span>{addQError}</span>
             </div>
@@ -1584,10 +1584,10 @@ function QuestionBankContent() {
                   setQType(t.id);
                   setQCommon((p) => ({ ...p, marks: t.id === 'coding' ? 50 : 10 }));
                 }}
-                className={`px-3.5 py-1.5 rounded-xl text-xs font-bold border transition-all cursor-pointer ${
+                className={`px-3.5 py-1.5 rounded-[8px] text-xs font-bold border transition-all cursor-pointer ${
                   qType === t.id
                     ? 'bg-[#3760F8] text-white border-[#3760F8]'
-                    : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50'
+                    : 'bg-white text-slate-600 border-slate-200 hover:bg-[#F7F8FC]'
                 }`}
               >
                 {t.label}
@@ -1626,12 +1626,12 @@ function QuestionBankContent() {
               placeholder="Write the question prompt or instructions..."
               value={qCommon.statement}
               onChange={(e) => setQCommon((p) => ({ ...p, statement: e.target.value }))}
-              className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-xs text-slate-800 bg-white focus:outline-none focus:ring-2 focus:ring-[#3760F8]/30"
+              className="w-full px-3.5 py-2.5 rounded-[8px] border border-slate-200 text-xs text-slate-800 bg-white focus:outline-none focus:ring-2 focus:ring-[#3760F8]/30"
             />
           </div>
 
           {qType === 'mcq' && (
-            <div className="space-y-3 bg-slate-50 p-4 rounded-2xl border border-slate-200">
+            <div className="space-y-3 bg-[#F7F8FC] p-4 rounded-[10px] border border-slate-200">
               <PromptImageInput
                 value={qMcqImageUrl}
                 onChange={setQMcqImageUrl}
@@ -1656,10 +1656,10 @@ function QuestionBankContent() {
                         return opts.map((o, i) => ({ ...o, isCorrect: i === targetIdx }));
                       });
                     }}
-                    className={`px-3 py-2 rounded-xl border text-left transition-all cursor-pointer ${
+                    className={`px-3 py-2 rounded-[8px] border text-left transition-all cursor-pointer ${
                       !qMcqMultiSelect
                         ? 'border-[#3760F8] bg-[#EEF2FF] text-[#254EDB]'
-                        : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50'
+                        : 'border-slate-200 bg-white text-slate-600 hover:bg-[#F7F8FC]'
                     }`}
                   >
                     <div className="text-xs font-bold">Single Choice</div>
@@ -1668,10 +1668,10 @@ function QuestionBankContent() {
                   <button
                     type="button"
                     onClick={() => setQMcqMultiSelect(true)}
-                    className={`px-3 py-2 rounded-xl border text-left transition-all cursor-pointer ${
+                    className={`px-3 py-2 rounded-[8px] border text-left transition-all cursor-pointer ${
                       qMcqMultiSelect
                         ? 'border-[#3760F8] bg-[#EEF2FF] text-[#254EDB]'
-                        : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50'
+                        : 'border-slate-200 bg-white text-slate-600 hover:bg-[#F7F8FC]'
                     }`}
                   >
                     <div className="text-xs font-bold">Multiple Choice</div>
@@ -1750,7 +1750,7 @@ function QuestionBankContent() {
           )}
 
           {qType === 'fill_blank' && (
-            <div className="space-y-3 bg-slate-50 p-4 rounded-2xl border border-slate-200">
+            <div className="space-y-3 bg-[#F7F8FC] p-4 rounded-[10px] border border-slate-200">
               <PromptImageInput
                 value={qFillCfg.promptImageUrl}
                 onChange={(url) => setQFillCfg((p) => ({ ...p, promptImageUrl: url }))}
@@ -1783,7 +1783,7 @@ function QuestionBankContent() {
                   placeholder={qFillCfg.multiLineAnswer ? 'dog\ncat' : '42\nforty two'}
                   value={qFillCfg.acceptedAnswersText}
                   onChange={(e) => setQFillCfg((p) => ({ ...p, acceptedAnswersText: e.target.value }))}
-                  className="w-full px-3.5 py-2 rounded-xl border border-slate-200 text-xs font-mono text-slate-800 bg-white focus:outline-none focus:ring-2 focus:ring-[#3760F8]/30"
+                  className="w-full px-3.5 py-2 rounded-[8px] border border-slate-200 text-xs font-poppins tabular-nums text-slate-800 bg-white focus:outline-none focus:ring-2 focus:ring-[#3760F8]/30"
                 />
               </div>
 
@@ -1800,7 +1800,7 @@ function QuestionBankContent() {
           )}
 
           {qType === 'coding' && (
-            <div className="space-y-3 bg-slate-50 p-4 rounded-2xl border border-slate-200">
+            <div className="space-y-3 bg-[#F7F8FC] p-4 rounded-[10px] border border-slate-200">
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <Input
                   label="Input Format"
@@ -1833,7 +1833,7 @@ function QuestionBankContent() {
                   </Button>
                 </div>
                 {qCodingCfg.testCases.map((tc, idx) => (
-                  <div key={idx} className="grid grid-cols-1 sm:grid-cols-5 gap-2 items-center bg-white p-2.5 rounded-xl border border-slate-200">
+                  <div key={idx} className="grid grid-cols-1 sm:grid-cols-5 gap-2 items-center bg-white p-2.5 rounded-[8px] border border-slate-200">
                     <textarea
                       rows={2}
                       placeholder="Input"
@@ -1844,7 +1844,7 @@ function QuestionBankContent() {
                           testCases: p.testCases.map((t, i) => (i === idx ? { ...t, input: e.target.value } : t)),
                         }))
                       }
-                      className="sm:col-span-2 px-2.5 py-1.5 rounded-lg border border-slate-200 text-xs font-mono"
+                      className="sm:col-span-2 px-2.5 py-1.5 rounded-lg border border-slate-200 text-xs font-poppins tabular-nums"
                     />
                     <textarea
                       rows={2}
@@ -1856,7 +1856,7 @@ function QuestionBankContent() {
                           testCases: p.testCases.map((t, i) => (i === idx ? { ...t, output: e.target.value } : t)),
                         }))
                       }
-                      className="sm:col-span-2 px-2.5 py-1.5 rounded-lg border border-slate-200 text-xs font-mono"
+                      className="sm:col-span-2 px-2.5 py-1.5 rounded-lg border border-slate-200 text-xs font-poppins tabular-nums"
                     />
                     <label className="flex items-center gap-1.5 text-[11px] font-semibold text-slate-600 cursor-pointer">
                       <input

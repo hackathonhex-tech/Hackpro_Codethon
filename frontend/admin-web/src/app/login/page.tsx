@@ -78,8 +78,8 @@ export default function AdminLoginPage() {
   };
 
   return (
-    <main className="min-h-screen flex items-center justify-center bg-slate-50 p-4 font-sans relative">
-      <div className="w-full max-w-[420px] bg-white rounded-2xl border border-slate-200/90 shadow-[0_8px_30px_rgb(0,0,0,0.06)] p-8 sm:p-10 space-y-7 relative z-10">
+    <main className="min-h-screen flex items-center justify-center bg-[#F7F8FC] p-4 font-poppins relative">
+      <div className="w-full max-w-[420px] bg-white rounded-[10px] border border-[#E0E1F5] shadow-[0_12px_36px_-6px_rgba(15,23,42,0.1)] p-8 sm:p-10 space-y-7 relative z-10">
         
         {/* Brand Logo & Header */}
         <div className="flex flex-col items-center text-center space-y-3">
@@ -94,7 +94,7 @@ export default function AdminLoginPage() {
 
         {/* Error Alert */}
         {errorMsg && (
-          <div className="flex items-center gap-2.5 p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs font-medium">
+          <div className="flex items-center gap-2.5 p-3 rounded-[8px] bg-rose-50 border border-rose-200 text-rose-700 text-xs font-medium">
             <AlertCircle className="w-4 h-4 shrink-0 text-rose-600" />
             <span>{errorMsg}</span>
           </div>
@@ -120,7 +120,7 @@ export default function AdminLoginPage() {
                 value={identifier}
                 onChange={(e) => setIdentifier(e.target.value)}
                 required
-                className="w-full pl-10 pr-4 py-2.5 rounded-xl border border-slate-200 bg-white text-sm text-slate-900 placeholder:text-slate-400 focus:outline-none focus:border-[#3760F8] focus:ring-2 focus:ring-[#3760F8]/20 transition-all"
+                className="w-full pl-10 pr-4 py-2.5 rounded-[8px] border border-[#E0E1F5] bg-white text-sm font-poppins text-[#1A1B24] placeholder:text-slate-400 focus:outline-none focus:border-[#3760F8] focus:ring-2 focus:ring-[#3760F8]/20 shadow-[0_1px_3px_rgba(15,23,42,0.04)] transition-all"
               />
             </div>
           </div>
@@ -142,7 +142,7 @@ export default function AdminLoginPage() {
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
                 required
-                className="w-full pl-10 pr-11 py-2.5 rounded-xl border border-slate-200 bg-white text-sm text-slate-900 placeholder:text-slate-400 focus:outline-none focus:border-[#3760F8] focus:ring-2 focus:ring-[#3760F8]/20 transition-all"
+                className="w-full pl-10 pr-11 py-2.5 rounded-[8px] border border-[#E0E1F5] bg-white text-sm font-poppins text-[#1A1B24] placeholder:text-slate-400 focus:outline-none focus:border-[#3760F8] focus:ring-2 focus:ring-[#3760F8]/20 shadow-[0_1px_3px_rgba(15,23,42,0.04)] transition-all"
               />
               <button
                 type="button"
@@ -159,7 +159,7 @@ export default function AdminLoginPage() {
           <button
             type="submit"
             disabled={isLoading}
-            className="w-full mt-2 py-2.5 px-4 rounded-xl bg-[#3760F8] hover:bg-[#284fd9] text-white text-sm font-semibold shadow-xs hover:shadow-md transition-all flex items-center justify-center gap-2 disabled:opacity-60 cursor-pointer disabled:cursor-not-allowed"
+            className="w-full mt-2 py-2.5 px-4 rounded-[8px] bg-[#3760F8] hover:bg-[#254EDB] text-white text-sm font-semibold shadow-[0_4px_14px_rgba(55,96,248,0.28)] hover:shadow-[0_6px_18px_rgba(55,96,248,0.34)] transition-all flex items-center justify-center gap-2 disabled:opacity-60 cursor-pointer disabled:cursor-not-allowed"
           >
             {isLoading ? (
               <>

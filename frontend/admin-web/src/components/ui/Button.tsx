@@ -21,13 +21,13 @@ const variantClasses: Record<Variant, string> = {
   ghost:
     'bg-transparent text-slate-700 hover:bg-slate-100/80 active:bg-slate-200 focus:ring-slate-400/40 border border-transparent',
   outline:
-    'border border-slate-200 bg-white text-slate-800 hover:bg-slate-50 hover:border-slate-300 shadow-xs focus:ring-[#3760F8]/30',
+    'border border-slate-200 bg-white text-slate-800 hover:bg-[#F7F8FC] hover:border-slate-300 shadow-xs focus:ring-[#3760F8]/30',
 };
 
 const sizeClasses: Record<Size, string> = {
-  sm: 'px-3 py-1.5 text-xs rounded-lg min-h-[36px]',
-  md: 'px-4 py-2 text-sm rounded-xl min-h-[44px]',
-  lg: 'px-6 py-2.5 text-base rounded-xl min-h-[48px]',
+  sm: 'px-3 py-1.5 text-xs rounded-[6px] min-h-[36px]',
+  md: 'px-4 py-2 text-sm rounded-[8px] min-h-[42px]',
+  lg: 'px-6 py-2.5 text-base rounded-[8px] min-h-[46px]',
 };
 
 export function Button({

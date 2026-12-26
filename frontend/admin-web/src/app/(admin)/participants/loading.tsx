@@ -9,8 +9,8 @@ export default function ParticipantsLoading() {
           <div className="h-4 w-64 bg-slate-200/60 rounded-md animate-pulse" />
         </div>
         <div className="flex gap-2">
-          <div className="h-10 w-28 bg-slate-200/80 rounded-xl animate-pulse" />
-          <div className="h-10 w-28 bg-slate-200/80 rounded-xl animate-pulse" />
+          <div className="h-10 w-28 bg-slate-200/80 rounded-[8px] animate-pulse" />
+          <div className="h-10 w-28 bg-slate-200/80 rounded-[8px] animate-pulse" />
         </div>
       </div>
       <TableSkeleton rows={8} cols={5} />

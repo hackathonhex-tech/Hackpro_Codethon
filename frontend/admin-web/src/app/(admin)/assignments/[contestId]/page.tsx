@@ -212,7 +212,7 @@ export default function AssignmentsPage() {
         <div className="flex items-center gap-3.5">
           <Link
             href={`/contests/${contestId}?tab=assignments`}
-            className="flex items-center gap-1.5 text-xs font-semibold text-[#3760F8] hover:text-[#254EDB] px-3 py-1.5 rounded-xl bg-[#3760F8]/10 hover:bg-[#3760F8]/15 transition-colors border border-[#3760F8]/20"
+            className="flex items-center gap-1.5 text-xs font-semibold text-[#3760F8] hover:text-[#254EDB] px-3 py-1.5 rounded-[8px] bg-[#3760F8]/10 hover:bg-[#3760F8]/15 transition-colors border border-[#3760F8]/20"
           >
             <ArrowLeft className="w-3.5 h-3.5" />
             <span>Contest Management</span>
@@ -241,14 +241,14 @@ export default function AssignmentsPage() {
 
       {/* Global Error Banner */}
       {errorMsg && (
-        <div className="flex items-center gap-2.5 p-3.5 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs font-medium animate-in fade-in duration-200">
+        <div className="flex items-center gap-2.5 p-3.5 rounded-[8px] bg-rose-50 border border-rose-200 text-rose-700 text-xs font-medium animate-in fade-in duration-200">
           <AlertCircle className="w-4 h-4 shrink-0" />
           <span>{errorMsg}</span>
         </div>
       )}
 
       {/* Mode Navigation Tabs */}
-      <div className="flex items-center gap-1.5 bg-slate-100/80 p-1 rounded-xl w-fit border border-slate-200/70">
+      <div className="flex items-center gap-1.5 bg-slate-100/80 p-1 rounded-[8px] w-fit border border-slate-200/70">
         <button
           onClick={() => setMode('all')}
           className={`flex items-center gap-2 px-3.5 py-1.5 rounded-lg text-xs font-semibold transition-all ${
@@ -291,7 +291,7 @@ export default function AssignmentsPage() {
             <div className="flex items-center gap-2">
               <Users className="w-4 h-4 text-[#3760F8]" />
               <h2 className="text-sm font-bold text-slate-900 tracking-tight">Individual Candidates</h2>
-              <span className="text-xs text-slate-400 font-mono">
+              <span className="text-xs text-slate-400 font-poppins tabular-nums">
                 ({assignedCandidates.length} enrolled / {participants.length} total)
               </span>
             </div>
@@ -303,7 +303,7 @@ export default function AssignmentsPage() {
                   placeholder="Search candidates by name, roll, email..."
                   value={candidateSearch}
                   onChange={(e) => setCandidateSearch(e.target.value)}
-                  className="w-full bg-white border border-slate-200 rounded-xl pl-8 pr-3 py-1.5 text-xs text-slate-800 focus:outline-none focus:ring-2 focus:ring-[#3760F8]/20 focus:border-[#3760F8] transition-all"
+                  className="w-full bg-white border border-slate-200 rounded-[8px] pl-8 pr-3 py-1.5 text-xs text-slate-800 focus:outline-none focus:ring-2 focus:ring-[#3760F8]/20 focus:border-[#3760F8] transition-all"
                 />
               </div>
             </div>
@@ -311,8 +311,8 @@ export default function AssignmentsPage() {
 
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
             {/* Unassigned Candidates */}
-            <div className="bg-white rounded-2xl border border-slate-200/80 shadow-2xs overflow-hidden flex flex-col h-[380px]">
-              <div className="px-5 py-3.5 border-b border-slate-100 bg-slate-50/70 flex items-center justify-between shrink-0">
+            <div className="bg-white rounded-[10px] border border-[#E0E1F5] shadow-[0_4px_16px_-2px_rgba(15,23,42,0.06),0_1px_4px_0_rgba(15,23,42,0.04)] overflow-hidden flex flex-col h-[380px]">
+              <div className="px-5 py-3.5 border-b border-slate-100 bg-[#F7F8FC]/70 flex items-center justify-between shrink-0">
                 <div className="flex items-center gap-2">
                   <span className="w-2 h-2 rounded-full bg-slate-400" />
                   <span className="font-bold text-slate-700 text-xs tracking-tight uppercase">Unassigned Candidates</span>
@@ -339,7 +339,7 @@ export default function AssignmentsPage() {
                     return (
                       <div
                         key={pid}
-                        className="flex items-center justify-between gap-3 px-4 py-2.5 hover:bg-slate-50/80 rounded-xl transition-colors group"
+                        className="flex items-center justify-between gap-3 px-4 py-2.5 hover:bg-[#F7F8FC]/80 rounded-[8px] transition-colors group"
                       >
                         <div className="flex items-center gap-2.5 min-w-0">
                           <div className="w-7 h-7 rounded-lg bg-[#3760F8]/10 text-[#3760F8] flex items-center justify-center font-bold text-xs shrink-0">
@@ -349,7 +349,7 @@ export default function AssignmentsPage() {
                             <span className="text-xs font-semibold text-slate-900 tracking-tight block truncate">
                               {p.name}
                             </span>
-                            <div className="flex items-center gap-1.5 text-[11px] text-slate-400 font-mono">
+                            <div className="flex items-center gap-1.5 text-[11px] text-slate-400 font-poppins tabular-nums">
                               <span>{p.rollNumber}</span>
                               {p.department && (
                                 <>
@@ -378,7 +378,7 @@ export default function AssignmentsPage() {
             </div>
 
             {/* Enrolled Candidates */}
-            <div className="bg-white rounded-2xl border border-slate-200/80 shadow-2xs overflow-hidden flex flex-col h-[380px]">
+            <div className="bg-white rounded-[10px] border border-[#E0E1F5] shadow-[0_4px_16px_-2px_rgba(15,23,42,0.06),0_1px_4px_0_rgba(15,23,42,0.04)] overflow-hidden flex flex-col h-[380px]">
               <div className="px-5 py-3.5 border-b border-emerald-100 bg-emerald-50/40 flex items-center justify-between shrink-0">
                 <div className="flex items-center gap-2">
                   <span className="w-2 h-2 rounded-full bg-emerald-500" />
@@ -402,7 +402,7 @@ export default function AssignmentsPage() {
                     return (
                       <div
                         key={pid}
-                        className="flex items-center justify-between gap-3 px-4 py-2.5 hover:bg-slate-50/80 rounded-xl transition-colors group"
+                        className="flex items-center justify-between gap-3 px-4 py-2.5 hover:bg-[#F7F8FC]/80 rounded-[8px] transition-colors group"
                       >
                         <div className="flex items-center gap-2.5 min-w-0">
                           <div className="w-7 h-7 rounded-lg bg-emerald-100 text-emerald-700 flex items-center justify-center font-bold text-xs shrink-0">
@@ -412,7 +412,7 @@ export default function AssignmentsPage() {
                             <span className="text-xs font-semibold text-slate-900 tracking-tight block truncate">
                               {p.name}
                             </span>
-                            <div className="flex items-center gap-1.5 text-[11px] text-slate-400 font-mono">
+                            <div className="flex items-center gap-1.5 text-[11px] text-slate-400 font-poppins tabular-nums">
                               <span>{p.rollNumber}</span>
                               {p.department && (
                                 <>
@@ -451,7 +451,7 @@ export default function AssignmentsPage() {
             <div className="flex items-center gap-2">
               <Network className="w-4 h-4 text-[#3760F8]" />
               <h2 className="text-sm font-bold text-slate-900 tracking-tight">Collaborative Teams</h2>
-              <span className="text-xs text-slate-400 font-mono">
+              <span className="text-xs text-slate-400 font-poppins tabular-nums">
                 ({assignedTeamsList.length} enrolled / {teams.length} total)
               </span>
             </div>
@@ -463,7 +463,7 @@ export default function AssignmentsPage() {
                   placeholder="Search teams by name..."
                   value={teamSearch}
                   onChange={(e) => setTeamSearch(e.target.value)}
-                  className="w-full bg-white border border-slate-200 rounded-xl pl-8 pr-3 py-1.5 text-xs text-slate-800 focus:outline-none focus:ring-2 focus:ring-[#3760F8]/20 focus:border-[#3760F8] transition-all"
+                  className="w-full bg-white border border-slate-200 rounded-[8px] pl-8 pr-3 py-1.5 text-xs text-slate-800 focus:outline-none focus:ring-2 focus:ring-[#3760F8]/20 focus:border-[#3760F8] transition-all"
                 />
               </div>
             </div>
@@ -471,8 +471,8 @@ export default function AssignmentsPage() {
 
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
             {/* Unassigned Teams */}
-            <div className="bg-white rounded-2xl border border-slate-200/80 shadow-2xs overflow-hidden flex flex-col h-[320px]">
-              <div className="px-5 py-3.5 border-b border-slate-100 bg-slate-50/70 flex items-center justify-between shrink-0">
+            <div className="bg-white rounded-[10px] border border-[#E0E1F5] shadow-[0_4px_16px_-2px_rgba(15,23,42,0.06),0_1px_4px_0_rgba(15,23,42,0.04)] overflow-hidden flex flex-col h-[320px]">
+              <div className="px-5 py-3.5 border-b border-slate-100 bg-[#F7F8FC]/70 flex items-center justify-between shrink-0">
                 <div className="flex items-center gap-2">
                   <span className="w-2 h-2 rounded-full bg-slate-400" />
                   <span className="font-bold text-slate-700 text-xs tracking-tight uppercase">Unassigned Teams</span>
@@ -499,7 +499,7 @@ export default function AssignmentsPage() {
                     return (
                       <div
                         key={tid}
-                        className="flex items-center justify-between gap-3 px-4 py-2.5 hover:bg-slate-50/80 rounded-xl transition-colors group"
+                        className="flex items-center justify-between gap-3 px-4 py-2.5 hover:bg-[#F7F8FC]/80 rounded-[8px] transition-colors group"
                       >
                         <div className="flex items-center gap-2.5 min-w-0">
                           <div className="w-7 h-7 rounded-lg bg-[#3760F8]/10 text-[#3760F8] flex items-center justify-center font-bold text-xs shrink-0">
@@ -532,7 +532,7 @@ export default function AssignmentsPage() {
             </div>
 
             {/* Enrolled Teams */}
-            <div className="bg-white rounded-2xl border border-slate-200/80 shadow-2xs overflow-hidden flex flex-col h-[320px]">
+            <div className="bg-white rounded-[10px] border border-[#E0E1F5] shadow-[0_4px_16px_-2px_rgba(15,23,42,0.06),0_1px_4px_0_rgba(15,23,42,0.04)] overflow-hidden flex flex-col h-[320px]">
               <div className="px-5 py-3.5 border-b border-emerald-100 bg-emerald-50/40 flex items-center justify-between shrink-0">
                 <div className="flex items-center gap-2">
                   <span className="w-2 h-2 rounded-full bg-emerald-500" />
@@ -556,7 +556,7 @@ export default function AssignmentsPage() {
                     return (
                       <div
                         key={tid}
-                        className="flex items-center justify-between gap-3 px-4 py-2.5 hover:bg-slate-50/80 rounded-xl transition-colors group"
+                        className="flex items-center justify-between gap-3 px-4 py-2.5 hover:bg-[#F7F8FC]/80 rounded-[8px] transition-colors group"
                       >
                         <div className="flex items-center gap-2.5 min-w-0">
                           <div className="w-7 h-7 rounded-lg bg-emerald-100 text-emerald-700 flex items-center justify-center font-bold text-xs shrink-0">

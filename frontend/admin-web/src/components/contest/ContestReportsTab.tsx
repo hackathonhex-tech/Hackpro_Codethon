@@ -88,7 +88,7 @@ export function ContestReportsTab({
   return (
     <div className="space-y-5">
       {/* Header Toolbar */}
-      <div className="bg-white p-5 rounded-2xl border border-slate-200/80 shadow-xs flex flex-col md:flex-row md:items-center justify-between gap-4">
+      <div className="bg-white p-5 rounded-[10px] border border-[#E0E1F5] shadow-[0_4px_16px_-2px_rgba(15,23,42,0.06),0_1px_4px_0_rgba(15,23,42,0.04)] flex flex-col md:flex-row md:items-center justify-between gap-4">
         <div>
           <h2 className="text-lg font-bold text-slate-900 tracking-tight flex items-center gap-2">
             <FileBarChart2 className="w-5 h-5 text-[#3760F8]" />
@@ -100,7 +100,7 @@ export function ContestReportsTab({
         </div>
 
         <div className="flex items-center gap-2.5 flex-wrap">
-          <div className="flex items-center bg-slate-100 p-1 rounded-xl border border-slate-200 text-xs font-bold">
+          <div className="flex items-center bg-slate-100 p-1 rounded-[8px] border border-slate-200 text-xs font-bold">
             {(['all', 'High', 'Medium', 'Low'] as const).map((tier) => (
               <button
                 key={tier}
@@ -173,7 +173,7 @@ export function ContestReportsTab({
           <Spinner size="lg" />
         </div>
       ) : filtered.length === 0 ? (
-        <div className="bg-white rounded-2xl border border-slate-200/80 p-12 text-center shadow-xs space-y-2">
+        <div className="bg-white rounded-[10px] border border-[#E0E1F5] p-12 text-center shadow-[0_4px_16px_-2px_rgba(15,23,42,0.06),0_1px_4px_0_rgba(15,23,42,0.04)] space-y-2">
           <ShieldCheck className="w-10 h-10 text-emerald-500 mx-auto" />
           <p className="text-sm font-bold text-slate-800">No Candidate Reports Matching Filter</p>
           <p className="text-xs text-slate-500">
@@ -181,10 +181,10 @@ export function ContestReportsTab({
           </p>
         </div>
       ) : (
-        <div className="overflow-hidden rounded-2xl border border-slate-200/80 bg-white shadow-xs">
+        <div className="overflow-hidden rounded-[10px] border border-[#E0E1F5] bg-white shadow-[0_4px_16px_-2px_rgba(15,23,42,0.06),0_1px_4px_0_rgba(15,23,42,0.04)]">
           <div className="overflow-x-auto">
             <table className="min-w-full divide-y divide-slate-200/80">
-              <thead className="bg-slate-50/80">
+              <thead className="bg-[#F7F8FC]/80">
                 <tr>
                   {[
                     'Rank',
@@ -203,8 +203,8 @@ export function ContestReportsTab({
               </thead>
               <tbody className="divide-y divide-slate-100 bg-white">
                 {filtered.map((row, idx) => (
-                  <tr key={row.attemptId} className="hover:bg-slate-50/70 transition-colors">
-                    <td className="px-4 py-3.5 text-xs font-extrabold font-mono text-slate-700">
+                  <tr key={row.attemptId} className="hover:bg-[#F7F8FC]/70 transition-colors">
+                    <td className="px-4 py-3.5 text-xs font-extrabold font-poppins tabular-nums text-slate-700">
                       #{idx + 1}
                     </td>
                     <td className="px-5 py-3.5">
@@ -213,16 +213,16 @@ export function ContestReportsTab({
                           <img
                             src={resolveMediaUrl(row.baselineFaceUrl)}
                             alt={row.name}
-                            className="w-10 h-10 rounded-xl object-cover border border-slate-200 shrink-0"
+                            className="w-10 h-10 rounded-[8px] object-cover border border-slate-200 shrink-0"
                           />
                         ) : (
-                          <div className="w-10 h-10 rounded-xl bg-[#EEF2FF] text-[#3760F8] font-bold text-xs flex items-center justify-center shrink-0">
+                          <div className="w-10 h-10 rounded-[8px] bg-[#EEF2FF] text-[#3760F8] font-bold text-xs flex items-center justify-center shrink-0">
                             {String(row.name || 'C')[0]?.toUpperCase()}
                           </div>
                         )}
                         <div className="min-w-0">
                           <p className="text-xs font-bold text-slate-900 truncate">{row.name}</p>
-                          <p className="text-[11px] text-slate-500 font-mono">
+                          <p className="text-[11px] text-slate-500 font-poppins tabular-nums">
                             ID: {row.rollNumber || '—'}
                           </p>
                         </div>
@@ -231,7 +231,7 @@ export function ContestReportsTab({
 
                     <td className="px-5 py-3.5">
                       <div className="space-y-1">
-                        <span className="text-xs font-extrabold font-mono text-[#3760F8]">
+                        <span className="text-xs font-extrabold font-poppins tabular-nums text-[#3760F8]">
                           {row.totalScore} / {row.maxScore} ({row.overallPct}%)
                         </span>
                         <div className="text-[10px] font-semibold text-slate-500">
@@ -262,7 +262,7 @@ export function ContestReportsTab({
 
                     <td className="px-5 py-3.5">
                       <div className="space-y-1">
-                        <div className="flex items-center gap-1.5 text-[10px] font-mono font-bold">
+                        <div className="flex items-center gap-1.5 text-[10px] font-poppins tabular-nums font-bold">
                           <span className="px-1.5 py-0.5 rounded bg-rose-50 text-rose-700 border border-rose-200">
                             H:{row.severityCounts?.high ?? 0}
                           </span>
@@ -274,7 +274,7 @@ export function ContestReportsTab({
                           </span>
                         </div>
                         {row.violationCountsByType && (
-                          <div className="text-[10px] text-slate-500 font-mono">
+                          <div className="text-[10px] text-slate-500 font-poppins tabular-nums">
                             Tab:{row.violationCountsByType.tab_switch ?? 0} Head:{row.violationCountsByType.looking_away ?? 0} Phone:{row.violationCountsByType.object_detected ?? 0} Multi:{row.violationCountsByType.multiple_faces ?? 0}
                           </div>
                         )}

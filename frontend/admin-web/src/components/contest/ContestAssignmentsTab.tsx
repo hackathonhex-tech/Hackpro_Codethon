@@ -263,7 +263,7 @@ export function ContestAssignmentsTab({
   return (
     <div className="space-y-6">
       {/* Top Controls Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 bg-white p-5 rounded-2xl border border-slate-200/80 shadow-xs">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 bg-white p-5 rounded-[10px] border border-[#E0E1F5] shadow-[0_4px_16px_-2px_rgba(15,23,42,0.06),0_1px_4px_0_rgba(15,23,42,0.04)]">
         <div>
           <h2 className="text-lg font-bold text-slate-900 tracking-tight flex items-center gap-2">
             <Users className="w-5 h-5 text-[#3760F8]" />
@@ -308,7 +308,7 @@ export function ContestAssignmentsTab({
       </div>
 
       {statusBanner && (
-        <div className="p-3.5 bg-emerald-50 border border-emerald-200 text-emerald-800 rounded-xl text-xs font-semibold flex items-center justify-between gap-2">
+        <div className="p-3.5 bg-emerald-50 border border-emerald-200 text-emerald-800 rounded-[8px] text-xs font-semibold flex items-center justify-between gap-2">
           <div className="flex items-center gap-2">
             <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
             <span>{statusBanner}</span>
@@ -320,7 +320,7 @@ export function ContestAssignmentsTab({
       )}
 
       {errorMsg && (
-        <div className="p-3.5 bg-rose-50 border border-rose-200 text-rose-700 rounded-xl text-xs flex items-center gap-2">
+        <div className="p-3.5 bg-rose-50 border border-rose-200 text-rose-700 rounded-[8px] text-xs flex items-center gap-2">
           <AlertCircle className="w-4 h-4 shrink-0" />
           <span>{errorMsg}</span>
         </div>
@@ -332,7 +332,7 @@ export function ContestAssignmentsTab({
         </div>
       ) : mode === 'email_draft' && isAssessmentDrive ? (
         /* ================== EMAIL DRAFT TEMPLATES VIEW ================== */
-        <div className="bg-white rounded-2xl border border-slate-200/80 p-6 shadow-xs space-y-4">
+        <div className="bg-white rounded-[10px] border border-[#E0E1F5] p-6 shadow-[0_4px_16px_-2px_rgba(15,23,42,0.06),0_1px_4px_0_rgba(15,23,42,0.04)] space-y-4">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-slate-100 pb-4">
             <div>
               <h3 className="text-sm font-bold text-slate-900 flex items-center gap-2">
@@ -351,7 +351,7 @@ export function ContestAssignmentsTab({
           </div>
 
           {emailTemplates.length === 0 ? (
-            <div className="text-center py-12 space-y-3 border border-dashed border-slate-200 rounded-xl bg-slate-50/50">
+            <div className="text-center py-12 space-y-3 border border-dashed border-slate-200 rounded-[8px] bg-[#F7F8FC]/50">
               <p className="text-xs text-slate-500">
                 No custom email templates created yet. The system default invitation template will be used, or you can create custom templates in Invitations.
               </p>
@@ -369,14 +369,14 @@ export function ContestAssignmentsTab({
                   <div
                     key={tpl.id}
                     onClick={() => setSelectedTemplateId(isDefault ? '' : tpl.templateId)}
-                    className={`p-4 rounded-xl border cursor-pointer transition-all space-y-2 ${
+                    className={`p-4 rounded-[8px] border cursor-pointer transition-all space-y-2 ${
                       isDefault
                         ? 'border-[#3760F8] bg-[#EEF2FF]/70 ring-2 ring-[#3760F8]/15'
-                        : 'border-slate-200 bg-slate-50/60 hover:border-slate-300'
+                        : 'border-slate-200 bg-[#F7F8FC]/60 hover:border-slate-300'
                     }`}
                   >
                     <div className="flex items-center justify-between gap-2">
-                      <span className="font-mono text-[11px] font-extrabold px-2 py-0.5 rounded bg-white border border-indigo-200 text-[#3760F8]">
+                      <span className="font-poppins tabular-nums text-[11px] font-extrabold px-2 py-0.5 rounded bg-white border border-indigo-200 text-[#3760F8]">
                         {tpl.templateId}
                       </span>
                       {isDefault && <Badge color="green">Selected Default</Badge>}
@@ -393,7 +393,7 @@ export function ContestAssignmentsTab({
         /* ================== INDIVIDUAL PARTICIPANTS VIEW ================== */
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
           {/* Left: Available / Unassigned */}
-          <div className="bg-white rounded-2xl border border-slate-200/80 p-5 shadow-xs flex flex-col h-[600px]">
+          <div className="bg-white rounded-[10px] border border-[#E0E1F5] p-5 shadow-[0_4px_16px_-2px_rgba(15,23,42,0.06),0_1px_4px_0_rgba(15,23,42,0.04)] flex flex-col h-[600px]">
             <div className="flex items-center justify-between pb-3 border-b border-slate-100 mb-3">
               <div>
                 <h3 className="font-bold text-slate-900 text-sm flex items-center gap-2">
@@ -473,10 +473,10 @@ export function ContestAssignmentsTab({
                   return (
                     <div
                       key={pid}
-                      className={`flex items-center justify-between p-3 rounded-xl border transition-colors ${
+                      className={`flex items-center justify-between p-3 rounded-[8px] border transition-colors ${
                         isSelected
                           ? 'border-[#3760F8] bg-[#EEF2FF]'
-                          : 'border-slate-100 hover:border-slate-200 bg-slate-50/50'
+                          : 'border-slate-100 hover:border-slate-200 bg-[#F7F8FC]/50'
                       }`}
                     >
                       <div className="flex items-center gap-3">
@@ -489,7 +489,7 @@ export function ContestAssignmentsTab({
                         <div>
                           <div className="flex items-center gap-2">
                             <span className="font-bold text-xs text-slate-900">{p.name}</span>
-                            <span className="text-[10px] font-mono bg-white px-1.5 py-0.5 rounded border border-slate-200 text-slate-600 font-semibold">
+                            <span className="text-[10px] font-poppins tabular-nums bg-white px-1.5 py-0.5 rounded border border-slate-200 text-slate-600 font-semibold">
                               {p.rollNumber}
                             </span>
                           </div>
@@ -514,7 +514,7 @@ export function ContestAssignmentsTab({
           </div>
 
           {/* Right: Enrolled Individuals */}
-          <div className="bg-white rounded-2xl border border-slate-200/80 p-5 shadow-xs flex flex-col h-[600px]">
+          <div className="bg-white rounded-[10px] border border-[#E0E1F5] p-5 shadow-[0_4px_16px_-2px_rgba(15,23,42,0.06),0_1px_4px_0_rgba(15,23,42,0.04)] flex flex-col h-[600px]">
             <div className="flex items-center justify-between pb-3 border-b border-slate-100 mb-3">
               <div>
                 <h3 className="font-bold text-slate-900 text-sm flex items-center gap-2">
@@ -546,12 +546,12 @@ export function ContestAssignmentsTab({
                   return (
                     <div
                       key={pid}
-                      className="flex items-center justify-between p-3 rounded-xl border border-slate-100 bg-white hover:border-slate-200 transition-colors"
+                      className="flex items-center justify-between p-3 rounded-[8px] border border-slate-100 bg-white hover:border-slate-200 transition-colors"
                     >
                       <div>
                         <div className="flex items-center gap-2">
                           <span className="font-bold text-xs text-slate-900">{p.name}</span>
-                          <span className="text-[10px] font-mono bg-slate-100 px-1.5 py-0.5 rounded text-slate-600 font-semibold">
+                          <span className="text-[10px] font-poppins tabular-nums bg-slate-100 px-1.5 py-0.5 rounded text-slate-600 font-semibold">
                             {p.rollNumber}
                           </span>
                         </div>
@@ -579,7 +579,7 @@ export function ContestAssignmentsTab({
         /* ================== TEAMS VIEW ================== */
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
           {/* Left: Available Teams */}
-          <div className="bg-white rounded-2xl border border-slate-200/80 p-5 shadow-xs flex flex-col h-[600px]">
+          <div className="bg-white rounded-[10px] border border-[#E0E1F5] p-5 shadow-[0_4px_16px_-2px_rgba(15,23,42,0.06),0_1px_4px_0_rgba(15,23,42,0.04)] flex flex-col h-[600px]">
             <div className="pb-3 border-b border-slate-100 mb-3">
               <h3 className="font-bold text-slate-900 text-sm flex items-center gap-2">
                 <Network className="w-4 h-4 text-[#3760F8]" />
@@ -609,7 +609,7 @@ export function ContestAssignmentsTab({
                   return (
                     <div
                       key={tid}
-                      className="flex items-center justify-between p-3.5 rounded-xl border border-slate-100 bg-slate-50/50 hover:border-slate-200 transition-colors"
+                      className="flex items-center justify-between p-3.5 rounded-[8px] border border-slate-100 bg-[#F7F8FC]/50 hover:border-slate-200 transition-colors"
                     >
                       <div>
                         <h4 className="font-bold text-xs text-slate-900">{t.name}</h4>
@@ -635,7 +635,7 @@ export function ContestAssignmentsTab({
           </div>
 
           {/* Right: Enrolled Teams */}
-          <div className="bg-white rounded-2xl border border-slate-200/80 p-5 shadow-xs flex flex-col h-[600px]">
+          <div className="bg-white rounded-[10px] border border-[#E0E1F5] p-5 shadow-[0_4px_16px_-2px_rgba(15,23,42,0.06),0_1px_4px_0_rgba(15,23,42,0.04)] flex flex-col h-[600px]">
             <div className="pb-3 border-b border-slate-100 mb-3">
               <h3 className="font-bold text-slate-900 text-sm flex items-center gap-2">
                 <CheckCircle2 className="w-4 h-4 text-emerald-600" />
@@ -665,7 +665,7 @@ export function ContestAssignmentsTab({
                   return (
                     <div
                       key={tid}
-                      className="flex items-center justify-between p-3.5 rounded-xl border border-slate-100 bg-white hover:border-slate-200 transition-colors"
+                      className="flex items-center justify-between p-3.5 rounded-[8px] border border-slate-100 bg-white hover:border-slate-200 transition-colors"
                     >
                       <div>
                         <h4 className="font-bold text-xs text-slate-900">{t.name}</h4>
@@ -713,7 +713,7 @@ export function ContestAssignmentsTab({
             <select
               value={selectedTemplateId}
               onChange={(e) => setSelectedTemplateId(e.target.value)}
-              className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-xs font-semibold text-slate-800 bg-white focus:outline-none focus:ring-2 focus:ring-[#3760F8]"
+              className="w-full px-3.5 py-2.5 rounded-[8px] border border-slate-200 text-xs font-semibold text-slate-800 bg-white focus:outline-none focus:ring-2 focus:ring-[#3760F8]"
             >
               <option value="">Default HACKPRO Assessment Invitation</option>
               {emailTemplates.map((tpl: any) => (

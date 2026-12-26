@@ -126,7 +126,7 @@ export default function AdminSettingsPage() {
       {/* Header */}
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div className="flex items-center gap-2.5">
-          <div className="w-10 h-10 rounded-xl bg-[#EEF2FF] text-[#3760F8] flex items-center justify-center">
+          <div className="w-10 h-10 rounded-[8px] bg-[#EEF2FF] text-[#3760F8] flex items-center justify-center">
             <Settings className="w-5 h-5" />
           </div>
           <div>
@@ -140,7 +140,7 @@ export default function AdminSettingsPage() {
         {form.tempUploadEnabled && (
           <Link
             href="/temp-uploads"
-            className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-[#3760F8] hover:bg-[#254EDB] text-white text-sm font-semibold shadow-xs transition-all"
+            className="inline-flex items-center gap-2 px-4 py-2 rounded-[8px] bg-[#3760F8] hover:bg-[#254EDB] text-white text-sm font-semibold shadow-xs transition-all"
           >
             <UploadCloud className="w-4 h-4" />
             <span>Open Temp File Hub</span>
@@ -151,7 +151,7 @@ export default function AdminSettingsPage() {
 
       {feedback && (
         <div
-          className={`flex items-start gap-2.5 px-4 py-3 rounded-xl border text-sm font-medium ${
+          className={`flex items-start gap-2.5 px-4 py-3 rounded-[8px] border text-sm font-medium ${
             feedback.type === 'success'
               ? 'bg-emerald-50 border-emerald-200 text-emerald-800'
               : 'bg-rose-50 border-rose-200 text-rose-800'
@@ -167,18 +167,18 @@ export default function AdminSettingsPage() {
       )}
 
       {!canUpdate && (
-        <div className="flex items-center gap-2 px-4 py-3 rounded-xl bg-amber-50 border border-amber-200 text-amber-800 text-xs font-medium">
+        <div className="flex items-center gap-2 px-4 py-3 rounded-[8px] bg-amber-50 border border-amber-200 text-amber-800 text-xs font-medium">
           <Lock className="w-4 h-4 shrink-0" />
           <span>Read-only view: your role has settings.view but not settings.update permission.</span>
         </div>
       )}
 
       {/* Master Temporary Feature Card */}
-      <div className="bg-white rounded-2xl border border-slate-200 shadow-xs overflow-hidden">
+      <div className="bg-white rounded-[10px] border border-[#E0E1F5] shadow-[0_4px_16px_-2px_rgba(15,23,42,0.06),0_1px_4px_0_rgba(15,23,42,0.04)] overflow-hidden">
         <div className="p-6 border-b border-slate-100 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
           <div className="flex items-start gap-3.5">
             <div
-              className={`w-11 h-11 rounded-xl flex items-center justify-center shrink-0 ${
+              className={`w-11 h-11 rounded-[8px] flex items-center justify-center shrink-0 ${
                 form.tempUploadEnabled
                   ? 'bg-emerald-50 text-emerald-600 border border-emerald-200'
                   : 'bg-slate-100 text-slate-500 border border-slate-200'
@@ -225,7 +225,7 @@ export default function AdminSettingsPage() {
         {/* Role-Based Configuration */}
         <div className="p-6 space-y-5">
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-            <label className="flex items-start gap-3 p-4 rounded-xl border border-slate-200 bg-slate-50/50 cursor-pointer">
+            <label className="flex items-start gap-3 p-4 rounded-[8px] border border-slate-200 bg-[#F7F8FC]/50 cursor-pointer">
               <input
                 type="checkbox"
                 disabled={!canUpdate}
@@ -243,7 +243,7 @@ export default function AdminSettingsPage() {
               </div>
             </label>
 
-            <label className="flex items-start gap-3 p-4 rounded-xl border border-slate-200 bg-slate-50/50 cursor-pointer">
+            <label className="flex items-start gap-3 p-4 rounded-[8px] border border-slate-200 bg-[#F7F8FC]/50 cursor-pointer">
               <input
                 type="checkbox"
                 disabled={!canUpdate}
@@ -263,7 +263,7 @@ export default function AdminSettingsPage() {
           </div>
 
           {!form.tempUploadAllowAllCreatedRoles && (
-            <div className="rounded-xl border border-slate-200 p-4 bg-slate-50/50 space-y-3">
+            <div className="rounded-[8px] border border-slate-200 p-4 bg-[#F7F8FC]/50 space-y-3">
               <div className="flex items-center justify-between">
                 <div className="flex items-center gap-2">
                   <Users className="w-4 h-4 text-[#3760F8]" />
@@ -286,10 +286,10 @@ export default function AdminSettingsPage() {
                     return (
                       <label
                         key={id}
-                        className={`flex items-center gap-2.5 px-3 py-2.5 rounded-xl border text-xs font-semibold cursor-pointer transition-colors ${
+                        className={`flex items-center gap-2.5 px-3 py-2.5 rounded-[8px] border text-xs font-semibold cursor-pointer transition-colors ${
                           checked
                             ? 'bg-[#EEF2FF] border-[#C7D2FE] text-[#3760F8]'
-                            : 'bg-white border-slate-200 text-slate-700 hover:bg-slate-50'
+                            : 'bg-white border-slate-200 text-slate-700 hover:bg-[#F7F8FC]'
                         }`}
                       >
                         <input
@@ -339,7 +339,7 @@ export default function AdminSettingsPage() {
             />
           </div>
 
-          <div className="rounded-xl bg-[#EEF2FF]/60 border border-[#C7D2FE] px-4 py-3 flex items-start gap-2.5 text-xs text-slate-700">
+          <div className="rounded-[8px] bg-[#EEF2FF]/60 border border-[#C7D2FE] px-4 py-3 flex items-start gap-2.5 text-xs text-slate-700">
             <ShieldCheck className="w-4 h-4 text-[#3760F8] mt-0.5 shrink-0" />
             <div>
               <span className="font-semibold text-slate-900">Admin &amp; Role Access:</span>{' '}

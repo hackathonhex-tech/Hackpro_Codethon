@@ -159,7 +159,7 @@ export default function LeaderboardPage() {
       </div>
 
       {/* Ranking Criteria Callout, Search & Dynamic Sort Filter */}
-      <div className="bg-slate-50 border border-slate-200/90 rounded-2xl p-4 flex flex-col md:flex-row md:items-center justify-between gap-3 text-xs text-slate-600 shadow-2xs">
+      <div className="bg-[#F7F8FC] border border-[#E0E1F5] rounded-[10px] p-4 flex flex-col md:flex-row md:items-center justify-between gap-3 text-xs text-slate-600 shadow-[0_4px_16px_-2px_rgba(15,23,42,0.06),0_1px_4px_0_rgba(15,23,42,0.04)]">
         <div className="flex items-center gap-2">
           <Award className="w-4 h-4 text-[#3760F8] shrink-0" />
           <span>
@@ -181,7 +181,7 @@ export default function LeaderboardPage() {
             <button
               type="button"
               onClick={() => setIsSortOpen((prev) => !prev)}
-              className="flex items-center justify-between gap-3 px-3.5 py-2 rounded-xl text-xs font-semibold bg-white hover:bg-slate-50 border border-slate-300 text-slate-800 shadow-2xs focus:outline-hidden focus:ring-2 focus:ring-[#3760F8]/30 transition-all cursor-pointer min-w-[270px] max-w-[340px]"
+              className="flex items-center justify-between gap-3 px-3.5 py-2 rounded-[8px] text-xs font-semibold bg-white hover:bg-[#F7F8FC] border border-slate-300 text-slate-800 shadow-2xs focus:outline-hidden focus:ring-2 focus:ring-[#3760F8]/30 transition-all cursor-pointer min-w-[270px] max-w-[340px]"
             >
               <div className="flex items-center gap-2 truncate">
                 <ArrowUpDown className="w-3.5 h-3.5 text-[#3760F8] shrink-0" />
@@ -191,7 +191,7 @@ export default function LeaderboardPage() {
             </button>
 
             {isSortOpen && (
-              <div className="absolute right-0 top-full mt-1.5 w-80 bg-white rounded-2xl border border-slate-200 shadow-xl overflow-hidden py-1 z-50 animate-in fade-in zoom-in-95 duration-100">
+              <div className="absolute right-0 top-full mt-1.5 w-80 bg-white rounded-[10px] border border-slate-200 shadow-xl overflow-hidden py-1 z-50 animate-in fade-in zoom-in-95 duration-100">
                 <div className="px-3.5 py-1.5 border-b border-slate-100 text-[10px] font-bold text-slate-400 uppercase tracking-wider">
                   Ranking &amp; Tie-Breaker Filter
                 </div>
@@ -209,7 +209,7 @@ export default function LeaderboardPage() {
                         className={`w-full text-left px-3.5 py-2.5 text-xs flex items-center justify-between gap-2 transition-colors cursor-pointer ${
                           isSelected
                             ? 'bg-[#EEF2FF] text-[#3760F8] font-bold'
-                            : 'text-slate-700 font-medium hover:bg-slate-50'
+                            : 'text-slate-700 font-medium hover:bg-[#F7F8FC]'
                         }`}
                       >
                         <div className="flex flex-col">
@@ -234,7 +234,7 @@ export default function LeaderboardPage() {
       {isLoading ? (
         <div className="flex justify-center py-20"><Spinner size="lg" /></div>
       ) : (
-        <div className="overflow-hidden rounded-2xl border border-slate-200/80 bg-white shadow-xs">
+        <div className="overflow-hidden rounded-[10px] border border-[#E0E1F5] bg-white shadow-[0_4px_16px_-2px_rgba(15,23,42,0.06),0_1px_4px_0_rgba(15,23,42,0.04)]">
           <div className="overflow-x-auto">
             {(() => {
               const hasMcq = Boolean((contest as any)?.enableMcq && (filteredEntries.some((e) => (e.mcqScore ?? 0) > 0) || (contest as any)?.expectedMcqCount > 0));
@@ -245,7 +245,7 @@ export default function LeaderboardPage() {
 
               return (
                 <table className="min-w-full divide-y divide-slate-200/80">
-                  <thead className="bg-slate-50/80">
+                  <thead className="bg-[#F7F8FC]/80">
                     <tr>
                       {headers.map((h) => (
                         <th key={h} className="px-5 py-3.5 text-left text-[11px] font-semibold text-slate-500 uppercase tracking-wider">
@@ -263,9 +263,9 @@ export default function LeaderboardPage() {
                       </tr>
                     ) : (
                       filteredEntries.map((entry) => (
-                        <tr key={entry.participantId} className="hover:bg-slate-50/70 transition-colors">
+                        <tr key={entry.participantId} className="hover:bg-[#F7F8FC]/70 transition-colors">
                           <td className="px-5 py-3.5">
-                            <span className={`w-7 h-7 inline-flex items-center justify-center rounded-xl text-xs font-bold ${
+                            <span className={`w-7 h-7 inline-flex items-center justify-center rounded-[8px] text-xs font-bold ${
                               (entry.displayRank || entry.rank) === 1
                                 ? 'bg-[#D3FE4F] text-[#0B0F19] shadow-xs'
                                 : (entry.displayRank || entry.rank) <= 3
@@ -278,16 +278,16 @@ export default function LeaderboardPage() {
                           <td className="px-5 py-3.5 text-xs font-semibold text-slate-900 tracking-tight">
                             {entry.displayName}
                           </td>
-                          <td className="px-5 py-3.5 text-xs font-mono text-slate-500">{entry.rollNumber || '—'}</td>
+                          <td className="px-5 py-3.5 text-xs font-poppins tabular-nums text-slate-500">{entry.rollNumber || '—'}</td>
                           {hasMcq && (
-                            <td className="px-5 py-3.5 text-xs font-mono text-slate-700">{entry.mcqScore ?? 0} Marks</td>
+                            <td className="px-5 py-3.5 text-xs font-poppins tabular-nums text-slate-700">{entry.mcqScore ?? 0} Marks</td>
                           )}
-                          <td className="px-5 py-3.5 text-xs font-mono text-slate-700">{entry.codingScore ?? 0} Marks</td>
-                          <td className="px-5 py-3.5 text-xs font-mono font-extrabold text-[#3760F8]">
+                          <td className="px-5 py-3.5 text-xs font-poppins tabular-nums text-slate-700">{entry.codingScore ?? 0} Marks</td>
+                          <td className="px-5 py-3.5 text-xs font-poppins tabular-nums font-extrabold text-[#3760F8]">
                             {entry.totalScore} Marks
                           </td>
                           <td className="px-5 py-3.5 text-xs">
-                            <span className="inline-flex items-center gap-1.5 font-mono text-slate-700 font-semibold bg-slate-50 border border-slate-200 px-2 py-0.5 rounded-md">
+                            <span className="inline-flex items-center gap-1.5 font-poppins tabular-nums text-slate-700 font-semibold bg-[#F7F8FC] border border-slate-200 px-2 py-0.5 rounded-md">
                               <Clock className="w-3 h-3 text-slate-400" />
                               {entry.formattedTimeTaken || '—'}
                             </span>

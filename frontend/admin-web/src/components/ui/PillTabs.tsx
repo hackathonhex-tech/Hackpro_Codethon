@@ -26,7 +26,7 @@ export function PillTabs<T extends string = string>({
 }: PillTabsProps<T>) {
   return (
     <div
-      className={`inline-flex items-center p-1 bg-slate-100/80 rounded-xl gap-1 border border-slate-200/60 overflow-x-auto scrollbar-none ${className}`}
+      className={`inline-flex items-center p-1 bg-[#F1F3FA] rounded-[8px] gap-1 border border-[#E0E1F5] overflow-x-auto scrollbar-none font-poppins ${className}`}
     >
       {items.map((item) => {
         const isActive = activeId === item.id;
@@ -36,12 +36,12 @@ export function PillTabs<T extends string = string>({
             type="button"
             onClick={() => onChange(item.id)}
             className={`
-              flex items-center gap-1.5 rounded-lg font-bold transition-all whitespace-nowrap
+              flex items-center gap-1.5 rounded-[6px] font-semibold transition-all whitespace-nowrap cursor-pointer
               ${size === 'sm' ? 'px-3 py-1.5 text-xs' : 'px-4 py-2 text-xs'}
               ${
                 isActive
-                  ? 'bg-white text-slate-900 shadow-2xs border border-slate-200/60'
-                  : 'text-slate-600 hover:text-slate-900 hover:bg-slate-200/50'
+                  ? 'bg-white text-[#1A1B24] shadow-[0_2px_6px_rgba(15,23,42,0.06)] border border-[#E0E1F5]'
+                  : 'text-slate-600 hover:text-[#1A1B24] hover:bg-white/60'
               }
             `}
           >
@@ -53,9 +53,9 @@ export function PillTabs<T extends string = string>({
             <span>{item.label}</span>
             {item.count !== undefined && (
               <span
-                className={`px-1.5 py-0.2 rounded-md text-[10px] font-mono ${
+                className={`px-1.5 py-0.2 rounded-[4px] text-[10px] font-poppins tabular-nums ${
                   isActive
-                    ? 'bg-[#EEF2FF] text-[#3760F8] font-bold'
+                    ? 'bg-[#EEF2FF] text-[#3760F8] font-semibold'
                     : 'bg-slate-200/70 text-slate-500'
                 }`}
               >

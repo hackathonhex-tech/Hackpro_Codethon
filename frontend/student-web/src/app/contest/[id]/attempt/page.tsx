@@ -4092,7 +4092,7 @@ export default function AttemptPage() {
           } ${
             pipMinimized
               ? 'rounded-[8px] bg-white/95 backdrop-blur-md border border-[#E0E1F5] shadow-[0_8px_24px_rgba(15,23,42,0.14)] px-3 py-1.5 flex items-center gap-2 font-poppins'
-              : 'w-32 sm:w-40 rounded-[6px] border-2 border-white/95 ring-1 ring-[#E0E1F5] bg-slate-900 shadow-[0_14px_34px_rgba(15,23,42,0.22)] overflow-hidden group'
+              : 'w-32 sm:w-40 rounded-[6px] bg-slate-900 shadow-[0_12px_32px_rgba(15,23,42,0.22)] overflow-hidden group'
           }`}
         >
           {pipMinimized && (
@@ -4139,7 +4139,7 @@ export default function AttemptPage() {
             {!pipMinimized && (
               <>
                 <span
-                  className={`absolute top-2 left-2 w-2 h-2 rounded-full ring-2 ring-white/80 ${
+                  className={`absolute top-2 left-2 w-2 h-2 rounded-full ${
                     proctorStatus.cameraState === 'active'
                       ? 'bg-emerald-500 animate-pulse'
                       : proctorStatus.cameraState === 'denied'

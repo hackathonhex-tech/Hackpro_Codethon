@@ -119,7 +119,7 @@ export default function ContestAnalyticsReportPage() {
         <div className="flex items-center gap-3">
           <Link
             href="/contests"
-            className="flex items-center gap-1.5 text-xs font-semibold text-[#3760F8] hover:text-[#254EDB] px-3 py-1.5 rounded-xl bg-[#EEF2FF] hover:bg-[#E0E7FF] transition-colors print:hidden"
+            className="flex items-center gap-1.5 text-xs font-semibold text-[#3760F8] hover:text-[#254EDB] px-3 py-1.5 rounded-[8px] bg-[#EEF2FF] hover:bg-[#E0E7FF] transition-colors print:hidden"
           >
             <ArrowLeft className="w-3.5 h-3.5" />
             <span>Contests</span>
@@ -185,7 +185,7 @@ export default function ContestAnalyticsReportPage() {
         <div className="space-y-8">
           {/* Key Metric KPI Cards */}
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4">
-            <div className="bg-white p-5 rounded-2xl border border-slate-200/80 shadow-xs space-y-2">
+            <div className="bg-white p-5 rounded-[10px] border border-[#E0E1F5] shadow-[0_4px_16px_-2px_rgba(15,23,42,0.06),0_1px_4px_0_rgba(15,23,42,0.04)] space-y-2">
               <div className="flex items-center justify-between text-slate-500">
                 <span className="text-xs font-semibold uppercase tracking-wider">Total Enrolled</span>
                 <Users className="w-4 h-4 text-[#3760F8]" />
@@ -196,7 +196,7 @@ export default function ContestAnalyticsReportPage() {
               <p className="text-[11px] text-slate-400">Assigned assessment candidates</p>
             </div>
 
-            <div className="bg-white p-5 rounded-2xl border border-slate-200/80 shadow-xs space-y-2">
+            <div className="bg-white p-5 rounded-[10px] border border-[#E0E1F5] shadow-[0_4px_16px_-2px_rgba(15,23,42,0.06),0_1px_4px_0_rgba(15,23,42,0.04)] space-y-2">
               <div className="flex items-center justify-between text-slate-500">
                 <span className="text-xs font-semibold uppercase tracking-wider">Attendance</span>
                 <CheckCircle2 className="w-4 h-4 text-emerald-500" />
@@ -212,7 +212,7 @@ export default function ContestAnalyticsReportPage() {
               <p className="text-[11px] text-slate-400">Candidates started the test</p>
             </div>
 
-            <div className="bg-white p-5 rounded-2xl border border-slate-200/80 shadow-xs space-y-2">
+            <div className="bg-white p-5 rounded-[10px] border border-[#E0E1F5] shadow-[0_4px_16px_-2px_rgba(15,23,42,0.06),0_1px_4px_0_rgba(15,23,42,0.04)] space-y-2">
               <div className="flex items-center justify-between text-slate-500">
                 <span className="text-xs font-semibold uppercase tracking-wider">Submissions</span>
                 <Award className="w-4 h-4 text-indigo-500" />
@@ -221,7 +221,7 @@ export default function ContestAnalyticsReportPage() {
               <p className="text-[11px] text-slate-400">Completed test submissions</p>
             </div>
 
-            <div className="bg-white p-5 rounded-2xl border border-slate-200/80 shadow-xs space-y-2">
+            <div className="bg-white p-5 rounded-[10px] border border-[#E0E1F5] shadow-[0_4px_16px_-2px_rgba(15,23,42,0.06),0_1px_4px_0_rgba(15,23,42,0.04)] space-y-2">
               <div className="flex items-center justify-between text-slate-500">
                 <span className="text-xs font-semibold uppercase tracking-wider">Average Score</span>
                 <TrendingUp className="w-4 h-4 text-[#3760F8]" />
@@ -235,7 +235,7 @@ export default function ContestAnalyticsReportPage() {
               <p className="text-[11px] text-slate-400">Cohort weighted average</p>
             </div>
 
-            <div className="bg-white p-5 rounded-2xl border border-slate-200/80 shadow-xs space-y-2">
+            <div className="bg-white p-5 rounded-[10px] border border-[#E0E1F5] shadow-[0_4px_16px_-2px_rgba(15,23,42,0.06),0_1px_4px_0_rgba(15,23,42,0.04)] space-y-2">
               <div className="flex items-center justify-between text-slate-500">
                 <span className="text-xs font-semibold uppercase tracking-wider">Top Benchmark</span>
                 <Award className="w-4 h-4 text-amber-500" />
@@ -253,7 +253,7 @@ export default function ContestAnalyticsReportPage() {
           {/* Analytics Breakdown Grid */}
           <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
             {/* Score Distribution */}
-            <div className="lg:col-span-2 bg-white rounded-2xl border border-slate-200/80 p-6 shadow-xs space-y-5">
+            <div className="lg:col-span-2 bg-white rounded-[10px] border border-[#E0E1F5] p-6 shadow-[0_4px_16px_-2px_rgba(15,23,42,0.06),0_1px_4px_0_rgba(15,23,42,0.04)] space-y-5">
               <div className="flex items-center justify-between">
                 <div>
                   <h3 className="text-sm font-bold text-slate-900 tracking-tight flex items-center gap-2">
@@ -283,7 +283,7 @@ export default function ContestAnalyticsReportPage() {
                       <div className="flex justify-between items-center text-xs">
                         <span className="font-semibold text-slate-700">{item.bracket}</span>
                         <div className="flex items-center gap-2">
-                          <span className="font-mono text-slate-500">{count} candidates</span>
+                          <span className="font-poppins tabular-nums text-slate-500">{count} candidates</span>
                           <span className="font-bold text-slate-800">{pct}%</span>
                         </div>
                       </div>
@@ -300,7 +300,7 @@ export default function ContestAnalyticsReportPage() {
             </div>
 
             {/* Assessment Integrity & Proctoring Summary */}
-            <div className="bg-white rounded-2xl border border-slate-200/80 p-6 shadow-xs space-y-5">
+            <div className="bg-white rounded-[10px] border border-[#E0E1F5] p-6 shadow-[0_4px_16px_-2px_rgba(15,23,42,0.06),0_1px_4px_0_rgba(15,23,42,0.04)] space-y-5">
               <div>
                 <h3 className="text-sm font-bold text-slate-900 tracking-tight flex items-center gap-2">
                   <ShieldCheck className="w-4 h-4 text-emerald-600" />
@@ -311,7 +311,7 @@ export default function ContestAnalyticsReportPage() {
                 </p>
               </div>
 
-              <div className="p-4 rounded-xl bg-slate-50 border border-slate-100 space-y-3">
+              <div className="p-4 rounded-[8px] bg-[#F7F8FC] border border-slate-100 space-y-3">
                 <div className="flex justify-between items-center">
                   <span className="text-xs font-semibold text-slate-600">Total Violation Flags</span>
                   <Badge color={violationSummary.total > 0 ? 'red' : 'green'}>
@@ -326,7 +326,7 @@ export default function ContestAnalyticsReportPage() {
                 </div>
                 <div className="flex justify-between items-center">
                   <span className="text-xs font-semibold text-slate-600">Avg Completion Time</span>
-                  <span className="text-xs font-mono font-bold text-slate-800">
+                  <span className="text-xs font-poppins tabular-nums font-bold text-slate-800">
                     {stats.averageTimeMinutes} mins
                   </span>
                 </div>
@@ -348,7 +348,7 @@ export default function ContestAnalyticsReportPage() {
                         <span className="text-slate-600 capitalize">
                           {type.replace(/_/g, ' ')}
                         </span>
-                        <span className="font-mono font-bold text-slate-900">{count}</span>
+                        <span className="font-poppins tabular-nums font-bold text-slate-900">{count}</span>
                       </div>
                     ))}
                   </div>
@@ -358,7 +358,7 @@ export default function ContestAnalyticsReportPage() {
           </div>
 
           {/* Top Performers Table */}
-          <div className="bg-white rounded-2xl border border-slate-200/80 shadow-xs overflow-hidden">
+          <div className="bg-white rounded-[10px] border border-[#E0E1F5] shadow-[0_4px_16px_-2px_rgba(15,23,42,0.06),0_1px_4px_0_rgba(15,23,42,0.04)] overflow-hidden">
             <div className="p-5 border-b border-slate-100 flex items-center justify-between">
               <div>
                 <h3 className="text-sm font-bold text-slate-900 tracking-tight flex items-center gap-2">
@@ -377,7 +377,7 @@ export default function ContestAnalyticsReportPage() {
               </div>
             ) : (
               <table className="min-w-full divide-y divide-slate-100">
-                <thead className="bg-slate-50/80">
+                <thead className="bg-[#F7F8FC]/80">
                   <tr>
                     {['Rank', 'Candidate', 'Roll No.', 'Aggregate Score', 'Time Taken', 'Status'].map(
                       (h) => (
@@ -393,7 +393,7 @@ export default function ContestAnalyticsReportPage() {
                 </thead>
                 <tbody className="divide-y divide-slate-100 bg-white">
                   {topPerformers.map((p, idx) => (
-                    <tr key={p.userId || idx} className="hover:bg-slate-50/70 transition-colors">
+                    <tr key={p.userId || idx} className="hover:bg-[#F7F8FC]/70 transition-colors">
                       <td className="px-5 py-3.5 text-xs">
                         <span
                           className={`inline-flex items-center justify-center w-6 h-6 rounded-full font-bold text-[11px] ${
@@ -412,13 +412,13 @@ export default function ContestAnalyticsReportPage() {
                       <td className="px-5 py-3.5 text-xs font-semibold text-slate-900">
                         {p.name || p.userId}
                       </td>
-                      <td className="px-5 py-3.5 text-xs font-mono text-slate-600">
+                      <td className="px-5 py-3.5 text-xs font-poppins tabular-nums text-slate-600">
                         {p.rollNumber || '—'}
                       </td>
                       <td className="px-5 py-3.5 text-xs font-bold text-[#3760F8]">
                         {p.score ?? 0} pts
                       </td>
-                      <td className="px-5 py-3.5 text-xs text-slate-500 font-mono">
+                      <td className="px-5 py-3.5 text-xs text-slate-500 font-poppins tabular-nums">
                         {p.timeTakenMinutes !== undefined ? `${p.timeTakenMinutes}m` : '—'}
                       </td>
                       <td className="px-5 py-3.5 text-xs">

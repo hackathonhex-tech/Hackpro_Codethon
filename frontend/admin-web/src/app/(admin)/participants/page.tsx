@@ -282,7 +282,7 @@ function ParticipantsContent() {
       key: 'rollNumber',
       header: 'Superset ID',
       render: (p: Participant) => (
-        <span className="font-mono font-bold text-xs text-slate-800 bg-slate-100 px-2.5 py-1 rounded-md border border-slate-200">
+        <span className="font-poppins tabular-nums font-bold text-xs text-slate-800 bg-slate-100 px-2.5 py-1 rounded-md border border-slate-200">
           {p.rollNumber}
         </span>
       ),
@@ -303,7 +303,7 @@ function ParticipantsContent() {
       key: 'email',
       header: 'Email Address',
       render: (p: Participant) => (
-        <span className="text-xs text-slate-600 font-mono font-medium">{p.email || '—'}</span>
+        <span className="text-xs text-slate-600 font-poppins tabular-nums font-medium">{p.email || '—'}</span>
       ),
     },
     {
@@ -383,7 +383,7 @@ function ParticipantsContent() {
       </div>
 
       {/* Filter & Contest Selector Row */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-white p-4 rounded-2xl border border-slate-200/80 shadow-xs">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-white p-4 rounded-[10px] border border-[#E0E1F5] shadow-[0_4px_16px_-2px_rgba(15,23,42,0.06),0_1px_4px_0_rgba(15,23,42,0.04)]">
         <div className="w-full sm:max-w-md">
           <Input
             placeholder="Filter by Superset ID, name, or email..."
@@ -402,14 +402,14 @@ function ParticipantsContent() {
             <button
               type="button"
               onClick={() => setIsContestDropdownOpen((prev) => !prev)}
-              className="flex items-center justify-between gap-3 px-3.5 py-2 rounded-full text-xs font-semibold bg-white hover:bg-slate-50 border border-slate-200/90 text-slate-800 shadow-2xs focus:outline-hidden focus:ring-2 focus:ring-[#3760F8]/30 transition-all min-w-[230px] max-w-[340px] cursor-pointer"
+              className="flex items-center justify-between gap-3 px-3.5 py-2 rounded-full text-xs font-semibold bg-white hover:bg-[#F7F8FC] border border-slate-200/90 text-slate-800 shadow-2xs focus:outline-hidden focus:ring-2 focus:ring-[#3760F8]/30 transition-all min-w-[230px] max-w-[340px] cursor-pointer"
             >
               <div className="flex items-center gap-2 truncate">
                 <span className="truncate">
                   {activeContest ? activeContest.title : 'All Contests (Global Pool)'}
                 </span>
                 {activeContest?.batchCode && (
-                  <span className="text-[10px] font-mono font-bold bg-[#EEF2FF] text-[#3760F8] px-1.5 py-0.5 rounded-md shrink-0">
+                  <span className="text-[10px] font-poppins tabular-nums font-bold bg-[#EEF2FF] text-[#3760F8] px-1.5 py-0.5 rounded-md shrink-0">
                     {activeContest.batchCode}
                   </span>
                 )}
@@ -422,7 +422,7 @@ function ParticipantsContent() {
             </button>
 
             {isContestDropdownOpen && (
-              <div className="absolute right-0 top-full mt-1.5 w-80 bg-white rounded-2xl border border-slate-200 shadow-xl overflow-hidden py-1.5 z-50 animate-in fade-in zoom-in-95 duration-100">
+              <div className="absolute right-0 top-full mt-1.5 w-80 bg-white rounded-[10px] border border-slate-200 shadow-xl overflow-hidden py-1.5 z-50 animate-in fade-in zoom-in-95 duration-100">
                 <div className="px-3 py-1.5 border-b border-slate-100 text-[10px] font-bold text-slate-400 uppercase tracking-wider">
                   Filter &amp; Scope By Contest
                 </div>
@@ -434,7 +434,7 @@ function ParticipantsContent() {
                       setPage(1);
                       setIsContestDropdownOpen(false);
                     }}
-                    className={`w-full text-left px-3.5 py-2.5 text-xs flex items-center justify-between gap-2 hover:bg-slate-50 transition-colors cursor-pointer ${
+                    className={`w-full text-left px-3.5 py-2.5 text-xs flex items-center justify-between gap-2 hover:bg-[#F7F8FC] transition-colors cursor-pointer ${
                       selectedContestId === 'all'
                         ? 'bg-[#EEF2FF]/80 text-[#3760F8] font-bold'
                         : 'text-slate-700 font-medium'
@@ -442,7 +442,7 @@ function ParticipantsContent() {
                   >
                     <div className="flex flex-col truncate pr-2">
                       <span className="truncate">All Contests (Global Pool)</span>
-                      <span className="text-[10px] font-mono text-slate-400">
+                      <span className="text-[10px] font-poppins tabular-nums text-slate-400">
                         Includes legacy &amp; multi-contest candidates
                       </span>
                     </div>
@@ -465,7 +465,7 @@ function ParticipantsContent() {
                           setPage(1);
                           setIsContestDropdownOpen(false);
                         }}
-                        className={`w-full text-left px-3.5 py-2.5 text-xs flex items-center justify-between gap-2 hover:bg-slate-50 transition-colors cursor-pointer ${
+                        className={`w-full text-left px-3.5 py-2.5 text-xs flex items-center justify-between gap-2 hover:bg-[#F7F8FC] transition-colors cursor-pointer ${
                           isSelected
                             ? 'bg-[#EEF2FF]/80 text-[#3760F8] font-bold'
                             : 'text-slate-700 font-medium'
@@ -473,7 +473,7 @@ function ParticipantsContent() {
                       >
                         <div className="flex flex-col truncate pr-2">
                           <span className="truncate">{c.title}</span>
-                          <span className="text-[10px] font-mono text-slate-400">
+                          <span className="text-[10px] font-poppins tabular-nums text-slate-400">
                             Batch: <strong className="text-slate-600">{c.batchCode || 'N/A'}</strong>
                           </span>
                         </div>
@@ -531,7 +531,7 @@ function ParticipantsContent() {
       <Modal open={showCreate} onClose={() => setShowCreate(false)} title="Register Single Candidate">
         <div className="space-y-4">
           {errorMsg && (
-            <div className="flex items-center gap-2.5 p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs font-medium">
+            <div className="flex items-center gap-2.5 p-3 rounded-[8px] bg-rose-50 border border-rose-200 text-rose-700 text-xs font-medium">
               <AlertCircle className="w-4 h-4 shrink-0" />
               <span>{errorMsg}</span>
             </div>
@@ -543,7 +543,7 @@ function ParticipantsContent() {
             <select
               value={modalContestId}
               onChange={(e) => setModalContestId(e.target.value)}
-              className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs font-semibold text-slate-800 focus:border-[#3760F8] focus:bg-white focus:outline-hidden"
+              className="w-full rounded-[8px] border border-slate-200 bg-[#F7F8FC] px-3 py-2 text-xs font-semibold text-slate-800 focus:border-[#3760F8] focus:bg-white focus:outline-hidden"
             >
               <option value="all">Global Pool Only (No specific contest)</option>
               {contests.map((c: any) => {
@@ -611,14 +611,14 @@ function ParticipantsContent() {
       <Modal open={showImport} onClose={() => setShowImport(false)} title="Bulk Import Candidates (Excel / CSV)" size="lg">
         <div className="space-y-4">
           {errorMsg && (
-            <div className="flex items-center gap-2.5 p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs font-medium">
+            <div className="flex items-center gap-2.5 p-3 rounded-[8px] bg-rose-50 border border-rose-200 text-rose-700 text-xs font-medium">
               <AlertCircle className="w-4 h-4 shrink-0" />
               <span>{errorMsg}</span>
             </div>
           )}
 
           {/* Target Contest Banner / Selector */}
-          <div className="p-3.5 rounded-2xl bg-[#EEF2FF]/70 border border-[#C7D2FE] flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div className="p-3.5 rounded-[10px] bg-[#EEF2FF]/70 border border-[#C7D2FE] flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <div className="flex items-center gap-2 text-xs text-slate-700">
               <Layers className="w-4 h-4 text-[#3760F8] shrink-0" />
               <span>
@@ -628,7 +628,7 @@ function ParticipantsContent() {
             <select
               value={modalContestId}
               onChange={(e) => setModalContestId(e.target.value)}
-              className="rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-800 focus:border-[#3760F8] focus:outline-hidden sm:min-w-[260px]"
+              className="rounded-[8px] border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-800 focus:border-[#3760F8] focus:outline-hidden sm:min-w-[260px]"
             >
               <option value="all">Global Pool Only (Not linked to a specific contest)</option>
               {contests.map((c: any) => {
@@ -643,7 +643,7 @@ function ParticipantsContent() {
           </div>
 
           {/* Action Header & Sample Template Download */}
-          <div className="flex items-center justify-between p-3.5 bg-slate-50 border border-slate-200/80 rounded-2xl">
+          <div className="flex items-center justify-between p-3.5 bg-[#F7F8FC] border border-slate-200/80 rounded-[10px]">
             <div className="text-xs text-slate-600">
               <span className="font-bold text-slate-800">Supported Formats:</span> .xlsx, .xls, .csv
             </div>
@@ -668,9 +668,9 @@ function ParticipantsContent() {
 
           <div
             onClick={() => fileInputRef.current?.click()}
-            className="border-2 border-dashed border-slate-200 hover:border-[#3760F8] rounded-2xl p-6 text-center cursor-pointer bg-slate-50/50 hover:bg-[#EEF2FF]/30 transition-all group"
+            className="border-2 border-dashed border-slate-200 hover:border-[#3760F8] rounded-[10px] p-6 text-center cursor-pointer bg-[#F7F8FC]/50 hover:bg-[#EEF2FF]/30 transition-all group"
           >
-            <div className="w-12 h-12 rounded-2xl bg-[#EEF2FF] text-[#3760F8] group-hover:bg-[#3760F8] group-hover:text-white flex items-center justify-center mx-auto mb-3 transition-colors shadow-2xs">
+            <div className="w-12 h-12 rounded-[10px] bg-[#EEF2FF] text-[#3760F8] group-hover:bg-[#3760F8] group-hover:text-white flex items-center justify-center mx-auto mb-3 transition-colors shadow-[0_4px_16px_-2px_rgba(15,23,42,0.06),0_1px_4px_0_rgba(15,23,42,0.04)]">
               <FileSpreadsheet className="w-6 h-6" />
             </div>
             <h4 className="text-sm font-bold text-slate-900 group-hover:text-[#3760F8] transition-colors">
@@ -687,7 +687,7 @@ function ParticipantsContent() {
 
           {/* Preview of Parsed Rows */}
           {parsedPreview.length > 0 && (
-            <div className="space-y-2 border border-slate-200 rounded-2xl p-3 bg-white">
+            <div className="space-y-2 border border-slate-200 rounded-[10px] p-3 bg-white">
               <div className="flex items-center justify-between text-xs font-bold text-slate-800">
                 <span className="flex items-center gap-1.5 text-emerald-700">
                   <CheckCircle className="w-4 h-4 text-emerald-600" />
@@ -700,7 +700,7 @@ function ParticipantsContent() {
               <div className="overflow-x-auto max-h-40">
                 <table className="min-w-full divide-y divide-slate-100 text-[11px]">
                   <thead>
-                    <tr className="bg-slate-50 text-slate-500 font-semibold">
+                    <tr className="bg-[#F7F8FC] text-slate-500 font-semibold">
                       <th className="px-2.5 py-1.5 text-left">Superset ID</th>
                       <th className="px-2.5 py-1.5 text-left">Candidate Name</th>
                       <th className="px-2.5 py-1.5 text-left">Mail ID</th>
@@ -708,14 +708,14 @@ function ParticipantsContent() {
                   </thead>
                   <tbody className="divide-y divide-slate-100">
                     {parsedPreview.map((row, i) => (
-                      <tr key={i} className="hover:bg-slate-50/50">
-                        <td className="px-2.5 py-1 font-mono font-bold text-slate-700">
+                      <tr key={i} className="hover:bg-[#F7F8FC]/50">
+                        <td className="px-2.5 py-1 font-poppins tabular-nums font-bold text-slate-700">
                           {row.supersetId || row['Superset ID'] || row['super set id'] || row['Super Set ID'] || row['superset id'] || row.employeeId || row['Employee ID'] || row.empId || row.rollNumber || row['Roll Number'] || row['Roll No'] || '—'}
                         </td>
                         <td className="px-2.5 py-1 font-semibold text-slate-900">
                           {row.name || row['Name'] || row['Candidate Name'] || row['candidateName'] || row['Student Name'] || row['Full Name'] || '—'}
                         </td>
-                        <td className="px-2.5 py-1 text-slate-600 font-mono">
+                        <td className="px-2.5 py-1 text-slate-600 font-poppins tabular-nums">
                           {row.email || row['Email'] || row['Mail ID'] || row['mail id'] || row['MailId'] || row['Mail'] || row['mail'] || '—'}
                         </td>
                       </tr>
@@ -732,7 +732,7 @@ function ParticipantsContent() {
               View / Edit Raw CSV Data
             </summary>
             <textarea
-              className="mt-2 w-full border border-slate-200 rounded-xl px-3 py-2 text-xs font-mono focus:ring-1 focus:ring-[#3760F8] focus:outline-none h-32 bg-slate-50/50"
+              className="mt-2 w-full border border-slate-200 rounded-[8px] px-3 py-2 text-xs font-poppins tabular-nums focus:ring-1 focus:ring-[#3760F8] focus:outline-none h-32 bg-[#F7F8FC]/50"
               value={csvText}
               onChange={(e) => setCsvText(e.target.value)}
               placeholder="Name,Mail ID,Superset ID"

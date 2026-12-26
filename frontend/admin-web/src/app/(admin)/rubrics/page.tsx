@@ -194,7 +194,7 @@ export default function RubricsPage() {
           {r.criteria.map((c, i) => (
             <span
               key={i}
-              className="text-xs font-mono bg-slate-100 text-slate-700 px-2.5 py-1 rounded-lg border border-slate-200"
+              className="text-xs font-poppins tabular-nums bg-slate-100 text-slate-700 px-2.5 py-1 rounded-lg border border-slate-200"
             >
               {c.name}: <strong className="text-[#3760F8]">{c.weight}%</strong>
             </span>
@@ -273,7 +273,7 @@ export default function RubricsPage() {
       >
         <div className="space-y-4 max-h-[75vh] overflow-y-auto pr-1">
           {errorMsg && (
-            <div className="p-3 bg-rose-50 border border-rose-200 text-rose-700 rounded-xl text-xs flex items-center gap-2">
+            <div className="p-3 bg-rose-50 border border-rose-200 text-rose-700 rounded-[8px] text-xs flex items-center gap-2">
               <AlertCircle className="w-4 h-4 shrink-0" />
               <span>{errorMsg}</span>
             </div>
@@ -290,7 +290,7 @@ export default function RubricsPage() {
           <div>
             <label className="text-xs font-semibold text-slate-700 block mb-1">Description (Optional)</label>
             <textarea
-              className="w-full border border-slate-200 rounded-xl px-3.5 py-2 text-xs text-slate-900 focus:ring-2 focus:ring-[#3760F8]/30 focus:outline-none"
+              className="w-full border border-slate-200 rounded-[8px] px-3.5 py-2 text-xs text-slate-900 focus:ring-2 focus:ring-[#3760F8]/30 focus:outline-none"
               rows={2}
               value={form.description}
               onChange={(e) => setForm((f) => ({ ...f, description: e.target.value }))}
@@ -308,7 +308,7 @@ export default function RubricsPage() {
 
               <div className="flex items-center gap-2">
                 <span
-                  className={`text-xs font-bold font-mono px-2.5 py-1 rounded-lg border ${
+                  className={`text-xs font-bold font-poppins tabular-nums px-2.5 py-1 rounded-lg border ${
                     Math.round(totalWeight) === 100
                       ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
                       : 'bg-rose-50 text-rose-700 border-rose-200'
@@ -327,14 +327,14 @@ export default function RubricsPage() {
               {form.criteria.map((crit, idx) => (
                 <div
                   key={idx}
-                  className="flex items-center gap-3 p-3 bg-slate-50 rounded-2xl border border-slate-200/80"
+                  className="flex items-center gap-3 p-3 bg-[#F7F8FC] rounded-[10px] border border-slate-200/80"
                 >
                   <div className="flex-1">
                     <label className="text-[10px] font-bold text-slate-500 uppercase block mb-1">
                       Criterion Name *
                     </label>
                     <input
-                      className="w-full border border-slate-200 rounded-xl px-3 py-1.5 text-xs text-slate-900 bg-white focus:ring-2 focus:ring-[#3760F8]/30 focus:outline-none"
+                      className="w-full border border-slate-200 rounded-[8px] px-3 py-1.5 text-xs text-slate-900 bg-white focus:ring-2 focus:ring-[#3760F8]/30 focus:outline-none"
                       value={crit.name}
                       onChange={(e) => updateCriterion(idx, 'name', e.target.value)}
                       placeholder="e.g. Correctness / Test Cases"
@@ -350,7 +350,7 @@ export default function RubricsPage() {
                         type="number"
                         min="1"
                         max="100"
-                        className="w-full border border-slate-200 rounded-xl px-3 py-1.5 text-xs text-slate-900 bg-white font-mono font-bold focus:ring-2 focus:ring-[#3760F8]/30 focus:outline-none pr-7"
+                        className="w-full border border-slate-200 rounded-[8px] px-3 py-1.5 text-xs text-slate-900 bg-white font-poppins tabular-nums font-bold focus:ring-2 focus:ring-[#3760F8]/30 focus:outline-none pr-7"
                         value={String(crit.weight)}
                         onChange={(e) => updateCriterion(idx, 'weight', Number(e.target.value))}
                       />

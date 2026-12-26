@@ -129,7 +129,7 @@ export function AssessmentDriveFormModal({
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-6" role="dialog" aria-modal="true">
       <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-xs" onClick={onClose} />
-      <div className="relative bg-white rounded-3xl shadow-2xl border border-slate-200 w-full max-w-5xl max-h-[92vh] overflow-hidden flex flex-col animate-in fade-in zoom-in-95 duration-200">
+      <div className="relative bg-white rounded-[10px] shadow-2xl border border-slate-200 w-full max-w-5xl max-h-[92vh] overflow-hidden flex flex-col animate-in fade-in zoom-in-95 duration-200">
         {/* Top Header */}
         <div className="px-6 py-4 border-b border-slate-100 flex items-center justify-between gap-4 bg-white">
           <div>
@@ -146,7 +146,7 @@ export function AssessmentDriveFormModal({
             <button
               type="button"
               onClick={onClose}
-              className="p-1.5 rounded-xl text-slate-400 hover:text-slate-700 hover:bg-slate-100 cursor-pointer"
+              className="p-1.5 rounded-[8px] text-slate-400 hover:text-slate-700 hover:bg-slate-100 cursor-pointer"
             >
               <X className="w-4 h-4" />
             </button>
@@ -154,9 +154,9 @@ export function AssessmentDriveFormModal({
         </div>
 
         {/* Scrollable Two-Column Body */}
-        <div className="p-6 overflow-y-auto space-y-4 bg-slate-50/40">
+        <div className="p-6 overflow-y-auto space-y-4 bg-[#F7F8FC]/40">
           {errorMsg && (
-            <div className="flex items-center gap-2.5 p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs font-medium">
+            <div className="flex items-center gap-2.5 p-3 rounded-[8px] bg-rose-50 border border-rose-200 text-rose-700 text-xs font-medium">
               <AlertCircle className="w-4 h-4 shrink-0" />
               <span>{errorMsg}</span>
             </div>
@@ -164,7 +164,7 @@ export function AssessmentDriveFormModal({
 
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
             {/* LEFT PANEL: Activation Mode & Schedule */}
-            <div className="bg-white rounded-2xl border border-slate-200/90 p-5 space-y-4 shadow-2xs">
+            <div className="bg-white rounded-[10px] border border-[#E0E1F5] p-5 space-y-4 shadow-[0_4px_16px_-2px_rgba(15,23,42,0.06),0_1px_4px_0_rgba(15,23,42,0.04)]">
               <h3 className="text-sm font-bold text-slate-900">Activation Mode &amp; Schedule</h3>
 
               <div>
@@ -175,7 +175,7 @@ export function AssessmentDriveFormModal({
                   <button
                     type="button"
                     onClick={() => setForm((f) => ({ ...f, activationMode: 'scheduled' }))}
-                    className={`p-3 rounded-xl border text-left transition-all cursor-pointer ${
+                    className={`p-3 rounded-[8px] border text-left transition-all cursor-pointer ${
                       form.activationMode === 'scheduled'
                         ? 'border-[#3760F8] bg-blue-50/60 ring-2 ring-[#3760F8]/15'
                         : 'border-slate-200 bg-white hover:border-slate-300'
@@ -193,7 +193,7 @@ export function AssessmentDriveFormModal({
                   <button
                     type="button"
                     onClick={() => setForm((f) => ({ ...f, activationMode: 'manual' }))}
-                    className={`p-3 rounded-xl border text-left transition-all cursor-pointer ${
+                    className={`p-3 rounded-[8px] border text-left transition-all cursor-pointer ${
                       form.activationMode === 'manual'
                         ? 'border-emerald-600 bg-emerald-50/60 ring-2 ring-emerald-600/15'
                         : 'border-slate-200 bg-white hover:border-slate-300'
@@ -254,7 +254,7 @@ export function AssessmentDriveFormModal({
                       min={allowPastStart ? undefined : minNowLocal}
                       value={form.startTime}
                       onChange={(e) => setForm((f) => ({ ...f, startTime: e.target.value }))}
-                      className="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs text-slate-800 bg-white focus:outline-none focus:ring-2 focus:ring-[#3760F8]/30"
+                      className="w-full px-3 py-2 rounded-[8px] border border-slate-200 text-xs text-slate-800 bg-white focus:outline-none focus:ring-2 focus:ring-[#3760F8]/30"
                     />
                   </div>
                   <div>
@@ -264,7 +264,7 @@ export function AssessmentDriveFormModal({
                       min={form.startTime || minNowLocal}
                       value={form.endTime}
                       onChange={(e) => setForm((f) => ({ ...f, endTime: e.target.value }))}
-                      className="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs text-slate-800 bg-white focus:outline-none focus:ring-2 focus:ring-[#3760F8]/30"
+                      className="w-full px-3 py-2 rounded-[8px] border border-slate-200 text-xs text-slate-800 bg-white focus:outline-none focus:ring-2 focus:ring-[#3760F8]/30"
                     />
                   </div>
                 </div>
@@ -296,7 +296,7 @@ export function AssessmentDriveFormModal({
                         questionBankCode: picked?.code || '',
                       }));
                     }}
-                    className="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs font-semibold text-slate-800 bg-white focus:outline-none focus:ring-2 focus:ring-[#3760F8]/30"
+                    className="w-full px-3 py-2 rounded-[8px] border border-slate-200 text-xs font-semibold text-slate-800 bg-white focus:outline-none focus:ring-2 focus:ring-[#3760F8]/30"
                   >
                     <option value="">Select Question Bank Code...</option>
                     {questionBanks.map((qb: any) => (
@@ -309,7 +309,7 @@ export function AssessmentDriveFormModal({
               </div>
 
               {selectedBank && (
-                <div className="rounded-xl border border-indigo-200 bg-indigo-50/50 px-3 py-2 text-[11px] text-indigo-900 flex items-center gap-2 flex-wrap">
+                <div className="rounded-[8px] border border-indigo-200 bg-indigo-50/50 px-3 py-2 text-[11px] text-indigo-900 flex items-center gap-2 flex-wrap">
                   <Layers className="w-3.5 h-3.5 text-[#3760F8] shrink-0" />
                   <span className="font-bold">{selectedBank.code}:</span>
                   {selectedBank.enableMcq && <span>MCQ {selectedBank.mcqQuestionsPerParticipant}/{selectedBank.mcqCount}</span>}
@@ -325,7 +325,7 @@ export function AssessmentDriveFormModal({
                   placeholder="Brief overview or eligibility criteria"
                   value={form.description}
                   onChange={(e) => setForm((f) => ({ ...f, description: e.target.value }))}
-                  className="w-full px-3.5 py-2 rounded-xl border border-slate-200 text-xs text-slate-800 bg-white focus:outline-none focus:ring-2 focus:ring-[#3760F8]/30 resize-none"
+                  className="w-full px-3.5 py-2 rounded-[8px] border border-slate-200 text-xs text-slate-800 bg-white focus:outline-none focus:ring-2 focus:ring-[#3760F8]/30 resize-none"
                 />
               </div>
 
@@ -336,18 +336,18 @@ export function AssessmentDriveFormModal({
                   placeholder="e.g. All questions are mandatory. Ensure fullscreen mode and keep your webcam clear."
                   value={form.instructions}
                   onChange={(e) => setForm((f) => ({ ...f, instructions: e.target.value }))}
-                  className="w-full px-3.5 py-2 rounded-xl border border-slate-200 text-xs text-slate-800 bg-white focus:outline-none focus:ring-2 focus:ring-[#3760F8]/30"
+                  className="w-full px-3.5 py-2 rounded-[8px] border border-slate-200 text-xs text-slate-800 bg-white focus:outline-none focus:ring-2 focus:ring-[#3760F8]/30"
                 />
               </div>
             </div>
 
             {/* RIGHT PANEL: Proctoring & Security */}
-            <div className="bg-white rounded-2xl border border-slate-200/90 p-5 space-y-4 shadow-2xs flex flex-col justify-between">
+            <div className="bg-white rounded-[10px] border border-[#E0E1F5] p-5 space-y-4 shadow-[0_4px_16px_-2px_rgba(15,23,42,0.06),0_1px_4px_0_rgba(15,23,42,0.04)] flex flex-col justify-between">
               <div className="space-y-4">
                 <h3 className="text-sm font-bold text-slate-900">Proctoring &amp; Security</h3>
 
                 {/* Safe Exam Browser (SEB) OS Lockdown (Placed upfront for instant visibility) */}
-                <div className="rounded-2xl border border-indigo-200/90 bg-indigo-50/50 p-4 space-y-2.5">
+                <div className="rounded-[10px] border border-indigo-200/90 bg-indigo-50/50 p-4 space-y-2.5">
                   <div className="flex items-center justify-between gap-3">
                     <div className="flex items-center gap-2 min-w-0">
                       <Lock className="w-4 h-4 text-[#3760F8] shrink-0" />
@@ -476,7 +476,7 @@ export function AssessmentDriveFormModal({
                     </div>
 
                     {/* AI Image & Webcam Proctoring Nested Box */}
-                    <div className="rounded-2xl border border-slate-200 bg-slate-50/70 p-4 space-y-3">
+                    <div className="rounded-[10px] border border-slate-200 bg-[#F7F8FC]/70 p-4 space-y-3">
                       <p className="text-xs font-bold text-slate-800">AI Image &amp; Webcam Proctoring</p>
                       <div className="flex items-center justify-between gap-2">
                         <label className="flex items-center gap-2 cursor-pointer text-xs font-bold text-slate-800">
@@ -576,7 +576,7 @@ export function AssessmentDriveFormModal({
                       </div>
 
                       {/* Header Warning Only Toggle (No popup card, unlimited warnings, never auto-submits) */}
-                      <div className="rounded-xl border border-amber-200 bg-amber-50/70 p-3 flex items-center justify-between gap-3">
+                      <div className="rounded-[8px] border border-amber-200 bg-amber-50/70 p-3 flex items-center justify-between gap-3">
                         <div className="min-w-0">
                           <div className="flex items-center gap-2">
                             <span className="text-xs font-bold text-slate-900">
@@ -623,7 +623,7 @@ export function AssessmentDriveFormModal({
                 )}
               </div>
 
-              <div className="rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 flex items-center gap-2 text-xs font-semibold text-slate-700">
+              <div className="rounded-[8px] border border-slate-200 bg-[#F7F8FC] px-3.5 py-2.5 flex items-center gap-2 text-xs font-semibold text-slate-700">
                 <span className={`w-2 h-2 rounded-full ${form.proctorEnabled || form.sebEnabled ? 'bg-emerald-500' : 'bg-slate-400'}`} />
                 <ShieldCheck className="w-4 h-4 text-[#3760F8]" />
                 <span>

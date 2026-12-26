@@ -36,7 +36,7 @@ const dotColorMap: Record<Color, string> = {
 export function Badge({ children, color = 'gray', className = '', dot = false }: BadgeProps) {
   return (
     <span
-      className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-medium tracking-tight ${colorMap[color]} ${className}`}
+      className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-medium font-poppins tabular-nums tracking-tight ${colorMap[color]} ${className}`}
     >
       {dot && <span className={`w-1.5 h-1.5 rounded-full ${dotColorMap[color]}`} />}
       {children}

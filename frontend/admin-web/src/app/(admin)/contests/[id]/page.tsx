@@ -166,12 +166,12 @@ function FillBlankFormFields({
           value={form.statement}
           onChange={(e) => setForm((f) => ({ ...f, statement: e.target.value }))}
           placeholder="e.g. Observe the output image below and type the exact value printed on line 2..."
-          className="w-full px-3.5 py-2.5 text-xs bg-white border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-[#3760F8]/20 focus:border-[#3760F8]"
+          className="w-full px-3.5 py-2.5 text-xs bg-white border border-slate-200 rounded-[8px] focus:outline-none focus:ring-2 focus:ring-[#3760F8]/20 focus:border-[#3760F8]"
         />
       </div>
 
       {/* Output Image Upload / Clipboard Paste / URL */}
-      <div className="border border-slate-200 rounded-2xl p-3.5 bg-slate-50/70">
+      <div className="border border-slate-200 rounded-[10px] p-3.5 bg-[#F7F8FC]/70">
         <PromptImageInput
           value={form.promptImageUrl}
           onChange={(url) => setForm((f) => ({ ...f, promptImageUrl: url }))}
@@ -195,7 +195,7 @@ function FillBlankFormFields({
           value={form.acceptedAnswersText}
           onChange={(e) => setForm((f) => ({ ...f, acceptedAnswersText: e.target.value }))}
           placeholder="e.g. 42&#10;or Hello World, hello world"
-          className="w-full px-3.5 py-2.5 text-xs font-mono bg-white border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-[#3760F8]/20 focus:border-[#3760F8]"
+          className="w-full px-3.5 py-2.5 text-xs font-poppins tabular-nums bg-white border border-slate-200 rounded-[8px] focus:outline-none focus:ring-2 focus:ring-[#3760F8]/20 focus:border-[#3760F8]"
         />
       </div>
 
@@ -825,7 +825,7 @@ export default function ContestDetailPage() {
                 contest?.status && <Badge color="blue">{contest.status.toUpperCase()}</Badge>
               )}
               {contest?.batchCode && (
-                <span className="text-xs font-bold font-mono px-2.5 py-0.5 rounded-md bg-[#EEF2FF] text-[#3760F8] border border-[#C7D2FE]">
+                <span className="text-xs font-bold font-poppins tabular-nums px-2.5 py-0.5 rounded-md bg-[#EEF2FF] text-[#3760F8] border border-[#C7D2FE]">
                   Batch: {contest.batchCode}
                 </span>
               )}
@@ -870,7 +870,7 @@ export default function ContestDetailPage() {
             <button
               key={t.key}
               onClick={() => setTab(t.key)}
-              className={`flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs font-bold transition-all whitespace-nowrap ${
+              className={`flex items-center gap-2 px-4 py-2.5 rounded-[8px] text-xs font-bold transition-all whitespace-nowrap ${
                 isActive
                   ? 'bg-[#3760F8] text-white shadow-xs'
                   : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100/80'
@@ -887,7 +887,7 @@ export default function ContestDetailPage() {
       {activeTab === 'assignments' ? (
         <ContestAssignmentsTab contestId={contestId} />
       ) : activeTab === 'invitations' ? (
-        <div className="bg-white p-6 rounded-2xl border border-slate-200/80 shadow-xs space-y-4">
+        <div className="bg-white p-6 rounded-[10px] border border-[#E0E1F5] shadow-[0_4px_16px_-2px_rgba(15,23,42,0.06),0_1px_4px_0_rgba(15,23,42,0.04)] space-y-4">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
             <div>
               <h3 className="text-base font-bold text-slate-900 tracking-tight flex items-center gap-2">
@@ -935,7 +935,7 @@ export default function ContestDetailPage() {
               const isCodingEnabled = contest?.enableCoding !== false;
 
               return (
-                <div className="bg-gradient-to-r from-blue-50/90 via-indigo-50/50 to-white p-5 rounded-2xl border border-blue-100 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+                <div className="bg-gradient-to-r from-blue-50/90 via-indigo-50/50 to-white p-5 rounded-[10px] border border-blue-100 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
                   <div className="space-y-1">
                     <h3 className="text-sm font-bold text-slate-900 tracking-tight flex items-center gap-2">
                       <FileQuestion className="w-4 h-4 text-[#3760F8]" />
@@ -983,13 +983,13 @@ export default function ContestDetailPage() {
                     >
                       Assign from Question Bank
                     </Button>
-                    <div className="bg-white px-3.5 py-2 rounded-xl border border-blue-200 shadow-2xs text-center">
+                    <div className="bg-white px-3.5 py-2 rounded-[8px] border border-blue-200 shadow-2xs text-center">
                       <div className="text-[10px] font-bold uppercase tracking-wider text-slate-400">Total in Bank</div>
-                      <div className="text-base font-extrabold text-slate-800 font-mono">{questions.length}</div>
+                      <div className="text-base font-extrabold text-slate-800 font-poppins tabular-nums">{questions.length}</div>
                     </div>
-                    <div className="bg-white px-4 py-2 rounded-xl border border-[#3760F8]/30 shadow-2xs text-center">
+                    <div className="bg-white px-4 py-2 rounded-[8px] border border-[#3760F8]/30 shadow-2xs text-center">
                       <div className="text-[10px] font-bold uppercase tracking-wider text-[#3760F8]">Total Marks</div>
-                      <div className="text-base font-extrabold text-[#3760F8] font-mono">
+                      <div className="text-base font-extrabold text-[#3760F8] font-poppins tabular-nums">
                         {questions.reduce((sum, q) => sum + (Number(q.marks) || 0), 0)} Marks
                       </div>
                     </div>
@@ -1003,9 +1003,9 @@ export default function ContestDetailPage() {
             return (
               <div
                 key={section._id}
-                className="bg-white rounded-2xl border border-slate-200/80 shadow-xs overflow-hidden"
+                className="bg-white rounded-[10px] border border-[#E0E1F5] shadow-[0_4px_16px_-2px_rgba(15,23,42,0.06),0_1px_4px_0_rgba(15,23,42,0.04)] overflow-hidden"
               >
-                <div className="flex items-center justify-between px-6 py-4 border-b border-slate-100 bg-slate-50/70">
+                <div className="flex items-center justify-between px-6 py-4 border-b border-slate-100 bg-[#F7F8FC]/70">
                   <div className="flex items-center gap-2.5">
                     <Layers className="w-4 h-4 text-[#3760F8]" />
                     <h2 className="font-bold text-slate-900 text-sm tracking-tight">{section.title}</h2>
@@ -1071,9 +1071,9 @@ export default function ContestDetailPage() {
                     {sectionQuestions.map((q, qi) => (
                       <div
                         key={q._id}
-                        className="flex items-center gap-3.5 px-6 py-3.5 hover:bg-slate-50/60 transition-colors"
+                        className="flex items-center gap-3.5 px-6 py-3.5 hover:bg-[#F7F8FC]/60 transition-colors"
                       >
-                        <span className="w-6 h-6 rounded-lg bg-slate-100 flex items-center justify-center text-xs font-bold text-slate-600 font-mono">
+                        <span className="w-6 h-6 rounded-lg bg-slate-100 flex items-center justify-center text-xs font-bold text-slate-600 font-poppins tabular-nums">
                           {qi + 1}
                         </span>
                         <div className="flex-1 min-w-0">
@@ -1083,11 +1083,11 @@ export default function ContestDetailPage() {
                         <Badge color={q.type === 'coding' ? 'purple' : q.type === 'fill_blank' ? 'yellow' : 'primary'}>
                           {q.type === 'coding' ? 'Coding' : q.type === 'fill_blank' ? 'Fill in the Blanks' : 'MCQ'}
                         </Badge>
-                        <span className="text-xs font-mono font-bold text-[#3760F8] bg-[#EEF2FF] px-2.5 py-0.5 rounded-md border border-[#C7D2FE]">
+                        <span className="text-xs font-poppins tabular-nums font-bold text-[#3760F8] bg-[#EEF2FF] px-2.5 py-0.5 rounded-md border border-[#C7D2FE]">
                           {q.marks} Marks
                         </span>
                         {q.negativeMarks ? (
-                          <span className="text-xs font-mono font-medium text-rose-600 bg-rose-50 px-2 py-0.5 rounded-md border border-rose-200">
+                          <span className="text-xs font-poppins tabular-nums font-medium text-rose-600 bg-rose-50 px-2 py-0.5 rounded-md border border-rose-200">
                             -{q.negativeMarks} Penalty
                           </span>
                         ) : null}
@@ -1119,7 +1119,7 @@ export default function ContestDetailPage() {
               setSectionTitle('');
               setAddSection(true);
             }}
-            className="w-full border-2 border-dashed border-slate-200 hover:border-[#3760F8] rounded-2xl py-5 text-slate-500 hover:text-[#3760F8] hover:bg-[#EEF2FF]/20 transition-all text-xs font-semibold flex items-center justify-center gap-2"
+            className="w-full border-2 border-dashed border-slate-200 hover:border-[#3760F8] rounded-[10px] py-5 text-slate-500 hover:text-[#3760F8] hover:bg-[#EEF2FF]/20 transition-all text-xs font-semibold flex items-center justify-center gap-2"
           >
             <Plus className="w-4 h-4" />
             <span>Add New Contest Section</span>
@@ -1131,7 +1131,7 @@ export default function ContestDetailPage() {
       <Modal open={addSection} onClose={() => setAddSection(false)} title="Add Contest Section" size="sm">
         <div className="space-y-4">
           {errorMsg && (
-            <div className="flex items-center gap-2.5 p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs font-medium">
+            <div className="flex items-center gap-2.5 p-3 rounded-[8px] bg-rose-50 border border-rose-200 text-rose-700 text-xs font-medium">
               <AlertCircle className="w-4 h-4 shrink-0" />
               <span>{errorMsg}</span>
             </div>
@@ -1167,7 +1167,7 @@ export default function ContestDetailPage() {
       >
         <div className="space-y-4 max-h-[75vh] overflow-y-auto pr-1">
           {errorMsg && (
-            <div className="flex items-center gap-2.5 p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs font-medium">
+            <div className="flex items-center gap-2.5 p-3 rounded-[8px] bg-rose-50 border border-rose-200 text-rose-700 text-xs font-medium">
               <AlertCircle className="w-4 h-4 shrink-0" />
               <span>{errorMsg}</span>
             </div>
@@ -1183,7 +1183,7 @@ export default function ContestDetailPage() {
           <div>
             <label className="text-xs font-semibold text-slate-700 block mb-1">Problem Statement / Question *</label>
             <textarea
-              className="w-full border border-slate-200 rounded-xl px-3.5 py-2.5 text-xs text-slate-900 focus:ring-2 focus:ring-[#3760F8]/30 focus:outline-none"
+              className="w-full border border-slate-200 rounded-[8px] px-3.5 py-2.5 text-xs text-slate-900 focus:ring-2 focus:ring-[#3760F8]/30 focus:outline-none"
               rows={3}
               value={mcqForm.statement}
               onChange={(e) => setMcqForm((f) => ({ ...f, statement: e.target.value }))}
@@ -1191,7 +1191,7 @@ export default function ContestDetailPage() {
             />
           </div>
 
-          <div className="border border-slate-200 rounded-2xl p-3.5 bg-slate-50/70">
+          <div className="border border-slate-200 rounded-[10px] p-3.5 bg-[#F7F8FC]/70">
             <PromptImageInput
               value={mcqForm.promptImageUrl}
               onChange={(url) => setMcqForm((f) => ({ ...f, promptImageUrl: url }))}
@@ -1237,10 +1237,10 @@ export default function ContestDetailPage() {
                     };
                   })
                 }
-                className={`px-3 py-2 rounded-xl border text-left transition-all cursor-pointer ${
+                className={`px-3 py-2 rounded-[8px] border text-left transition-all cursor-pointer ${
                   !mcqForm.isMultiSelect
                     ? 'border-[#3760F8] bg-[#EEF2FF] text-[#254EDB]'
-                    : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50'
+                    : 'border-slate-200 bg-white text-slate-600 hover:bg-[#F7F8FC]'
                 }`}
               >
                 <div className="text-xs font-bold">Single Choice</div>
@@ -1249,10 +1249,10 @@ export default function ContestDetailPage() {
               <button
                 type="button"
                 onClick={() => setMcqForm((f) => ({ ...f, isMultiSelect: true }))}
-                className={`px-3 py-2 rounded-xl border text-left transition-all cursor-pointer ${
+                className={`px-3 py-2 rounded-[8px] border text-left transition-all cursor-pointer ${
                   mcqForm.isMultiSelect
                     ? 'border-[#3760F8] bg-[#EEF2FF] text-[#254EDB]'
-                    : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50'
+                    : 'border-slate-200 bg-white text-slate-600 hover:bg-[#F7F8FC]'
                 }`}
               >
                 <div className="text-xs font-bold">Multiple Choice</div>
@@ -1288,7 +1288,7 @@ export default function ContestDetailPage() {
                   }
                 />
                 <input
-                  className="flex-1 border border-slate-200 rounded-xl px-3.5 py-2 text-xs text-slate-900 bg-white focus:ring-2 focus:ring-[#3760F8]/30 focus:outline-none"
+                  className="flex-1 border border-slate-200 rounded-[8px] px-3.5 py-2 text-xs text-slate-900 bg-white focus:ring-2 focus:ring-[#3760F8]/30 focus:outline-none"
                   value={opt.text}
                   placeholder={`Option ${String.fromCharCode(65 + oi)} text`}
                   onChange={(e) =>
@@ -1327,7 +1327,7 @@ export default function ContestDetailPage() {
       >
         <div className="space-y-4 max-h-[75vh] overflow-y-auto pr-1">
           {errorMsg && (
-            <div className="flex items-center gap-2.5 p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs font-medium">
+            <div className="flex items-center gap-2.5 p-3 rounded-[8px] bg-rose-50 border border-rose-200 text-rose-700 text-xs font-medium">
               <AlertCircle className="w-4 h-4 shrink-0" />
               <span>{errorMsg}</span>
             </div>
@@ -1343,7 +1343,7 @@ export default function ContestDetailPage() {
           <div>
             <label className="text-xs font-semibold text-slate-700 block mb-1">Problem Description &amp; Requirements *</label>
             <textarea
-              className="w-full border border-slate-200 rounded-xl px-3.5 py-2.5 text-xs text-slate-900 focus:ring-2 focus:ring-[#3760F8]/30 focus:outline-none font-sans"
+              className="w-full border border-slate-200 rounded-[8px] px-3.5 py-2.5 text-xs text-slate-900 focus:ring-2 focus:ring-[#3760F8]/30 focus:outline-none font-sans"
               rows={4}
               value={codingForm.statement}
               onChange={(e) => setCodingForm((f) => ({ ...f, statement: e.target.value }))}
@@ -1387,9 +1387,9 @@ export default function ContestDetailPage() {
             </div>
 
             {codingForm.testCases.map((tc, ti) => (
-              <div key={ti} className="border border-slate-200 rounded-2xl p-3.5 space-y-2.5 bg-slate-50/50">
+              <div key={ti} className="border border-slate-200 rounded-[10px] p-3.5 space-y-2.5 bg-[#F7F8FC]/50">
                 <div className="flex items-center justify-between">
-                  <span className="text-xs font-bold text-slate-700 font-mono">Case #{ti + 1}</span>
+                  <span className="text-xs font-bold text-slate-700 font-poppins tabular-nums">Case #{ti + 1}</span>
                   <div className="flex items-center gap-3">
                     <label className="flex items-center gap-1.5 text-xs text-slate-600 cursor-pointer">
                       <input
@@ -1427,7 +1427,7 @@ export default function ContestDetailPage() {
                   <div>
                     <label className="text-[10px] font-semibold text-slate-500 uppercase block mb-1">Standard Input (STDIN)</label>
                     <textarea
-                      className="w-full border border-slate-200 rounded-xl px-2.5 py-1.5 text-xs font-mono focus:ring-1 focus:ring-[#3760F8] focus:outline-none bg-white"
+                      className="w-full border border-slate-200 rounded-[8px] px-2.5 py-1.5 text-xs font-poppins tabular-nums focus:ring-1 focus:ring-[#3760F8] focus:outline-none bg-white"
                       rows={2}
                       value={tc.input}
                       onChange={(e) =>
@@ -1442,7 +1442,7 @@ export default function ContestDetailPage() {
                   <div>
                     <label className="text-[10px] font-semibold text-slate-500 uppercase block mb-1">Expected Output (STDOUT)</label>
                     <textarea
-                      className="w-full border border-slate-200 rounded-xl px-2.5 py-1.5 text-xs font-mono focus:ring-1 focus:ring-[#3760F8] focus:outline-none bg-white"
+                      className="w-full border border-slate-200 rounded-[8px] px-2.5 py-1.5 text-xs font-poppins tabular-nums focus:ring-1 focus:ring-[#3760F8] focus:outline-none bg-white"
                       rows={2}
                       value={tc.output}
                       onChange={(e) =>
@@ -1484,7 +1484,7 @@ export default function ContestDetailPage() {
       >
         <div className="space-y-4 max-h-[75vh] overflow-y-auto pr-1">
           {errorMsg && (
-            <div className="flex items-center gap-2.5 p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs font-medium">
+            <div className="flex items-center gap-2.5 p-3 rounded-[8px] bg-rose-50 border border-rose-200 text-rose-700 text-xs font-medium">
               <AlertCircle className="w-4 h-4 shrink-0" />
               <span>{errorMsg}</span>
             </div>
@@ -1530,7 +1530,7 @@ export default function ContestDetailPage() {
         {editQModal?.type === 'mcq' ? (
           <div className="space-y-4 max-h-[75vh] overflow-y-auto pr-1">
             {errorMsg && (
-              <div className="flex items-center gap-2.5 p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs font-medium">
+              <div className="flex items-center gap-2.5 p-3 rounded-[8px] bg-rose-50 border border-rose-200 text-rose-700 text-xs font-medium">
                 <AlertCircle className="w-4 h-4 shrink-0" />
                 <span>{errorMsg}</span>
               </div>
@@ -1546,7 +1546,7 @@ export default function ContestDetailPage() {
             <div>
               <label className="text-xs font-semibold text-slate-700 block mb-1">Problem Statement / Question *</label>
               <textarea
-                className="w-full border border-slate-200 rounded-xl px-3.5 py-2.5 text-xs text-slate-900 focus:ring-2 focus:ring-[#3760F8]/30 focus:outline-none"
+                className="w-full border border-slate-200 rounded-[8px] px-3.5 py-2.5 text-xs text-slate-900 focus:ring-2 focus:ring-[#3760F8]/30 focus:outline-none"
                 rows={3}
                 value={editMcqForm.statement}
                 onChange={(e) => setEditMcqForm((f) => ({ ...f, statement: e.target.value }))}
@@ -1554,7 +1554,7 @@ export default function ContestDetailPage() {
               />
             </div>
 
-            <div className="border border-slate-200 rounded-2xl p-3.5 bg-slate-50/70">
+            <div className="border border-slate-200 rounded-[10px] p-3.5 bg-[#F7F8FC]/70">
               <PromptImageInput
                 value={editMcqForm.promptImageUrl}
                 onChange={(url) => setEditMcqForm((f) => ({ ...f, promptImageUrl: url }))}
@@ -1600,10 +1600,10 @@ export default function ContestDetailPage() {
                       };
                     })
                   }
-                  className={`px-3 py-2 rounded-xl border text-left transition-all cursor-pointer ${
+                  className={`px-3 py-2 rounded-[8px] border text-left transition-all cursor-pointer ${
                     !editMcqForm.isMultiSelect
                       ? 'border-[#3760F8] bg-[#EEF2FF] text-[#254EDB]'
-                      : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50'
+                      : 'border-slate-200 bg-white text-slate-600 hover:bg-[#F7F8FC]'
                   }`}
                 >
                   <div className="text-xs font-bold">Single Choice</div>
@@ -1612,10 +1612,10 @@ export default function ContestDetailPage() {
                 <button
                   type="button"
                   onClick={() => setEditMcqForm((f) => ({ ...f, isMultiSelect: true }))}
-                  className={`px-3 py-2 rounded-xl border text-left transition-all cursor-pointer ${
+                  className={`px-3 py-2 rounded-[8px] border text-left transition-all cursor-pointer ${
                     editMcqForm.isMultiSelect
                       ? 'border-[#3760F8] bg-[#EEF2FF] text-[#254EDB]'
-                      : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50'
+                      : 'border-slate-200 bg-white text-slate-600 hover:bg-[#F7F8FC]'
                   }`}
                 >
                   <div className="text-xs font-bold">Multiple Choice</div>
@@ -1665,7 +1665,7 @@ export default function ContestDetailPage() {
                     }
                   />
                   <input
-                    className="flex-1 border border-slate-200 rounded-xl px-3.5 py-2 text-xs text-slate-900 bg-white focus:ring-2 focus:ring-[#3760F8]/30 focus:outline-none"
+                    className="flex-1 border border-slate-200 rounded-[8px] px-3.5 py-2 text-xs text-slate-900 bg-white focus:ring-2 focus:ring-[#3760F8]/30 focus:outline-none"
                     value={opt.text}
                     placeholder={`Option ${String.fromCharCode(65 + oi)} text`}
                     onChange={(e) =>
@@ -1711,7 +1711,7 @@ export default function ContestDetailPage() {
         ) : editQModal?.type === 'fill_blank' ? (
           <div className="space-y-4 max-h-[75vh] overflow-y-auto pr-1">
             {errorMsg && (
-              <div className="flex items-center gap-2.5 p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs font-medium">
+              <div className="flex items-center gap-2.5 p-3 rounded-[8px] bg-rose-50 border border-rose-200 text-rose-700 text-xs font-medium">
                 <AlertCircle className="w-4 h-4 shrink-0" />
                 <span>{errorMsg}</span>
               </div>
@@ -1742,7 +1742,7 @@ export default function ContestDetailPage() {
         ) : (
           <div className="space-y-4 max-h-[75vh] overflow-y-auto pr-1">
             {errorMsg && (
-              <div className="flex items-center gap-2.5 p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs font-medium">
+              <div className="flex items-center gap-2.5 p-3 rounded-[8px] bg-rose-50 border border-rose-200 text-rose-700 text-xs font-medium">
                 <AlertCircle className="w-4 h-4 shrink-0" />
                 <span>{errorMsg}</span>
               </div>
@@ -1758,7 +1758,7 @@ export default function ContestDetailPage() {
             <div>
               <label className="text-xs font-semibold text-slate-700 block mb-1">Problem Description &amp; Requirements *</label>
               <textarea
-                className="w-full border border-slate-200 rounded-xl px-3.5 py-2.5 text-xs text-slate-900 focus:ring-2 focus:ring-[#3760F8]/30 focus:outline-none font-sans"
+                className="w-full border border-slate-200 rounded-[8px] px-3.5 py-2.5 text-xs text-slate-900 focus:ring-2 focus:ring-[#3760F8]/30 focus:outline-none font-sans"
                 rows={4}
                 value={editCodingForm.statement}
                 onChange={(e) => setEditCodingForm((f) => ({ ...f, statement: e.target.value }))}
@@ -1801,7 +1801,7 @@ export default function ContestDetailPage() {
             <div>
               <label className="text-xs font-semibold text-slate-700 block mb-1">Constraints (Optional)</label>
               <input
-                className="w-full border border-slate-200 rounded-xl px-3.5 py-2 text-xs text-slate-900 bg-white focus:ring-2 focus:ring-[#3760F8]/30 focus:outline-none"
+                className="w-full border border-slate-200 rounded-[8px] px-3.5 py-2 text-xs text-slate-900 bg-white focus:ring-2 focus:ring-[#3760F8]/30 focus:outline-none"
                 value={editCodingForm.constraints}
                 onChange={(e) => setEditCodingForm((f) => ({ ...f, constraints: e.target.value }))}
                 placeholder="e.g. 1 <= N <= 10^5"
@@ -1827,9 +1827,9 @@ export default function ContestDetailPage() {
               </div>
 
               {editCodingForm.testCases.map((tc, ti) => (
-                <div key={ti} className="border border-slate-200 rounded-2xl p-3.5 space-y-2.5 bg-slate-50/50">
+                <div key={ti} className="border border-slate-200 rounded-[10px] p-3.5 space-y-2.5 bg-[#F7F8FC]/50">
                   <div className="flex items-center justify-between">
-                    <span className="text-xs font-bold text-slate-700 font-mono">Case #{ti + 1}</span>
+                    <span className="text-xs font-bold text-slate-700 font-poppins tabular-nums">Case #{ti + 1}</span>
                     <div className="flex items-center gap-3">
                       <label className="flex items-center gap-1.5 text-xs text-slate-600 cursor-pointer">
                         <input
@@ -1867,7 +1867,7 @@ export default function ContestDetailPage() {
                     <div>
                       <label className="text-[10px] font-semibold text-slate-500 uppercase block mb-1">Standard Input (STDIN)</label>
                       <textarea
-                        className="w-full border border-slate-200 rounded-xl px-2.5 py-1.5 text-xs font-mono focus:ring-1 focus:ring-[#3760F8] focus:outline-none bg-white"
+                        className="w-full border border-slate-200 rounded-[8px] px-2.5 py-1.5 text-xs font-poppins tabular-nums focus:ring-1 focus:ring-[#3760F8] focus:outline-none bg-white"
                         rows={2}
                         value={tc.input}
                         onChange={(e) =>
@@ -1882,7 +1882,7 @@ export default function ContestDetailPage() {
                     <div>
                       <label className="text-[10px] font-semibold text-slate-500 uppercase block mb-1">Expected Output (STDOUT)</label>
                       <textarea
-                        className="w-full border border-slate-200 rounded-xl px-2.5 py-1.5 text-xs font-mono focus:ring-1 focus:ring-[#3760F8] focus:outline-none bg-white"
+                        className="w-full border border-slate-200 rounded-[8px] px-2.5 py-1.5 text-xs font-poppins tabular-nums focus:ring-1 focus:ring-[#3760F8] focus:outline-none bg-white"
                         rows={2}
                         value={tc.output}
                         onChange={(e) =>
@@ -1920,7 +1920,7 @@ export default function ContestDetailPage() {
       <Modal open={showEditModal} onClose={() => setShowEditModal(false)} title="Edit Contest Settings" size="lg">
         <div className="space-y-4 max-h-[75vh] overflow-y-auto pr-1">
           {errorMsg && (
-            <div className="flex items-center gap-2.5 p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs font-medium">
+            <div className="flex items-center gap-2.5 p-3 rounded-[8px] bg-rose-50 border border-rose-200 text-rose-700 text-xs font-medium">
               <AlertCircle className="w-4 h-4 shrink-0" />
               <span>{errorMsg}</span>
             </div>
@@ -1947,7 +1947,7 @@ export default function ContestDetailPage() {
           </div>
 
           {/* Activation Mode Selector */}
-          <div className="space-y-2 p-3.5 bg-slate-50 rounded-2xl border border-slate-200">
+          <div className="space-y-2 p-3.5 bg-[#F7F8FC] rounded-[10px] border border-slate-200">
             <span className="text-[11px] font-bold text-slate-700 uppercase tracking-wider block">
               Activation Mode *
             </span>
@@ -1955,7 +1955,7 @@ export default function ContestDetailPage() {
               <button
                 type="button"
                 onClick={() => setEditForm((f) => ({ ...f, activationMode: 'scheduled' }))}
-                className={`p-3 rounded-xl border text-left transition-all cursor-pointer ${
+                className={`p-3 rounded-[8px] border text-left transition-all cursor-pointer ${
                   (editForm.activationMode || 'scheduled') === 'scheduled'
                     ? 'border-[#3760F8] bg-blue-50/60 text-[#3760F8] ring-2 ring-[#3760F8]/20 font-bold'
                     : 'border-slate-200 bg-white text-slate-600 hover:border-slate-300'
@@ -1973,7 +1973,7 @@ export default function ContestDetailPage() {
               <button
                 type="button"
                 onClick={() => setEditForm((f) => ({ ...f, activationMode: 'manual' }))}
-                className={`p-3 rounded-xl border text-left transition-all cursor-pointer ${
+                className={`p-3 rounded-[8px] border text-left transition-all cursor-pointer ${
                   editForm.activationMode === 'manual'
                     ? 'border-emerald-600 bg-emerald-50/60 text-emerald-800 ring-2 ring-emerald-600/20 font-bold'
                     : 'border-slate-200 bg-white text-slate-600 hover:border-slate-300'
@@ -1991,7 +1991,7 @@ export default function ContestDetailPage() {
           </div>
 
           {editForm.activationMode === 'manual' ? (
-            <div className="p-3 bg-emerald-50 border border-emerald-200 rounded-xl text-xs text-emerald-800 space-y-1">
+            <div className="p-3 bg-emerald-50 border border-emerald-200 rounded-[8px] text-xs text-emerald-800 space-y-1">
               <p className="font-bold flex items-center gap-1.5">
                 <Power className="w-3.5 h-3.5 text-emerald-600" />
                 Manual Control Active
@@ -2054,7 +2054,7 @@ export default function ContestDetailPage() {
           />
 
           {/* Security Proctoring Section */}
-          <div className="border border-slate-200 rounded-2xl p-4 space-y-3 bg-slate-50/50">
+          <div className="border border-slate-200 rounded-[10px] p-4 space-y-3 bg-[#F7F8FC]/50">
             <div className="flex items-center gap-2.5">
               <input
                 type="checkbox"
@@ -2110,7 +2110,7 @@ export default function ContestDetailPage() {
                 </div>
 
                 {/* AI Image, Webcam & Audio Proctoring Controls */}
-                <div className="p-3 rounded-xl bg-white border border-slate-200/90 space-y-2.5">
+                <div className="p-3 rounded-[8px] bg-white border border-slate-200/90 space-y-2.5">
                   <div className="flex items-center justify-between gap-2">
                     <label className="flex items-center gap-2 cursor-pointer font-bold text-slate-800">
                       <input
@@ -2191,7 +2191,7 @@ export default function ContestDetailPage() {
           </div>
 
           {/* Leaderboard Settings */}
-          <div className="border border-slate-200 rounded-2xl p-4 space-y-2.5 bg-slate-50/50">
+          <div className="border border-slate-200 rounded-[10px] p-4 space-y-2.5 bg-[#F7F8FC]/50">
             <p className="text-xs font-bold text-slate-800">Leaderboard Configuration</p>
             <div className="flex flex-wrap gap-4 text-xs text-slate-700">
               <label className="flex items-center gap-2 cursor-pointer">
@@ -2216,7 +2216,7 @@ export default function ContestDetailPage() {
           </div>
 
           {/* Score & Results Configuration */}
-          <div className="border border-slate-200 rounded-2xl p-4 space-y-2.5 bg-slate-50/50">
+          <div className="border border-slate-200 rounded-[10px] p-4 space-y-2.5 bg-[#F7F8FC]/50">
             <p className="text-xs font-bold text-slate-800">Score &amp; Results Configuration</p>
             <label className="flex items-center gap-2 cursor-pointer text-xs text-slate-700">
               <input
@@ -2233,7 +2233,7 @@ export default function ContestDetailPage() {
           </div>
 
           {/* Coding Submission Limits & Execution Quotas */}
-          <div className="border border-slate-200 rounded-2xl p-4 space-y-3 bg-slate-50/50">
+          <div className="border border-slate-200 rounded-[10px] p-4 space-y-3 bg-[#F7F8FC]/50">
             <div>
               <p className="text-xs font-bold text-slate-800">Coding Submission Limits &amp; Execution Quotas</p>
               <p className="text-[11px] text-slate-500">Configure compiler run rate limits and submission quotas for algorithmic challenges.</p>
@@ -2273,7 +2273,7 @@ export default function ContestDetailPage() {
           </div>
 
           {/* Structured 3-Section Question Pools & Round Robin Settings */}
-          <div className="border border-slate-200 rounded-2xl p-4 space-y-3.5 bg-slate-50/70">
+          <div className="border border-slate-200 rounded-[10px] p-4 space-y-3.5 bg-[#F7F8FC]/70">
             <div className="flex items-center justify-between">
               <div>
                 <p className="text-xs font-bold text-slate-800 flex items-center gap-1.5">
@@ -2290,7 +2290,7 @@ export default function ContestDetailPage() {
             </div>
 
             {/* 1. MCQ Pool */}
-            <div className="bg-white border border-slate-200/90 rounded-xl p-3 space-y-2.5">
+            <div className="bg-white border border-slate-200/90 rounded-[8px] p-3 space-y-2.5">
               <div className="flex items-center justify-between">
                 <label className="flex items-center gap-2.5 cursor-pointer">
                   <input
@@ -2333,7 +2333,7 @@ export default function ContestDetailPage() {
             </div>
 
             {/* 2. Fill in the Blanks Pool */}
-            <div className="bg-white border border-slate-200/90 rounded-xl p-3 space-y-2.5">
+            <div className="bg-white border border-slate-200/90 rounded-[8px] p-3 space-y-2.5">
               <div className="flex items-center justify-between">
                 <label className="flex items-center gap-2.5 cursor-pointer">
                   <input
@@ -2376,7 +2376,7 @@ export default function ContestDetailPage() {
             </div>
 
             {/* 3. Coding Pool */}
-            <div className="bg-white border border-slate-200/90 rounded-xl p-3 space-y-2.5">
+            <div className="bg-white border border-slate-200/90 rounded-[8px] p-3 space-y-2.5">
               <div className="flex items-center justify-between">
                 <label className="flex items-center gap-2.5 cursor-pointer">
                   <input

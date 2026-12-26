@@ -46,14 +46,14 @@ function StatCard({
   };
 
   return (
-    <div className={`rounded-2xl border p-5 bg-white shadow-xs transition-all hover:shadow-card ${accentStyles[accent]}`}>
+    <div className={`rounded-[10px] border p-5 bg-white shadow-[0_4px_16px_-2px_rgba(15,23,42,0.06),0_1px_4px_0_rgba(15,23,42,0.04)] transition-all hover:shadow-[0_8px_24px_-4px_rgba(15,23,42,0.09)] ${accentStyles[accent]}`}>
       <div className="flex items-center justify-between mb-3">
         <span className="text-xs font-semibold text-slate-500 uppercase tracking-wider">{label}</span>
-        <div className="w-8 h-8 rounded-xl bg-slate-50 flex items-center justify-center text-slate-600">
+        <div className="w-8 h-8 rounded-[8px] bg-[#F7F8FC] border border-[#E0E1F5] flex items-center justify-center text-slate-600">
           <Icon className="w-4 h-4" />
         </div>
       </div>
-      <div className="text-2xl sm:text-3xl font-extrabold text-slate-900 tracking-tight">{value}</div>
+      <div className="text-2xl sm:text-3xl font-bold font-poppins tabular-nums text-[#1A1B24] tracking-tight">{value}</div>
     </div>
   );
 }
@@ -180,7 +180,7 @@ export default function DashboardPage() {
           <TableSkeleton rows={5} cols={4} />
         </div>
       ) : isError ? (
-        <div className="bg-white rounded-2xl border border-slate-200/80 p-10 text-center space-y-3">
+        <div className="bg-white rounded-[10px] border border-[#E0E1F5] shadow-[0_4px_16px_-2px_rgba(15,23,42,0.06)] p-10 text-center space-y-3">
           <p className="text-sm font-semibold text-slate-700">Unable to load telemetry right now</p>
           <p className="text-xs text-slate-400">Please make sure the backend server is active and try again.</p>
           <Button size="sm" variant="outline" onClick={() => refetch()} leftIcon={<RefreshCw className="w-3.5 h-3.5" />}>
@@ -206,25 +206,25 @@ export default function DashboardPage() {
 
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
             {/* Score Distribution */}
-            <div className="bg-white rounded-2xl border border-slate-200/80 p-6 shadow-xs">
+            <div className="bg-white rounded-[10px] border border-[#E0E1F5] p-6 shadow-[0_4px_16px_-2px_rgba(15,23,42,0.06),0_1px_4px_0_rgba(15,23,42,0.04)]">
               <div className="flex items-center gap-2 mb-4">
                 <BarChart3 className="w-4 h-4 text-[#3760F8]" />
-                <h2 className="font-bold text-slate-900 text-sm tracking-tight">Score Distribution Cohort</h2>
+                <h2 className="font-semibold text-[#1A1B24] text-sm tracking-tight">Score Distribution Cohort</h2>
               </div>
               <div className="space-y-3">
                 {scoreDistArray.map((d, i) => {
                   const max = Math.max(...scoreDistArray.map((x) => x.count), 1);
                   const pct = Math.round((d.count / max) * 100);
                   return (
-                    <div key={i} className="flex items-center gap-3 text-xs">
-                      <span className="w-16 font-mono text-slate-500 text-[11px] font-medium">{d.range}</span>
-                      <div className="flex-1 bg-slate-100 rounded-full h-4 overflow-hidden">
+                    <div key={i} className="flex items-center gap-3 text-xs font-poppins">
+                      <span className="w-16 font-poppins tabular-nums text-slate-500 text-[11px] font-medium">{d.range}</span>
+                      <div className="flex-1 bg-[#F1F3FA] rounded-full h-3.5 overflow-hidden">
                         <div
-                          className="bg-[#3760F8] h-4 rounded-full transition-all duration-300"
+                          className="bg-[#3760F8] h-3.5 rounded-full transition-all duration-300"
                           style={{ width: `${pct}%` }}
                         />
                       </div>
-                      <span className="w-8 font-mono font-bold text-slate-700 text-right">{d.count}</span>
+                      <span className="w-8 font-poppins tabular-nums font-semibold text-[#1A1B24] text-right">{d.count}</span>
                     </div>
                   );
                 })}
@@ -232,13 +232,13 @@ export default function DashboardPage() {
             </div>
 
             {/* Top Performers */}
-            <div className="bg-white rounded-2xl border border-slate-200/80 p-6 shadow-xs">
+            <div className="bg-white rounded-[10px] border border-[#E0E1F5] p-6 shadow-[0_4px_16px_-2px_rgba(15,23,42,0.06),0_1px_4px_0_rgba(15,23,42,0.04)]">
               <div className="flex items-center justify-between mb-4">
                 <div className="flex items-center gap-2">
                   <Trophy className="w-4 h-4 text-[#3760F8]" />
-                  <h2 className="font-bold text-slate-900 text-sm tracking-tight">Top Performers</h2>
+                  <h2 className="font-semibold text-[#1A1B24] text-sm tracking-tight">Top Performers</h2>
                 </div>
-                <span className="text-[11px] font-semibold text-[#3760F8] bg-[#EEF2FF] px-2.5 py-0.5 rounded-full">
+                <span className="text-[11px] font-semibold text-[#3760F8] bg-[#EEF2FF] px-2.5 py-0.5 rounded-[6px]">
                   Rankings
                 </span>
               </div>
@@ -249,20 +249,20 @@ export default function DashboardPage() {
               ) : (
                 <div className="space-y-2">
                   {topPerformers.slice(0, 7).map((p, i) => (
-                    <div key={i} className="flex items-center gap-3 p-2.5 rounded-xl hover:bg-slate-50 transition-colors">
+                    <div key={i} className="flex items-center gap-3 p-2.5 rounded-[8px] hover:bg-[#F7F8FC] transition-colors">
                       <span
-                        className={`w-6 h-6 rounded-lg flex items-center justify-center text-xs font-bold ${
+                        className={`w-6 h-6 rounded-[6px] flex items-center justify-center text-xs font-semibold font-poppins tabular-nums ${
                           i === 0
                             ? 'bg-[#D3FE4F] text-[#0B0F19]'
                             : i < 3
                             ? 'bg-[#3760F8] text-white'
-                            : 'bg-slate-100 text-slate-600'
+                            : 'bg-[#F1F3FA] text-slate-600'
                         }`}
                       >
                         {p.rank}
                       </span>
-                      <span className="flex-1 text-xs font-semibold text-slate-800 tracking-tight">{p.name}</span>
-                      <span className="font-mono font-extrabold text-[#3760F8] text-xs">{p.score} pts</span>
+                      <span className="flex-1 text-xs font-medium text-[#1A1B24] tracking-tight">{p.name}</span>
+                      <span className="font-poppins tabular-nums font-semibold text-[#3760F8] text-xs">{p.score} pts</span>
                     </div>
                   ))}
                 </div>
@@ -270,10 +270,10 @@ export default function DashboardPage() {
             </div>
 
             {/* Language Usage Breakdown */}
-            <div className="bg-white rounded-2xl border border-slate-200/80 p-6 shadow-xs">
+            <div className="bg-white rounded-[10px] border border-[#E0E1F5] p-6 shadow-[0_4px_16px_-2px_rgba(15,23,42,0.06),0_1px_4px_0_rgba(15,23,42,0.04)]">
               <div className="flex items-center gap-2 mb-4">
                 <Code2 className="w-4 h-4 text-[#3760F8]" />
-                <h2 className="font-bold text-slate-900 text-sm tracking-tight">Language Distribution</h2>
+                <h2 className="font-semibold text-[#1A1B24] text-sm tracking-tight">Language Distribution</h2>
               </div>
               {languageArray.length === 0 ? (
                 <div className="p-8 text-center text-xs text-slate-400">
@@ -285,12 +285,12 @@ export default function DashboardPage() {
                     const total = languageArray.reduce((s, x) => s + x.count, 0) || 1;
                     const pct = Math.round((l.count / total) * 100);
                     return (
-                      <div key={i} className="flex items-center gap-3 text-xs">
-                        <span className="w-24 text-slate-700 font-semibold truncate">{l.language}</span>
-                        <div className="flex-1 bg-slate-100 rounded-full h-3.5 overflow-hidden">
-                          <div className="bg-[#D3FE4F] h-3.5 rounded-full" style={{ width: `${pct}%` }} />
+                      <div key={i} className="flex items-center gap-3 text-xs font-poppins">
+                        <span className="w-24 text-[#1A1B24] font-medium truncate">{l.language}</span>
+                        <div className="flex-1 bg-[#F1F3FA] rounded-full h-3.5 overflow-hidden">
+                          <div className="bg-[#3760F8] h-3.5 rounded-full" style={{ width: `${pct}%` }} />
                         </div>
-                        <span className="text-slate-500 font-mono text-[11px] w-12 text-right">{pct}%</span>
+                        <span className="text-slate-600 font-poppins tabular-nums font-medium text-[11px] w-12 text-right">{pct}%</span>
                       </div>
                     );
                   })}
@@ -299,10 +299,10 @@ export default function DashboardPage() {
             </div>
 
             {/* Proctoring Violations Summary */}
-            <div className="bg-white rounded-2xl border border-slate-200/80 p-6 shadow-xs">
+            <div className="bg-white rounded-[10px] border border-[#E0E1F5] p-6 shadow-[0_4px_16px_-2px_rgba(15,23,42,0.06),0_1px_4px_0_rgba(15,23,42,0.04)]">
               <div className="flex items-center gap-2 mb-4">
                 <ShieldAlert className="w-4 h-4 text-rose-500" />
-                <h2 className="font-bold text-slate-900 text-sm tracking-tight">Proctoring Violations Logged</h2>
+                <h2 className="font-semibold text-[#1A1B24] text-sm tracking-tight">Proctoring Violations Logged</h2>
               </div>
               {violationArray.length === 0 ? (
                 <div className="p-8 text-center text-xs text-slate-400">
@@ -313,9 +313,9 @@ export default function DashboardPage() {
                   {violationArray.map((v, i) => (
                     <div
                       key={i}
-                      className="flex items-center justify-between p-2.5 rounded-xl hover:bg-slate-50 transition-colors"
+                      className="flex items-center justify-between p-2.5 rounded-[8px] hover:bg-[#F7F8FC] transition-colors"
                     >
-                      <span className="text-xs font-medium text-slate-700 capitalize">{v.type.replace(/_/g, ' ')}</span>
+                      <span className="text-xs font-medium text-[#1A1B24] capitalize">{v.type.replace(/_/g, ' ')}</span>
                       <Badge color="red">{v.count}</Badge>
                     </div>
                   ))}

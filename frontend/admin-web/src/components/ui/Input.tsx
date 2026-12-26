@@ -20,8 +20,8 @@ export const Input = forwardRef<HTMLInputElement, InputProps>(
         <input
           ref={ref}
           id={inputId}
-          className={`w-full px-3.5 py-2.5 bg-white border rounded-xl text-sm text-slate-900 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-[#3760F8]/30 focus:border-[#3760F8] transition-all min-h-[44px] shadow-xs ${
-            error ? 'border-rose-300 focus:ring-rose-200 focus:border-rose-500 bg-rose-50/20' : 'border-slate-200 hover:border-slate-300'
+          className={`w-full px-3.5 py-2.5 bg-white border rounded-[8px] text-sm font-poppins text-[#1A1B24] placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-[#3760F8]/30 focus:border-[#3760F8] transition-all min-h-[42px] shadow-[0_1px_3px_rgba(15,23,42,0.04)] ${
+            error ? 'border-rose-300 focus:ring-rose-200 focus:border-rose-500 bg-rose-50/20' : 'border-[#E0E1F5] hover:border-slate-300'
           } ${className}`}
           {...rest}
         />

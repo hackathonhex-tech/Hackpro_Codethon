@@ -62,7 +62,7 @@ export function ContestProctoringTab({ contestId }: { contestId: string }) {
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 bg-white p-5 rounded-2xl border border-slate-200/80 shadow-xs">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 bg-white p-5 rounded-[10px] border border-[#E0E1F5] shadow-[0_4px_16px_-2px_rgba(15,23,42,0.06),0_1px_4px_0_rgba(15,23,42,0.04)]">
         <div>
           <h2 className="text-lg font-bold text-slate-900 tracking-tight flex items-center gap-2">
             <Eye className="w-5 h-5 text-[#3760F8]" />
@@ -94,7 +94,7 @@ export function ContestProctoringTab({ contestId }: { contestId: string }) {
           <Spinner size="lg" />
         </div>
       ) : events.length === 0 ? (
-        <div className="bg-white rounded-2xl border border-slate-200/80 p-12 text-center shadow-xs">
+        <div className="bg-white rounded-[10px] border border-[#E0E1F5] p-12 text-center shadow-[0_4px_16px_-2px_rgba(15,23,42,0.06),0_1px_4px_0_rgba(15,23,42,0.04)]">
           <ShieldAlert className="w-12 h-12 text-emerald-500 mx-auto mb-3" />
           <h3 className="text-sm font-bold text-slate-800">Clean Proctoring Record</h3>
           <p className="text-xs text-slate-500 mt-1 max-w-sm mx-auto">
@@ -102,9 +102,9 @@ export function ContestProctoringTab({ contestId }: { contestId: string }) {
           </p>
         </div>
       ) : (
-        <div className="overflow-hidden rounded-2xl border border-slate-200/80 bg-white shadow-xs">
+        <div className="overflow-hidden rounded-[10px] border border-[#E0E1F5] bg-white shadow-[0_4px_16px_-2px_rgba(15,23,42,0.06),0_1px_4px_0_rgba(15,23,42,0.04)]">
           <table className="min-w-full divide-y divide-slate-200/80">
-            <thead className="bg-slate-50/80">
+            <thead className="bg-[#F7F8FC]/80">
               <tr>
                 {['Timestamp', 'Candidate', 'Employee ID', 'Violation Type', 'Severity', 'Evidence', 'Security Log / Reason'].map((h) => (
                   <th key={h} className="px-5 py-3.5 text-left text-[11px] font-semibold text-slate-500 uppercase tracking-wider">
@@ -120,14 +120,14 @@ export function ContestProctoringTab({ contestId }: { contestId: string }) {
                 const reasonText = evt.details?.reason || (typeof evt.details === 'string' ? evt.details : null);
 
                 return (
-                  <tr key={evt.id || evt._id || idx} className="hover:bg-slate-50/70 transition-colors">
-                    <td className="px-5 py-3.5 text-xs text-slate-500 font-mono whitespace-nowrap">
+                  <tr key={evt.id || evt._id || idx} className="hover:bg-[#F7F8FC]/70 transition-colors">
+                    <td className="px-5 py-3.5 text-xs text-slate-500 font-poppins tabular-nums whitespace-nowrap">
                       {timeFormatted}
                     </td>
                     <td className="px-5 py-3.5 text-xs font-semibold text-slate-900">
                       {evt.userName || evt.userId}
                     </td>
-                    <td className="px-5 py-3.5 text-xs font-mono text-slate-600">
+                    <td className="px-5 py-3.5 text-xs font-poppins tabular-nums text-slate-600">
                       {evt.userRoll || '—'}
                     </td>
                     <td className="px-5 py-3.5 text-xs font-bold text-slate-900">

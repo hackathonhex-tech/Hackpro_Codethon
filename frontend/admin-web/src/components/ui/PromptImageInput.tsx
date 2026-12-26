@@ -185,7 +185,7 @@ export function PromptImageInput({
 
       {/* Action Controls: Upload File + Paste Clipboard + Image URL */}
       <div className="flex flex-wrap items-center gap-2">
-        <label className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-slate-200 bg-white hover:bg-slate-100 text-xs font-semibold text-slate-700 cursor-pointer transition-colors shrink-0">
+        <label className="inline-flex items-center gap-1.5 px-3 py-2 rounded-[8px] border border-slate-200 bg-white hover:bg-slate-100 text-xs font-semibold text-slate-700 cursor-pointer transition-colors shrink-0">
           {uploading ? (
             <Loader2 className="w-3.5 h-3.5 text-[#3760F8] animate-spin" />
           ) : (
@@ -209,7 +209,7 @@ export function PromptImageInput({
           type="button"
           disabled={uploading}
           onClick={handleClipboardButtonClick}
-          className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-[#3760F8]/30 bg-[#EEF3FF] hover:bg-[#E0E9FF] text-xs font-semibold text-[#254EDB] cursor-pointer transition-colors shrink-0 disabled:opacity-60"
+          className="inline-flex items-center gap-1.5 px-3 py-2 rounded-[8px] border border-[#3760F8]/30 bg-[#EEF3FF] hover:bg-[#E0E9FF] text-xs font-semibold text-[#254EDB] cursor-pointer transition-colors shrink-0 disabled:opacity-60"
         >
           <ClipboardPaste className="w-3.5 h-3.5" />
           <span>Paste Image</span>
@@ -243,7 +243,7 @@ export function PromptImageInput({
         onDragLeave={() => setDragOver(false)}
         onDrop={handleDrop}
         onClick={() => pasteBoxRef.current?.focus()}
-        className={`rounded-xl border-2 border-dashed px-3.5 py-2.5 text-center transition-all cursor-pointer outline-none focus:ring-2 focus:ring-[#3760F8]/30 ${
+        className={`rounded-[8px] border-2 border-dashed px-3.5 py-2.5 text-center transition-all cursor-pointer outline-none focus:ring-2 focus:ring-[#3760F8]/30 ${
           dragOver
             ? 'border-[#3760F8] bg-[#EEF3FF] text-[#254EDB]'
             : 'border-slate-200 bg-white/80 hover:border-slate-300 focus:border-[#3760F8] text-slate-600'
@@ -271,7 +271,7 @@ export function PromptImageInput({
       )}
 
       {value && (
-        <div className="relative bg-white border border-slate-200 rounded-xl p-2 flex items-center justify-center">
+        <div className="relative bg-white border border-slate-200 rounded-[8px] p-2 flex items-center justify-center">
           <img
             src={resolveMediaUrl(value)}
             alt="Prompt preview"

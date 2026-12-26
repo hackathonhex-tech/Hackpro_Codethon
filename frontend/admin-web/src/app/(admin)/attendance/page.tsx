@@ -37,7 +37,7 @@ export default function AttendanceHubPage() {
       render: (c: Contest) => (
         <div>
           <span className="font-bold text-slate-900 text-xs tracking-tight block">{c.title}</span>
-          <span className="text-[11px] font-mono text-slate-400">ID: {(c._id || c.id || '').slice(-6)}</span>
+          <span className="text-[11px] font-poppins tabular-nums text-slate-400">ID: {(c._id || c.id || '').slice(-6)}</span>
         </div>
       ),
     },

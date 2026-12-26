@@ -5,7 +5,7 @@ import React from 'react';
 export function Skeleton({ className = '', style }: { className?: string; style?: React.CSSProperties }) {
   return (
     <div
-      className={`animate-pulse bg-slate-200/80 rounded-xl ${className}`}
+      className={`animate-pulse bg-slate-200/80 rounded-[8px] ${className}`}
       style={style}
     />
   );
@@ -15,10 +15,10 @@ export function MetricCardsSkeleton({ count = 4 }: { count?: number }) {
   return (
     <div className={`grid grid-cols-2 md:grid-cols-4 gap-4`}>
       {Array.from({ length: count }, (_, i) => (
-        <div key={i} className="bg-white p-5 rounded-2xl border border-slate-200/80 shadow-2xs space-y-3">
+        <div key={i} className="bg-white p-5 rounded-[10px] border border-[#E0E1F5] shadow-[0_4px_14px_-2px_rgba(15,23,42,0.05)] space-y-3">
           <div className="flex items-center justify-between">
             <Skeleton className="w-20 h-4" />
-            <Skeleton className="w-8 h-8 rounded-lg" />
+            <Skeleton className="w-8 h-8 rounded-[6px]" />
           </div>
           <Skeleton className="w-24 h-7" />
           <Skeleton className="w-32 h-3" />
@@ -30,9 +30,9 @@ export function MetricCardsSkeleton({ count = 4 }: { count?: number }) {
 
 export function TableSkeleton({ rows = 6, cols = 5 }: { rows?: number; cols?: number }) {
   return (
-    <div className="bg-white rounded-2xl border border-slate-200/90 shadow-2xs overflow-hidden">
+    <div className="bg-white rounded-[10px] border border-[#E0E1F5] shadow-[0_4px_14px_-2px_rgba(15,23,42,0.05)] overflow-hidden">
       {/* Table Header */}
-      <div className="bg-slate-50 border-b border-slate-200 px-6 py-4 flex items-center justify-between gap-4">
+      <div className="bg-[#F7F8FC] border-b border-[#E0E1F5] px-6 py-4 flex items-center justify-between gap-4">
         {Array.from({ length: cols }, (_, i) => (
           <Skeleton key={i} className="h-4 w-24" />
         ))}
@@ -60,7 +60,7 @@ export function ContestCardsSkeleton({ count = 3 }: { count?: number }) {
       {Array.from({ length: count }, (_, i) => (
         <div
           key={i}
-          className="bg-white rounded-2xl border border-slate-200/90 p-5 shadow-2xs flex flex-col md:flex-row items-start md:items-center justify-between gap-4"
+          className="bg-white rounded-[10px] border border-[#E0E1F5] p-5 shadow-[0_4px_14px_-2px_rgba(15,23,42,0.05)] flex flex-col md:flex-row items-start md:items-center justify-between gap-4"
         >
           <div className="space-y-2 flex-1">
             <div className="flex gap-2">
@@ -75,8 +75,8 @@ export function ContestCardsSkeleton({ count = 3 }: { count?: number }) {
             </div>
           </div>
           <div className="flex gap-2 shrink-0">
-            <Skeleton className="w-24 h-9 rounded-xl" />
-            <Skeleton className="w-20 h-9 rounded-xl" />
+            <Skeleton className="w-24 h-9 rounded-[8px]" />
+            <Skeleton className="w-20 h-9 rounded-[8px]" />
           </div>
         </div>
       ))}
