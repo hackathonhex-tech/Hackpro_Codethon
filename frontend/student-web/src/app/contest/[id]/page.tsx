@@ -539,14 +539,14 @@ export default function ContestEntryPage() {
             baseOptions: { modelAssetPath: PRE_FACE_MODEL_URL, delegate: 'GPU' },
             runningMode: 'IMAGE',
             numFaces: 3,
-            minFaceDetectionConfidence: 0.5,
-            minFacePresenceConfidence: 0.5,
+            minFaceDetectionConfidence: 0.4,
+            minFacePresenceConfidence: 0.4,
           }).catch(() =>
             vision.FaceLandmarker.createFromOptions(fileset, {
               baseOptions: { modelAssetPath: PRE_FACE_MODEL_URL, delegate: 'CPU' },
               runningMode: 'IMAGE',
               numFaces: 3,
-              minFaceDetectionConfidence: 0.5,
+              minFaceDetectionConfidence: 0.4,
             })
           );
           if (cancelled) {
@@ -1030,7 +1030,7 @@ export default function ContestEntryPage() {
                         </span>
                       )}
                       {contest.enableFillBlank && (
-                        <span className="px-3 py-1 rounded-full bg-[#D0FF4A] text-[#161F00] font-bold shadow-xs">
+                        <span className="px-3 py-1 rounded-full bg-white/15 border border-white/25 text-white">
                           {contest.enableMcq ? '2' : '1'}. Fill in the Blanks ({contest.fillBlankQuestionsPerParticipant || 'Pool'})
                         </span>
                       )}

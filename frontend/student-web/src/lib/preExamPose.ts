@@ -14,14 +14,14 @@ export async function createPreExamFaceLandmarker(numFaces = 3) {
     baseOptions: { modelAssetPath: PRE_FACE_MODEL_URL, delegate: 'GPU' },
     runningMode: 'IMAGE',
     numFaces,
-    minFaceDetectionConfidence: 0.5,
-    minFacePresenceConfidence: 0.5,
+    minFaceDetectionConfidence: 0.4,
+    minFacePresenceConfidence: 0.4,
   }).catch(() =>
     vision.FaceLandmarker.createFromOptions(fileset, {
       baseOptions: { modelAssetPath: PRE_FACE_MODEL_URL, delegate: 'CPU' },
       runningMode: 'IMAGE',
       numFaces,
-      minFaceDetectionConfidence: 0.5,
+      minFaceDetectionConfidence: 0.4,
     })
   );
 }
@@ -66,12 +66,10 @@ export function analyzeFaceLightingAndGlare(
       if (pt.y < minY) minY = pt.y;
       if (pt.y > maxY) maxY = pt.y;
     }
-    const padX = (maxX - minX) * 0.08;
-    const padY = (maxY - minY) * 0.08;
-    fx0 = Math.max(0, Math.floor((minX - padX) * w));
-    fx1 = Math.min(w, Math.ceil((maxX + padX) * w));
-    fy0 = Math.max(0, Math.floor((minY - padY) * h));
-    fy1 = Math.min(h, Math.ceil((maxY + padY) * h));
+    fx0 = Math.max(0, Math.floor(minX * w));
+    fx1 = Math.min(w, Math.ceil(maxX * w));
+    fy0 = Math.max(0, Math.floor(minY * h));
+    fy1 = Math.min(h, Math.ceil(maxY * h));
   }
 
   let totalSum = 0;
@@ -113,7 +111,7 @@ export function analyzeFaceLightingAndGlare(
   const bgMeanLuma = bgCount > 0 ? bgSum / bgCount : meanLuma;
   const highlightRatio = faceCount > 0 ? highlightCount / faceCount : 0;
 
-  if (faceMeanLuma < 58 || meanLuma < 50) {
+  if (faceMeanLuma < 44 || meanLuma < 38) {
     return {
       status: 'too_dark',
       meanLuma: Math.round(meanLuma),
@@ -124,7 +122,7 @@ export function analyzeFaceLightingAndGlare(
     };
   }
 
-  if (highlightRatio >= 0.18) {
+  if (highlightRatio >= 0.3) {
     return {
       status: 'glare',
       meanLuma: Math.round(meanLuma),
@@ -135,14 +133,14 @@ export function analyzeFaceLightingAndGlare(
     };
   }
 
-  if (bgMeanLuma >= 185 && bgMeanLuma - faceMeanLuma >= 85) {
+  if (bgMeanLuma >= 218 && faceMeanLuma < 82 && bgMeanLuma - faceMeanLuma >= 125) {
     return {
       status: 'backlight',
       meanLuma: Math.round(meanLuma),
       faceMeanLuma: Math.round(faceMeanLuma),
       bgMeanLuma: Math.round(bgMeanLuma),
       highlightRatio: Number(highlightRatio.toFixed(3)),
-      message: 'Harsh backlight/glare detected. Shift away from bright lights or windows behind you.',
+      message: 'Harsh backlight detected. Shift away from bright lights or windows behind you.',
     };
   }
 
@@ -256,7 +254,7 @@ export function validateFullFaceInFrame(
 
   const faceHeight = Math.abs(chin.y - forehead.y);
   const faceWidth = Math.abs(rightCheek.x - leftCheek.x);
-  if (faceHeight < 0.22 || faceWidth < 0.14) {
+  if (faceHeight < 0.13 || faceWidth < 0.085) {
     return {
       valid: false,
       code: 'too_far',
@@ -294,7 +292,7 @@ export function validateFullFaceInFrame(
       }
     }
     const meanGradient = gradCount > 0 ? gradSum / gradCount : 0;
-    if (meanGradient < 6.0) {
+    if (meanGradient < 4.5) {
       return {
         valid: false,
         code: 'blurry',
