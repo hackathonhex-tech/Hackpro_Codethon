@@ -49,6 +49,13 @@ const envSchema = z.object({
   R2_ACCESS_KEY_ID: z.string().optional().default(''),
   R2_SECRET_ACCESS_KEY: z.string().optional().default(''),
   R2_BUCKET_NAME: z.string().optional().default('hackpro-proctoring'),
+  OPENAI_API_KEY: z.string().optional().default(''),
+  OPENAI_VIBE_MODEL: z.string().optional().default('gpt-4.1-mini'),
+  GEMINI_API_KEY: z.string().optional().default(''),
+  GEMINI_VIBE_MODEL: z.string().optional().default('gemini-2.5-flash'),
+  GROQ_API_KEY: z.string().optional().default(''),
+  GROQ_VIBE_MODEL: z.string().optional().default('openai/gpt-oss-120b'),
+  VIBE_AI_PROVIDER: z.enum(['auto', 'openai', 'gemini', 'groq']).default('auto'),
 });
 
 const parsed = envSchema.safeParse(process.env);

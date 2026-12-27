@@ -279,6 +279,16 @@ export function summarizeChainedStagesForStudent(contest, attempt = null) {
       stageType: st.stageType || 'standard',
       durationMinutes: Math.max(1, Number(st.durationMinutes) || 30),
       passingCriteria: st.passingCriteria || { metric: 'score_points', minPassValue: 0 },
+      ...(st.stageType === 'vibe_debug'
+        ? {
+            vibeConfig: {
+              maxPromptsPerQuestion: Math.min(30, Math.max(1, Number(st?.vibeConfig?.maxPromptsPerQuestion) || 8)),
+              promptCooldownSeconds: Math.min(60, Math.max(0, Number(st?.vibeConfig?.promptCooldownSeconds ?? 8))),
+              debugBugCount: Math.min(5, Math.max(1, Number(st?.vibeConfig?.debugBugCount) || 2)),
+              primaryProvider: st?.vibeConfig?.primaryProvider || 'auto',
+            },
+          }
+        : {}),
       enableMcq: Boolean(st.enableMcq),
       mcqQuestionsPerParticipant: Number(st.mcqQuestionsPerParticipant) || 0,
       enableFillBlank: Boolean(st.enableFillBlank),
@@ -291,8 +301,32 @@ export function summarizeChainedStagesForStudent(contest, attempt = null) {
   });
 }
 
+/** Strips internal clean reference solutions from student-facing Vibe Coding state. */
+export function sanitizeVibeStatesForStudent(vibeStates) {
+  if (!vibeStates || typeof vibeStates !== 'object') return {};
+  const clean = {};
+  for (const [qid, st] of Object.entries(vibeStates)) {
+    if (!st || typeof st !== 'object') continue;
+    clean[qid] = {
+      phase: st.phase || 'prompting',
+      promptText: st.promptText || '',
+      promptsUsed: Number(st.promptsUsed) || 0,
+      maxPrompts: Number(st.maxPrompts) || 8,
+      promptLocked: Boolean(st.promptLocked),
+      preDebugPassed: Boolean(st.preDebugPassed),
+      debugTriggered: Boolean(st.debugTriggered),
+      debugPassed: Boolean(st.debugPassed),
+      debugBugCount: Number(st.debugBugCount) || 0,
+      lastGeneratedAt: st.lastGeneratedAt || null,
+      debugStartedAt: st.debugStartedAt || null,
+      completedAt: st.completedAt || null,
+    };
+  }
+  return clean;
+}
+
 /** Grades one chained stage and evaluates whether the candidate meets its passing criteria. */
-export function evaluateStageOutcome({ stage, questions = [], answers = [], submissions = [] }) {
+export function evaluateStageOutcome({ stage, questions = [], answers = [], submissions = [], vibeStates = {} }) {
   let mcqTotal = 0;
   let mcqCorrect = 0;
   let mcqScore = 0;
@@ -375,9 +409,26 @@ export function evaluateStageOutcome({ stage, questions = [], answers = [], subm
             : latestSub.totalCases > 0
               ? (latestSub.passedCases / latestSub.totalCases) * 100
               : 0;
-        codingScore += Math.round((pct / 100) * qMarks);
-        if (latestSub.totalCases > 0 && latestSub.passedCases === latestSub.totalCases) {
-          codingCorrect += 1;
+        const scaledQMarks = Math.round((pct / 100) * qMarks);
+        if (stage?.stageType === 'vibe_debug') {
+          const vState = vibeStates?.[qid];
+          if (vState?.debugTriggered) {
+            codingScore += scaledQMarks;
+            if (
+              vState.debugPassed ||
+              (latestSub.totalCases > 0 && latestSub.passedCases === latestSub.totalCases)
+            ) {
+              codingCorrect += 1;
+            }
+          } else {
+            // Pre-debug generated code alone earns partial credit (max 50%) until Debug phase is completed
+            codingScore += Math.round(scaledQMarks * 0.5);
+          }
+        } else {
+          codingScore += scaledQMarks;
+          if (latestSub.totalCases > 0 && latestSub.passedCases === latestSub.totalCases) {
+            codingCorrect += 1;
+          }
         }
       }
     }

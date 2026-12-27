@@ -21,6 +21,7 @@ export interface CodeEditorProps {
   className?: string;
   minLines?: number;
   isWordWrap?: boolean;
+  readOnly?: boolean;
   blockExternalPaste?: boolean;
   onBlockedPaste?: (reason: string) => void;
 }
@@ -43,6 +44,7 @@ export const CodeEditor: React.FC<CodeEditorProps> = ({
   className = '',
   minLines = 15,
   isWordWrap = true,
+  readOnly = false,
   blockExternalPaste = false,
   onBlockedPaste,
 }) => {
@@ -232,6 +234,12 @@ export const CodeEditor: React.FC<CodeEditorProps> = ({
   const handleKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
     const textarea = textareaRef.current;
     if (!textarea) return;
+    if (readOnly) {
+      if (e.key === 'Tab' || e.key === 'Enter' || e.key === 'Backspace' || e.key === 'Delete') {
+        e.preventDefault();
+      }
+      return;
+    }
 
     if (blockExternalPaste) {
       if (!e.nativeEvent.isTrusted) {
@@ -560,6 +568,8 @@ export const CodeEditor: React.FC<CodeEditorProps> = ({
         <textarea
           ref={textareaRef}
           value={value}
+          readOnly={readOnly}
+          aria-readonly={readOnly}
           onCompositionStart={() => {
             isComposingRef.current = true;
           }}
@@ -573,6 +583,10 @@ export const CodeEditor: React.FC<CodeEditorProps> = ({
             onBlockedPaste?.('Clipboard paste blocked in compiler.');
           }}
           onBeforeInput={(e) => {
+            if (readOnly) {
+              e.preventDefault();
+              return;
+            }
             if (!blockExternalPaste) return;
             const nativeEv = e.nativeEvent as InputEvent;
             if (!nativeEv.isTrusted) {
@@ -609,6 +623,7 @@ export const CodeEditor: React.FC<CodeEditorProps> = ({
             }
           }}
           onChange={(e) => {
+            if (readOnly) return;
             const nextVal = e.target.value;
             if (blockExternalPaste) {
               if (!e.nativeEvent.isTrusted) {
@@ -699,6 +714,8 @@ export const CodeEditor: React.FC<CodeEditorProps> = ({
             WebkitOverflowScrolling: 'touch',
           }}
           className={`absolute inset-0 w-full h-full font-mono bg-transparent resize-none outline-none border-none leading-6 select-text selection:bg-[#3760F8]/40 focus:ring-0 focus:outline-none dark-scrollbar overscroll-contain ${
+            readOnly ? 'cursor-default' : ''
+          } ${
             isWordWrap
               ? 'whitespace-pre-wrap break-words overflow-y-auto overflow-x-hidden'
               : 'whitespace-pre overflow-auto'
@@ -713,7 +730,7 @@ export const CodeEditor: React.FC<CodeEditorProps> = ({
               left: completionState.coords.left,
               transform: completionState.coords.flipUp ? 'translateY(-100%)' : undefined,
             }}
-            className="absolute z-50 w-[275px] sm:w-[325px] bg-[#161B22]/98 backdrop-blur-md border border-slate-700/90 rounded-[10px] shadow-[0_14px_38px_rgba(0,0,0,0.48)] overflow-hidden select-none"
+            className="absolute z-50 w-[275px] sm:w-[325px] bg-[#161B22]/98 backdrop-blur-md border border-slate-700/90 rounded-[10px] shadow-[0_14px_38px_rgba(0,0,0,0.48)] overflow-hidden select-none font-poppins"
           >
             <div className="px-3 py-1.5 bg-[#0D1117]/90 border-b border-slate-800 flex items-center justify-between text-[10px] font-poppins text-slate-400">
               <span className="font-medium text-slate-300">Suggestions</span>
@@ -758,7 +775,7 @@ export const CodeEditor: React.FC<CodeEditorProps> = ({
                       >
                         {badge.text}
                       </span>
-                      <span className="font-mono text-xs font-medium text-slate-100 truncate">
+                      <span className="font-poppins text-xs font-medium text-slate-100 truncate">
                         {item.label}
                       </span>
                     </div>

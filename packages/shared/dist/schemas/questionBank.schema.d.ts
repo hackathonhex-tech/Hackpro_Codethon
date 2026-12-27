@@ -9,11 +9,28 @@ export declare const stagePassingCriteriaSchema: z.ZodObject<{
     metric?: "score_points" | "correct_count" | "percentage" | undefined;
     minPassValue?: number | undefined;
 }>;
+export declare const stageVibeConfigSchema: z.ZodObject<{
+    maxPromptsPerQuestion: z.ZodDefault<z.ZodNumber>;
+    promptCooldownSeconds: z.ZodDefault<z.ZodNumber>;
+    debugBugCount: z.ZodDefault<z.ZodNumber>;
+    primaryProvider: z.ZodDefault<z.ZodEnum<["auto", "openai", "gemini", "groq"]>>;
+}, "strip", z.ZodTypeAny, {
+    maxPromptsPerQuestion: number;
+    promptCooldownSeconds: number;
+    debugBugCount: number;
+    primaryProvider: "auto" | "openai" | "gemini" | "groq";
+}, {
+    maxPromptsPerQuestion?: number | undefined;
+    promptCooldownSeconds?: number | undefined;
+    debugBugCount?: number | undefined;
+    primaryProvider?: "auto" | "openai" | "gemini" | "groq" | undefined;
+}>;
 export declare const questionBankStageSchema: z.ZodObject<{
     stageOrder: z.ZodNumber;
     title: z.ZodString;
     stageType: z.ZodDefault<z.ZodEnum<["standard", "vibe_debug"]>>;
     durationMinutes: z.ZodDefault<z.ZodNumber>;
+    nextStageWaitSeconds: z.ZodDefault<z.ZodNumber>;
     passingCriteria: z.ZodDefault<z.ZodObject<{
         metric: z.ZodDefault<z.ZodEnum<["score_points", "correct_count", "percentage"]>>;
         minPassValue: z.ZodDefault<z.ZodNumber>;
@@ -23,6 +40,22 @@ export declare const questionBankStageSchema: z.ZodObject<{
     }, {
         metric?: "score_points" | "correct_count" | "percentage" | undefined;
         minPassValue?: number | undefined;
+    }>>;
+    vibeConfig: z.ZodOptional<z.ZodObject<{
+        maxPromptsPerQuestion: z.ZodDefault<z.ZodNumber>;
+        promptCooldownSeconds: z.ZodDefault<z.ZodNumber>;
+        debugBugCount: z.ZodDefault<z.ZodNumber>;
+        primaryProvider: z.ZodDefault<z.ZodEnum<["auto", "openai", "gemini", "groq"]>>;
+    }, "strip", z.ZodTypeAny, {
+        maxPromptsPerQuestion: number;
+        promptCooldownSeconds: number;
+        debugBugCount: number;
+        primaryProvider: "auto" | "openai" | "gemini" | "groq";
+    }, {
+        maxPromptsPerQuestion?: number | undefined;
+        promptCooldownSeconds?: number | undefined;
+        debugBugCount?: number | undefined;
+        primaryProvider?: "auto" | "openai" | "gemini" | "groq" | undefined;
     }>>;
     enableMcq: z.ZodDefault<z.ZodBoolean>;
     mcqQuestionsPerParticipant: z.ZodDefault<z.ZodNumber>;
@@ -38,6 +71,7 @@ export declare const questionBankStageSchema: z.ZodObject<{
     title: string;
     stageType: "standard" | "vibe_debug";
     durationMinutes: number;
+    nextStageWaitSeconds: number;
     passingCriteria: {
         metric: "score_points" | "correct_count" | "percentage";
         minPassValue: number;
@@ -51,14 +85,27 @@ export declare const questionBankStageSchema: z.ZodObject<{
     enableCoding: boolean;
     questionsPerParticipant: number;
     codingQuestionIds: string[];
+    vibeConfig?: {
+        maxPromptsPerQuestion: number;
+        promptCooldownSeconds: number;
+        debugBugCount: number;
+        primaryProvider: "auto" | "openai" | "gemini" | "groq";
+    } | undefined;
 }, {
     stageOrder: number;
     title: string;
     stageType?: "standard" | "vibe_debug" | undefined;
     durationMinutes?: number | undefined;
+    nextStageWaitSeconds?: number | undefined;
     passingCriteria?: {
         metric?: "score_points" | "correct_count" | "percentage" | undefined;
         minPassValue?: number | undefined;
+    } | undefined;
+    vibeConfig?: {
+        maxPromptsPerQuestion?: number | undefined;
+        promptCooldownSeconds?: number | undefined;
+        debugBugCount?: number | undefined;
+        primaryProvider?: "auto" | "openai" | "gemini" | "groq" | undefined;
     } | undefined;
     enableMcq?: boolean | undefined;
     mcqQuestionsPerParticipant?: number | undefined;
@@ -80,6 +127,7 @@ export declare const baseQuestionBankSchema: z.ZodObject<{
         title: z.ZodString;
         stageType: z.ZodDefault<z.ZodEnum<["standard", "vibe_debug"]>>;
         durationMinutes: z.ZodDefault<z.ZodNumber>;
+        nextStageWaitSeconds: z.ZodDefault<z.ZodNumber>;
         passingCriteria: z.ZodDefault<z.ZodObject<{
             metric: z.ZodDefault<z.ZodEnum<["score_points", "correct_count", "percentage"]>>;
             minPassValue: z.ZodDefault<z.ZodNumber>;
@@ -89,6 +137,22 @@ export declare const baseQuestionBankSchema: z.ZodObject<{
         }, {
             metric?: "score_points" | "correct_count" | "percentage" | undefined;
             minPassValue?: number | undefined;
+        }>>;
+        vibeConfig: z.ZodOptional<z.ZodObject<{
+            maxPromptsPerQuestion: z.ZodDefault<z.ZodNumber>;
+            promptCooldownSeconds: z.ZodDefault<z.ZodNumber>;
+            debugBugCount: z.ZodDefault<z.ZodNumber>;
+            primaryProvider: z.ZodDefault<z.ZodEnum<["auto", "openai", "gemini", "groq"]>>;
+        }, "strip", z.ZodTypeAny, {
+            maxPromptsPerQuestion: number;
+            promptCooldownSeconds: number;
+            debugBugCount: number;
+            primaryProvider: "auto" | "openai" | "gemini" | "groq";
+        }, {
+            maxPromptsPerQuestion?: number | undefined;
+            promptCooldownSeconds?: number | undefined;
+            debugBugCount?: number | undefined;
+            primaryProvider?: "auto" | "openai" | "gemini" | "groq" | undefined;
         }>>;
         enableMcq: z.ZodDefault<z.ZodBoolean>;
         mcqQuestionsPerParticipant: z.ZodDefault<z.ZodNumber>;
@@ -104,6 +168,7 @@ export declare const baseQuestionBankSchema: z.ZodObject<{
         title: string;
         stageType: "standard" | "vibe_debug";
         durationMinutes: number;
+        nextStageWaitSeconds: number;
         passingCriteria: {
             metric: "score_points" | "correct_count" | "percentage";
             minPassValue: number;
@@ -117,14 +182,27 @@ export declare const baseQuestionBankSchema: z.ZodObject<{
         enableCoding: boolean;
         questionsPerParticipant: number;
         codingQuestionIds: string[];
+        vibeConfig?: {
+            maxPromptsPerQuestion: number;
+            promptCooldownSeconds: number;
+            debugBugCount: number;
+            primaryProvider: "auto" | "openai" | "gemini" | "groq";
+        } | undefined;
     }, {
         stageOrder: number;
         title: string;
         stageType?: "standard" | "vibe_debug" | undefined;
         durationMinutes?: number | undefined;
+        nextStageWaitSeconds?: number | undefined;
         passingCriteria?: {
             metric?: "score_points" | "correct_count" | "percentage" | undefined;
             minPassValue?: number | undefined;
+        } | undefined;
+        vibeConfig?: {
+            maxPromptsPerQuestion?: number | undefined;
+            promptCooldownSeconds?: number | undefined;
+            debugBugCount?: number | undefined;
+            primaryProvider?: "auto" | "openai" | "gemini" | "groq" | undefined;
         } | undefined;
         enableMcq?: boolean | undefined;
         mcqQuestionsPerParticipant?: number | undefined;
@@ -165,6 +243,7 @@ export declare const baseQuestionBankSchema: z.ZodObject<{
         title: string;
         stageType: "standard" | "vibe_debug";
         durationMinutes: number;
+        nextStageWaitSeconds: number;
         passingCriteria: {
             metric: "score_points" | "correct_count" | "percentage";
             minPassValue: number;
@@ -178,6 +257,12 @@ export declare const baseQuestionBankSchema: z.ZodObject<{
         enableCoding: boolean;
         questionsPerParticipant: number;
         codingQuestionIds: string[];
+        vibeConfig?: {
+            maxPromptsPerQuestion: number;
+            promptCooldownSeconds: number;
+            debugBugCount: number;
+            primaryProvider: "auto" | "openai" | "gemini" | "groq";
+        } | undefined;
     }[];
     questionAllocationMethod: "round_robin" | "all" | "random";
 }, {
@@ -199,9 +284,16 @@ export declare const baseQuestionBankSchema: z.ZodObject<{
         title: string;
         stageType?: "standard" | "vibe_debug" | undefined;
         durationMinutes?: number | undefined;
+        nextStageWaitSeconds?: number | undefined;
         passingCriteria?: {
             metric?: "score_points" | "correct_count" | "percentage" | undefined;
             minPassValue?: number | undefined;
+        } | undefined;
+        vibeConfig?: {
+            maxPromptsPerQuestion?: number | undefined;
+            promptCooldownSeconds?: number | undefined;
+            debugBugCount?: number | undefined;
+            primaryProvider?: "auto" | "openai" | "gemini" | "groq" | undefined;
         } | undefined;
         enableMcq?: boolean | undefined;
         mcqQuestionsPerParticipant?: number | undefined;
@@ -225,6 +317,7 @@ export declare const createQuestionBankSchema: z.ZodEffects<z.ZodObject<{
         title: z.ZodString;
         stageType: z.ZodDefault<z.ZodEnum<["standard", "vibe_debug"]>>;
         durationMinutes: z.ZodDefault<z.ZodNumber>;
+        nextStageWaitSeconds: z.ZodDefault<z.ZodNumber>;
         passingCriteria: z.ZodDefault<z.ZodObject<{
             metric: z.ZodDefault<z.ZodEnum<["score_points", "correct_count", "percentage"]>>;
             minPassValue: z.ZodDefault<z.ZodNumber>;
@@ -234,6 +327,22 @@ export declare const createQuestionBankSchema: z.ZodEffects<z.ZodObject<{
         }, {
             metric?: "score_points" | "correct_count" | "percentage" | undefined;
             minPassValue?: number | undefined;
+        }>>;
+        vibeConfig: z.ZodOptional<z.ZodObject<{
+            maxPromptsPerQuestion: z.ZodDefault<z.ZodNumber>;
+            promptCooldownSeconds: z.ZodDefault<z.ZodNumber>;
+            debugBugCount: z.ZodDefault<z.ZodNumber>;
+            primaryProvider: z.ZodDefault<z.ZodEnum<["auto", "openai", "gemini", "groq"]>>;
+        }, "strip", z.ZodTypeAny, {
+            maxPromptsPerQuestion: number;
+            promptCooldownSeconds: number;
+            debugBugCount: number;
+            primaryProvider: "auto" | "openai" | "gemini" | "groq";
+        }, {
+            maxPromptsPerQuestion?: number | undefined;
+            promptCooldownSeconds?: number | undefined;
+            debugBugCount?: number | undefined;
+            primaryProvider?: "auto" | "openai" | "gemini" | "groq" | undefined;
         }>>;
         enableMcq: z.ZodDefault<z.ZodBoolean>;
         mcqQuestionsPerParticipant: z.ZodDefault<z.ZodNumber>;
@@ -249,6 +358,7 @@ export declare const createQuestionBankSchema: z.ZodEffects<z.ZodObject<{
         title: string;
         stageType: "standard" | "vibe_debug";
         durationMinutes: number;
+        nextStageWaitSeconds: number;
         passingCriteria: {
             metric: "score_points" | "correct_count" | "percentage";
             minPassValue: number;
@@ -262,14 +372,27 @@ export declare const createQuestionBankSchema: z.ZodEffects<z.ZodObject<{
         enableCoding: boolean;
         questionsPerParticipant: number;
         codingQuestionIds: string[];
+        vibeConfig?: {
+            maxPromptsPerQuestion: number;
+            promptCooldownSeconds: number;
+            debugBugCount: number;
+            primaryProvider: "auto" | "openai" | "gemini" | "groq";
+        } | undefined;
     }, {
         stageOrder: number;
         title: string;
         stageType?: "standard" | "vibe_debug" | undefined;
         durationMinutes?: number | undefined;
+        nextStageWaitSeconds?: number | undefined;
         passingCriteria?: {
             metric?: "score_points" | "correct_count" | "percentage" | undefined;
             minPassValue?: number | undefined;
+        } | undefined;
+        vibeConfig?: {
+            maxPromptsPerQuestion?: number | undefined;
+            promptCooldownSeconds?: number | undefined;
+            debugBugCount?: number | undefined;
+            primaryProvider?: "auto" | "openai" | "gemini" | "groq" | undefined;
         } | undefined;
         enableMcq?: boolean | undefined;
         mcqQuestionsPerParticipant?: number | undefined;
@@ -310,6 +433,7 @@ export declare const createQuestionBankSchema: z.ZodEffects<z.ZodObject<{
         title: string;
         stageType: "standard" | "vibe_debug";
         durationMinutes: number;
+        nextStageWaitSeconds: number;
         passingCriteria: {
             metric: "score_points" | "correct_count" | "percentage";
             minPassValue: number;
@@ -323,6 +447,12 @@ export declare const createQuestionBankSchema: z.ZodEffects<z.ZodObject<{
         enableCoding: boolean;
         questionsPerParticipant: number;
         codingQuestionIds: string[];
+        vibeConfig?: {
+            maxPromptsPerQuestion: number;
+            promptCooldownSeconds: number;
+            debugBugCount: number;
+            primaryProvider: "auto" | "openai" | "gemini" | "groq";
+        } | undefined;
     }[];
     questionAllocationMethod: "round_robin" | "all" | "random";
 }, {
@@ -344,9 +474,16 @@ export declare const createQuestionBankSchema: z.ZodEffects<z.ZodObject<{
         title: string;
         stageType?: "standard" | "vibe_debug" | undefined;
         durationMinutes?: number | undefined;
+        nextStageWaitSeconds?: number | undefined;
         passingCriteria?: {
             metric?: "score_points" | "correct_count" | "percentage" | undefined;
             minPassValue?: number | undefined;
+        } | undefined;
+        vibeConfig?: {
+            maxPromptsPerQuestion?: number | undefined;
+            promptCooldownSeconds?: number | undefined;
+            debugBugCount?: number | undefined;
+            primaryProvider?: "auto" | "openai" | "gemini" | "groq" | undefined;
         } | undefined;
         enableMcq?: boolean | undefined;
         mcqQuestionsPerParticipant?: number | undefined;
@@ -378,6 +515,7 @@ export declare const createQuestionBankSchema: z.ZodEffects<z.ZodObject<{
         title: string;
         stageType: "standard" | "vibe_debug";
         durationMinutes: number;
+        nextStageWaitSeconds: number;
         passingCriteria: {
             metric: "score_points" | "correct_count" | "percentage";
             minPassValue: number;
@@ -391,6 +529,12 @@ export declare const createQuestionBankSchema: z.ZodEffects<z.ZodObject<{
         enableCoding: boolean;
         questionsPerParticipant: number;
         codingQuestionIds: string[];
+        vibeConfig?: {
+            maxPromptsPerQuestion: number;
+            promptCooldownSeconds: number;
+            debugBugCount: number;
+            primaryProvider: "auto" | "openai" | "gemini" | "groq";
+        } | undefined;
     }[];
     questionAllocationMethod: "round_robin" | "all" | "random";
 }, {
@@ -412,9 +556,16 @@ export declare const createQuestionBankSchema: z.ZodEffects<z.ZodObject<{
         title: string;
         stageType?: "standard" | "vibe_debug" | undefined;
         durationMinutes?: number | undefined;
+        nextStageWaitSeconds?: number | undefined;
         passingCriteria?: {
             metric?: "score_points" | "correct_count" | "percentage" | undefined;
             minPassValue?: number | undefined;
+        } | undefined;
+        vibeConfig?: {
+            maxPromptsPerQuestion?: number | undefined;
+            promptCooldownSeconds?: number | undefined;
+            debugBugCount?: number | undefined;
+            primaryProvider?: "auto" | "openai" | "gemini" | "groq" | undefined;
         } | undefined;
         enableMcq?: boolean | undefined;
         mcqQuestionsPerParticipant?: number | undefined;
@@ -438,6 +589,7 @@ export declare const updateQuestionBankSchema: z.ZodObject<{
         title: z.ZodString;
         stageType: z.ZodDefault<z.ZodEnum<["standard", "vibe_debug"]>>;
         durationMinutes: z.ZodDefault<z.ZodNumber>;
+        nextStageWaitSeconds: z.ZodDefault<z.ZodNumber>;
         passingCriteria: z.ZodDefault<z.ZodObject<{
             metric: z.ZodDefault<z.ZodEnum<["score_points", "correct_count", "percentage"]>>;
             minPassValue: z.ZodDefault<z.ZodNumber>;
@@ -447,6 +599,22 @@ export declare const updateQuestionBankSchema: z.ZodObject<{
         }, {
             metric?: "score_points" | "correct_count" | "percentage" | undefined;
             minPassValue?: number | undefined;
+        }>>;
+        vibeConfig: z.ZodOptional<z.ZodObject<{
+            maxPromptsPerQuestion: z.ZodDefault<z.ZodNumber>;
+            promptCooldownSeconds: z.ZodDefault<z.ZodNumber>;
+            debugBugCount: z.ZodDefault<z.ZodNumber>;
+            primaryProvider: z.ZodDefault<z.ZodEnum<["auto", "openai", "gemini", "groq"]>>;
+        }, "strip", z.ZodTypeAny, {
+            maxPromptsPerQuestion: number;
+            promptCooldownSeconds: number;
+            debugBugCount: number;
+            primaryProvider: "auto" | "openai" | "gemini" | "groq";
+        }, {
+            maxPromptsPerQuestion?: number | undefined;
+            promptCooldownSeconds?: number | undefined;
+            debugBugCount?: number | undefined;
+            primaryProvider?: "auto" | "openai" | "gemini" | "groq" | undefined;
         }>>;
         enableMcq: z.ZodDefault<z.ZodBoolean>;
         mcqQuestionsPerParticipant: z.ZodDefault<z.ZodNumber>;
@@ -462,6 +630,7 @@ export declare const updateQuestionBankSchema: z.ZodObject<{
         title: string;
         stageType: "standard" | "vibe_debug";
         durationMinutes: number;
+        nextStageWaitSeconds: number;
         passingCriteria: {
             metric: "score_points" | "correct_count" | "percentage";
             minPassValue: number;
@@ -475,14 +644,27 @@ export declare const updateQuestionBankSchema: z.ZodObject<{
         enableCoding: boolean;
         questionsPerParticipant: number;
         codingQuestionIds: string[];
+        vibeConfig?: {
+            maxPromptsPerQuestion: number;
+            promptCooldownSeconds: number;
+            debugBugCount: number;
+            primaryProvider: "auto" | "openai" | "gemini" | "groq";
+        } | undefined;
     }, {
         stageOrder: number;
         title: string;
         stageType?: "standard" | "vibe_debug" | undefined;
         durationMinutes?: number | undefined;
+        nextStageWaitSeconds?: number | undefined;
         passingCriteria?: {
             metric?: "score_points" | "correct_count" | "percentage" | undefined;
             minPassValue?: number | undefined;
+        } | undefined;
+        vibeConfig?: {
+            maxPromptsPerQuestion?: number | undefined;
+            promptCooldownSeconds?: number | undefined;
+            debugBugCount?: number | undefined;
+            primaryProvider?: "auto" | "openai" | "gemini" | "groq" | undefined;
         } | undefined;
         enableMcq?: boolean | undefined;
         mcqQuestionsPerParticipant?: number | undefined;
@@ -523,6 +705,7 @@ export declare const updateQuestionBankSchema: z.ZodObject<{
         title: string;
         stageType: "standard" | "vibe_debug";
         durationMinutes: number;
+        nextStageWaitSeconds: number;
         passingCriteria: {
             metric: "score_points" | "correct_count" | "percentage";
             minPassValue: number;
@@ -536,6 +719,12 @@ export declare const updateQuestionBankSchema: z.ZodObject<{
         enableCoding: boolean;
         questionsPerParticipant: number;
         codingQuestionIds: string[];
+        vibeConfig?: {
+            maxPromptsPerQuestion: number;
+            promptCooldownSeconds: number;
+            debugBugCount: number;
+            primaryProvider: "auto" | "openai" | "gemini" | "groq";
+        } | undefined;
     }[] | undefined;
     questionAllocationMethod?: "round_robin" | "all" | "random" | undefined;
 }, {
@@ -557,9 +746,16 @@ export declare const updateQuestionBankSchema: z.ZodObject<{
         title: string;
         stageType?: "standard" | "vibe_debug" | undefined;
         durationMinutes?: number | undefined;
+        nextStageWaitSeconds?: number | undefined;
         passingCriteria?: {
             metric?: "score_points" | "correct_count" | "percentage" | undefined;
             minPassValue?: number | undefined;
+        } | undefined;
+        vibeConfig?: {
+            maxPromptsPerQuestion?: number | undefined;
+            promptCooldownSeconds?: number | undefined;
+            debugBugCount?: number | undefined;
+            primaryProvider?: "auto" | "openai" | "gemini" | "groq" | undefined;
         } | undefined;
         enableMcq?: boolean | undefined;
         mcqQuestionsPerParticipant?: number | undefined;
@@ -574,6 +770,7 @@ export declare const updateQuestionBankSchema: z.ZodObject<{
     questionAllocationMethod?: "round_robin" | "all" | "random" | undefined;
 }>;
 export type StagePassingCriteria = z.infer<typeof stagePassingCriteriaSchema>;
+export type StageVibeConfig = z.infer<typeof stageVibeConfigSchema>;
 export type QuestionBankStage = z.infer<typeof questionBankStageSchema>;
 export type CreateQuestionBankInput = z.infer<typeof createQuestionBankSchema>;
 export type UpdateQuestionBankInput = z.infer<typeof updateQuestionBankSchema>;

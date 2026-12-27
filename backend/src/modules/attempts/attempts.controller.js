@@ -71,10 +71,28 @@ export class AttemptsController {
     return successResponse(res, result);
   }
 
+  async generateVibeCode(req, res) {
+    const contestId = req.params.id;
+    const result = await attemptsService.generateVibeCode(contestId, req.user, req.body);
+    return successResponse(res, result);
+  }
+
+  async triggerVibeDebug(req, res) {
+    const contestId = req.params.id;
+    const result = await attemptsService.triggerVibeDebug(contestId, req.user, req.body);
+    return successResponse(res, result);
+  }
+
   async advanceStage(req, res) {
     const contestId = req.params.id;
     const reason = req.body?.reason || 'stage_submit';
     const result = await attemptsService.advanceStage(contestId, req.user, reason);
+    return successResponse(res, result);
+  }
+
+  async beginStage(req, res) {
+    const contestId = req.params.id;
+    const result = await attemptsService.beginStage(contestId, req.user);
     return successResponse(res, result);
   }
 

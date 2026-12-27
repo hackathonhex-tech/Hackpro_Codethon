@@ -4,7 +4,14 @@ import { authMiddleware } from '../../middleware/auth.middleware.js';
 import { attemptGuard } from '../../middleware/attemptGuard.middleware.js';
 import { codeRunRateLimiter } from '../../middleware/rateLimit.middleware.js';
 import { validateBody } from '../../middleware/validate.middleware.js';
-import { saveAnswerSchema, saveAnswersBatchSchema, runCodeSchema, submitCodeSchema } from '@codeathon/shared';
+import {
+  saveAnswerSchema,
+  saveAnswersBatchSchema,
+  runCodeSchema,
+  submitCodeSchema,
+  vibeGenerateSchema,
+  vibeDebugSchema,
+} from '@codeathon/shared';
 import { asyncHandler } from '../../utils/asyncHandler.js';
 
 const router = Router();
@@ -75,10 +82,32 @@ router.post(
   asyncHandler((req, res) => attemptsController.submitCode(req, res))
 );
 
+// Stage 3 Vibe Coding: generate fresh code from candidate prompt
+router.post(
+  '/:id/vibe/generate',
+  attemptGuard,
+  validateBody(vibeGenerateSchema),
+  asyncHandler((req, res) => attemptsController.generateVibeCode(req, res))
+);
+
+// Stage 3 Vibe Coding: inject logical bugs into passing solution and lock prompts
+router.post(
+  '/:id/vibe/debug',
+  attemptGuard,
+  validateBody(vibeDebugSchema),
+  asyncHandler((req, res) => attemptsController.triggerVibeDebug(req, res))
+);
+
 // Submit current stage in a chained assessment and check qualification
 router.post(
   '/:id/stages/advance',
   asyncHandler((req, res) => attemptsController.advanceStage(req, res))
+);
+
+// Begin the next unlocked chained stage after waiting period
+router.post(
+  '/:id/stages/begin',
+  asyncHandler((req, res) => attemptsController.beginStage(req, res))
 );
 
 // Final submit attempt (locks test)

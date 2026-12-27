@@ -26,6 +26,18 @@ export const submitCodeSchema = z.object({
   language: z.string().min(1, 'Language is required'),
 });
 
+export const vibeGenerateSchema = z.object({
+  questionId: z.string().min(1),
+  prompt: z.string().trim().min(5, 'Describe your approach in at least 5 characters').max(1000, 'Prompt must be at most 1000 characters'),
+  language: z.string().min(1, 'Language is required'),
+});
+
+export const vibeDebugSchema = z.object({
+  questionId: z.string().min(1),
+  code: z.string().min(1, 'Passing solution code is required before debugging'),
+  language: z.string().min(1, 'Language is required'),
+});
+
 export const finishAttemptSchema = z.object({
   contestId: z.string().min(1),
   reason: z.string().optional().default('user_submit'),
@@ -42,5 +54,7 @@ export type SaveAnswerInput = z.infer<typeof saveAnswerSchema>;
 export type SaveAnswersBatchInput = z.infer<typeof saveAnswersBatchSchema>;
 export type RunCodeInput = z.infer<typeof runCodeSchema>;
 export type SubmitCodeInput = z.infer<typeof submitCodeSchema>;
+export type VibeGenerateInput = z.infer<typeof vibeGenerateSchema>;
+export type VibeDebugInput = z.infer<typeof vibeDebugSchema>;
 export type FinishAttemptInput = z.infer<typeof finishAttemptSchema>;
 export type RevokeSubmissionInput = z.infer<typeof revokeSubmissionSchema>;

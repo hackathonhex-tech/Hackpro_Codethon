@@ -419,10 +419,21 @@ function QuestionBankContent() {
                 stageOrder: idx + 1,
                 title: st.title.trim() || `Stage ${idx + 1}`,
                 durationMinutes: Math.max(1, Number(st.durationMinutes) || 30),
+                nextStageWaitSeconds: Math.min(3600, Math.max(0, Number(st.nextStageWaitSeconds ?? 30))),
                 passingCriteria: {
                   metric: st.passingCriteria.metric,
                   minPassValue: Math.max(0, Number(st.passingCriteria.minPassValue) || 0),
                 },
+                ...(st.stageType === 'vibe_debug'
+                  ? {
+                      vibeConfig: {
+                        maxPromptsPerQuestion: Math.max(1, Math.min(20, Number(st.vibeConfig?.maxPromptsPerQuestion) || 6)),
+                        promptCooldownSeconds: Math.max(0, Math.min(60, Number(st.vibeConfig?.promptCooldownSeconds ?? 6))),
+                        debugBugCount: Math.max(1, Math.min(5, Number(st.vibeConfig?.debugBugCount) || 2)),
+                        primaryProvider: (st.vibeConfig?.primaryProvider || 'auto') as 'auto' | 'openai' | 'gemini' | 'groq',
+                      },
+                    }
+                  : {}),
               })),
               questionAllocationMethod: bankForm.questionAllocationMethod,
             }
@@ -523,9 +534,16 @@ function QuestionBankContent() {
             title: st.title || `Stage ${idx + 1}`,
             stageType: st.stageType === 'vibe_debug' ? 'vibe_debug' : 'standard',
             durationMinutes: Math.max(1, Number(st.durationMinutes) || 30),
+            nextStageWaitSeconds: st.nextStageWaitSeconds !== undefined ? Math.min(3600, Math.max(0, Number(st.nextStageWaitSeconds) || 0)) : 30,
             passingCriteria: {
               metric: st.passingCriteria?.metric || 'score_points',
               minPassValue: Number(st.passingCriteria?.minPassValue) || 0,
+            },
+            vibeConfig: {
+              maxPromptsPerQuestion: Number(st.vibeConfig?.maxPromptsPerQuestion) || 6,
+              promptCooldownSeconds: Number(st.vibeConfig?.promptCooldownSeconds ?? 6),
+              debugBugCount: Number(st.vibeConfig?.debugBugCount) || 2,
+              primaryProvider: st.vibeConfig?.primaryProvider || 'auto',
             },
             enableMcq: Boolean(st.enableMcq),
             mcqQuestionsPerParticipant: Number(st.mcqQuestionsPerParticipant) || 0,
@@ -1507,6 +1525,7 @@ function QuestionBankContent() {
                           title: `Stage ${p.stages.length + 1}`,
                           stageType: 'standard',
                           durationMinutes: 30,
+                          nextStageWaitSeconds: 30,
                           passingCriteria: { metric: 'score_points', minPassValue: 20 },
                           enableMcq: false,
                           mcqQuestionsPerParticipant: 5,
@@ -1590,11 +1609,25 @@ function QuestionBankContent() {
                           <Select
                             selectSize="sm"
                             value={stage.stageType}
-                            onChange={(e) =>
+                            onChange={(e) => {
+                              const nextType = e.target.value === 'vibe_debug' ? 'vibe_debug' : 'standard';
                               updateStage({
-                                stageType: e.target.value === 'vibe_debug' ? 'vibe_debug' : 'standard',
-                              })
-                            }
+                                stageType: nextType,
+                                ...(nextType === 'vibe_debug'
+                                  ? {
+                                      enableCoding: true,
+                                      enableMcq: false,
+                                      enableFillBlank: false,
+                                      vibeConfig: stage.vibeConfig || {
+                                        maxPromptsPerQuestion: 6,
+                                        promptCooldownSeconds: 6,
+                                        debugBugCount: 2,
+                                        primaryProvider: 'auto',
+                                      },
+                                    }
+                                  : {}),
+                              });
+                            }}
                           >
                             <option value="standard">Standard (MCQ / Fill-in / Coding)</option>
                             <option value="vibe_debug">Vibe Coding &amp; Debug</option>
@@ -1602,7 +1635,109 @@ function QuestionBankContent() {
                         </div>
                       </div>
 
-                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 p-3 rounded-[8px] bg-[#EEF2FF]/45 border border-indigo-200/70">
+                      {stage.stageType === 'vibe_debug' && (
+                        <div className="p-3 rounded-[8px] bg-violet-50/70 border border-violet-200/80 space-y-2.5">
+                          <div className="flex flex-wrap items-center justify-between gap-2">
+                            <span className="text-[11px] font-bold text-violet-900 uppercase tracking-wider">
+                              Vibe Coding &amp; AI Debug Configuration
+                            </span>
+                            <span className="text-[10px] font-semibold text-violet-700 bg-white px-2 py-0.5 rounded-full border border-violet-200">
+                              Prompt &rarr; Pass Samples &rarr; Debug Logical Bugs (Prompt Locked)
+                            </span>
+                          </div>
+                          <div className="grid grid-cols-1 sm:grid-cols-4 gap-2.5">
+                            <div>
+                              <label className="block text-[11px] font-semibold text-slate-700 mb-1">
+                                Max Prompts / Q
+                              </label>
+                              <Input
+                                type="number"
+                                min={1}
+                                max={20}
+                                value={stage.vibeConfig?.maxPromptsPerQuestion ?? 6}
+                                onChange={(e) =>
+                                  updateStage({
+                                    vibeConfig: {
+                                      maxPromptsPerQuestion: Math.max(1, Math.min(20, Number(e.target.value) || 6)),
+                                      promptCooldownSeconds: stage.vibeConfig?.promptCooldownSeconds ?? 6,
+                                      debugBugCount: stage.vibeConfig?.debugBugCount ?? 2,
+                                      primaryProvider: stage.vibeConfig?.primaryProvider ?? 'auto',
+                                    },
+                                  })
+                                }
+                              />
+                            </div>
+                            <div>
+                              <label className="block text-[11px] font-semibold text-slate-700 mb-1">
+                                Cooldown (secs)
+                              </label>
+                              <Input
+                                type="number"
+                                min={0}
+                                max={60}
+                                value={stage.vibeConfig?.promptCooldownSeconds ?? 6}
+                                onChange={(e) =>
+                                  updateStage({
+                                    vibeConfig: {
+                                      maxPromptsPerQuestion: stage.vibeConfig?.maxPromptsPerQuestion ?? 6,
+                                      promptCooldownSeconds: Math.max(0, Math.min(60, Number(e.target.value) || 0)),
+                                      debugBugCount: stage.vibeConfig?.debugBugCount ?? 2,
+                                      primaryProvider: stage.vibeConfig?.primaryProvider ?? 'auto',
+                                    },
+                                  })
+                                }
+                              />
+                            </div>
+                            <div>
+                              <label className="block text-[11px] font-semibold text-slate-700 mb-1">
+                                Debug Bugs Injected
+                              </label>
+                              <Input
+                                type="number"
+                                min={1}
+                                max={5}
+                                value={stage.vibeConfig?.debugBugCount ?? 2}
+                                onChange={(e) =>
+                                  updateStage({
+                                    vibeConfig: {
+                                      maxPromptsPerQuestion: stage.vibeConfig?.maxPromptsPerQuestion ?? 6,
+                                      promptCooldownSeconds: stage.vibeConfig?.promptCooldownSeconds ?? 6,
+                                      debugBugCount: Math.max(1, Math.min(5, Number(e.target.value) || 2)),
+                                      primaryProvider: stage.vibeConfig?.primaryProvider ?? 'auto',
+                                    },
+                                  })
+                                }
+                              />
+                            </div>
+                            <div>
+                              <label className="block text-[11px] font-semibold text-slate-700 mb-1">
+                                AI Model Routing
+                              </label>
+                              <Select
+                                selectSize="sm"
+                                value={stage.vibeConfig?.primaryProvider ?? 'auto'}
+                                onChange={(e) =>
+                                  updateStage({
+                                    vibeConfig: {
+                                      maxPromptsPerQuestion: stage.vibeConfig?.maxPromptsPerQuestion ?? 6,
+                                      promptCooldownSeconds: stage.vibeConfig?.promptCooldownSeconds ?? 6,
+                                      debugBugCount: stage.vibeConfig?.debugBugCount ?? 2,
+                                      primaryProvider: (e.target.value || 'auto') as 'auto' | 'openai' | 'gemini' | 'groq',
+                                    },
+                                  })
+                                }
+                              >
+                                <option value="auto">Auto Failover (OpenAI -&gt; Gemini -&gt; Groq)</option>
+                                <option value="openai">OpenAI Primary (GPT-4.1 mini)</option>
+                                <option value="gemini">Gemini Primary (2.5 Flash)</option>
+                                <option value="groq">Groq Primary (OSS 120B)</option>
+                              </Select>
+                            </div>
+                          </div>
+                        </div>
+                      )}
+
+                      <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 p-3 rounded-[8px] bg-[#EEF2FF]/45 border border-indigo-200/70">
                         <div>
                           <label className="block text-[11px] font-semibold text-slate-700 mb-1">
                             Passing Criteria Rule *
@@ -1638,6 +1773,22 @@ function QuestionBankContent() {
                                   ...stage.passingCriteria,
                                   minPassValue: Math.max(0, Number(e.target.value) || 0),
                                 },
+                              })
+                            }
+                          />
+                        </div>
+                        <div>
+                          <label className="block text-[11px] font-semibold text-slate-700 mb-1">
+                            Next Round Wait (secs)
+                          </label>
+                          <Input
+                            type="number"
+                            min={0}
+                            max={3600}
+                            value={stage.nextStageWaitSeconds ?? 30}
+                            onChange={(e) =>
+                              updateStage({
+                                nextStageWaitSeconds: Math.min(3600, Math.max(0, Number(e.target.value) || 0)),
                               })
                             }
                           />
@@ -2378,9 +2529,16 @@ interface BankStageForm {
   title: string;
   stageType: 'standard' | 'vibe_debug';
   durationMinutes: number;
+  nextStageWaitSeconds?: number;
   passingCriteria: {
     metric: 'score_points' | 'correct_count' | 'percentage';
     minPassValue: number;
+  };
+  vibeConfig?: {
+    maxPromptsPerQuestion: number;
+    promptCooldownSeconds: number;
+    debugBugCount: number;
+    primaryProvider: 'auto' | 'openai' | 'gemini' | 'groq';
   };
   enableMcq: boolean;
   mcqQuestionsPerParticipant: number;
@@ -2399,6 +2557,7 @@ const getDefaultChainedStages = (): BankStageForm[] => [
     title: 'Stage 1: Aptitude (MCQ)',
     stageType: 'standard',
     durationMinutes: 15,
+    nextStageWaitSeconds: 30,
     passingCriteria: { metric: 'correct_count', minPassValue: 6 },
     enableMcq: true,
     mcqQuestionsPerParticipant: 10,
@@ -2415,6 +2574,7 @@ const getDefaultChainedStages = (): BankStageForm[] => [
     title: 'Stage 2: Core + Coding',
     stageType: 'standard',
     durationMinutes: 60,
+    nextStageWaitSeconds: 30,
     passingCriteria: { metric: 'score_points', minPassValue: 30 },
     enableMcq: true,
     mcqQuestionsPerParticipant: 3,
@@ -2432,6 +2592,12 @@ const getDefaultChainedStages = (): BankStageForm[] => [
     stageType: 'vibe_debug',
     durationMinutes: 45,
     passingCriteria: { metric: 'score_points', minPassValue: 20 },
+    vibeConfig: {
+      maxPromptsPerQuestion: 6,
+      promptCooldownSeconds: 6,
+      debugBugCount: 2,
+      primaryProvider: 'auto',
+    },
     enableMcq: false,
     mcqQuestionsPerParticipant: 0,
     mcqQuestionIds: [],

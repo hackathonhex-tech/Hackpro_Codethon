@@ -347,8 +347,13 @@ export function AssessmentDriveFormModal({
                     <div className="space-y-1">
                       {selectedBank.stages.map((st: any) => (
                         <div key={st.stageOrder} className="flex flex-wrap items-center justify-between gap-2 bg-white/80 rounded-[6px] px-2.5 py-1.5 border border-indigo-100">
-                          <span className="font-semibold text-slate-800">
-                            {st.stageOrder}. {st.title} ({st.durationMinutes}m)
+                          <span className="font-semibold text-slate-800 flex items-center gap-1.5 flex-wrap">
+                            <span>{st.stageOrder}. {st.title} ({st.durationMinutes}m)</span>
+                            {st.stageType === 'vibe_debug' && (
+                              <span className="px-1.5 py-0.5 rounded bg-violet-100 text-violet-700 border border-violet-200 text-[10px] font-bold">
+                                Vibe &amp; Debug
+                              </span>
+                            )}
                           </span>
                           <span className="text-slate-600 font-poppins tabular-nums">
                             {st.enableMcq ? `MCQ ${st.mcqQuestionsPerParticipant}` : ''}

@@ -3,12 +3,20 @@ export const stagePassingCriteriaSchema = z.object({
     metric: z.enum(['score_points', 'correct_count', 'percentage']).default('score_points'),
     minPassValue: z.number().min(0, 'Pass threshold cannot be negative').default(0),
 });
+export const stageVibeConfigSchema = z.object({
+    maxPromptsPerQuestion: z.number().int().min(1).max(30).default(8),
+    promptCooldownSeconds: z.number().int().min(0).max(60).default(8),
+    debugBugCount: z.number().int().min(1).max(5).default(2),
+    primaryProvider: z.enum(['auto', 'openai', 'gemini', 'groq']).default('auto'),
+});
 export const questionBankStageSchema = z.object({
     stageOrder: z.number().int().min(1).max(10),
     title: z.string().min(2, 'Stage title must be at least 2 characters'),
     stageType: z.enum(['standard', 'vibe_debug']).default('standard'),
     durationMinutes: z.number().int().min(1, 'Stage timer must be at least 1 minute').default(30),
+    nextStageWaitSeconds: z.number().int().min(0).max(3600).default(30),
     passingCriteria: stagePassingCriteriaSchema.default({ metric: 'score_points', minPassValue: 0 }),
+    vibeConfig: stageVibeConfigSchema.optional(),
     enableMcq: z.boolean().default(false),
     mcqQuestionsPerParticipant: z.number().int().min(0).default(0),
     mcqQuestionIds: z.array(z.string()).default([]),

@@ -1,4 +1,10 @@
 import { setupTestDatabase } from './setup.js';
+import {
+  extractRawCodeBlock,
+  resolveProviderOrder,
+  injectDeterministicLogicalBugs,
+  vibeCodingService,
+} from '../src/modules/attempts/vibeCoding.service.js';
 import { questionRepository } from '../src/modules/questions/questions.repository.js';
 import { questionsService } from '../src/modules/questions/questions.service.js';
 import { questionBanksService } from '../src/modules/question-banks/questionBanks.service.js';
@@ -575,6 +581,155 @@ describe('Unit Tests: Question Banks, Email Templates, Scheduler, Auth Provision
       expect(contest.assessmentMode).toBe('chained');
       expect(contest.durationMinutes).toBe(75);
       expect(contest.stages).toHaveLength(2);
+    });
+  });
+
+  describe('vibeCodingService & vibe_debug stage scoring', () => {
+    it('strips markdown fences, resolves failover order, and injects compilable deterministic logical bugs', () => {
+      const fenced = 'Here is your solution:\n```python\ndef solve():\n    x = int(input())\n    if x <= 10:\n        return x + 1\n    return 0\n```\nHope this helps!';
+      const extracted = extractRawCodeBlock(fenced);
+      expect(extracted).toContain('def solve():');
+      expect(extracted).not.toContain('```');
+      expect(extracted).not.toContain('Here is your solution');
+      expect(extracted).not.toContain('Hope this helps');
+      expect(extractRawCodeBlock('Here is the Python code:\nprint(42)')).toBe('print(42)');
+
+      const buggy = injectDeterministicLogicalBugs(extracted, 'python', 2);
+      expect(buggy).not.toBe(extracted);
+      expect(buggy).not.toContain('# Hint');
+      expect(buggy.includes('if x < 10:') || buggy.includes('return x + 2')).toBe(true);
+
+      const savedKeys = {
+        openai: env.OPENAI_API_KEY,
+        gemini: env.GEMINI_API_KEY,
+        groq: env.GROQ_API_KEY,
+        provider: env.VIBE_AI_PROVIDER,
+      };
+      try {
+        env.OPENAI_API_KEY = 'test-openai';
+        env.GEMINI_API_KEY = 'test-gemini';
+        env.GROQ_API_KEY = 'test-groq';
+        env.VIBE_AI_PROVIDER = 'auto';
+        expect(resolveProviderOrder('auto')).toEqual(['openai', 'gemini', 'groq']);
+        expect(resolveProviderOrder('gemini')).toEqual(['gemini', 'openai', 'groq']);
+        expect(resolveProviderOrder('groq')).toEqual(['groq', 'openai', 'gemini']);
+      } finally {
+        env.OPENAI_API_KEY = savedKeys.openai;
+        env.GEMINI_API_KEY = savedKeys.gemini;
+        env.GROQ_API_KEY = savedKeys.groq;
+        env.VIBE_AI_PROVIDER = savedKeys.provider;
+      }
+    });
+
+    it('fails over across OpenAI -> Gemini 2.5 Flash -> Groq when earlier providers return 429', async () => {
+      const savedKeys = {
+        openai: env.OPENAI_API_KEY,
+        gemini: env.GEMINI_API_KEY,
+        groq: env.GROQ_API_KEY,
+        fetchFn: globalThis.fetch,
+      };
+      const calledUrls = [];
+
+      try {
+        env.OPENAI_API_KEY = 'test-openai-key';
+        env.GEMINI_API_KEY = 'test-gemini-key';
+        env.GROQ_API_KEY = 'test-groq-key';
+
+        globalThis.fetch = async (url) => {
+          calledUrls.push(String(url));
+          if (String(url).includes('api.openai.com')) {
+            return {
+              ok: false,
+              status: 429,
+              text: async () => 'Rate limit exceeded',
+            };
+          }
+          if (String(url).includes('generativelanguage.googleapis.com')) {
+            return {
+              ok: true,
+              status: 200,
+              json: async () => ({
+                candidates: [{ content: { parts: [{ text: '```python\nprint(int(input()) * 2)\n```' }] } }],
+              }),
+            };
+          }
+          throw new Error('Unexpected provider URL');
+        };
+
+        const generated = await vibeCodingService.generateFreshCode({
+          question: { title: 'Double Input', statement: 'Print 2*n' },
+          language: 'python',
+          prompt: 'Read an integer and print double.',
+          preferredProvider: 'auto',
+        });
+
+        expect(generated.provider).toBe('gemini');
+        expect(generated.code).toBe('print(int(input()) * 2)');
+        // Tried primary OpenAI + OpenAI 4o-mini fallback, then succeeded on Gemini
+        expect(calledUrls.filter((u) => u.includes('api.openai.com')).length).toBe(2);
+        expect(calledUrls.some((u) => u.includes('generativelanguage.googleapis.com'))).toBe(true);
+
+        // Long clean code (>1150 chars) skips LLM Debug tokens and uses 0-token deterministic mutator
+        const longCode = `n = int(input())\n${'x = n + 1\n'.repeat(125)}if n <= 10:\n    print(n)\n`;
+        const callsBeforeDebug = calledUrls.length;
+        const dbg = await vibeCodingService.injectLogicalBugs({
+          question: { title: 'Long' },
+          language: 'python',
+          cleanCode: longCode,
+          bugCount: 2,
+          preferredProvider: 'auto',
+        });
+        expect(dbg.provider).toBe('deterministic-fallback');
+        expect(calledUrls.length).toBe(callsBeforeDebug);
+      } finally {
+        env.OPENAI_API_KEY = savedKeys.openai;
+        env.GEMINI_API_KEY = savedKeys.gemini;
+        env.GROQ_API_KEY = savedKeys.groq;
+        globalThis.fetch = savedKeys.fetchFn;
+      }
+    });
+
+    it('caps pre-debug vibe_debug score at 50% and awards 100% after Debug completion', () => {
+      const vibeStage = {
+        stageOrder: 3,
+        stageType: 'vibe_debug',
+        enableMcq: false,
+        enableFillBlank: false,
+        enableCoding: true,
+        passingCriteria: { metric: 'score_points', minPassValue: 30 },
+      };
+      const questions = [{ id: 'vq-1', type: 'coding', marks: 50 }];
+      const submissions = [
+        {
+          questionId: 'vq-1',
+          passedCases: 4,
+          totalCases: 4,
+          caseResults: [{ isSample: true, passed: true }],
+          createdAt: new Date().toISOString(),
+        },
+      ];
+
+      const preDebugOutcome = evaluateStageOutcome({
+        stage: vibeStage,
+        questions,
+        answers: [],
+        submissions,
+        vibeStates: { 'vq-1': { preDebugPassed: true, debugTriggered: false } },
+      });
+      expect(preDebugOutcome.codingScore).toBe(25);
+      expect(preDebugOutcome.codingCorrect).toBe(0);
+      expect(preDebugOutcome.qualified).toBe(false);
+
+      const postDebugOutcome = evaluateStageOutcome({
+        stage: vibeStage,
+        questions,
+        answers: [],
+        submissions,
+        vibeStates: { 'vq-1': { preDebugPassed: true, debugTriggered: true, debugPassed: true } },
+      });
+      expect(postDebugOutcome.codingScore).toBe(50);
+      expect(postDebugOutcome.codingCorrect).toBe(1);
+      expect(postDebugOutcome.qualified).toBe(true);
     });
   });
 });

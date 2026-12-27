@@ -28,7 +28,6 @@ import {
   Camera,
   Mic,
   ArrowUpRight,
-  KeyRound,
 } from 'lucide-react';
 
 type SidebarNavKey = 'dashboard' | 'assessments' | 'proctoring';
@@ -124,28 +123,8 @@ export default function DashboardPage() {
   const [showPhotoCaptureModal, setShowPhotoCaptureModal] = useState(false);
   const [showProctorCheckModal, setShowProctorCheckModal] = useState(false);
 
-  const [batchCodeInput, setBatchCodeInput] = useState('');
-  const [batchMsg, setBatchMsg] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
-  const [isJoining, setIsJoining] = useState(false);
   const [navigatingContestId, setNavigatingContestId] = useState<string | null>(null);
   const [isLoggingOut, setIsLoggingOut] = useState(false);
-
-  const handleJoinBatch = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!batchCodeInput.trim()) return;
-    setIsJoining(true);
-    setBatchMsg(null);
-    try {
-      const res = await contestApi.joinBatch(batchCodeInput.trim());
-      setBatchMsg({ type: 'success', text: res.message || 'Successfully joined assessment!' });
-      setBatchCodeInput('');
-      qc.invalidateQueries({ queryKey: ['assigned-contests'] });
-    } catch (err: any) {
-      setBatchMsg({ type: 'error', text: err?.response?.data?.message || 'Invalid batch code.' });
-    } finally {
-      setIsJoining(false);
-    }
-  };
 
   const runQuickProctorCheck = () => {
     setShowProctorCheckModal(true);
@@ -593,39 +572,8 @@ export default function DashboardPage() {
             </p>
           </div>
 
-          <div className="flex flex-wrap items-center gap-3 shrink-0">
-            <form onSubmit={handleJoinBatch} className="flex flex-col items-end">
-              <div className="flex items-center gap-2 bg-white border border-[#E0E1F5] rounded-full p-1 pl-3 shadow-2xs">
-                <KeyRound className="w-3.5 h-3.5 text-[#385DF5] shrink-0" />
-                <input
-                  id="batch-code"
-                  type="text"
-                  aria-label="Enter batch code"
-                  value={batchCodeInput}
-                  onChange={(e) => setBatchCodeInput(e.target.value)}
-                  placeholder="Enter Batch Code"
-                  className="w-32 sm:w-40 bg-transparent text-[12px] text-[#1A1B24] uppercase font-medium placeholder:normal-case placeholder:font-normal placeholder:text-[#747687] focus:outline-none"
-                />
-                <button
-                  type="submit"
-                  disabled={isJoining || !batchCodeInput.trim()}
-                  className="px-4 py-1.5 rounded-full bg-[#385DF5] text-white hover:bg-[#234CE6] text-[12px] font-semibold transition-all cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed shrink-0 shadow-[0_2px_8px_-1px_rgba(56,93,245,0.4)]"
-                >
-                  {isJoining ? '...' : 'Join'}
-                </button>
-              </div>
-              {batchMsg && (
-                <p
-                  className={`text-[11px] font-medium mt-1 px-2 ${
-                    batchMsg.type === 'success' ? 'text-[#006E2D]' : 'text-[#BA1A1A]'
-                  }`}
-                >
-                  {batchMsg.text}
-                </p>
-              )}
-            </form>
-
-            <div className="relative w-11 h-11 mt-1" title={currentUser?.name || 'Candidate'}>
+          <div className="flex items-center gap-3 shrink-0">
+            <div className="relative w-11 h-11" title={currentUser?.name || 'Candidate'}>
               {savedAvatar === 'photo' && resolvedProfilePhotoUrl ? (
                 <img
                   src={savedAvatarUrl}
@@ -689,7 +637,7 @@ export default function DashboardPage() {
                     <p className="text-[13px] leading-[19px] font-normal text-white/90 line-clamp-2">
                       {featuredContest
                         ? featuredContest.description || 'Structured programming and theoretical assessment round.'
-                        : 'Enter an invitation batch code on the right or wait for an administrator to assign your round.'}
+                        : 'Wait for an administrator to assign your assessment round.'}
                     </p>
                   </div>
                 </div>
@@ -1013,7 +961,7 @@ export default function DashboardPage() {
                     No assessments match this filter
                   </h3>
                   <p className="text-[12px] text-[#444655] mt-1">
-                    Try switching tabs or joining a round with your batch code on the right.
+                    Try switching filter tabs or clearing your search query.
                   </p>
                 </div>
               ) : (

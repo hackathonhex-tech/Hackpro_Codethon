@@ -21,15 +21,35 @@ function normalizeStagesPayload(rawStages = []) {
       ? st.passingCriteria.metric
       : 'score_points';
 
+    const rawStageType = st?.stageType === 'vibe_debug' ? 'vibe_debug' : 'standard';
+    const rawVibe = st?.vibeConfig || {};
+    const primaryProvider = ['auto', 'openai', 'gemini', 'groq'].includes(rawVibe?.primaryProvider)
+      ? rawVibe.primaryProvider
+      : 'auto';
+
     return {
       stageOrder: idx + 1,
       title: String(st?.title || `Stage ${idx + 1}`).trim(),
-      stageType: st?.stageType === 'vibe_debug' ? 'vibe_debug' : 'standard',
+      stageType: rawStageType,
       durationMinutes: Math.max(1, Number(st?.durationMinutes) || 30),
+      nextStageWaitSeconds:
+        st?.nextStageWaitSeconds !== undefined
+          ? Math.min(3600, Math.max(0, Number(st.nextStageWaitSeconds) || 0))
+          : 30,
       passingCriteria: {
         metric,
         minPassValue: Math.max(0, Number(st?.passingCriteria?.minPassValue) || 0),
       },
+      ...(rawStageType === 'vibe_debug'
+        ? {
+            vibeConfig: {
+              maxPromptsPerQuestion: Math.min(30, Math.max(1, Number(rawVibe?.maxPromptsPerQuestion) || 8)),
+              promptCooldownSeconds: Math.min(60, Math.max(0, Number(rawVibe?.promptCooldownSeconds ?? 8))),
+              debugBugCount: Math.min(5, Math.max(1, Number(rawVibe?.debugBugCount) || 2)),
+              primaryProvider,
+            },
+          }
+        : {}),
       enableMcq,
       mcqQuestionsPerParticipant: enableMcq
         ? Math.max(1, Number(st?.mcqQuestionsPerParticipant) || mcqIds.length || 1)

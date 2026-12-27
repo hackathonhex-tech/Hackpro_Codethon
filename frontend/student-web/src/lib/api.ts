@@ -208,6 +208,31 @@ export const contestApi = {
     });
     return res.data.data;
   },
+
+  beginStage: async (contestId: string) => {
+    const res = await apiClient.post(`/student/contests/${contestId}/stages/begin`);
+    return res.data.data;
+  },
+
+  vibeGenerate: async (
+    contestId: string,
+    payload: { questionId: string; prompt: string; language: string }
+  ) => {
+    const res = await apiClient.post(`/student/contests/${contestId}/vibe/generate`, payload, {
+      timeout: 30000,
+    });
+    return res.data.data;
+  },
+
+  vibeDebug: async (
+    contestId: string,
+    payload: { questionId: string; language: string; code?: string }
+  ) => {
+    const res = await apiClient.post(`/student/contests/${contestId}/vibe/debug`, payload, {
+      timeout: 30000,
+    });
+    return res.data.data;
+  },
 };
 
 export const leaderboardApi = {

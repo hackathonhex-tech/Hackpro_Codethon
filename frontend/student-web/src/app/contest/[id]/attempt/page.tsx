@@ -38,7 +38,8 @@ import {
   Maximize2,
   Minimize2,
   CheckSquare,
-  Sparkles,
+  ArrowLeftRight,
+  GripVertical,
   Info,
   CheckCircle2,
   X,
@@ -54,6 +55,7 @@ import {
   Lock,
   LayoutGrid,
   Lightbulb,
+  Bug,
 } from 'lucide-react';
 
 interface McqOption {
@@ -136,6 +138,12 @@ interface StageSummary {
     metric: 'score_points' | 'correct_count' | 'percentage';
     minPassValue: number;
   };
+  vibeConfig?: {
+    maxPromptsPerQuestion?: number;
+    promptCooldownSeconds?: number;
+    debugBugCount?: number;
+    primaryProvider?: 'auto' | 'openai' | 'gemini' | 'groq';
+  };
   status: string;
   result?: any;
 }
@@ -149,6 +157,9 @@ interface AttemptState {
   assessmentMode?: 'standard' | 'chained';
   currentStage?: number | null;
   unlockedStages?: number[];
+  stageAwaitingStart?: boolean;
+  stageWaitingUntil?: string | null;
+  waitRemainingSeconds?: number;
   stageResults?: any[];
   stageSummaries?: StageSummary[];
   disqualifiedAtStage?: number | null;
@@ -161,6 +172,9 @@ interface AttemptState {
     status?: string;
     currentStage?: number | null;
     unlockedStages?: number[];
+    stageAwaitingStart?: boolean;
+    stageWaitingUntil?: string | null;
+    waitRemainingSeconds?: number;
     stageResults?: any[];
     disqualifiedAtStage?: number | null;
     baselineFaceUrl?: string | null;
@@ -189,6 +203,12 @@ interface AttemptState {
         metric: 'score_points' | 'correct_count' | 'percentage';
         minPassValue: number;
       };
+      vibeConfig?: {
+        maxPromptsPerQuestion?: number;
+        promptCooldownSeconds?: number;
+        debugBugCount?: number;
+        primaryProvider?: 'auto' | 'openai' | 'gemini' | 'groq';
+      };
     } | null;
     proctorConfig?: ProctorConfig;
     codeRunCooldownSeconds?: number;
@@ -201,6 +221,7 @@ interface AttemptState {
       allowQuitAfterSubmit?: boolean;
     };
   };
+  vibeStates?: Record<string, any>;
   startedAt?: string;
   submittedAt?: string;
 }
@@ -401,12 +422,20 @@ export default function AttemptPage() {
   const [showSubmitConfirm, setShowSubmitConfirm] = useState(false);
   const [submitConfirmText, setSubmitConfirmText] = useState('');
   const [showResetConfirm, setShowResetConfirm] = useState(false);
-  const [stageTransitionModal, setStageTransitionModal] = useState<{
+  const [stageWaitScreen, setStageWaitScreen] = useState<{
     qualified: boolean;
-    completedAllStages: boolean;
     stageResult: any;
     nextStage?: any;
+    stageWaitingUntil?: string | null;
   } | null>(null);
+  const [stageWaitRemaining, setStageWaitRemaining] = useState<number>(0);
+  const [startingNextStage, setStartingNextStage] = useState<boolean>(false);
+  const [stageWaitError, setStageWaitError] = useState<string | null>(null);
+  const [vibePromptOpen, setVibePromptOpen] = useState<boolean>(true);
+  const [problemPanelSide, setProblemPanelSide] = useState<'left' | 'right'>('left');
+  const [splitWidthPct, setSplitWidthPct] = useState<number>(36);
+  const splitContainerRef = useRef<HTMLDivElement | null>(null);
+  const isDraggingSplitRef = useRef<boolean>(false);
 
   useEffect(() => {
     if (showSubmitConfirm) {
@@ -433,6 +462,12 @@ export default function AttemptPage() {
   const [isEditorMaximized, setIsEditorMaximized] = useState(false);
   const [cooldownRemaining, setCooldownRemaining] = useState<number>(0);
   const [submissionCounts, setSubmissionCounts] = useState<Record<string, number>>({});
+  const [vibeStates, setVibeStates] = useState<Record<string, any>>({});
+  const [vibePrompts, setVibePrompts] = useState<Record<string, string>>({});
+  const [vibeGenerating, setVibeGenerating] = useState(false);
+  const [vibeDebugging, setVibeDebugging] = useState(false);
+  const [vibeError, setVibeError] = useState<string | null>(null);
+  const [vibeCooldown, setVibeCooldown] = useState<number>(0);
 
   const autoSaveRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const serverClockOffsetRef = useRef<number>(0);
@@ -491,6 +526,7 @@ export default function AttemptPage() {
     attempt?.contest?.activeStage ||
     stageSummaries.find((s) => Number(s.stageOrder) === currentStageOrder) ||
     null;
+  const isVibeStage = activeStageMeta?.stageType === 'vibe_debug';
   const isFinalChainedStage =
     !isChained ||
     stageSummaries.findIndex((s) => Number(s.stageOrder) === currentStageOrder) >= stageSummaries.length - 1;
@@ -650,13 +686,17 @@ export default function AttemptPage() {
         setRunResult(null);
         setSubmitCodeResult(null);
         setSubmitConfirmText('');
+        if (res.stageAwaitingStart) {
+          setStageWaitScreen({
+            qualified: true,
+            stageResult: res.stageResult,
+            nextStage: res.nextStage,
+            stageWaitingUntil: res.stageWaitingUntil || null,
+          });
+          setStageWaitRemaining(Number(res.waitRemainingSeconds) || 30);
+          setStageWaitError(null);
+        }
         await queryClient.invalidateQueries({ queryKey: ['attempt-state', contestId] });
-        setStageTransitionModal({
-          qualified: true,
-          completedAllStages: false,
-          stageResult: res.stageResult,
-          nextStage: res.nextStage,
-        });
         return;
       }
 
@@ -666,11 +706,7 @@ export default function AttemptPage() {
         if (typeof document !== 'undefined' && document.fullscreenElement) {
           document.exitFullscreen().catch(() => {});
         }
-        setStageTransitionModal({
-          qualified: false,
-          completedAllStages: true,
-          stageResult: res.stageResult,
-        });
+        router.replace(`/contest/${contestId}/results`);
         return;
       }
 
@@ -697,13 +733,17 @@ export default function AttemptPage() {
             setExamFinished(false);
             setIsAutoSubmitting(false);
             setShowSubmitConfirm(false);
+            if (retryRes.stageAwaitingStart) {
+              setStageWaitScreen({
+                qualified: true,
+                stageResult: retryRes.stageResult,
+                nextStage: retryRes.nextStage,
+                stageWaitingUntil: retryRes.stageWaitingUntil || null,
+              });
+              setStageWaitRemaining(Number(retryRes.waitRemainingSeconds) || 30);
+              setStageWaitError(null);
+            }
             await queryClient.invalidateQueries({ queryKey: ['attempt-state', contestId] });
-            setStageTransitionModal({
-              qualified: true,
-              completedAllStages: false,
-              stageResult: retryRes.stageResult,
-              nextStage: retryRes.nextStage,
-            });
             return;
           }
           setShowSubmitConfirm(false);
@@ -778,9 +818,65 @@ export default function AttemptPage() {
     return Math.max(0, diff);
   }, [targetEndsAt, fallbackRemaining]);
 
+  const activeWaitUntil =
+    stageWaitScreen?.stageWaitingUntil ||
+    (attempt?.stageAwaitingStart ? attempt?.stageWaitingUntil || attempt?.attempt?.stageWaitingUntil : null);
+  const isWaitingForNextStage = Boolean(
+    stageWaitScreen?.qualified ||
+      (isChained && attempt?.stageAwaitingStart && attempt?.status === 'in_progress')
+  );
+
+  // Live 30-Second Next-Round Cooldown Timer
+  useEffect(() => {
+    if (!isWaitingForNextStage) return;
+    const calcWaitSecs = () => {
+      if (activeWaitUntil) {
+        const targetMs = new Date(activeWaitUntil).getTime();
+        if (!isNaN(targetMs)) {
+          const serverNow = Date.now() + serverClockOffsetRef.current;
+          return Math.max(0, Math.ceil((targetMs - serverNow) / 1000));
+        }
+      }
+      return Math.max(0, Number(attempt?.waitRemainingSeconds ?? stageWaitRemaining) || 0);
+    };
+    setStageWaitRemaining(calcWaitSecs());
+    const id = setInterval(() => {
+      setStageWaitRemaining(calcWaitSecs());
+    }, 1000);
+    return () => clearInterval(id);
+  }, [isWaitingForNextStage, activeWaitUntil, attempt?.waitRemainingSeconds]);
+
+  // Dynamic Split Drag Handlers (Resize Left <-> Right Panels)
+  useEffect(() => {
+    const onMove = (e: PointerEvent) => {
+      if (!isDraggingSplitRef.current || !splitContainerRef.current) return;
+      const rect = splitContainerRef.current.getBoundingClientRect();
+      if (rect.width <= 0) return;
+      const relX = e.clientX - rect.left;
+      const rawPct =
+        problemPanelSide === 'left'
+          ? (relX / rect.width) * 100
+          : ((rect.width - relX) / rect.width) * 100;
+      setSplitWidthPct(Math.max(26, Math.min(58, Math.round(rawPct * 10) / 10)));
+    };
+    const onUp = () => {
+      if (isDraggingSplitRef.current) {
+        isDraggingSplitRef.current = false;
+        document.body.style.cursor = '';
+        document.body.style.userSelect = '';
+      }
+    };
+    window.addEventListener('pointermove', onMove);
+    window.addEventListener('pointerup', onUp);
+    return () => {
+      window.removeEventListener('pointermove', onMove);
+      window.removeEventListener('pointerup', onUp);
+    };
+  }, [problemPanelSide]);
+
   // Live Wall-Clock Timer: immune to mobile background sleep and client clock skew
   useEffect(() => {
-    if (!attempt) return;
+    if (!attempt || isWaitingForNextStage) return;
     const current = calculateRemainingSeconds();
     setRemaining(current);
 
@@ -790,7 +886,7 @@ export default function AttemptPage() {
     }
 
     const interval = setInterval(() => {
-      if (isSubmittingRef.current || expiredRef.current) {
+      if (isSubmittingRef.current || expiredRef.current || isWaitingForNextStage) {
         clearInterval(interval);
         return;
       }
@@ -805,7 +901,7 @@ export default function AttemptPage() {
     }, 1000);
 
     return () => clearInterval(interval);
-  }, [attempt?.status, targetEndsAt, fallbackRemaining, calculateRemainingSeconds, handleExpire]);
+  }, [attempt?.status, isWaitingForNextStage, targetEndsAt, fallbackRemaining, calculateRemainingSeconds, handleExpire]);
 
   // Window visibility / mobile app resume listener: auto-submit instantly if time ran out while device was asleep
   useEffect(() => {
@@ -953,6 +1049,36 @@ export default function AttemptPage() {
     return () => clearInterval(timer);
   }, [cooldownRemaining]);
 
+  // Live Cooldown Timer for Vibe AI Prompting
+  useEffect(() => {
+    if (vibeCooldown <= 0) return;
+    const timer = setInterval(() => {
+      setVibeCooldown((prev) => (prev <= 1 ? 0 : prev - 1));
+    }, 1000);
+    return () => clearInterval(timer);
+  }, [vibeCooldown]);
+
+  // Hydrate Vibe states from backend attempt payload
+  useEffect(() => {
+    if (attempt?.vibeStates && typeof attempt.vibeStates === 'object') {
+      setVibeStates((prev) => ({ ...prev, ...attempt.vibeStates }));
+      setVibePrompts((prev) => {
+        const next = { ...prev };
+        Object.entries(attempt.vibeStates || {}).forEach(([id, st]: [string, any]) => {
+          if (st?.promptText && !next[id]) {
+            next[id] = st.promptText;
+          }
+        });
+        return next;
+      });
+    }
+  }, [attempt?.vibeStates]);
+
+  // Clear stale Vibe error when changing questions
+  useEffect(() => {
+    setVibeError(null);
+  }, [qId]);
+
   // Sync submission counts & cooling state from attempt
   useEffect(() => {
     setSubmissionCounts(attempt?.submissionCounts || {});
@@ -986,6 +1112,10 @@ export default function AttemptPage() {
         setMarkedForReview(new Set());
         setVisitedQuestions(new Set());
         setCooldownRemaining(0);
+        setVibeStates({});
+        setVibePrompts({});
+        setVibeCooldown(0);
+        setVibeError(null);
       }
     };
 
@@ -1570,8 +1700,9 @@ export default function AttemptPage() {
       const inputType = inputEv.inputType || '';
       const targetEl = e.target as HTMLElement | null;
       const isFillBlankTarget = Boolean(targetEl?.closest?.('[data-fill-blank="true"]'));
+      const isVibePromptTarget = Boolean(targetEl?.closest?.('[data-vibe-prompt="true"]'));
       if (
-        isFillBlankTarget &&
+        (isFillBlankTarget || isVibePromptTarget) &&
         inputEv.isTrusted &&
         (inputType === 'insertLineBreak' || inputType === 'insertParagraph')
       ) {
@@ -1954,6 +2085,9 @@ export default function AttemptPage() {
         customInput: showCustomInput ? customInput : undefined,
       });
       setRunResult(res as RunResult);
+      if ((res as any)?.vibeState) {
+        setVibeStates((prev) => ({ ...prev, [qId]: (res as any).vibeState }));
+      }
       setActiveConsoleTab('result');
       const cooldownSec = (res as any)?.cooldownSeconds ?? attempt?.codeRunCooldownSeconds ?? attempt?.contest?.codeRunCooldownSeconds ?? 5;
       setCooldownRemaining(cooldownSec);
@@ -2064,6 +2198,110 @@ export default function AttemptPage() {
     }
   };
 
+  const activeVibeState = qId ? vibeStates[qId] || null : null;
+  const isVibePromptLocked = Boolean(activeVibeState?.promptLocked || activeVibeState?.debugTriggered);
+  const isVibeDebugging = activeVibeState?.phase === 'debugging';
+  const isVibeCompleted = activeVibeState?.phase === 'completed' || Boolean(activeVibeState?.debugPassed);
+  const isVibeReadyForDebug = Boolean(activeVibeState?.preDebugPassed && !activeVibeState?.debugTriggered);
+  const vibeMaxPrompts =
+    Number(activeVibeState?.maxPrompts) ||
+    Number(activeStageMeta?.vibeConfig?.maxPromptsPerQuestion) ||
+    8;
+  const vibePromptsUsed = Number(activeVibeState?.promptsUsed) || 0;
+  const currentVibePrompt = qId ? vibePrompts[qId] ?? activeVibeState?.promptText ?? '' : '';
+
+  const handleVibeGenerate = async () => {
+    if (!qId || !isVibeStage || isVibePromptLocked || isVibeCompleted) return;
+    const trimmedPrompt = currentVibePrompt.trim();
+    if (trimmedPrompt.length < 3) {
+      setVibeError('Enter at least 3 characters describing what the code should do.');
+      return;
+    }
+    setVibeGenerating(true);
+    setVibeError(null);
+    setRunResult(null);
+    setSubmitCodeResult(null);
+    const lang = (currentAnswer?.language || 'python').toLowerCase();
+    try {
+      const res = await contestApi.vibeGenerate(contestId, {
+        questionId: qId,
+        prompt: trimmedPrompt,
+        language: lang,
+      });
+      setAnswers((prev) => {
+        const existing = prev[qId];
+        return {
+          ...prev,
+          [qId]: {
+            ...existing,
+            language: res.language || lang,
+            code: res.code,
+            codesByLanguage: {
+              ...(existing?.codesByLanguage || {}),
+              [res.language || lang]: res.code,
+            },
+          },
+        };
+      });
+      if (res.vibeState) {
+        setVibeStates((prev) => ({ ...prev, [qId]: res.vibeState }));
+      }
+      if (typeof res.cooldownSeconds === 'number' && res.cooldownSeconds > 0) {
+        setVibeCooldown(res.cooldownSeconds);
+      }
+    } catch (err: any) {
+      setVibeError(
+        err?.response?.data?.error?.message ||
+          err?.message ||
+          'Failed to generate code from prompt. Try again in a moment.'
+      );
+    } finally {
+      setVibeGenerating(false);
+    }
+  };
+
+  const handleVibeDebug = async () => {
+    if (!qId || !isVibeStage || !isVibeReadyForDebug) return;
+    setVibeDebugging(true);
+    setVibeError(null);
+    setRunResult(null);
+    setSubmitCodeResult(null);
+    const lang = (currentAnswer?.language || 'python').toLowerCase();
+    try {
+      const res = await contestApi.vibeDebug(contestId, {
+        questionId: qId,
+        language: lang,
+        code: currentAnswer?.code,
+      });
+      setAnswers((prev) => {
+        const existing = prev[qId];
+        return {
+          ...prev,
+          [qId]: {
+            ...existing,
+            language: res.language || lang,
+            code: res.buggyCode,
+            codesByLanguage: {
+              ...(existing?.codesByLanguage || {}),
+              [res.language || lang]: res.buggyCode,
+            },
+          },
+        };
+      });
+      if (res.vibeState) {
+        setVibeStates((prev) => ({ ...prev, [qId]: res.vibeState }));
+      }
+    } catch (err: any) {
+      setVibeError(
+        err?.response?.data?.error?.message ||
+          err?.message ||
+          'Could not start Debug challenge. Make sure sample cases pass first.'
+      );
+    } finally {
+      setVibeDebugging(false);
+    }
+  };
+
   // Code Submitter
   const handleSubmitCode = async () => {
     if (!qId || !currentAnswer?.code) return;
@@ -2081,6 +2319,9 @@ export default function AttemptPage() {
         language: currentAnswer.language || 'python',
       });
       setSubmitCodeResult(res as CodeResult);
+      if ((res as any)?.vibeState) {
+        setVibeStates((prev) => ({ ...prev, [qId]: (res as any).vibeState }));
+      }
       setSubmissionCounts((prev) => ({
         ...prev,
         [qId]: (prev[qId] || 0) + 1,
@@ -2695,14 +2936,26 @@ export default function AttemptPage() {
       )}
 
       {/* ===================== STRUCTURED SPLIT WORKSPACE ===================== */}
-      <div className="flex-1 min-h-0 flex flex-col md:flex-row overflow-hidden">
-        {/* LEFT PANEL: Question Statement & Specifications */}
+      <div
+        ref={splitContainerRef}
+        className={`flex-1 min-h-0 flex flex-col ${
+          problemPanelSide === 'right' ? 'md:flex-row-reverse' : 'md:flex-row'
+        } overflow-hidden`}
+      >
+        {/* PROBLEM & VIBE STUDIO PANEL */}
         <div
-          className={`flex-col bg-white border-r border-slate-200 min-h-0 overflow-hidden ${
+          style={
+            activeQuestion?.type === 'coding' && !isEditorMaximized
+              ? ({ ['--split-w' as any]: `${splitWidthPct}%` } as React.CSSProperties)
+              : undefined
+          }
+          className={`flex-col bg-white ${
+            problemPanelSide === 'right' ? 'border-l' : 'border-r'
+          } border-slate-200 min-h-0 overflow-hidden ${
             activeQuestion?.type === 'coding'
               ? isEditorMaximized
                 ? 'hidden'
-                : 'w-full md:w-[38%] lg:w-[34%] xl:w-[32%] flex-1 md:flex-initial'
+                : 'w-full md:[width:var(--split-w)] flex-1 md:flex-initial shrink-0'
               : 'flex-1 md:w-1/2'
           } ${mobileTab === 'question' ? 'flex' : 'hidden md:flex'}`}
         >
@@ -2748,6 +3001,206 @@ export default function AttemptPage() {
               <div className="py-20 text-center text-xs text-slate-400">No question selected.</div>
             ) : (
               <div className="space-y-4">
+                {/* Vibe Coding & Debug Workspace (Above Question Statement for Zero-Scroll Access) */}
+                {isVibeStage && activeQuestion.type === 'coding' && (
+                  <div className="rounded-[10px] border border-[#C7D4FC] bg-[#F7F9FF] shadow-[0_4px_14px_rgba(56,93,245,0.08)] font-poppins overflow-hidden">
+                    <div className="px-4 py-3 bg-white/95 border-b border-[#E0E1F5] flex flex-wrap items-center justify-between gap-2">
+                      <div className="flex items-center gap-2">
+                        <span className="text-xs font-bold text-[#1A1B24] tracking-wide uppercase">
+                          Vibe Coding &amp; Debug
+                        </span>
+                        {isVibeCompleted ? (
+                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-[5px] text-[10px] font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200">
+                            <CheckCircle2 className="w-3 h-3" />
+                            Completed
+                          </span>
+                        ) : isVibeDebugging ? (
+                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-[5px] text-[10px] font-semibold bg-amber-50 text-amber-700 border border-amber-200">
+                            <Bug className="w-3 h-3" />
+                            Debug Mode
+                          </span>
+                        ) : isVibeReadyForDebug ? (
+                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-[5px] text-[10px] font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200">
+                            <CheckCircle2 className="w-3 h-3" />
+                            Debug Ready
+                          </span>
+                        ) : (
+                          <span className="px-2 py-0.5 rounded-[5px] text-[10px] font-semibold bg-[#EEF2FF] text-[#385DF5] border border-[#C7D4FC]">
+                            Prompt Mode
+                          </span>
+                        )}
+                      </div>
+
+                      <div className="flex items-center gap-1.5">
+                        <button
+                          type="button"
+                          onClick={() => setProblemPanelSide((s) => (s === 'left' ? 'right' : 'left'))}
+                          title={problemPanelSide === 'left' ? 'Move panel to Right side of screen' : 'Move panel to Left side of screen'}
+                          className="hidden md:inline-flex items-center gap-1 px-2 py-1 rounded-[6px] border border-[#E0E1F5] bg-white hover:bg-[#EEF2FF] text-[11px] font-semibold text-slate-700 hover:text-[#385DF5] transition-colors cursor-pointer"
+                        >
+                          <ArrowLeftRight className="w-3 h-3" />
+                          <span>{problemPanelSide === 'left' ? 'Move Right' : 'Move Left'}</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setVibePromptOpen((o) => !o)}
+                          className="inline-flex items-center gap-1 px-2.5 py-1 rounded-[6px] border border-[#E0E1F5] bg-white hover:bg-[#F7F8FC] text-[11px] font-semibold text-slate-700 transition-colors cursor-pointer"
+                        >
+                          <span>{vibePromptOpen ? 'Hide' : 'Expand'}</span>
+                          {vibePromptOpen ? (
+                            <ChevronUp className="w-3.5 h-3.5" />
+                          ) : (
+                            <ChevronDown className="w-3.5 h-3.5" />
+                          )}
+                        </button>
+                      </div>
+                    </div>
+
+                    {vibePromptOpen && (
+                      <div className="p-4 space-y-3">
+                        <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-600 bg-white px-3 py-1.5 rounded-[7px] border border-[#E0E1F5]">
+                          <span className="font-medium tabular-nums">
+                            Prompts Used: <strong className="text-[#1A1B24]">{vibePromptsUsed} / {vibeMaxPrompts}</strong>
+                          </span>
+                          <span className="text-slate-500">
+                            {isVibeCompleted
+                              ? 'All test cases passed.'
+                              : isVibePromptLocked
+                              ? 'Prompt locked. Fix logical errors directly in the compiler.'
+                              : 'Pass sample tests to unlock Debug.'}
+                          </span>
+                        </div>
+
+                        {isVibePromptLocked && !isVibeCompleted && (
+                          <div className="flex items-start gap-2 p-2.5 rounded-[8px] bg-amber-50 border border-amber-200 text-xs text-amber-900">
+                            <Lock className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
+                            <span>
+                              Prompting is permanently locked in Debug mode. Fix the logical bugs manually in the compiler and run your tests.
+                            </span>
+                          </div>
+                        )}
+
+                        {isVibeCompleted && (
+                          <div className="flex items-start gap-2 p-2.5 rounded-[8px] bg-emerald-50 border border-emerald-200 text-xs text-emerald-900">
+                            <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" />
+                            <span>
+                              All public and hidden test cases passed after debugging. Proceed when ready.
+                            </span>
+                          </div>
+                        )}
+
+                        <div>
+                          <div className="flex items-center justify-between gap-2 mb-1">
+                            <label className="block text-[11px] font-semibold text-slate-700">
+                              Prompt Input
+                            </label>
+                            <span className="text-[10px] font-poppins font-medium text-slate-500 tabular-nums">
+                              {currentVibePrompt.length}/1000 chars
+                            </span>
+                          </div>
+                          <textarea
+                            data-vibe-prompt="true"
+                            rows={4}
+                            maxLength={1000}
+                            disabled={isVibePromptLocked || isVibeCompleted || vibeGenerating || vibeDebugging}
+                            value={currentVibePrompt}
+                            onChange={(e) => {
+                              const val = e.target.value;
+                              if (qId) {
+                                setVibePrompts((prev) => ({ ...prev, [qId]: val }));
+                              }
+                              if (vibeError) setVibeError(null);
+                            }}
+                            placeholder="Write clear instructions (input format, logic, edge cases, output format) to generate fresh code..."
+                            className={`w-full px-3.5 py-2.5 rounded-[8px] border text-[13px] font-poppins leading-relaxed focus:outline-none focus:ring-2 transition-all resize-y ${
+                              isVibePromptLocked || isVibeCompleted
+                                ? 'bg-slate-100 text-slate-500 border-slate-200 cursor-not-allowed'
+                                : 'bg-white text-[#1A1B24] border-[#C7D4FC] focus:border-[#385DF5] focus:ring-[#385DF5]/20'
+                            }`}
+                          />
+                        </div>
+
+                        {vibeError && (
+                          <div className="p-2.5 rounded-[8px] bg-rose-50 border border-rose-200 text-xs text-rose-700 font-medium">
+                            {vibeError}
+                          </div>
+                        )}
+
+                        <div className="flex flex-wrap items-center justify-between gap-2.5 pt-0.5">
+                          <button
+                            type="button"
+                            onClick={handleVibeGenerate}
+                            disabled={
+                              isVibePromptLocked ||
+                              isVibeCompleted ||
+                              vibeGenerating ||
+                              vibeDebugging ||
+                              vibeCooldown > 0 ||
+                              vibePromptsUsed >= vibeMaxPrompts ||
+                              !currentVibePrompt.trim()
+                            }
+                            className={`inline-flex items-center justify-center gap-2 px-4 py-2 rounded-[8px] text-xs font-semibold transition-all font-poppins tabular-nums ${
+                              isVibePromptLocked ||
+                              isVibeCompleted ||
+                              vibeCooldown > 0 ||
+                              vibePromptsUsed >= vibeMaxPrompts ||
+                              !currentVibePrompt.trim()
+                                ? 'bg-slate-100 text-slate-400 border border-slate-200 cursor-not-allowed'
+                                : 'bg-[#385DF5] hover:bg-[#2B4EDB] text-white shadow-xs active:scale-95 cursor-pointer'
+                            }`}
+                          >
+                            {vibeGenerating ? (
+                              <>
+                                <Spinner size="sm" />
+                                <span>Generating...</span>
+                              </>
+                            ) : vibeCooldown > 0 ? (
+                              <span>Wait {vibeCooldown}s</span>
+                            ) : isVibePromptLocked ? (
+                              <span>Prompt Locked</span>
+                            ) : (
+                              <span>Vibe Coding</span>
+                            )}
+                          </button>
+
+                          <button
+                            type="button"
+                            onClick={handleVibeDebug}
+                            disabled={!isVibeReadyForDebug || vibeGenerating || vibeDebugging}
+                            title={
+                              isVibeCompleted
+                                ? 'Debug challenge completed'
+                                : isVibeDebugging
+                                ? 'Debug mode is active in the compiler'
+                                : isVibeReadyForDebug
+                                ? 'Inject logical bugs and solve manually'
+                                : 'Run your generated code and pass sample test cases to unlock Debug'
+                            }
+                            className={`inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-[8px] text-xs font-semibold transition-all font-poppins ${
+                              isVibeCompleted
+                                ? 'bg-emerald-50 text-emerald-700 border border-emerald-200 cursor-default'
+                                : isVibeDebugging
+                                ? 'bg-amber-50 text-amber-700 border border-amber-200 cursor-default'
+                                : isVibeReadyForDebug
+                                ? 'bg-amber-500 hover:bg-amber-600 text-white shadow-xs active:scale-95 cursor-pointer'
+                                : 'bg-slate-100 text-slate-400 border border-slate-200 cursor-not-allowed'
+                            }`}
+                          >
+                            {vibeDebugging ? (
+                              <>
+                                <Spinner size="sm" />
+                                <span>Preparing Debug...</span>
+                              </>
+                            ) : (
+                              <span>Debug</span>
+                            )}
+                          </button>
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                )}
+
                 {activeQuestion.title && activeQuestion.title !== activeQuestion.statement && (
                   <h3 className="text-sm sm:text-base font-semibold text-[#1A1B24] tracking-tight">
                     {activeQuestion.title}
@@ -3014,13 +3467,28 @@ export default function AttemptPage() {
           </div>
         </div>
 
-        {/* RIGHT PANEL: Answer Area (MCQ Radios or Coding IDE) */}
+        {/* Dynamic Resizable Divider Handle */}
+        {activeQuestion?.type === 'coding' && !isEditorMaximized && (
+          <div
+            onPointerDown={(e) => {
+              e.preventDefault();
+              isDraggingSplitRef.current = true;
+              document.body.style.cursor = 'col-resize';
+              document.body.style.userSelect = 'none';
+            }}
+            onDoubleClick={() => setSplitWidthPct(36)}
+            title="Drag left or right to resize panels (double-click to reset)"
+            className="hidden md:flex w-1.5 bg-[#E0E1F5] hover:bg-[#385DF5]/40 transition-colors cursor-col-resize items-center justify-center shrink-0 select-none"
+          >
+            <GripVertical className="w-3 h-3 text-slate-400 pointer-events-none" />
+          </div>
+        )}
+
+        {/* RIGHT / EDITOR PANEL */}
         <div
           className={`flex-col min-h-0 overflow-hidden ${
             activeQuestion?.type === 'coding'
-              ? isEditorMaximized
-                ? 'w-full flex-1 bg-[#0D1117]'
-                : 'w-full md:w-[62%] lg:w-[66%] xl:w-[68%] flex-1 bg-[#0D1117]'
+              ? 'w-full flex-1 bg-[#0D1117]'
               : 'flex-1 md:w-1/2 bg-white'
           } ${mobileTab === 'answer' ? 'flex' : 'hidden md:flex'}`}
         >
@@ -3239,16 +3707,47 @@ export default function AttemptPage() {
                     <span className="hidden sm:inline">{isWordWrap ? 'Wrap On' : 'Wrap Off'}</span>
                   </button>
 
+                  {isVibeStage && (
+                    <span
+                      className={`hidden sm:inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border text-[11px] font-poppins font-semibold ${
+                        isVibeCompleted
+                          ? 'bg-emerald-950/60 text-emerald-300 border-emerald-500/40'
+                          : isVibeDebugging
+                          ? 'bg-amber-950/60 text-amber-300 border-amber-500/40'
+                          : 'bg-violet-950/60 text-violet-300 border-violet-500/40'
+                      }`}
+                    >
+                      {isVibeCompleted ? (
+                        <>
+                          <CheckCircle2 className="w-3 h-3" />
+                          <span>Debug Solved</span>
+                        </>
+                      ) : isVibeDebugging ? (
+                        <>
+                          <Bug className="w-3 h-3" />
+                          <span>Manual Debug Edit</span>
+                        </>
+                      ) : (
+                        <>
+                          <Lock className="w-3 h-3" />
+                          <span>AI Read-Only</span>
+                        </>
+                      )}
+                    </span>
+                  )}
+
                   {/* Reset Starter Code */}
-                  <button
-                    type="button"
-                    onClick={() => setShowResetConfirm(true)}
-                    title="Reset to starter template"
-                    className="flex items-center gap-1 px-2 py-1 text-slate-400 hover:text-white text-xs rounded-lg hover:bg-slate-800 border border-transparent hover:border-slate-700 transition-colors cursor-pointer"
-                  >
-                    <RotateCcw className="w-3.5 h-3.5" />
-                    <span className="hidden sm:inline">Reset</span>
-                  </button>
+                  {!isVibeStage && (
+                    <button
+                      type="button"
+                      onClick={() => setShowResetConfirm(true)}
+                      title="Reset to starter template"
+                      className="flex items-center gap-1 px-2 py-1 text-slate-400 hover:text-white text-xs rounded-lg hover:bg-slate-800 border border-transparent hover:border-slate-700 transition-colors cursor-pointer"
+                    >
+                      <RotateCcw className="w-3.5 h-3.5" />
+                      <span className="hidden sm:inline">Reset</span>
+                    </button>
+                  )}
 
                   {/* Language Selector */}
                   <div className="relative inline-flex items-center">
@@ -3361,6 +3860,7 @@ export default function AttemptPage() {
                 language={currentAnswer?.language || 'python'}
                 fontSize={editorFontSize}
                 isWordWrap={isWordWrap}
+                readOnly={Boolean(isVibeStage && !isVibePromptLocked)}
                 blockExternalPaste={Boolean(proctorCfg?.enabled && proctorCfg?.blockCopyPaste)}
                 onBlockedPaste={(reason) => {
                   const now = Date.now();
@@ -4238,63 +4738,103 @@ export default function AttemptPage() {
         </div>
       </Modal>
 
-      {/* ===================== CHAINED STAGE QUALIFICATION GATE MODAL ===================== */}
-      <Modal
-        open={Boolean(stageTransitionModal)}
-        onClose={() => {
-          if (stageTransitionModal?.qualified && !stageTransitionModal?.completedAllStages) {
-            setStageTransitionModal(null);
-          }
-        }}
-        title={
-          stageTransitionModal?.qualified
-            ? `Stage ${stageTransitionModal?.stageResult?.stageOrder || ''} Cleared`
-            : `Stage ${stageTransitionModal?.stageResult?.stageOrder || ''} — Round Not Cleared`
-        }
-      >
-        {stageTransitionModal && (
-          <div className="space-y-4 font-poppins">
-            <div
-              className={`p-4 rounded-[10px] border text-xs space-y-1.5 ${
-                stageTransitionModal.qualified
-                  ? 'bg-emerald-50 border-emerald-200 text-emerald-900'
-                  : 'bg-rose-50 border-rose-200 text-rose-900'
-              }`}
-            >
-              <p className="font-bold text-sm">
-                {stageTransitionModal.qualified
-                  ? `Congratulations! You have cleared ${stageTransitionModal.stageResult?.title || 'this round'}.`
-                  : `You have not cleared this round (${stageTransitionModal.stageResult?.title || `Stage ${stageTransitionModal.stageResult?.stageOrder || ''}`}).`}
-              </p>
-              <p className="leading-relaxed">
-                {stageTransitionModal.qualified
-                  ? 'You have unlocked the next stage of the assessment. Click below to proceed.'
-                  : 'Thank you for participating. Your assessment has been submitted, and the remaining information will be sent by your administrator.'}
-              </p>
+      {/* ===================== FULL-PAGE STAGE QUALIFICATION & 30-MIN WAIT SCREEN ===================== */}
+      {isWaitingForNextStage && (
+        <div className="fixed inset-0 z-[65] bg-[#F4F6FB] flex flex-col font-poppins">
+          <div className="h-14 bg-white border-b border-[#E0E1F5] px-6 flex items-center justify-between shrink-0">
+            <div className="flex items-center gap-2.5">
+              <img src="/logo.png" alt="HACKPRO" className="h-7 w-auto object-contain" />
+              <span className="font-bold text-sm text-[#1A1B24] tracking-tight">
+                {attempt?.contest?.title || 'Assessment Portal'}
+              </span>
             </div>
-
-            {stageTransitionModal.qualified && stageTransitionModal.nextStage ? (
-              <div className="flex justify-end">
-                <Button
-                  size="sm"
-                  onClick={() => setStageTransitionModal(null)}
-                >
-                  Start {stageTransitionModal.nextStage.title} ({stageTransitionModal.nextStage.durationMinutes}m) &rarr;
-                </Button>
-              </div>
-            ) : (
-              <div className="flex justify-end">
-                <Button
-                  size="sm"
-                  onClick={() => router.replace(`/contest/${contestId}/results`)}
-                >
-                  Continue
-                </Button>
-              </div>
-            )}
+            <span className="text-xs font-medium text-slate-500">
+              Round Transition Gate
+            </span>
           </div>
-        )}
-      </Modal>
+
+          <div className="flex-1 flex items-center justify-center p-4 sm:p-6">
+            <div className="max-w-lg w-full bg-white rounded-[12px] border border-[#E0E1F5] shadow-[0_14px_40px_rgba(15,23,42,0.08)] p-6 sm:p-8 text-center space-y-5">
+              <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-[6px] bg-emerald-50 border border-emerald-200 text-emerald-700 text-xs font-semibold">
+                <CheckCircle2 className="w-3.5 h-3.5" />
+                <span>Round Cleared &bull; Selected for Next Round</span>
+              </div>
+
+              <div className="space-y-2">
+                <h2 className="text-lg sm:text-xl font-bold text-[#1A1B24] tracking-tight">
+                  Congratulations! You have been selected for{' '}
+                  {stageWaitScreen?.nextStage?.title || activeStageMeta?.title || `Stage ${currentStageOrder}`}
+                </h2>
+                <p className="text-xs sm:text-sm text-slate-600 leading-relaxed">
+                  {stageWaitScreen?.stageResult?.title
+                    ? `You successfully qualified from ${stageWaitScreen.stageResult.title}.`
+                    : 'You successfully cleared the previous stage.'}{' '}
+                  Please wait for the cooldown timer below before starting your next round ({stageWaitScreen?.nextStage?.durationMinutes || activeStageMeta?.durationMinutes || 30} mins).
+                </p>
+              </div>
+
+              <div className="p-4 rounded-[10px] bg-[#F7F8FC] border border-[#E0E1F5] space-y-1">
+                <span className="block text-[11px] font-semibold text-slate-500 uppercase tracking-wider">
+                  {stageWaitRemaining > 0 ? 'Time Remaining Before Next Round Starts' : 'Next Round Ready'}
+                </span>
+                <div className="text-3xl font-bold text-[#385DF5] font-poppins tabular-nums tracking-tight">
+                  {String(Math.floor(stageWaitRemaining / 60)).padStart(2, '0')}:
+                  {String(stageWaitRemaining % 60).padStart(2, '0')}
+                </div>
+              </div>
+
+              {stageWaitError && (
+                <div className="p-2.5 rounded-[8px] bg-rose-50 border border-rose-200 text-xs text-rose-700 font-medium">
+                  {stageWaitError}
+                </div>
+              )}
+
+              <Button
+                className="w-full py-2.5 text-sm font-semibold"
+                disabled={stageWaitRemaining > 0 || startingNextStage}
+                loading={startingNextStage}
+                onClick={async () => {
+                  setStartingNextStage(true);
+                  setStageWaitError(null);
+                  try {
+                    const begun = await contestApi.beginStage(contestId);
+                    if (begun?.endsAt && typeof begun?.remainingSeconds === 'number') {
+                      const endMs = new Date(begun.endsAt).getTime();
+                      if (!isNaN(endMs)) {
+                        serverClockOffsetRef.current = endMs - begun.remainingSeconds * 1000 - Date.now();
+                      }
+                      setRemaining(begun.remainingSeconds);
+                    }
+                    expiredRef.current = false;
+                    isSubmittingRef.current = false;
+                    setActiveSectionIdx(0);
+                    setActiveQuestionIdx(0);
+                    setRunResult(null);
+                    setSubmitCodeResult(null);
+                    setSubmitConfirmText('');
+                    setStageWaitScreen(null);
+                    await queryClient.invalidateQueries({ queryKey: ['attempt-state', contestId] });
+                  } catch (err: any) {
+                    setStageWaitError(
+                      err?.response?.data?.error?.message ||
+                        err?.message ||
+                        'Could not start next round yet. Please wait for the countdown to finish.'
+                    );
+                  } finally {
+                    setStartingNextStage(false);
+                  }
+                }}
+              >
+                {stageWaitRemaining > 0
+                  ? `Wait ${String(Math.floor(stageWaitRemaining / 60)).padStart(2, '0')}:${String(
+                      stageWaitRemaining % 60
+                    ).padStart(2, '0')} to Start Next Round`
+                  : `Start ${stageWaitScreen?.nextStage?.title || activeStageMeta?.title || 'Next Round'}`}
+              </Button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* ===================== RESET CODE CONFIRM MODAL ===================== */}
       <ConfirmDialog

@@ -15,7 +15,8 @@ import { calculateAttemptTiming } from '../../utils/time.js';
 import { ApiError } from '../../utils/ApiError.js';
 import { ATTEMPT_STATUS, CONTEST_STATUS, SUBMISSION_VERDICT } from '@codeathon/shared';
 import { getSocketServer } from '../../sockets/index.js';
-import { acquireRedisLock, releaseRedisLock } from '../../config/redis.js';
+import { connectRedis, acquireRedisLock, releaseRedisLock } from '../../config/redis.js';
+import { vibeCodingService } from './vibeCoding.service.js';
 import { saveDataUrlMedia } from '../media/media.routes.js';
 import { sanitizeSebConfigForStudent, verifySebRequest } from '../seb/seb.service.js';
 import { sebLaunchTokenRepository } from '../seb/sebLaunchToken.repository.js';
@@ -36,6 +37,7 @@ import {
   getOrderedStages,
   summarizeChainedStagesForStudent,
   sanitizeStageResultForStudent,
+  sanitizeVibeStatesForStudent,
   canCandidateViewScores,
   evaluateStageOutcome,
 } from './attemptHelpers.js';
@@ -443,6 +445,15 @@ export class AttemptsService {
     }
     const stages = getOrderedStages(contest);
     const activeStage = stages.find((s) => Number(s.stageOrder) === Number(attempt.currentStage)) || stages[0];
+    if (attempt.stageAwaitingStart) {
+      const stageDurationSecs =
+        (Math.max(1, Number(activeStage?.durationMinutes) || Number(contest.durationMinutes) || 30)) * 60;
+      return {
+        remainingSeconds: stageDurationSecs,
+        endsAt: null,
+        isExpired: false,
+      };
+    }
     const stageStartedAt = attempt.stageStartedAt || attempt.startedAt;
     return calculateAttemptTiming(
       stageStartedAt,
@@ -1103,6 +1114,11 @@ export class AttemptsService {
       ? getOrderedStages(contest).find((s) => Number(s.stageOrder) === Number(attempt.currentStage)) || null
       : null;
     const stageSummaries = chained ? summarizeChainedStagesForStudent(contest, attempt) : [];
+    const stageAwaitingStart = Boolean(chained && attempt.stageAwaitingStart && attempt.status === ATTEMPT_STATUS.IN_PROGRESS);
+    const stageWaitingUntil = stageAwaitingStart ? (attempt.stageWaitingUntil || null) : null;
+    const waitRemainingSeconds = stageWaitingUntil
+      ? Math.max(0, Math.ceil((new Date(stageWaitingUntil).getTime() - Date.now()) / 1000))
+      : 0;
 
     return {
       contest: {
@@ -1120,6 +1136,16 @@ export class AttemptsService {
               stageType: activeStageMeta.stageType || 'standard',
               durationMinutes: activeStageMeta.durationMinutes,
               passingCriteria: activeStageMeta.passingCriteria,
+              ...(activeStageMeta.stageType === 'vibe_debug'
+                ? {
+                    vibeConfig: {
+                      maxPromptsPerQuestion: Math.min(30, Math.max(1, Number(activeStageMeta?.vibeConfig?.maxPromptsPerQuestion) || 8)),
+                      promptCooldownSeconds: Math.min(60, Math.max(0, Number(activeStageMeta?.vibeConfig?.promptCooldownSeconds ?? 8))),
+                      debugBugCount: Math.min(5, Math.max(1, Number(activeStageMeta?.vibeConfig?.debugBugCount) || 2)),
+                      primaryProvider: activeStageMeta?.vibeConfig?.primaryProvider || 'auto',
+                    },
+                  }
+                : {}),
             }
           : null,
         enableMcq: chained ? Boolean(activeStageMeta?.enableMcq) : contest.enableMcq !== false,
@@ -1149,6 +1175,9 @@ export class AttemptsService {
         remainingSeconds: timing.remainingSeconds,
         currentStage: attempt.currentStage || null,
         unlockedStages: attempt.unlockedStages || [],
+        stageAwaitingStart,
+        stageWaitingUntil,
+        waitRemainingSeconds,
         stageResults: canShowScore
           ? (attempt.stageResults || [])
           : (attempt.stageResults || []).map(sanitizeStageResultForStudent).filter(Boolean),
@@ -1160,6 +1189,7 @@ export class AttemptsService {
         codingScore: canShowScore ? (attempt.codingScore ?? 0) : null,
         baselineFaceUrl: attempt.baselineFaceUrl || null,
         baselineFaceSignature: attempt.baselineFaceSignature || null,
+        vibeStates: sanitizeVibeStatesForStudent(attempt.vibeStates),
         violationCount: activeViolationCount,
         submittedAt: attempt.submittedAt,
         completionTimeSeconds: completionSecs,
@@ -1174,6 +1204,9 @@ export class AttemptsService {
       assessmentMode: chained ? 'chained' : 'standard',
       currentStage: attempt.currentStage || null,
       unlockedStages: attempt.unlockedStages || [],
+      stageAwaitingStart,
+      stageWaitingUntil,
+      waitRemainingSeconds,
       stageResults: canShowScore
         ? (attempt.stageResults || [])
         : (attempt.stageResults || []).map(sanitizeStageResultForStudent).filter(Boolean),
@@ -1188,14 +1221,15 @@ export class AttemptsService {
       codingScore: canShowScore ? (attempt.codingScore ?? 0) : null,
       baselineFaceUrl: attempt.baselineFaceUrl || null,
       baselineFaceSignature: attempt.baselineFaceSignature || null,
+      vibeStates: sanitizeVibeStatesForStudent(attempt.vibeStates),
       submittedAt: attempt.submittedAt,
       startedAt: attempt.startedAt,
       completionTimeSeconds: completionSecs,
       formattedTimeTaken: formattedTime,
       status: attempt.status,
       remainingSeconds: timing.remainingSeconds,
-      sections: sectionList,
-      questions: sanitizedQuestions,
+      sections: stageAwaitingStart ? [] : sectionList,
+      questions: stageAwaitingStart ? [] : sanitizedQuestions,
       savedAnswers,
       submissionCounts,
       codeRunCooldownSeconds,
@@ -1408,6 +1442,126 @@ export class AttemptsService {
       overallVerdict = SUBMISSION_VERDICT.RUNTIME_ERROR;
     }
 
+    let updatedVibeState = null;
+    let vibeAllTestsPassed = null;
+    const activeVibeCtx = attempt ? this.getActiveVibeStageContext(contest, attempt) : null;
+    if (attempt && activeVibeCtx) {
+      const qKey = String(questionId);
+      const currentVibes = { ...(attempt.vibeStates || {}) };
+      const prevVibe = currentVibes[qKey] || {};
+
+      if (overallVerdict === SUBMISSION_VERDICT.PASSED) {
+        if (!prevVibe.debugTriggered) {
+          const nextVibe = {
+            ...prevVibe,
+            phase: 'ready_for_debug',
+            preDebugPassed: true,
+            lastPassingCode: code,
+            lastPassingLanguage: language,
+            maxPrompts: activeVibeCtx.vibeConfig.maxPromptsPerQuestion,
+          };
+          currentVibes[qKey] = nextVibe;
+          await attemptRepository.update(attempt.id, { vibeStates: currentVibes });
+          updatedVibeState = sanitizeVibeStatesForStudent({ [qKey]: nextVibe })[qKey];
+        } else {
+          // In Manual Debug mode: verify all hidden + sample test cases when sample tests pass
+          const allCases = cfg.testCases || [];
+          let fullPassed = allPassed;
+          let fullPassCount = caseResults.filter((c) => c.passed).length;
+          let fullTotalCount = allCases.length || caseResults.length;
+          let fullCaseResults = caseResults.map((c) => ({ ...c, isSample: true, isHidden: false }));
+
+          if (allCases.length > sampleCases.length) {
+            const hiddenAndAll = await executionService.executeBatch({
+              code,
+              language,
+              testCases: allCases,
+              timeLimitMs,
+              memoryLimitMb,
+            });
+            fullCaseResults = [];
+            fullPassCount = 0;
+            for (let j = 0; j < allCases.length; j++) {
+              const htc = allCases[j];
+              const hExec = hiddenAndAll[j] || {
+                stdout: '',
+                stderr: 'Execution result missing',
+                verdict: SUBMISSION_VERDICT.RUNTIME_ERROR,
+                timeMs: 0,
+              };
+              const hMatch = executionService.compareOutput(hExec.stdout, htc.expectedOutput);
+              const hVerdict =
+                hExec.verdict !== SUBMISSION_VERDICT.PASSED
+                  ? hExec.verdict
+                  : hMatch
+                    ? SUBMISSION_VERDICT.PASSED
+                    : SUBMISSION_VERDICT.FAILED;
+              const hPassed = hVerdict === SUBMISSION_VERDICT.PASSED;
+              if (hPassed) fullPassCount++;
+              fullCaseResults.push({
+                id: htc.id,
+                isSample: !!htc.isSample,
+                isHidden: !!htc.isHidden,
+                verdict: hVerdict,
+                passed: hPassed,
+                timeMs: hExec.timeMs,
+              });
+            }
+            fullPassed = fullTotalCount > 0 && fullPassCount === fullTotalCount;
+          }
+
+          vibeAllTestsPassed = fullPassed;
+          if (fullPassed) {
+            const qMarks = Number(question.marks) || 50;
+            await submissionRepository.create({
+              attemptId: attempt.id,
+              contestId,
+              userId: user.userId,
+              questionId,
+              code,
+              language,
+              verdict: SUBMISSION_VERDICT.PASSED,
+              caseResults: fullCaseResults,
+              score: qMarks,
+              maxScore: qMarks,
+              passedCases: fullPassCount,
+              totalCases: fullTotalCount,
+              percentage: 100,
+              vibePhase: 'completed',
+              createdAt: new Date().toISOString(),
+            });
+            await answerRepository.upsertAnswer(attempt.id, questionId, {
+              draftCode: code,
+              language,
+            });
+            const nextVibe = {
+              ...prevVibe,
+              phase: 'completed',
+              debugPassed: true,
+              promptLocked: true,
+              debugTriggered: true,
+              completedAt: new Date().toISOString(),
+            };
+            currentVibes[qKey] = nextVibe;
+            await attemptRepository.update(attempt.id, { vibeStates: currentVibes });
+            updatedVibeState = sanitizeVibeStatesForStudent({ [qKey]: nextVibe })[qKey];
+          } else {
+            updatedVibeState = sanitizeVibeStatesForStudent({ [qKey]: prevVibe })[qKey];
+          }
+        }
+      } else {
+        if (prevVibe.debugTriggered) {
+          vibeAllTestsPassed = false;
+        }
+        updatedVibeState = sanitizeVibeStatesForStudent({
+          [qKey]: {
+            maxPrompts: activeVibeCtx.vibeConfig.maxPromptsPerQuestion,
+            ...prevVibe,
+          },
+        })[qKey];
+      }
+    }
+
     return {
       isCustomInput: false,
       overallVerdict,
@@ -1417,6 +1571,8 @@ export class AttemptsService {
       totalCases: caseResults.length,
       passedCases: caseResults.filter((c) => c.passed).length,
       cooldownSeconds,
+      ...(updatedVibeState ? { vibeState: updatedVibeState } : {}),
+      ...(vibeAllTestsPassed !== null ? { vibeAllTestsPassed } : {}),
     };
   }
 
@@ -1564,6 +1720,40 @@ export class AttemptsService {
       });
     }
 
+    const activeVibeCtx = this.getActiveVibeStageContext(contest, attempt);
+    let updatedVibeState = null;
+    if (activeVibeCtx) {
+      const qKey = String(questionId);
+      const currentVibes = { ...(attempt.vibeStates || {}) };
+      const prevVibe = currentVibes[qKey] || {};
+      if (!prevVibe.debugTriggered && overallVerdict === SUBMISSION_VERDICT.PASSED) {
+        const nextVibe = {
+          ...prevVibe,
+          phase: 'ready_for_debug',
+          preDebugPassed: true,
+          lastPassingCode: code,
+          lastPassingLanguage: language,
+          maxPrompts: activeVibeCtx.vibeConfig.maxPromptsPerQuestion,
+        };
+        currentVibes[qKey] = nextVibe;
+        await attemptRepository.update(attempt.id, { vibeStates: currentVibes });
+        updatedVibeState = sanitizeVibeStatesForStudent({ [qKey]: nextVibe })[qKey];
+      } else if (prevVibe.debugTriggered && overallVerdict === SUBMISSION_VERDICT.PASSED) {
+        const nextVibe = {
+          ...prevVibe,
+          phase: 'completed',
+          debugPassed: true,
+          promptLocked: true,
+          completedAt: new Date().toISOString(),
+        };
+        currentVibes[qKey] = nextVibe;
+        await attemptRepository.update(attempt.id, { vibeStates: currentVibes });
+        updatedVibeState = sanitizeVibeStatesForStudent({ [qKey]: nextVibe })[qKey];
+      } else {
+        updatedVibeState = sanitizeVibeStatesForStudent({ [qKey]: prevVibe })[qKey];
+      }
+    }
+
     return {
       submissionId: submission.id,
       verdict: overallVerdict,
@@ -1576,6 +1766,201 @@ export class AttemptsService {
       submissionsUsed: existingCount + 1,
       maxSubmissions,
       remainingSubmissions: Math.max(0, maxSubmissions - (existingCount + 1)),
+      ...(updatedVibeState ? { vibeState: updatedVibeState } : {}),
+    };
+  }
+
+  getActiveVibeStageContext(contest, attempt) {
+    if (!isChainedContest(contest)) return null;
+    const stages = getOrderedStages(contest);
+    const activeOrder = Number(attempt?.currentStage) || stages[0]?.stageOrder;
+    const activeStage = stages.find((s) => Number(s.stageOrder) === activeOrder) || null;
+    if (!activeStage || activeStage.stageType !== 'vibe_debug') return null;
+
+    const rawCfg = activeStage.vibeConfig || {};
+    return {
+      stage: activeStage,
+      vibeConfig: {
+        maxPromptsPerQuestion: Math.min(30, Math.max(1, Number(rawCfg.maxPromptsPerQuestion) || 8)),
+        promptCooldownSeconds: Math.min(60, Math.max(0, Number(rawCfg.promptCooldownSeconds ?? 8))),
+        debugBugCount: Math.min(5, Math.max(1, Number(rawCfg.debugBugCount) || 2)),
+        primaryProvider: ['auto', 'openai', 'gemini', 'groq'].includes(rawCfg.primaryProvider)
+          ? rawCfg.primaryProvider
+          : 'auto',
+      },
+    };
+  }
+
+  async generateVibeCode(contestId, user, { questionId, prompt, language }) {
+    const contest = await contestRepository.findById(contestId);
+    if (!contest) throw ApiError.notFound('Contest not found');
+    if (contest.isTurnedOff) {
+      throw ApiError.badRequest('This assessment has been turned off by the administrator.', 'CONTEST_OFF');
+    }
+
+    const attempt = await attemptRepository.findByContestAndUser(contestId, user.userId);
+    if (!attempt) throw ApiError.notFound('Attempt not found');
+    if (attempt.status === ATTEMPT_STATUS.SUBMITTED) {
+      throw ApiError.attemptLocked();
+    }
+    this.assertQuestionAllowedForAttempt(attempt, contest, questionId);
+
+    const vibeCtx = this.getActiveVibeStageContext(contest, attempt);
+    if (!vibeCtx) {
+      throw ApiError.badRequest('AI Vibe Coding is only available in a Vibe Coding & Debug stage.', 'VIBE_STAGE_REQUIRED');
+    }
+
+    const question = await questionRepository.findById(questionId);
+    if (!question || question.type !== 'coding') {
+      throw ApiError.badRequest('Invalid coding question for Vibe generation');
+    }
+
+    const qKey = String(questionId);
+    const currentVibes = { ...(attempt.vibeStates || {}) };
+    const existingVibe = currentVibes[qKey] || {};
+
+    if (existingVibe.promptLocked || existingVibe.debugTriggered) {
+      throw ApiError.forbidden(
+        'AI Prompting is permanently locked after entering Debug mode. Fix the logical errors directly in the compiler.',
+        'PROMPT_LOCKED'
+      );
+    }
+
+    const maxPrompts = vibeCtx.vibeConfig.maxPromptsPerQuestion;
+    const promptsUsed = Number(existingVibe.promptsUsed) || 0;
+    if (promptsUsed >= maxPrompts) {
+      throw ApiError.badRequest(
+        `Maximum AI prompt limit (${maxPrompts}/${maxPrompts}) reached for this question.`,
+        'VIBE_PROMPT_LIMIT'
+      );
+    }
+
+    const cooldownSecs = vibeCtx.vibeConfig.promptCooldownSeconds;
+    if (cooldownSecs > 0) {
+      const redis = connectRedis();
+      const cdKey = `vibe:cd:${attempt.id}:${qKey}`;
+      const acquired = await redis.set(cdKey, '1', 'EX', cooldownSecs, 'NX');
+      if (!acquired) {
+        throw ApiError.badRequest(
+          `Please wait ${cooldownSecs}s between AI prompt regenerations.`,
+          'VIBE_COOLDOWN'
+        );
+      }
+    }
+
+    const generated = await vibeCodingService.generateFreshCode({
+      question,
+      language,
+      prompt,
+      preferredProvider: vibeCtx.vibeConfig.primaryProvider,
+    });
+
+    await answerRepository.upsertAnswer(attempt.id, questionId, {
+      draftCode: generated.code,
+      language,
+    });
+
+    const nextVibe = {
+      phase: 'prompting',
+      promptText: prompt,
+      promptsUsed: promptsUsed + 1,
+      maxPrompts,
+      promptLocked: false,
+      preDebugPassed: false,
+      debugTriggered: false,
+      debugPassed: false,
+      debugBugCount: vibeCtx.vibeConfig.debugBugCount,
+      lastGeneratedAt: new Date().toISOString(),
+      provider: generated.provider,
+    };
+    currentVibes[qKey] = nextVibe;
+    await attemptRepository.update(attempt.id, { vibeStates: currentVibes });
+
+    return {
+      code: generated.code,
+      language,
+      cooldownSeconds: cooldownSecs,
+      vibeState: sanitizeVibeStatesForStudent({ [qKey]: nextVibe })[qKey],
+    };
+  }
+
+  async triggerVibeDebug(contestId, user, { questionId, code, language }) {
+    const contest = await contestRepository.findById(contestId);
+    if (!contest) throw ApiError.notFound('Contest not found');
+    if (contest.isTurnedOff) {
+      throw ApiError.badRequest('This assessment has been turned off by the administrator.', 'CONTEST_OFF');
+    }
+
+    const attempt = await attemptRepository.findByContestAndUser(contestId, user.userId);
+    if (!attempt) throw ApiError.notFound('Attempt not found');
+    if (attempt.status === ATTEMPT_STATUS.SUBMITTED) {
+      throw ApiError.attemptLocked();
+    }
+    this.assertQuestionAllowedForAttempt(attempt, contest, questionId);
+
+    const vibeCtx = this.getActiveVibeStageContext(contest, attempt);
+    if (!vibeCtx) {
+      throw ApiError.badRequest('Debug challenge is only available in a Vibe Coding & Debug stage.', 'VIBE_STAGE_REQUIRED');
+    }
+
+    const question = await questionRepository.findById(questionId);
+    if (!question || question.type !== 'coding') {
+      throw ApiError.badRequest('Invalid coding question');
+    }
+
+    const qKey = String(questionId);
+    const currentVibes = { ...(attempt.vibeStates || {}) };
+    const existingVibe = currentVibes[qKey] || {};
+
+    if (existingVibe.debugTriggered) {
+      const savedAns = await answerRepository.findByAttemptAndQuestion(attempt.id, questionId);
+      return {
+        buggyCode: savedAns?.draftCode || existingVibe.lastDebugInjectedCode || code,
+        language: savedAns?.language || language,
+        vibeState: sanitizeVibeStatesForStudent({ [qKey]: existingVibe })[qKey],
+      };
+    }
+
+    if (!existingVibe.preDebugPassed) {
+      throw ApiError.badRequest(
+        'Run your generated code and pass the sample test cases before unlocking Debug mode.',
+        'PRE_DEBUG_PASS_REQUIRED'
+      );
+    }
+
+    const sourceCleanCode = code || existingVibe.lastPassingCode;
+    const bugCount = vibeCtx.vibeConfig.debugBugCount;
+    const injected = await vibeCodingService.injectLogicalBugs({
+      question,
+      language,
+      cleanCode: sourceCleanCode,
+      bugCount,
+      preferredProvider: vibeCtx.vibeConfig.primaryProvider,
+    });
+
+    await answerRepository.upsertAnswer(attempt.id, questionId, {
+      draftCode: injected.buggyCode,
+      language,
+    });
+
+    const nextVibe = {
+      ...existingVibe,
+      phase: 'debugging',
+      promptLocked: true,
+      debugTriggered: true,
+      debugPassed: false,
+      debugBugCount: injected.injectedBugCount,
+      lastDebugInjectedCode: injected.buggyCode,
+      debugProvider: injected.provider,
+      debugStartedAt: new Date().toISOString(),
+    };
+    currentVibes[qKey] = nextVibe;
+    await attemptRepository.update(attempt.id, { vibeStates: currentVibes });
+
+    return {
+      buggyCode: injected.buggyCode,
+      language,
+      vibeState: sanitizeVibeStatesForStudent({ [qKey]: nextVibe })[qKey],
     };
   }
 
@@ -1624,6 +2009,7 @@ export class AttemptsService {
       questions: stageQuestions,
       answers,
       submissions,
+      vibeStates: attempt.vibeStates || {},
     });
 
     const mergedResults = (Array.isArray(attempt.stageResults) ? attempt.stageResults : [])
@@ -1685,6 +2071,53 @@ export class AttemptsService {
 
     const nowIso = new Date().toISOString();
     const isManual = contest.activationMode === 'manual';
+    const waitSecs =
+      activeStage?.nextStageWaitSeconds !== undefined
+        ? Math.max(0, Number(activeStage.nextStageWaitSeconds) || 0)
+        : 30;
+    const unlockedSet = new Set(
+      [...(Array.isArray(attempt.unlockedStages) ? attempt.unlockedStages : [activeStage.stageOrder]), nextStage.stageOrder].map(Number)
+    );
+
+    if (waitSecs > 0) {
+      const waitUntilIso = new Date(Date.now() + waitSecs * 1000).toISOString();
+      const nextDurationSecs = (Math.max(1, Number(nextStage.durationMinutes) || Number(contest.durationMinutes) || 30)) * 60;
+      await attemptRepository.update(attempt.id, {
+        currentStage: nextStage.stageOrder,
+        unlockedStages: Array.from(unlockedSet).sort((a, b) => a - b),
+        stageAwaitingStart: true,
+        stageWaitingUntil: waitUntilIso,
+        stageStartedAt: null,
+        endsAt: null,
+        extensionSeconds: 0,
+        stageResults: mergedResults,
+        mcqScore: sumMcq,
+        fillBlankScore: sumFill,
+        codingScore: sumCoding,
+        totalScore: sumTotal,
+        finalScore: sumTotal,
+      });
+
+      return {
+        qualified: true,
+        completedAllStages: false,
+        stageAwaitingStart: true,
+        stageWaitingUntil: waitUntilIso,
+        waitRemainingSeconds: waitSecs,
+        stageResult: clientStageResult,
+        currentStage: nextStage.stageOrder,
+        nextStage: {
+          stageOrder: nextStage.stageOrder,
+          title: nextStage.title,
+          stageType: nextStage.stageType || 'standard',
+          durationMinutes: nextStage.durationMinutes,
+          passingCriteria: nextStage.passingCriteria,
+        },
+        remainingSeconds: nextDurationSecs,
+        endsAt: null,
+      };
+    }
+
     const nextTiming = calculateAttemptTiming(
       nowIso,
       nextStage.durationMinutes || contest.durationMinutes,
@@ -1694,13 +2127,11 @@ export class AttemptsService {
       isManual
     );
 
-    const unlockedSet = new Set(
-      [...(Array.isArray(attempt.unlockedStages) ? attempt.unlockedStages : [activeStage.stageOrder]), nextStage.stageOrder].map(Number)
-    );
-
     await attemptRepository.update(attempt.id, {
       currentStage: nextStage.stageOrder,
       unlockedStages: Array.from(unlockedSet).sort((a, b) => a - b),
+      stageAwaitingStart: false,
+      stageWaitingUntil: null,
       stageStartedAt: nowIso,
       endsAt: nextTiming.endsAt,
       extensionSeconds: 0,
@@ -1715,6 +2146,9 @@ export class AttemptsService {
     return {
       qualified: true,
       completedAllStages: false,
+      stageAwaitingStart: false,
+      stageWaitingUntil: null,
+      waitRemainingSeconds: 0,
       stageResult: clientStageResult,
       currentStage: nextStage.stageOrder,
       nextStage: {
@@ -1726,6 +2160,67 @@ export class AttemptsService {
       },
       remainingSeconds: nextTiming.remainingSeconds,
       endsAt: nextTiming.endsAt,
+    };
+  }
+
+  async beginStage(contestId, user) {
+    const contest = await contestRepository.findById(contestId);
+    if (!contest) throw ApiError.notFound('Contest not found');
+    const attempt = await attemptRepository.findByContestAndUser(contestId, user.userId);
+    if (!attempt) throw ApiError.notFound('Attempt not found');
+    if (attempt.status === ATTEMPT_STATUS.SUBMITTED) {
+      throw ApiError.attemptLocked();
+    }
+
+    if (!attempt.stageAwaitingStart) {
+      const timing = this.computeAttemptTimingForStage(attempt, contest);
+      return {
+        currentStage: attempt.currentStage || 1,
+        stageAwaitingStart: false,
+        stageStartedAt: attempt.stageStartedAt || attempt.startedAt,
+        endsAt: timing.endsAt,
+        remainingSeconds: timing.remainingSeconds,
+      };
+    }
+
+    if (attempt.stageWaitingUntil) {
+      const remMs = new Date(attempt.stageWaitingUntil).getTime() - Date.now();
+      if (remMs > 1500) {
+        const remSecs = Math.ceil(remMs / 1000);
+        throw ApiError.badRequest(
+          `Please wait ${remSecs}s before starting the next round.`,
+          'STAGE_WAIT_ACTIVE'
+        );
+      }
+    }
+
+    const stages = getOrderedStages(contest);
+    const activeStage = stages.find((s) => Number(s.stageOrder) === Number(attempt.currentStage)) || stages[0];
+    const nowIso = new Date().toISOString();
+    const isManual = contest.activationMode === 'manual';
+    const nextTiming = calculateAttemptTiming(
+      nowIso,
+      activeStage?.durationMinutes || contest.durationMinutes,
+      contest.endTime,
+      contest.gracePeriodMinutes || 0,
+      0,
+      isManual
+    );
+
+    await attemptRepository.update(attempt.id, {
+      stageAwaitingStart: false,
+      stageWaitingUntil: null,
+      stageStartedAt: nowIso,
+      endsAt: nextTiming.endsAt,
+      extensionSeconds: 0,
+    });
+
+    return {
+      currentStage: activeStage?.stageOrder || attempt.currentStage,
+      stageAwaitingStart: false,
+      stageStartedAt: nowIso,
+      endsAt: nextTiming.endsAt,
+      remainingSeconds: nextTiming.remainingSeconds,
     };
   }
 
@@ -1775,6 +2270,7 @@ export class AttemptsService {
             questions: stQuestions,
             answers,
             submissions,
+            vibeStates: attempt.vibeStates || {},
           });
           resultsMap.set(sOrder, evaluated);
         }

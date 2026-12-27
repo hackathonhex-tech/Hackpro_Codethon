@@ -1,5 +1,9 @@
 import request from 'supertest';
+import { jest } from '@jest/globals';
 import { createApp } from '../src/app.js';
+import { executionService } from '../src/modules/execution/executionService.js';
+import { vibeCodingService } from '../src/modules/attempts/vibeCoding.service.js';
+import { attemptRepository } from '../src/modules/attempts/attempts.repository.js';
 import { setupTestDatabase } from './setup.js';
 import { env } from '../src/config/env.js';
 import { questionRepository } from '../src/modules/questions/questions.repository.js';
@@ -508,6 +512,7 @@ describe('Assessment Drive, Question Banks, Email Templates & 3-Field Login', ()
             title: 'Stage 1: Aptitude MCQ',
             stageType: 'standard',
             durationMinutes: 15,
+            nextStageWaitSeconds: 0,
             passingCriteria: { metric: 'correct_count', minPassValue: 1 },
             enableMcq: true,
             mcqQuestionsPerParticipant: 1,
@@ -736,5 +741,438 @@ describe('Assessment Drive, Question Banks, Email Templates & 3-Field Login', ()
       .set('Authorization', `Bearer ${adminToken}`);
     expect(adminReportRes.status).toBe(200);
     expect(adminReportRes.body.data.overall.totalScore).toBe(30);
+  });
+
+  it('supports Stage 3 Vibe Coding & Debug flow with permanent prompt lock during Debug and full score on manual fix', async () => {
+    const cleanPython = 'n = int(input())\nif n <= 10:\n    print(n + 1)\nelse:\n    print(n)';
+    const buggyPython = 'n = int(input())\nif n < 10:\n    print(n + 2)\nelse:\n    print(n)';
+
+    const s1Mcq = await questionRepository.create({
+      contestId: 'global_bank',
+      sectionId: '',
+      type: 'mcq',
+      title: 'Vibe Pre-Gate MCQ',
+      statement: 'Pick 2 + 2',
+      marks: 10,
+      mcqOptions: [
+        { id: 'opt-4', text: '4', isCorrect: true },
+        { id: 'opt-5', text: '5', isCorrect: false },
+      ],
+    });
+
+    const vibeQ = await questionRepository.create({
+      contestId: 'global_bank',
+      type: 'coding',
+      title: 'Vibe Stage Sum Challenge',
+      statement: 'Read n; if n <= 10 print n+1 else print n.',
+      marks: 100,
+      codingConfig: {
+        testCases: [
+          { input: '10', expectedOutput: '11', isSample: true, isHidden: false },
+          { input: '15', expectedOutput: '15', isSample: false, isHidden: true },
+        ],
+      },
+    });
+
+    const bankRes = await request(app)
+      .post('/api/v1/question-banks')
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({
+        code: 'VIBESTAGE01',
+        name: 'Vibe Debug Drive Pool',
+        assessmentMode: 'chained',
+        stages: [
+          {
+            stageOrder: 1,
+            title: 'Stage 1: Qualifier MCQ',
+            stageType: 'standard',
+            durationMinutes: 15,
+            nextStageWaitSeconds: 0,
+            passingCriteria: { metric: 'correct_count', minPassValue: 1 },
+            enableMcq: true,
+            mcqQuestionsPerParticipant: 1,
+            mcqQuestionIds: [String(s1Mcq.id || s1Mcq._id)],
+            enableFillBlank: false,
+            enableCoding: false,
+          },
+          {
+            stageOrder: 2,
+            title: 'Stage 2: Vibe Coding & Debug',
+            stageType: 'vibe_debug',
+            durationMinutes: 45,
+            passingCriteria: { metric: 'score_points', minPassValue: 80 },
+            vibeConfig: {
+              maxPromptsPerQuestion: 4,
+              promptCooldownSeconds: 0,
+              debugBugCount: 2,
+              primaryProvider: 'auto',
+            },
+            enableMcq: false,
+            enableFillBlank: false,
+            enableCoding: true,
+            questionsPerParticipant: 1,
+            codingQuestionIds: [String(vibeQ.id || vibeQ._id)],
+          },
+        ],
+      });
+    expect(bankRes.status).toBe(201);
+    const vibeBank = bankRes.body.data;
+    expect(vibeBank.stages[1].stageType).toBe('vibe_debug');
+    expect(vibeBank.stages[1].vibeConfig.maxPromptsPerQuestion).toBe(4);
+
+    const driveRes = await request(app)
+      .post('/api/v1/contests')
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({
+        mode: 'assessment_drive',
+        title: 'Vibe Debug Drive Test',
+        batchCode: 'VIBEDRV1',
+        questionBankId: vibeBank.id,
+        questionBankCode: vibeBank.code,
+        activationMode: 'scheduled',
+        startTime: new Date(Date.now() - 60000).toISOString(),
+        endTime: new Date(Date.now() + 3600000).toISOString(),
+        durationMinutes: 60,
+        codeRunCooldownSeconds: 0,
+      });
+    expect(driveRes.status).toBe(201);
+    const contestId = driveRes.body.data.id || driveRes.body.data._id;
+
+    const pwHash = await hashPassword('VibePass@1');
+    const studentUser = await userRepository.create({
+      name: 'Vibe Student',
+      email: 'vibe.student@test.com',
+      rollNumber: 'VIBESTU1',
+      password: pwHash,
+      role: 'student',
+      roleId: 'student',
+      isActive: true,
+    });
+    await participantRepository.create({
+      id: studentUser.id,
+      userId: studentUser.id,
+      name: studentUser.name,
+      email: studentUser.email,
+      rollNumber: studentUser.rollNumber,
+    });
+
+    await request(app)
+      .post('/api/v1/assignments/assign')
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({ contestId, participantIds: [studentUser.id], teamIds: [] });
+
+    const loginRes = await request(app)
+      .post('/api/v1/auth/login')
+      .send({ identifier: studentUser.email, password: 'VibePass@1', batchCode: 'VIBEDRV1' });
+    const studentToken = loginRes.body.data.accessToken;
+
+    await request(app)
+      .post(`/api/v1/student/contests/${contestId}/start`)
+      .set('Authorization', `Bearer ${studentToken}`)
+      .send({ rulesAccepted: true, privacyAccepted: true });
+
+    // Pass Stage 1 MCQ to unlock Vibe Coding Stage 2
+    const stateS1 = await request(app)
+      .get(`/api/v1/student/contests/${contestId}/state`)
+      .set('Authorization', `Bearer ${studentToken}`);
+    expect(stateS1.status).toBe(200);
+    const q1 = stateS1.body.data.sections.flatMap((s) => s.questions || [])[0];
+    const rightOpt = q1.mcqOptions.find((o) => o.text === '4');
+    await request(app)
+      .post(`/api/v1/student/contests/${contestId}/answers`)
+      .set('Authorization', `Bearer ${studentToken}`)
+      .send({ questionId: q1.id, type: 'mcq', selectedOptions: [rightOpt.id] });
+    const advS1 = await request(app)
+      .post(`/api/v1/student/contests/${contestId}/stages/advance`)
+      .set('Authorization', `Bearer ${studentToken}`)
+      .send({ reason: 'stage_submit' });
+    expect(advS1.status).toBe(200);
+    expect(advS1.body.data.qualified).toBe(true);
+
+    const stateRes = await request(app)
+      .get(`/api/v1/student/contests/${contestId}/state`)
+      .set('Authorization', `Bearer ${studentToken}`);
+    expect(stateRes.status).toBe(200);
+    expect(stateRes.body.data.contest.activeStage.stageType).toBe('vibe_debug');
+    const q = stateRes.body.data.sections.flatMap((s) => s.questions || [])[0];
+    expect(q).toBeTruthy();
+
+    const genSpy = jest.spyOn(vibeCodingService, 'generateFreshCode').mockResolvedValue({
+      code: cleanPython,
+      provider: 'gemini',
+      model: 'gemini-2.5-flash',
+    });
+    const bugSpy = jest.spyOn(vibeCodingService, 'injectLogicalBugs').mockResolvedValue({
+      buggyCode: buggyPython,
+      provider: 'deterministic-fallback',
+      model: 'ast-mutator-v1',
+      injectedBugCount: 2,
+    });
+    const execSpy = jest.spyOn(executionService, 'executeBatch').mockImplementation(async ({ code, testCases }) => {
+      const isClean = code.includes('<= 10') && code.includes('n + 1');
+      return testCases.map((tc) => ({
+        stdout: isClean ? tc.expectedOutput : tc.input === '10' ? '10' : '15',
+        stderr: '',
+        verdict: 'PASSED',
+        timeMs: 12,
+      }));
+    });
+
+    try {
+      // 1. Prompt fresh code generation
+      const genRes = await request(app)
+        .post(`/api/v1/student/contests/${contestId}/vibe/generate`)
+        .set('Authorization', `Bearer ${studentToken}`)
+        .send({ questionId: q.id, language: 'python', prompt: 'Add 1 when n <= 10 else print n' });
+      expect(genRes.status).toBe(200);
+      expect(genRes.body.data.code).toBe(cleanPython);
+      expect(genRes.body.data.vibeState.phase).toBe('prompting');
+      expect(genRes.body.data.vibeState.promptsUsed).toBe(1);
+      expect(genSpy).toHaveBeenCalledTimes(1);
+
+      // 2. Debug cannot start before running generated code & passing sample tests
+      const earlyDebug = await request(app)
+        .post(`/api/v1/student/contests/${contestId}/vibe/debug`)
+        .set('Authorization', `Bearer ${studentToken}`)
+        .send({ questionId: q.id, language: 'python', code: cleanPython });
+      expect(earlyDebug.status).toBe(400);
+      expect(earlyDebug.body.error.code).toBe('PRE_DEBUG_PASS_REQUIRED');
+
+      // 3. Run generated code -> passes sample test cases -> unlocks Debug
+      const preRunRes = await request(app)
+        .post(`/api/v1/student/contests/${contestId}/run`)
+        .set('Authorization', `Bearer ${studentToken}`)
+        .send({ questionId: q.id, language: 'python', code: cleanPython });
+      expect(preRunRes.status).toBe(200);
+      expect(preRunRes.body.data.overallVerdict).toBe('PASSED');
+      expect(preRunRes.body.data.vibeState.phase).toBe('ready_for_debug');
+      expect(preRunRes.body.data.vibeState.preDebugPassed).toBe(true);
+
+      // 4. Trigger Debug -> injects logical bugs & permanently locks prompt box
+      const debugRes = await request(app)
+        .post(`/api/v1/student/contests/${contestId}/vibe/debug`)
+        .set('Authorization', `Bearer ${studentToken}`)
+        .send({ questionId: q.id, language: 'python', code: cleanPython });
+      expect(debugRes.status).toBe(200);
+      expect(debugRes.body.data.buggyCode).toBe(buggyPython);
+      expect(debugRes.body.data.vibeState.phase).toBe('debugging');
+      expect(debugRes.body.data.vibeState.promptLocked).toBe(true);
+      expect(bugSpy).toHaveBeenCalledTimes(1);
+
+      // 5. Attempting to prompt again in Debug mode is rejected with 403 PROMPT_LOCKED
+      const lockedPromptRes = await request(app)
+        .post(`/api/v1/student/contests/${contestId}/vibe/generate`)
+        .set('Authorization', `Bearer ${studentToken}`)
+        .send({ questionId: q.id, language: 'python', prompt: 'Fix the bugs for me' });
+      expect(lockedPromptRes.status).toBe(403);
+      expect(lockedPromptRes.body.error.code).toBe('PROMPT_LOCKED');
+
+      // Wait past codeRunRateLimiter 15s window before subsequent test runs
+      await new Promise((r) => setTimeout(r, 15200));
+
+      // 6. Running unfixed buggy code keeps question in debugging phase
+      const failDebugRun = await request(app)
+        .post(`/api/v1/student/contests/${contestId}/run`)
+        .set('Authorization', `Bearer ${studentToken}`)
+        .send({ questionId: q.id, language: 'python', code: buggyPython });
+      expect(failDebugRun.status).toBe(200);
+      expect(failDebugRun.body.data.overallVerdict).toBe('FAILED');
+      expect(failDebugRun.body.data.vibeState.phase).toBe('debugging');
+
+      await new Promise((r) => setTimeout(r, 15200));
+
+      // 7. Candidate manually fixes logical errors & runs code -> passes all sample + hidden tests -> Completed!
+      const fixedDebugRun = await request(app)
+        .post(`/api/v1/student/contests/${contestId}/run`)
+        .set('Authorization', `Bearer ${studentToken}`)
+        .send({ questionId: q.id, language: 'python', code: cleanPython });
+      expect(fixedDebugRun.status).toBe(200);
+      expect(fixedDebugRun.body.data.overallVerdict).toBe('PASSED');
+      expect(fixedDebugRun.body.data.vibeAllTestsPassed).toBe(true);
+      expect(fixedDebugRun.body.data.vibeState.phase).toBe('completed');
+      expect(fixedDebugRun.body.data.vibeState.debugPassed).toBe(true);
+
+      // 8. Stage completes with full score (100 pts) on Admin Report
+      const finishRes = await request(app)
+        .post(`/api/v1/student/contests/${contestId}/stages/advance`)
+        .set('Authorization', `Bearer ${studentToken}`)
+        .send({ reason: 'stage_submit' });
+      expect(finishRes.status).toBe(200);
+      expect(finishRes.body.data.qualified).toBe(true);
+      expect(finishRes.body.data.completedAllStages).toBe(true);
+
+      const reportRes = await request(app)
+        .get(`/api/v1/proctor/report/${contestId}/${finishRes.body.data.attempt.id}`)
+        .set('Authorization', `Bearer ${adminToken}`);
+      expect(reportRes.status).toBe(200);
+      expect(reportRes.body.data.overall.totalScore).toBe(110);
+      expect(execSpy).toHaveBeenCalled();
+    } finally {
+      jest.restoreAllMocks();
+    }
+  }, 45000);
+
+  it('enforces the 30-second stage-wait cooldown before allowing candidate to begin Next Round', async () => {
+    const q1 = await questionRepository.create({
+      contestId: 'global_bank',
+      type: 'mcq',
+      title: 'Wait Gate S1 MCQ',
+      statement: '1 + 1 = ?',
+      marks: 10,
+      mcqOptions: [
+        { id: 'w-2', text: '2', isCorrect: true },
+        { id: 'w-3', text: '3', isCorrect: false },
+      ],
+    });
+    const q2 = await questionRepository.create({
+      contestId: 'global_bank',
+      type: 'fill_blank',
+      title: 'Wait Gate S2 Fill',
+      statement: 'Capital of France?',
+      marks: 20,
+      fillBlankConfig: { acceptedAnswers: ['Paris'], caseSensitive: false, trimWhitespace: true },
+    });
+
+    const bankRes = await request(app)
+      .post('/api/v1/question-banks')
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({
+        code: 'WAITGATE30',
+        name: '30s Stage Wait Pool',
+        assessmentMode: 'chained',
+        stages: [
+          {
+            stageOrder: 1,
+            title: 'Stage 1: Screening',
+            stageType: 'standard',
+            durationMinutes: 15,
+            nextStageWaitSeconds: 30,
+            passingCriteria: { metric: 'correct_count', minPassValue: 1 },
+            enableMcq: true,
+            mcqQuestionsPerParticipant: 1,
+            mcqQuestionIds: [String(q1.id || q1._id)],
+            enableFillBlank: false,
+            enableCoding: false,
+          },
+          {
+            stageOrder: 2,
+            title: 'Stage 2: Final',
+            stageType: 'standard',
+            durationMinutes: 45,
+            passingCriteria: { metric: 'score_points', minPassValue: 10 },
+            enableMcq: false,
+            enableFillBlank: true,
+            fillBlankQuestionsPerParticipant: 1,
+            fillBlankQuestionIds: [String(q2.id || q2._id)],
+            enableCoding: false,
+          },
+        ],
+      });
+    expect(bankRes.status).toBe(201);
+
+    const driveRes = await request(app)
+      .post('/api/v1/contests')
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({
+        mode: 'assessment_drive',
+        title: '30m Wait Drive',
+        batchCode: 'WAITDRV30',
+        questionBankId: bankRes.body.data.id,
+        questionBankCode: 'WAITGATE30',
+        activationMode: 'scheduled',
+        startTime: new Date(Date.now() - 60000).toISOString(),
+        endTime: new Date(Date.now() + 7200000).toISOString(),
+        durationMinutes: 60,
+      });
+    expect(driveRes.status).toBe(201);
+    const waitContestId = driveRes.body.data.id || driveRes.body.data._id;
+
+    const pwHash = await hashPassword('WaitPass@1');
+    const waitStu = await userRepository.create({
+      name: 'Wait Gate Student',
+      email: 'wait.student@test.com',
+      rollNumber: 'WAITSTU1',
+      password: pwHash,
+      role: 'student',
+      roleId: 'student',
+      isActive: true,
+    });
+    await participantRepository.create({
+      id: waitStu.id,
+      userId: waitStu.id,
+      name: waitStu.name,
+      email: waitStu.email,
+      rollNumber: waitStu.rollNumber,
+    });
+    await request(app)
+      .post('/api/v1/assignments/assign')
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({ contestId: waitContestId, participantIds: [waitStu.id], teamIds: [] });
+
+    const loginRes = await request(app)
+      .post('/api/v1/auth/login')
+      .send({ identifier: waitStu.email, password: 'WaitPass@1', batchCode: 'WAITDRV30' });
+    const stuToken = loginRes.body.data.accessToken;
+
+    await request(app)
+      .post(`/api/v1/student/contests/${waitContestId}/start`)
+      .set('Authorization', `Bearer ${stuToken}`)
+      .send({ rulesAccepted: true, privacyAccepted: true });
+
+    const st1 = await request(app)
+      .get(`/api/v1/student/contests/${waitContestId}/state`)
+      .set('Authorization', `Bearer ${stuToken}`);
+    const s1q = st1.body.data.sections.flatMap((s) => s.questions || [])[0];
+    const right = s1q.mcqOptions.find((o) => o.text === '2');
+
+    await request(app)
+      .post(`/api/v1/student/contests/${waitContestId}/answers`)
+      .set('Authorization', `Bearer ${stuToken}`)
+      .send({ questionId: s1q.id, type: 'mcq', selectedOptions: [right.id] });
+
+    const adv = await request(app)
+      .post(`/api/v1/student/contests/${waitContestId}/stages/advance`)
+      .set('Authorization', `Bearer ${stuToken}`)
+      .send({ reason: 'stage_submit' });
+    expect(adv.status).toBe(200);
+    expect(adv.body.data.qualified).toBe(true);
+    expect(adv.body.data.stageAwaitingStart).toBe(true);
+    expect(adv.body.data.waitRemainingSeconds).toBe(30);
+
+    // State while waiting holds back Stage 2 questions and keeps stageAwaitingStart = true
+    const waitState = await request(app)
+      .get(`/api/v1/student/contests/${waitContestId}/state`)
+      .set('Authorization', `Bearer ${stuToken}`);
+    expect(waitState.status).toBe(200);
+    expect(waitState.body.data.stageAwaitingStart).toBe(true);
+    expect(waitState.body.data.waitRemainingSeconds).toBeGreaterThan(20);
+    expect(waitState.body.data.questions).toEqual([]);
+
+    // Attempting to begin before 30 seconds elapses must fail
+    const earlyBegin = await request(app)
+      .post(`/api/v1/student/contests/${waitContestId}/stages/begin`)
+      .set('Authorization', `Bearer ${stuToken}`);
+    expect(earlyBegin.status).toBe(400);
+    expect(earlyBegin.body.error.code).toBe('STAGE_WAIT_ACTIVE');
+
+    // Simulate 30s wait elapsing -> beginStage starts Stage 2 with full 45m timer
+    const attDoc = await attemptRepository.findByContestAndUser(waitContestId, waitStu.id);
+    await attemptRepository.update(attDoc.id, {
+      stageWaitingUntil: new Date(Date.now() - 2000).toISOString(),
+    });
+
+    const beginRes = await request(app)
+      .post(`/api/v1/student/contests/${waitContestId}/stages/begin`)
+      .set('Authorization', `Bearer ${stuToken}`);
+    expect(beginRes.status).toBe(200);
+    expect(beginRes.body.data.stageAwaitingStart).toBe(false);
+    expect(beginRes.body.data.remainingSeconds).toBeGreaterThan(44 * 60);
+
+    const activeS2State = await request(app)
+      .get(`/api/v1/student/contests/${waitContestId}/state`)
+      .set('Authorization', `Bearer ${stuToken}`);
+    expect(activeS2State.status).toBe(200);
+    expect(activeS2State.body.data.stageAwaitingStart).toBe(false);
+    expect(activeS2State.body.data.questions).toHaveLength(1);
   });
 });
