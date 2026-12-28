@@ -205,25 +205,33 @@ export function ContestFeedbackForm({
     <form onSubmit={handleSubmit} className="space-y-5 font-poppins">
       {/* Submission Saved + Thank You Banner */}
       <div className="bg-white rounded-[12px] border border-[#E0E1F5] p-6 sm:p-8 shadow-[0_6px_24px_rgba(15,23,42,0.05)] space-y-4">
-        <div className="inline-flex items-center gap-1.5 bg-emerald-50 border border-emerald-200 text-emerald-700 px-3 py-1 rounded-full text-xs font-medium">
-          <CheckCircle2 className="w-3.5 h-3.5" />
-          <span>Assessment Submitted &amp; Score Saved</span>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="inline-flex items-center gap-1.5 bg-emerald-50 border border-emerald-200 text-emerald-700 px-3 py-1 rounded-full text-xs font-medium">
+            <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
+            <span>Assessment Submitted &amp; Score Saved</span>
+          </div>
+          {contestTitle && (
+            <span className="text-xs font-semibold text-[#385DF5] bg-[#EEF2FF] border border-[#C7D4FC]/70 px-2.5 py-1 rounded-full uppercase tracking-wide">
+              {contestTitle}
+            </span>
+          )}
         </div>
 
-        <div className="space-y-2">
-          <h2 className="text-lg sm:text-xl font-semibold text-[#1A1B24] tracking-tight flex items-center gap-2">
-            <MessageSquareText className="w-5 h-5 text-[#385DF5] shrink-0" />
-            <span>{CONTEST_FEEDBACK_THANK_YOU_MESSAGE[0]}</span>
-          </h2>
-          {contestTitle && (
-            <p className="text-xs font-medium text-[#385DF5]">{contestTitle}</p>
-          )}
-          <p className="text-xs sm:text-sm text-[#444655] leading-relaxed">
-            {CONTEST_FEEDBACK_THANK_YOU_MESSAGE[1]}
-          </p>
-          <p className="text-xs text-slate-500 leading-relaxed">
-            {CONTEST_FEEDBACK_THANK_YOU_MESSAGE[2]}
-          </p>
+        <div className="flex items-start gap-3.5">
+          <div className="w-10 h-10 rounded-[10px] bg-[#EEF2FF] border border-[#C7D4FC] text-[#385DF5] flex items-center justify-center shrink-0 mt-0.5">
+            <MessageSquareText className="w-5 h-5" />
+          </div>
+          <div className="space-y-2 min-w-0">
+            <h2 className="text-lg sm:text-xl font-semibold text-[#1A1B24] tracking-tight leading-snug">
+              {CONTEST_FEEDBACK_THANK_YOU_MESSAGE[0]}
+            </h2>
+            <p className="text-xs sm:text-sm text-[#444655] leading-relaxed">
+              {CONTEST_FEEDBACK_THANK_YOU_MESSAGE[1]}
+            </p>
+            <p className="text-xs text-slate-500 leading-relaxed">
+              {CONTEST_FEEDBACK_THANK_YOU_MESSAGE[2]}
+            </p>
+          </div>
         </div>
       </div>
 
