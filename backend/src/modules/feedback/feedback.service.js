@@ -20,8 +20,8 @@ export class FeedbackService {
       };
     }
 
-    const userId = String(user.id || user._id);
-    const attempt = await attemptRepository.findOne({ contestId, userId });
+    const userId = String(user.userId || user.id || user._id);
+    const attempt = await attemptRepository.findByContestAndUser(contestId, userId);
     const existing = attempt
       ? await feedbackRepository.findByContestAndAttempt(contestId, String(attempt.id || attempt._id))
       : await feedbackRepository.findByContestAndUser(contestId, userId);
@@ -46,8 +46,8 @@ export class FeedbackService {
       throw ApiError.badRequest('Feedback form is disabled for this contest.');
     }
 
-    const userId = String(user.id || user._id);
-    const attempt = await attemptRepository.findOne({ contestId, userId });
+    const userId = String(user.userId || user.id || user._id);
+    const attempt = await attemptRepository.findByContestAndUser(contestId, userId);
     if (!attempt) {
       throw ApiError.badRequest('No contest attempt found for this candidate.');
     }

@@ -8,7 +8,7 @@ import {
 } from '@codeathon/shared';
 import { contestApi } from '@/lib/api';
 import { Button } from '@/components/ui/Button';
-import { CheckCircle2, MessageSquareText, AlertCircle } from 'lucide-react';
+import { CheckCircle2, AlertCircle } from 'lucide-react';
 
 interface ContestFeedbackFormProps {
   contestId: string;
@@ -217,21 +217,16 @@ export function ContestFeedbackForm({
           )}
         </div>
 
-        <div className="flex items-start gap-3.5">
-          <div className="w-10 h-10 rounded-[10px] bg-[#EEF2FF] border border-[#C7D4FC] text-[#385DF5] flex items-center justify-center shrink-0 mt-0.5">
-            <MessageSquareText className="w-5 h-5" />
-          </div>
-          <div className="space-y-2 min-w-0">
-            <h2 className="text-lg sm:text-xl font-semibold text-[#1A1B24] tracking-tight leading-snug">
-              {CONTEST_FEEDBACK_THANK_YOU_MESSAGE[0]}
-            </h2>
-            <p className="text-xs sm:text-sm text-[#444655] leading-relaxed">
-              {CONTEST_FEEDBACK_THANK_YOU_MESSAGE[1]}
-            </p>
-            <p className="text-xs text-slate-500 leading-relaxed">
-              {CONTEST_FEEDBACK_THANK_YOU_MESSAGE[2]}
-            </p>
-          </div>
+        <div className="space-y-2 min-w-0">
+          <h2 className="text-lg sm:text-xl font-semibold text-[#1A1B24] tracking-tight leading-snug">
+            {CONTEST_FEEDBACK_THANK_YOU_MESSAGE[0]}
+          </h2>
+          <p className="text-xs sm:text-sm text-[#444655] leading-relaxed">
+            {CONTEST_FEEDBACK_THANK_YOU_MESSAGE[1]}
+          </p>
+          <p className="text-xs text-slate-500 leading-relaxed">
+            {CONTEST_FEEDBACK_THANK_YOU_MESSAGE[2]}
+          </p>
         </div>
       </div>
 
