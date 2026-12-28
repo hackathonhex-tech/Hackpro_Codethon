@@ -29,6 +29,7 @@ export const assignParticipantsSchema = z.object({
   participantIds: z.array(z.string()).optional().default([]),
   teamIds: z.array(z.string()).optional().default([]),
   sendInvitation: z.boolean().optional().default(false),
+  includeMeta: z.boolean().optional().default(false),
   templateId: z.string().optional(),
 });
 

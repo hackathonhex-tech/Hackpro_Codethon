@@ -51,12 +51,18 @@ export const createApp = () => {
 
   app.get('/api/health/ready', (req, res) => {
     const dbStatus = getDbStatus();
-    const isReady = env.NODE_ENV !== 'production' || dbStatus.isConnected;
+    const redisStatus = getRedisStatus();
+    const allowMockRedis = process.env.ALLOW_IN_MEMORY_REDIS === 'true';
+    const redisHealthy = redisStatus.isConnected && redisStatus.mode === 'redis';
+    const isReady =
+      env.NODE_ENV !== 'production' ||
+      (dbStatus.isConnected && (redisHealthy || allowMockRedis));
+
     res.status(isReady ? 200 : 503).json({
       success: isReady,
       status: isReady ? 'ready' : 'not_ready',
       database: dbStatus,
-      redis: getRedisStatus(),
+      redis: redisStatus,
     });
   });
 

@@ -26,6 +26,7 @@ const envSchema = z.object({
     ? z.string().min(16).default(ephemeralSecret())
     : z.string().min(16, 'JWT_REFRESH_SECRET (>=16 chars) must be set in .env'),
   ACCESS_TTL: z.string().default('15m'),
+  STUDENT_ACCESS_TTL: z.string().default('6h'),
   REFRESH_TTL: z.string().default('7d'),
   COOKIE_DOMAIN: z.string().default('localhost'),
   CORS_ORIGINS: z.string().default('http://localhost:3000,http://localhost:3001'),
@@ -44,6 +45,10 @@ const envSchema = z.object({
   AUTH_RATE_LIMIT_MAX: z.coerce.number().int().min(5).default(30),
   EXECUTION_CONCURRENCY: z.coerce.number().int().min(1).max(64).optional(),
   EXECUTION_MAX_QUEUE: z.coerce.number().int().min(10).default(2000),
+  EXECUTION_MODE: z.enum(['auto', 'inline', 'worker']).default('auto'),
+  WORKER_CONCURRENCY: z.coerce.number().int().min(1).max(64).optional(),
+  READ_CACHE_TTL_SECONDS: z.coerce.number().int().min(5).max(3600).default(60),
+  ALLOW_IN_MEMORY_REDIS: z.string().optional().default(''),
   R2_ACCOUNT_ID: z.string().optional().default(''),
   R2_ENDPOINT: z.string().optional().default(''),
   R2_ACCESS_KEY_ID: z.string().optional().default(''),

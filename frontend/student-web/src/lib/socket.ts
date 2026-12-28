@@ -13,6 +13,7 @@ export const getSocket = (): Socket => {
     socketInstance = io(SOCKET_URL, {
       withCredentials: true,
       autoConnect: false,
+      transports: ['websocket'],
       reconnectionAttempts: 5,
       reconnectionDelay: 2000,
     });

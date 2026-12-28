@@ -68,7 +68,7 @@ export default function LoginPage() {
       }
 
       startNavigation('Entering Test Arena...');
-      setAuth(result.user, result.accessToken);
+      setAuth(result.user, result.accessToken, result.refreshToken);
       router.replace(result.redirectPath || '/dashboard');
     } catch (err: any) {
       const msg =

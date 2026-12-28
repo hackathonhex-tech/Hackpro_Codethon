@@ -122,6 +122,7 @@ router.post(
     return successResponse(res, {
       user: result.user,
       accessToken: result.accessToken,
+      refreshToken: result.refreshToken,
     });
   })
 );

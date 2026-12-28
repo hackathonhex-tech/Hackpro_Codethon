@@ -124,12 +124,13 @@ export const assignmentsApi = {
     contestId: string,
     participantIds: string[],
     teamIds: string[],
-    options?: { sendInvitation?: boolean; templateId?: string }
+    options?: { sendInvitation?: boolean; templateId?: string; includeMeta?: boolean }
   ) => {
     const res = await apiClient.post('/assignments/assign', {
       contestId,
       participantIds,
       teamIds,
+      includeMeta: options?.includeMeta ?? true,
       ...(options?.sendInvitation ? { sendInvitation: true } : {}),
       ...(options?.templateId ? { templateId: options.templateId } : {}),
     });

@@ -3,7 +3,8 @@ import { createApp } from './app.js';
 import { env } from './config/env.js';
 import { connectDB, disconnectDB } from './config/db.js';
 import { connectRedis, disconnectRedis } from './config/redis.js';
-import { initSocket } from './sockets/index.js';
+import { initSocket, closeSocketAdapter } from './sockets/index.js';
+import { closeSubmissionQueue } from './config/queue.js';
 import { logger } from './utils/logger.js';
 import { seedSuperAdmin } from '../scripts/seed-super-admin.js';
 import { attemptsService } from './modules/attempts/attempts.service.js';
@@ -78,7 +79,12 @@ const handleShutdown = async (signal) => {
   if (forceTimer.unref) forceTimer.unref();
 
   server.close(async () => {
-    await Promise.allSettled([disconnectDB(), disconnectRedis()]);
+    await Promise.allSettled([
+      closeSocketAdapter(),
+      closeSubmissionQueue(),
+      disconnectDB(),
+      disconnectRedis(),
+    ]);
     clearTimeout(forceTimer);
     logger.info('HTTP server, database, and cache closed cleanly.');
     process.exit(0);

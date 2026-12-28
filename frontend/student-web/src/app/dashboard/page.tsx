@@ -682,12 +682,12 @@ export default function DashboardPage() {
               </div>
 
               {/* Assessment Progress Card with 3 Overview Stat Tiles */}
-              <div className="lg:col-span-3 bg-white rounded-[10px] border border-[#E0E1F5] p-5 flex flex-col justify-between gap-3 shadow-[0_3px_12px_-2px_rgba(15,23,42,0.07),0_1px_4px_0_rgba(15,23,42,0.04)]">
-                <div className="flex items-center gap-2">
+              <div className="lg:col-span-3 bg-white rounded-[10px] border border-[#E0E1F5] p-5 flex flex-col justify-between gap-3 overflow-hidden shadow-[0_3px_12px_-2px_rgba(15,23,42,0.07),0_1px_4px_0_rgba(15,23,42,0.04)]">
+                <div className="flex items-center gap-2 min-w-0">
                   <span className="w-7 h-7 rounded-full bg-[#F0EFFF] text-[#385DF5] flex items-center justify-center shrink-0">
                     <TrendingUp className="w-3.5 h-3.5" />
                   </span>
-                  <h2 className="text-[15px] font-semibold text-[#1A1B24]">Assessment Progress</h2>
+                  <h2 className="text-[15px] font-semibold text-[#1A1B24] truncate">Assessment Progress</h2>
                 </div>
 
                 {/* Inner Shaded Ring Box */}
@@ -717,7 +717,7 @@ export default function DashboardPage() {
                       />
                     </svg>
                     <div className="absolute inset-0 flex flex-col items-center justify-center text-center px-2">
-                      <span className="text-[19px] leading-[22px] font-bold text-[#1A1B24]">
+                      <span className="text-[19px] leading-[22px] font-bold font-poppins tabular-nums text-[#1A1B24]">
                         {stats.submittedCount}/{contests.length}
                       </span>
                       <span className="text-[9.5px] leading-[12px] font-medium text-[#444655] mt-0.5">
@@ -727,24 +727,24 @@ export default function DashboardPage() {
                   </div>
                 </div>
 
-                {/* 3 Compact Assessment Metric Tiles (Moved to Top Layer) */}
-                <div className="grid grid-cols-3 gap-1.5">
-                  <div className="rounded-lg bg-gradient-to-b from-[#4266F6] to-[#234CE6] text-white py-2.5 px-1 text-center shadow-[0_4px_10px_-2px_rgba(56,93,245,0.4)]">
-                    <span className="block text-[15px] leading-[18px] font-bold">{contests.length}</span>
-                    <span className="block text-[8px] font-semibold uppercase tracking-[0.04em] text-white/90 mt-0.5">
-                      Assessments
+                {/* 3 Compact Assessment Metric Tiles (Responsive, No Overflow) */}
+                <div className="grid grid-cols-3 gap-2">
+                  <div className="min-w-0 overflow-hidden rounded-lg bg-gradient-to-b from-[#4266F6] to-[#234CE6] text-white py-2.5 px-1.5 text-center shadow-[0_4px_10px_-2px_rgba(56,93,245,0.4)]">
+                    <span className="block text-[15px] leading-[18px] font-bold font-poppins tabular-nums">{contests.length}</span>
+                    <span className="block text-[8.5px] font-semibold uppercase tracking-[0.02em] text-white/90 mt-0.5 truncate">
+                      Total
                     </span>
                   </div>
-                  <div className="rounded-lg bg-gradient-to-b from-[#4266F6] to-[#234CE6] text-white py-2.5 px-1 text-center shadow-[0_4px_10px_-2px_rgba(56,93,245,0.4)]">
-                    <span className="block text-[15px] leading-[18px] font-bold">{stats.liveCount}</span>
-                    <span className="block text-[8px] font-semibold uppercase tracking-[0.04em] text-white/90 mt-0.5">
-                      Live Now
+                  <div className="min-w-0 overflow-hidden rounded-lg bg-gradient-to-b from-[#4266F6] to-[#234CE6] text-white py-2.5 px-1.5 text-center shadow-[0_4px_10px_-2px_rgba(56,93,245,0.4)]">
+                    <span className="block text-[15px] leading-[18px] font-bold font-poppins tabular-nums">{stats.liveCount}</span>
+                    <span className="block text-[8.5px] font-semibold uppercase tracking-[0.02em] text-white/90 mt-0.5 truncate">
+                      Live
                     </span>
                   </div>
-                  <div className="rounded-lg bg-gradient-to-b from-[#4266F6] to-[#234CE6] text-white py-2.5 px-1 text-center shadow-[0_4px_10px_-2px_rgba(56,93,245,0.4)]">
-                    <span className="block text-[15px] leading-[18px] font-bold">{stats.submittedCount}</span>
-                    <span className="block text-[8px] font-semibold uppercase tracking-[0.04em] text-white/90 mt-0.5">
-                      Completed
+                  <div className="min-w-0 overflow-hidden rounded-lg bg-gradient-to-b from-[#4266F6] to-[#234CE6] text-white py-2.5 px-1.5 text-center shadow-[0_4px_10px_-2px_rgba(56,93,245,0.4)]">
+                    <span className="block text-[15px] leading-[18px] font-bold font-poppins tabular-nums">{stats.submittedCount}</span>
+                    <span className="block text-[8.5px] font-semibold uppercase tracking-[0.02em] text-white/90 mt-0.5 truncate">
+                      Done
                     </span>
                   </div>
                 </div>
@@ -788,7 +788,7 @@ export default function DashboardPage() {
                 </div>
 
                 {/* Switch My Photo / Male / Female + Save Control */}
-                <div className="inline-flex items-center gap-1 p-1 rounded-full bg-white/90 border border-[#E0E1F5] shadow-2xs">
+                <div className="inline-flex flex-wrap justify-center items-center gap-1 p-1 rounded-2xl sm:rounded-full bg-white/90 border border-[#E0E1F5] shadow-2xs max-w-full">
                   {hasProfilePhoto && (
                     <button
                       type="button"

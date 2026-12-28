@@ -18,6 +18,7 @@ export class AuthController {
     return successResponse(res, {
       user: result.user,
       accessToken: result.accessToken,
+      refreshToken: result.refreshToken,
       redirectPath: result.redirectPath,
       targetPortal: result.targetPortal,
     });
@@ -33,13 +34,14 @@ export class AuthController {
     return successResponse(res, {
       user: result.user,
       accessToken: result.accessToken,
+      refreshToken: result.refreshToken,
       redirectPath: result.redirectPath,
       targetPortal: result.targetPortal,
     });
   }
 
   async logout(req, res) {
-    const refreshToken = req.cookies?.refresh_token;
+    const refreshToken = req.cookies?.refresh_token || req.body?.refreshToken;
     await authService.logout(refreshToken, req.user?.userId);
 
     res.clearCookie('access_token', { path: '/' });

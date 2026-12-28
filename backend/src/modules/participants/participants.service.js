@@ -102,23 +102,66 @@ export class ParticipantsService {
     }
 
     // Auto-generate or derive rollNumber (Superset ID) if not provided
-    let rollUpper = (data.rollNumber || data.supersetId || data.employeeId || '').trim().toUpperCase();
+    const rawRollInput = (data.rollNumber || data.supersetId || data.employeeId || '').trim();
+    const hasExplicitRoll = Boolean(rawRollInput);
+    let rollUpper = rawRollInput.toUpperCase();
     if (!rollUpper) {
       rollUpper = ('EMP' + Math.floor(100000 + Math.random() * 900000)).toUpperCase();
     }
 
     const existingEmail = await userRepository.findByEmail(emailLower);
     const existingParticipant = await participantRepository.findByEmail(emailLower);
+    const existingByRoll = hasExplicitRoll
+      ? await participantRepository.findByRollNumber(rollUpper)
+      : null;
+
+    if (
+      existingByRoll &&
+      (!existingParticipant || String(existingByRoll.id) !== String(existingParticipant.id))
+    ) {
+      throw ApiError.conflict(
+        `Duplicate Superset ID "${rollUpper}": already belongs to ${existingByRoll.name} (${existingByRoll.email}).`,
+        'DUPLICATE_PARTICIPANT',
+        { reason: 'superset_id', duplicate: sanitizeParticipant(existingByRoll) }
+      );
+    }
+
     if (existingParticipant) {
-      const mergedContestIds = Array.from(new Set([...getContestIdsArray(existingParticipant), ...initialContestIds]));
-      const needsContestUpdate = mergedContestIds.length !== getContestIdsArray(existingParticipant).length;
-      if (needsContestUpdate) {
-        const updated = await participantRepository.update(existingParticipant.id, {
-          contestIds: mergedContestIds,
-        });
-        return sanitizeParticipant(updated);
+      const existingContestIds = getContestIdsArray(existingParticipant);
+      const alreadyEnrolledInTarget = targetContestId
+        ? existingContestIds.includes(targetContestId) ||
+          (await assignmentRepository.isAssigned(targetContestId, existingParticipant.id))
+        : true;
+
+      if (alreadyEnrolledInTarget) {
+        throw ApiError.conflict(
+          targetContestId
+            ? `Duplicate candidate: ${existingParticipant.name} (${emailLower}) is already registered in this contest.`
+            : `Duplicate candidate: ${existingParticipant.name} (${emailLower}) already exists in the roster.`,
+          'DUPLICATE_PARTICIPANT',
+          {
+            reason: targetContestId ? 'contest_duplicate' : 'global_duplicate',
+            duplicate: sanitizeParticipant(existingParticipant),
+          }
+        );
       }
-      return sanitizeParticipant(existingParticipant);
+
+      const mergedContestIds = Array.from(new Set([...existingContestIds, ...initialContestIds]));
+      const updated = await participantRepository.update(existingParticipant.id, {
+        contestIds: mergedContestIds,
+      });
+      return {
+        ...sanitizeParticipant(updated),
+        alreadyExistedGlobally: true,
+      };
+    }
+
+    if (existingEmail && existingEmail.role !== SYSTEM_ROLES.STUDENT) {
+      throw ApiError.conflict(
+        `Email "${emailLower}" belongs to a staff/admin account and cannot be registered as a candidate.`,
+        'DUPLICATE_PARTICIPANT',
+        { reason: 'staff_email' }
+      );
     }
 
     let user = existingEmail;
@@ -168,6 +211,8 @@ export class ParticipantsService {
 
     const results = {
       imported: 0,
+      skippedDuplicates: 0,
+      duplicates: [],
       errors: [],
     };
 
@@ -178,6 +223,12 @@ export class ParticipantsService {
     // Pre-fetch all existing users & participants into memory maps for O(1) instant checking
     const allUsers = await userRepository.find({});
     const allParticipants = await participantRepository.find({});
+    const existingContestAssignments = scopedContestId
+      ? await assignmentRepository.findByContest(scopedContestId)
+      : [];
+    const assignedIdsInScopedContest = new Set(
+      existingContestAssignments.map((a) => String(a.participantId)).filter(Boolean)
+    );
 
     const existingUserMap = new Map();
     for (const u of allUsers) {
@@ -185,9 +236,14 @@ export class ParticipantsService {
     }
 
     const existingParticipantMap = new Map();
+    const existingParticipantByRollMap = new Map();
     for (const p of allParticipants) {
       if (p.email) existingParticipantMap.set(p.email.toLowerCase().trim(), p);
+      if (p.rollNumber) existingParticipantByRollMap.set(p.rollNumber.toUpperCase().trim(), p);
     }
+
+    const seenEmailsInCsv = new Set();
+    const seenRollsInCsv = new Set();
 
     for (let i = 0; i < rows.length; i++) {
       const row = rows[i];
@@ -233,7 +289,7 @@ export class ParticipantsService {
           name = emailUserPart.charAt(0).toUpperCase() + emailUserPart.slice(1);
         }
 
-        let rollUpper = (
+        let explicitRollUpper = (
           row.supersetId ||
           row.superset_id ||
           row['Superset ID'] ||
@@ -256,13 +312,88 @@ export class ParticipantsService {
           ''
         ).trim().toUpperCase();
 
+        // Check in-CSV duplicates first
+        if (seenEmailsInCsv.has(email)) {
+          results.skippedDuplicates++;
+          results.duplicates.push({
+            row: i + 2,
+            name,
+            email,
+            rollNumber: explicitRollUpper || '—',
+            reason: 'Duplicate email in uploaded CSV',
+          });
+          continue;
+        }
+        if (explicitRollUpper && seenRollsInCsv.has(explicitRollUpper)) {
+          results.skippedDuplicates++;
+          results.duplicates.push({
+            row: i + 2,
+            name,
+            email,
+            rollNumber: explicitRollUpper,
+            reason: `Duplicate Superset ID (${explicitRollUpper}) in uploaded CSV`,
+          });
+          continue;
+        }
+
+        const existingByEmail = existingParticipantMap.get(email);
+        const existingByRoll = explicitRollUpper
+          ? existingParticipantByRollMap.get(explicitRollUpper)
+          : null;
+
+        if (
+          existingByRoll &&
+          (!existingByEmail || String(existingByRoll.id) !== String(existingByEmail.id))
+        ) {
+          seenEmailsInCsv.add(email);
+          seenRollsInCsv.add(explicitRollUpper);
+          results.skippedDuplicates++;
+          results.duplicates.push({
+            row: i + 2,
+            id: existingByRoll.id,
+            name,
+            email,
+            rollNumber: explicitRollUpper,
+            reason: `Superset ID ${explicitRollUpper} already belongs to ${existingByRoll.email}`,
+          });
+          continue;
+        }
+
+        const rowContestId = (row.contestId || row['Contest ID'] || row['contest_id'] || scopedContestId || '').trim() || null;
+
+        if (existingByEmail) {
+          const existingCIds = getContestIdsArray(existingByEmail);
+          const alreadyInScope = rowContestId
+            ? existingCIds.includes(rowContestId) ||
+              (rowContestId === scopedContestId && assignedIdsInScopedContest.has(String(existingByEmail.id)))
+            : true;
+
+          if (alreadyInScope) {
+            seenEmailsInCsv.add(email);
+            if (explicitRollUpper) seenRollsInCsv.add(explicitRollUpper);
+            results.skippedDuplicates++;
+            results.duplicates.push({
+              row: i + 2,
+              id: existingByEmail.id,
+              name: existingByEmail.name,
+              email,
+              rollNumber: existingByEmail.rollNumber,
+              reason: rowContestId ? 'Already registered in this contest' : 'Already exists in global roster',
+            });
+            continue;
+          }
+        }
+
+        seenEmailsInCsv.add(email);
+        if (explicitRollUpper) seenRollsInCsv.add(explicitRollUpper);
+
+        let rollUpper = explicitRollUpper;
         if (!rollUpper) {
           rollUpper = ('EMP' + Math.floor(100000 + Math.random() * 900000)).toUpperCase();
         }
 
         const department = (row.department || row['Department'] || 'General').trim();
         const customPassword = (row.password || row['Password'] || '').trim();
-        const rowContestId = (row.contestId || row['Contest ID'] || row['contest_id'] || scopedContestId || '').trim() || null;
 
         let hashedPassword = defaultHashedPassword;
         if (customPassword && customPassword.length >= 6) {
@@ -283,15 +414,19 @@ export class ParticipantsService {
             isActive: true,
           });
           existingUserMap.set(email, user);
-        } else {
-          if (rollUpper && user.rollNumber !== rollUpper) {
-            await userRepository.update(user.id, { rollNumber: rollUpper, name });
-            user.rollNumber = rollUpper;
-            user.name = name;
-          }
+        } else if (user.role !== SYSTEM_ROLES.STUDENT) {
+          results.skippedDuplicates++;
+          results.duplicates.push({
+            row: i + 2,
+            name,
+            email,
+            rollNumber: rollUpper,
+            reason: 'Email belongs to a staff/admin account',
+          });
+          continue;
         }
 
-        // Check if participant already exists
+        // Check if participant already exists (not yet linked to rowContestId)
         let participant = existingParticipantMap.get(email);
         if (!participant) {
           participant = await participantRepository.create({
@@ -307,23 +442,18 @@ export class ParticipantsService {
             createdForContestId: rowContestId || null,
           });
           existingParticipantMap.set(email, participant);
+          existingParticipantByRollMap.set(rollUpper.toUpperCase(), participant);
         } else {
           const existingCIds = getContestIdsArray(participant);
           const mergedCIds = rowContestId && !existingCIds.includes(rowContestId)
             ? [...existingCIds, rowContestId]
             : existingCIds;
-          const rollChanged = rollUpper && participant.rollNumber !== rollUpper;
           const contestChanged = mergedCIds.length !== existingCIds.length;
 
-          if (rollChanged || contestChanged) {
+          if (contestChanged) {
             await participantRepository.update(participant.id, {
-              ...(rollChanged ? { rollNumber: rollUpper, name } : {}),
-              ...(contestChanged ? { contestIds: mergedCIds } : {}),
+              contestIds: mergedCIds,
             });
-            if (rollChanged) {
-              participant.rollNumber = rollUpper;
-              participant.name = name;
-            }
             participant.contestIds = mergedCIds;
           }
         }

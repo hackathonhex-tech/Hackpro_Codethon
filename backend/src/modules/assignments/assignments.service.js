@@ -78,31 +78,65 @@ export class AssignmentsService {
 
   async assign(contestId, participantIds = [], teamIds = [], options = {}) {
     const created = [];
+    const duplicateParticipants = [];
+    const newlyAssignedIds = [];
     const existingAssignments = await assignmentRepository.findByContest(contestId);
     const existingParticipantSet = new Set(
-      existingAssignments.map((a) => String(a.participantId))
+      existingAssignments.map((a) => String(a.participantId)).filter(Boolean)
     );
     const existingTeamSet = new Set(
-      existingAssignments.map((a) => String(a.teamId))
+      existingAssignments.map((a) => String(a.teamId)).filter(Boolean)
     );
+
+    const enrolledEmails = new Set();
+    const enrolledRolls = new Set();
+    for (const existingId of existingParticipantSet) {
+      const existingP = await participantRepository.findById(existingId);
+      if (existingP?.email) enrolledEmails.add(String(existingP.email).toLowerCase().trim());
+      if (existingP?.rollNumber) enrolledRolls.add(String(existingP.rollNumber).toUpperCase().trim());
+    }
 
     const now = new Date().toISOString();
 
     for (const pId of participantIds) {
       const sId = String(pId);
-      if (!existingParticipantSet.has(sId)) {
-        const item = await assignmentRepository.create({
-          contestId,
+      const p = await participantRepository.findById(sId);
+      const pEmail = p?.email ? String(p.email).toLowerCase().trim() : '';
+      const pRoll = p?.rollNumber ? String(p.rollNumber).toUpperCase().trim() : '';
+
+      const duplicateById = existingParticipantSet.has(sId);
+      const duplicateByEmail = Boolean(pEmail && enrolledEmails.has(pEmail));
+      const duplicateByRoll = Boolean(pRoll && enrolledRolls.has(pRoll));
+
+      if (duplicateById || duplicateByEmail || duplicateByRoll) {
+        duplicateParticipants.push({
+          id: sId,
           participantId: sId,
-          teamId: null,
-          assignedAt: now,
+          name: p?.name || 'Candidate',
+          email: p?.email || '',
+          rollNumber: p?.rollNumber || '',
+          reason: duplicateById
+            ? 'Already assigned to this contest'
+            : duplicateByEmail
+            ? `Duplicate email (${p.email}) already assigned`
+            : `Duplicate Superset ID (${p.rollNumber}) already assigned`,
         });
-        existingParticipantSet.add(sId);
-        created.push(item);
+        continue;
       }
 
+      const item = await assignmentRepository.create({
+        contestId,
+        participantId: sId,
+        teamId: null,
+        assignedAt: now,
+      });
+      existingParticipantSet.add(sId);
+      if (pEmail) enrolledEmails.add(pEmail);
+      if (pRoll) enrolledRolls.add(pRoll);
+      created.push(item);
+      newlyAssignedIds.push(sId);
+
       // Ensure participant record includes this contestId in contestIds
-      const p = await participantRepository.findById(sId);
       if (p) {
         const existingCIds = Array.isArray(p.contestIds) ? p.contestIds.map(String) : [];
         if (!existingCIds.includes(String(contestId))) {
@@ -128,23 +162,32 @@ export class AssignmentsService {
     }
 
     let invitationResult = null;
-    if (options.sendInvitation && participantIds.length > 0) {
+    if (options.sendInvitation && newlyAssignedIds.length > 0) {
       try {
         invitationResult = await invitationsService.sendInvitations(contestId, options.user, {
-          participantIds,
+          participantIds: newlyAssignedIds,
           templateId: options.templateId || null,
         });
       } catch (err) {
         invitationResult = {
-          total: participantIds.length,
+          total: newlyAssignedIds.length,
           successful: 0,
-          failed: participantIds.length,
+          failed: newlyAssignedIds.length,
           error: err.message || 'Failed to dispatch invitation emails',
         };
       }
     }
 
-    return options.sendInvitation ? { assignments: created, invitationResult } : created;
+    if (options.sendInvitation || options.includeMeta) {
+      return {
+        assignments: created,
+        invitationResult,
+        skippedDuplicates: duplicateParticipants.length,
+        duplicateParticipants,
+      };
+    }
+
+    return created;
   }
 
   async unassign(contestId, participantId = null, teamId = null) {

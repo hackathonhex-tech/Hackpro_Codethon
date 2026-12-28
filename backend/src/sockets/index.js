@@ -1,9 +1,14 @@
 import { Server } from 'socket.io';
+import { createAdapter } from '@socket.io/redis-adapter';
 import { logger } from '../utils/logger.js';
 import { verifyAccessToken } from '../utils/jwt.js';
 import { corsOptions } from '../config/cors.js';
+import { env } from '../config/env.js';
+import { createRedisConnection } from '../config/redis.js';
 
 let ioInstance = null;
+let pubClient = null;
+let subClient = null;
 
 const extractCookieToken = (cookieHeader, name) => {
   if (!cookieHeader) return null;
@@ -18,7 +23,12 @@ const extractCookieToken = (cookieHeader, name) => {
 const isAdminMonitor = (user) => {
   if (!user) return false;
   const roleStr = String(user.role || '').toLowerCase();
-  if (roleStr === 'super_admin' || roleStr === 'superadmin' || roleStr === 'admin' || user.isSuperAdmin === true) {
+  if (
+    roleStr === 'super_admin' ||
+    roleStr === 'superadmin' ||
+    roleStr === 'admin' ||
+    user.isSuperAdmin === true
+  ) {
     return true;
   }
   const perms = Array.isArray(user.permissions) ? user.permissions : [];
@@ -33,7 +43,30 @@ const isAdminMonitor = (user) => {
 export const initSocket = (httpServer) => {
   ioInstance = new Server(httpServer, {
     cors: corsOptions,
+    transports: ['websocket', 'polling'],
   });
+
+  if (env.NODE_ENV !== 'test' && env.REDIS_URL) {
+    try {
+      pubClient = createRedisConnection({ maxRetriesPerRequest: null });
+      subClient = pubClient.duplicate();
+
+      const onAdapterErr = (err) => {
+        if (env.NODE_ENV === 'production') {
+          logger.warn('Socket.IO Redis adapter connection warning', { error: err?.message });
+        }
+      };
+      pubClient.on('error', onAdapterErr);
+      subClient.on('error', onAdapterErr);
+
+      ioInstance.adapter(createAdapter(pubClient, subClient));
+      logger.info('Socket.IO Redis Pub/Sub adapter enabled for horizontal scaling.');
+    } catch (err) {
+      logger.warn('Failed to attach Socket.IO Redis adapter, using single-node adapter', {
+        error: err.message,
+      });
+    }
+  }
 
   ioInstance.use((socket, next) => {
     const token =
@@ -84,6 +117,15 @@ export const initSocket = (httpServer) => {
   });
 
   return ioInstance;
+};
+
+export const closeSocketAdapter = async () => {
+  await Promise.allSettled([
+    pubClient?.quit?.().catch(() => pubClient?.disconnect?.()),
+    subClient?.quit?.().catch(() => subClient?.disconnect?.()),
+  ]);
+  pubClient = null;
+  subClient = null;
 };
 
 export const getSocketServer = () => ioInstance;

@@ -25,11 +25,15 @@ export const authApi = {
   },
 
   logout: async () => {
-    await apiClient.post('/auth/logout');
+    const refreshToken =
+      typeof window !== 'undefined' ? sessionStorage.getItem('refresh_token') : null;
+    await apiClient.post('/auth/logout', refreshToken ? { refreshToken } : {});
   },
 
   refresh: async () => {
-    const res = await apiClient.post('/auth/refresh');
+    const refreshToken =
+      typeof window !== 'undefined' ? sessionStorage.getItem('refresh_token') : null;
+    const res = await apiClient.post('/auth/refresh', refreshToken ? { refreshToken } : {});
     return res.data.data;
   },
 
@@ -121,7 +125,7 @@ export const contestApi = {
       sebConfigKeyHash: proof?.sebConfigKeyHash,
       sebPageUrl: proof?.sebPageUrl,
     });
-    return res.data.data as { user: any; accessToken: string };
+    return res.data.data as { user: any; accessToken: string; refreshToken?: string };
   },
 
   startAttempt: async (

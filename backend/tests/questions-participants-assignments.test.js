@@ -168,4 +168,68 @@ describe('Participants Scoping, Question Bank Assignment & Team Allocations', ()
       .set('Authorization', `Bearer ${adminToken}`);
     expect(getAfter.body.data.some((a) => a.participantId === pId)).toBe(false);
   });
+
+  it('rejects duplicate candidates by email/Superset ID, skips CSV duplicates, and reports duplicate assignment metadata', async () => {
+    // Same email + same contest must be rejected with 409
+    const dupEmailRes = await request(app)
+      .post('/api/v1/participants')
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({
+        name: 'Duplicate Alice',
+        email: 'alice.scoped@test.com',
+        rollNumber: 'EMP999',
+        contestId: contestBId,
+      });
+    expect(dupEmailRes.status).toBe(409);
+
+    // Same Superset ID with different email must be rejected with 409
+    const dupRollRes = await request(app)
+      .post('/api/v1/participants')
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({
+        name: 'Imposter Alice',
+        email: 'imposter.alice@test.com',
+        rollNumber: 'EMP501',
+        contestId: contestBId,
+      });
+    expect(dupRollRes.status).toBe(409);
+
+    // Bulk CSV with in-CSV duplicate + existing contest duplicate must skip duplicates cleanly
+    const csvWithDups = [
+      'name,email,rollNumber',
+      'Fresh Candidate,fresh.candidate@test.com,EMP601',
+      'Duplicate In Csv,fresh.candidate@test.com,EMP602',
+      'Existing Alice,alice.scoped@test.com,EMP501',
+    ].join('\n');
+
+    const importDupRes = await request(app)
+      .post('/api/v1/participants/import')
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({ csv: csvWithDups, contestId: contestBId });
+    expect(importDupRes.status).toBe(200);
+    expect(importDupRes.body.data.imported).toBe(1);
+    expect(importDupRes.body.data.skippedDuplicates).toBe(2);
+    expect(importDupRes.body.data.duplicates).toHaveLength(2);
+
+    // Re-assigning an already enrolled participant with includeMeta reports skippedDuplicates
+    const listB = await request(app)
+      .get('/api/v1/participants')
+      .query({ contestId: contestBId })
+      .set('Authorization', `Bearer ${adminToken}`);
+    const fresh = listB.body.data.find((p) => p.email === 'fresh.candidate@test.com');
+    expect(fresh).toBeDefined();
+
+    await request(app)
+      .post('/api/v1/assignments/assign')
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({ contestId: contestBId, participantIds: [fresh.id], teamIds: [], includeMeta: true });
+
+    const secondAssign = await request(app)
+      .post('/api/v1/assignments/assign')
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({ contestId: contestBId, participantIds: [fresh.id], teamIds: [], includeMeta: true });
+    expect(secondAssign.status).toBe(201);
+    expect(secondAssign.body.data.skippedDuplicates).toBe(1);
+    expect(secondAssign.body.data.duplicateParticipants).toHaveLength(1);
+  });
 });

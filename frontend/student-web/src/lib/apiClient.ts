@@ -22,11 +22,74 @@ export function getExamSessionId(): string {
   return sid;
 }
 
+let isRefreshing = false;
+let pendingQueue: { resolve: (val: any) => void; reject: (err: any) => void }[] = [];
+let activeRefreshPromise: Promise<string | null> | null = null;
+
+function decodeTokenExp(token: string): number | null {
+  try {
+    const parts = token.split('.');
+    if (parts.length < 2) return null;
+    const base64 = parts[1].replace(/-/g, '+').replace(/_/g, '/');
+    const json = atob(base64);
+    const parsed = JSON.parse(json);
+    return typeof parsed?.exp === 'number' ? parsed.exp : null;
+  } catch {
+    return null;
+  }
+}
+
+async function performTokenRefresh(): Promise<string | null> {
+  if (activeRefreshPromise) return activeRefreshPromise;
+  activeRefreshPromise = (async () => {
+    const storedRefresh =
+      typeof window !== 'undefined' ? sessionStorage.getItem('refresh_token') : null;
+    const refreshRes = await axios.post(
+      `${API_URL}/auth/refresh`,
+      storedRefresh ? { refreshToken: storedRefresh } : {},
+      { withCredentials: true, timeout: 15000 }
+    );
+    const newToken = refreshRes.data?.data?.accessToken || null;
+    const newRefreshToken = refreshRes.data?.data?.refreshToken || null;
+    if (typeof window !== 'undefined') {
+      if (newToken) {
+        sessionStorage.setItem('access_token', newToken);
+      }
+      if (newRefreshToken) {
+        sessionStorage.setItem('refresh_token', newRefreshToken);
+      }
+    }
+    return newToken;
+  })().finally(() => {
+    activeRefreshPromise = null;
+  });
+  return activeRefreshPromise;
+}
+
+const processQueue = (error: any, token: string | null = null) => {
+  pendingQueue.forEach((prom) => {
+    if (error) {
+      prom.reject(error);
+    } else {
+      prom.resolve(token);
+    }
+  });
+  pendingQueue = [];
+};
+
 apiClient.interceptors.request.use((config) => {
   if (typeof window !== 'undefined') {
     const token = sessionStorage.getItem('access_token');
     if (token) {
       config.headers['Authorization'] = `Bearer ${token}`;
+      const url = String(config.url || '');
+      if (!url.includes('/auth/')) {
+        const exp = decodeTokenExp(token);
+        const secsLeft = exp ? exp - Math.floor(Date.now() / 1000) : null;
+        if (secsLeft !== null && secsLeft > 0 && secsLeft < 300) {
+          performTokenRefresh().catch(() => {});
+        }
+      }
     }
     const url = String(config.url || '');
     if (url.includes('/student/') || url.includes('/proctor/')) {
@@ -42,20 +105,6 @@ apiClient.interceptors.request.use((config) => {
   }
   return config;
 });
-
-let isRefreshing = false;
-let pendingQueue: { resolve: (val: any) => void; reject: (err: any) => void }[] = [];
-
-const processQueue = (error: any, token: string | null = null) => {
-  pendingQueue.forEach((prom) => {
-    if (error) {
-      prom.reject(error);
-    } else {
-      prom.resolve(token);
-    }
-  });
-  pendingQueue = [];
-};
 
 apiClient.interceptors.response.use(
   (response) => response,
@@ -83,27 +132,21 @@ apiClient.interceptors.response.use(
       isRefreshing = true;
 
       try {
-        // Use raw axios to avoid interceptor recursion deadlocks
-        const refreshRes = await axios.post(
-          `${API_URL}/auth/refresh`,
-          {},
-          { withCredentials: true, timeout: 5000 }
-        );
-        const newToken = refreshRes.data?.data?.accessToken;
-        if (newToken && typeof window !== 'undefined') {
-          sessionStorage.setItem('access_token', newToken);
-        }
+        const newToken = await performTokenRefresh();
         processQueue(null, newToken);
         if (newToken) {
           originalRequest.headers['Authorization'] = `Bearer ${newToken}`;
         }
         return apiClient(originalRequest);
-      } catch (refreshErr) {
+      } catch (refreshErr: any) {
         processQueue(refreshErr, null);
-        if (typeof window !== 'undefined') {
+        const refreshStatus = Number(refreshErr?.response?.status || 0);
+        const isExplicitAuthRejection = refreshStatus === 401 || refreshStatus === 403;
+        if (typeof window !== 'undefined' && isExplicitAuthRejection) {
           const hasSebHandoff = new URLSearchParams(window.location.search).has('sebToken');
           if (!hasSebHandoff) {
             sessionStorage.removeItem('access_token');
+            sessionStorage.removeItem('refresh_token');
             sessionStorage.removeItem('user');
             if (window.location.pathname !== '/login') {
               window.location.href = '/login';

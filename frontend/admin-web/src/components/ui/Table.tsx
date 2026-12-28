@@ -13,6 +13,7 @@ interface TableProps<T> {
   loading?: boolean;
   emptyMessage?: string;
   rowKey: (row: T) => string;
+  rowClassName?: (row: T) => string;
 }
 
 export function Table<T>({
@@ -21,6 +22,7 @@ export function Table<T>({
   loading = false,
   emptyMessage = 'No data found.',
   rowKey,
+  rowClassName,
 }: TableProps<T>) {
   if (loading) {
     return (
@@ -90,7 +92,12 @@ export function Table<T>({
               </tr>
             ) : (
               data.map((row) => (
-                <tr key={rowKey(row)} className="hover:bg-[#F7F8FC]/70 transition-colors">
+                <tr
+                  key={rowKey(row)}
+                  className={`transition-colors ${
+                    rowClassName ? rowClassName(row) : 'hover:bg-[#F7F8FC]/70'
+                  }`}
+                >
                   {columns.map((c) => (
                     <td key={c.key} className="px-5 py-3.5 text-sm text-slate-800">
                       {c.render ? c.render(row) : ((row as Record<string, unknown>)[c.key] as React.ReactNode)}

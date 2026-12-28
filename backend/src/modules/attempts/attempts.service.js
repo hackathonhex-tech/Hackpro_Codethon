@@ -15,7 +15,7 @@ import { calculateAttemptTiming } from '../../utils/time.js';
 import { ApiError } from '../../utils/ApiError.js';
 import { ATTEMPT_STATUS, CONTEST_STATUS, SUBMISSION_VERDICT } from '@codeathon/shared';
 import { getSocketServer } from '../../sockets/index.js';
-import { connectRedis, acquireRedisLock, releaseRedisLock } from '../../config/redis.js';
+import { connectRedis, getRedis, acquireRedisLock, releaseRedisLock } from '../../config/redis.js';
 import { vibeCodingService } from './vibeCoding.service.js';
 import { saveDataUrlMedia } from '../media/media.routes.js';
 import { sanitizeSebConfigForStudent, verifySebRequest } from '../seb/seb.service.js';
@@ -153,26 +153,33 @@ export class AttemptsService {
           attemptStatus = attempt.status;
           score = attempt.finalScore;
           if (attempt.status === ATTEMPT_STATUS.IN_PROGRESS) {
-            const timing = calculateAttemptTiming(
-              attempt.startedAt,
-              contest.durationMinutes,
-              contest.endTime,
-              contest.gracePeriodMinutes || 0,
-              attempt.extensionSeconds || 0,
-              isManual
-            );
+            const timing = this.computeAttemptTimingForStage(attempt, contest);
             computedEndsAt = timing.endsAt;
             if (timing.isExpired || contest.isTurnedOff) {
               try {
-                const finished = await this.finishAttempt(
-                  contest.id,
-                  user,
-                  contest.isTurnedOff ? 'contest_turned_off' : 'time_expired'
-                );
-                attempt = finished || attempt;
-                attemptStatus = ATTEMPT_STATUS.SUBMITTED;
-                score = attempt.finalScore;
-                remainingSeconds = 0;
+                if (isChainedContest(contest) && !contest.isTurnedOff) {
+                  await this.advanceStage(contest.id, user, 'stage_time_expired');
+                  const updatedAttempt = await attemptRepository.findByContestAndUser(contest.id, user.userId);
+                  attempt = updatedAttempt || attempt;
+                  attemptStatus = attempt.status;
+                  score = attempt.finalScore;
+                  const refreshedTiming =
+                    attempt.status === ATTEMPT_STATUS.IN_PROGRESS
+                      ? this.computeAttemptTimingForStage(attempt, contest)
+                      : { endsAt: attempt.endsAt || computedEndsAt, remainingSeconds: 0 };
+                  computedEndsAt = refreshedTiming.endsAt;
+                  remainingSeconds = refreshedTiming.remainingSeconds;
+                } else {
+                  const finished = await this.finishAttempt(
+                    contest.id,
+                    user,
+                    contest.isTurnedOff ? 'contest_turned_off' : 'time_expired'
+                  );
+                  attempt = finished || attempt;
+                  attemptStatus = ATTEMPT_STATUS.SUBMITTED;
+                  score = attempt.finalScore;
+                  remainingSeconds = 0;
+                }
               } catch (_) {
                 remainingSeconds = timing.remainingSeconds;
               }
@@ -720,20 +727,23 @@ export class AttemptsService {
       if (attempt.status === ATTEMPT_STATUS.SUBMITTED) {
         throw ApiError.attemptLocked();
       }
-      const existingTiming = calculateAttemptTiming(
-        attempt.startedAt,
-        contest.durationMinutes,
-        contest.endTime,
-        contest.gracePeriodMinutes || 0,
-        attempt.extensionSeconds || 0,
-        isManual
-      );
+      const existingTiming = this.computeAttemptTimingForStage(attempt, contest);
       if (existingTiming.isExpired) {
-        await this.finishAttempt(contestId, user, 'time_expired');
-        throw ApiError.attemptLocked('Contest time has expired. Your test has been submitted automatically.');
+        if (isChainedContest(contest)) {
+          const adv = await this.advanceStage(contestId, user, 'stage_time_expired');
+          if (!adv?.qualified || adv?.completedAllStages) {
+            throw ApiError.attemptLocked('Contest time has expired. Your test has been submitted automatically.');
+          }
+          attempt = (await attemptRepository.findByContestAndUser(contestId, user.userId)) || attempt;
+        } else {
+          await this.finishAttempt(contestId, user, 'time_expired');
+          throw ApiError.attemptLocked('Contest time has expired. Your test has been submitted automatically.');
+        }
       }
       const resumeUpdates = {};
-      if (attempt.endsAt !== existingTiming.endsAt) resumeUpdates.endsAt = existingTiming.endsAt;
+      if (!attempt.stageAwaitingStart && existingTiming.endsAt && attempt.endsAt !== existingTiming.endsAt) {
+        resumeUpdates.endsAt = existingTiming.endsAt;
+      }
       if (resolvedBaselineFaceUrl && !attempt.baselineFaceUrl) resumeUpdates.baselineFaceUrl = resolvedBaselineFaceUrl;
       if (resolvedBaselineFaceKey && !attempt.baselineFaceKey) resumeUpdates.baselineFaceKey = resolvedBaselineFaceKey;
       if (leftSaved.url && !attempt.baselineFaceLeftUrl) resumeUpdates.baselineFaceLeftUrl = leftSaved.url;
@@ -835,6 +845,14 @@ export class AttemptsService {
       baselineFaceSignature: normalizedFaceSignature || null,
     });
 
+    // Store active session token in Redis so multi-replica instances see concurrent logins immediately
+    if (incomingClientSessionId) {
+      try {
+        const sessionTtl = Math.max(7200, Number(timing?.durationSeconds || 3600) + 7200);
+        await getRedis().set(`session:active:${attempt.id}`, incomingClientSessionId, 'EX', sessionTtl);
+      } catch (_) {}
+    }
+
     // Mark attendance Present automatically
     const existingAttendance = await attendanceRepository.findByContestAndUser(contestId, user.userId);
 
@@ -896,9 +914,22 @@ export class AttemptsService {
       contest.proctorConfig?.enabled &&
       contest.proctorConfig?.detectMultipleLogin !== false
     ) {
-      if (attempt.clientSessionId && attempt.clientSessionId !== incomingSessionId) {
+      const redisClient = getRedis();
+      const sessionKey = `session:active:${attempt.id}`;
+      let activeSessionInRedis = null;
+      try {
+        activeSessionInRedis = await redisClient.get(sessionKey);
+      } catch (_) {}
+
+      const knownSessionId = activeSessionInRedis || attempt.clientSessionId;
+      const sessionTtl = Math.max(7200, (Number(contest.durationMinutes || 60) * 60) + 7200);
+
+      if (knownSessionId && knownSessionId !== incomingSessionId) {
         const nowIso = new Date().toISOString();
         const nextLoginCount = (attempt.loginCount || 1) + 1;
+        try {
+          await redisClient.set(sessionKey, incomingSessionId, 'EX', sessionTtl);
+        } catch (_) {}
         attempt = await attemptRepository.update(attempt.id, {
           clientSessionId: incomingSessionId,
           loginCount: nextLoginCount,
@@ -938,8 +969,13 @@ export class AttemptsService {
             newSessionId: incomingSessionId,
           });
         }
-      } else if (!attempt.clientSessionId) {
-        attempt = await attemptRepository.update(attempt.id, { clientSessionId: incomingSessionId });
+      } else {
+        try {
+          await redisClient.set(sessionKey, incomingSessionId, 'EX', sessionTtl);
+        } catch (_) {}
+        if (!attempt.clientSessionId) {
+          attempt = await attemptRepository.update(attempt.id, { clientSessionId: incomingSessionId });
+        }
       }
     }
 
@@ -1381,6 +1417,10 @@ export class AttemptsService {
         input: customInput,
         timeLimitMs,
         memoryLimitMb,
+        attemptId: attempt?.id || null,
+        contestId,
+        userId: user.userId,
+        questionId,
       });
 
       return {
@@ -1405,6 +1445,10 @@ export class AttemptsService {
       testCases: sampleCases,
       timeLimitMs,
       memoryLimitMb,
+      attemptId: attempt?.id || null,
+      contestId,
+      userId: user.userId,
+      questionId,
     });
     const caseResults = [];
 
@@ -1478,6 +1522,10 @@ export class AttemptsService {
               testCases: allCases,
               timeLimitMs,
               memoryLimitMb,
+              attemptId: attempt.id,
+              contestId,
+              userId: user.userId,
+              questionId,
             });
             fullCaseResults = [];
             fullPassCount = 0;
@@ -1613,6 +1661,10 @@ export class AttemptsService {
       testCases,
       timeLimitMs,
       memoryLimitMb,
+      attemptId: attempt.id,
+      contestId,
+      userId: user.userId,
+      questionId,
     });
     const caseResults = [];
     let totalScore = 0;

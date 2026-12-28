@@ -44,17 +44,23 @@ export const attemptGuard = async (req, res, next) => {
     let timing;
 
     if (chained) {
-      const stages = getOrderedStages(contest);
-      const activeStage = stages.find((s) => Number(s.stageOrder) === Number(attempt.currentStage)) || stages[0];
-      const stageStarted = attempt.stageStartedAt || attempt.startedAt;
-      timing = calculateAttemptTiming(
-        stageStarted,
-        activeStage?.durationMinutes || contest.durationMinutes,
-        contest.endTime,
-        contest.gracePeriodMinutes || 0,
-        attempt.extensionSeconds || 0,
-        isManual
-      );
+      if (attempt.stageAwaitingStart) {
+        const isAutosaveRoute = req.path?.endsWith('/answers') || req.path?.endsWith('/answers/batch');
+        if (!isAutosaveRoute) {
+          return next(
+            ApiError.badRequest(
+              'Please wait for the next round cooldown to finish and click Start before submitting.',
+              'STAGE_AWAITING_START'
+            )
+          );
+        }
+        req.attempt = attempt;
+        req.contest = contest;
+        req.remainingSeconds = attemptsService.computeAttemptTimingForStage(attempt, contest).remainingSeconds;
+        return next();
+      }
+
+      timing = attemptsService.computeAttemptTimingForStage(attempt, contest);
       if (timing.isExpired) {
         try {
           const adv = await attemptsService.advanceStage(contestId, { userId }, 'stage_time_expired');
@@ -85,10 +91,16 @@ export const attemptGuard = async (req, res, next) => {
         try {
           await attemptsService.finishAttempt(contestId, { userId }, 'time_expired');
         } catch (_) {
+          const startMs = attempt.startedAt ? new Date(attempt.startedAt).getTime() : NaN;
+          const nowMs = Date.now();
+          const fallbackDurationSecs = Number.isFinite(startMs)
+            ? Math.max(0, Math.floor((nowMs - startMs) / 1000))
+            : 0;
           await attemptRepository.update(attempt.id, {
             status: ATTEMPT_STATUS.SUBMITTED,
-            submittedAt: new Date().toISOString(),
+            submittedAt: new Date(nowMs).toISOString(),
             submissionReason: 'time_expired',
+            completionTimeSeconds: fallbackDurationSecs,
           });
         }
         return next(ApiError.attemptLocked('Contest time has expired. Your test has been submitted automatically.'));

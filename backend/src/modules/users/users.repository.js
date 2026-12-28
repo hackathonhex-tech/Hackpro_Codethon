@@ -5,6 +5,7 @@ class UserRepository extends BaseRepository {
     super('users', null, [
       { keys: { email: 1 } },
       { keys: { rollNumber: 1 } },
+      { keys: { role: 1 } },
     ]);
   }
 
@@ -17,34 +18,45 @@ class UserRepository extends BaseRepository {
     if (!identifier) return null;
     const raw = String(identifier).trim();
     const lower = raw.toLowerCase();
-    const all = await this.find({});
+    const upper = raw.toUpperCase();
 
-    // 1. Direct match by email, rollNumber, id, _id
-    let user = all.find(
-      (u) =>
-        (u.email && u.email.toLowerCase() === lower) ||
-        (u.rollNumber && u.rollNumber.toLowerCase() === lower) ||
-        String(u.id || '').toLowerCase() === lower ||
-        String(u._id || '').toLowerCase() === lower
-    );
+    // 1. Fast indexed lookups first (O(1) in MongoDB instead of full collection scan)
+    let user = await this.findOne({ email: lower });
     if (user) return user;
 
-    // 2. Rebrand / Domain alias matches
-    // e.g. admin@hackpro.dev <-> admin
+    user = await this.findOne({ rollNumber: upper });
+    if (user) return user;
+
+    user = await this.findById(raw);
+    if (user) return user;
+
+    // Fallback case-insensitive match on email/rollNumber
+    const escaped = lower.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    user = await this.findOne({ email: { $regex: `^${escaped}$`, $options: 'i' } });
+    if (user) return user;
+
+    user = await this.findOne({ rollNumber: { $regex: `^${escaped}$`, $options: 'i' } });
+    if (user) return user;
+
+    // 2. Rebrand / Domain alias matches (e.g. admin <-> admin@hackpro.dev)
     const localPart = lower.includes('@') ? lower.split('@')[0] : lower;
+    const escapedLocal = localPart.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
     if (localPart === 'superadmin' || localPart === 'super_admin' || lower === 'superadmin') {
-      user = all.find((u) => u.role === 'super_admin' || (u.email && u.email.toLowerCase().includes('superadmin')));
+      user =
+        (await this.findOne({ role: 'super_admin' })) ||
+        (await this.findOne({ email: { $regex: 'superadmin', $options: 'i' } }));
       if (user) return user;
     }
 
     if (localPart === 'admin' || lower === 'admin') {
-      user = all.find((u) => u.role === 'admin' || (u.email && u.email.toLowerCase().includes('admin@')));
+      user =
+        (await this.findOne({ role: 'admin' })) ||
+        (await this.findOne({ email: { $regex: 'admin@', $options: 'i' } }));
       if (user) return user;
     }
 
-    // Try matching any user whose email starts with localPart + '@'
-    user = all.find((u) => u.email && u.email.toLowerCase().startsWith(`${localPart}@`));
+    user = await this.findOne({ email: { $regex: `^${escapedLocal}@`, $options: 'i' } });
     if (user) return user;
 
     return null;
