@@ -88,19 +88,40 @@ export class AssignmentsService {
       existingAssignments.map((a) => String(a.teamId)).filter(Boolean)
     );
 
+    const allLookupIds = Array.from(
+      new Set([
+        ...existingParticipantSet,
+        ...participantIds.map((id) => String(id)).filter(Boolean),
+      ])
+    );
+
+    const participantMap = new Map();
+    if (allLookupIds.length > 0) {
+      const BATCH = 200;
+      for (let i = 0; i < allLookupIds.length; i += BATCH) {
+        const slice = allLookupIds.slice(i, i + BATCH);
+        const found = await participantRepository.find({ id: { $in: slice } });
+        for (const row of found) {
+          if (row?.id) participantMap.set(String(row.id), row);
+          if (row?._id) participantMap.set(String(row._id), row);
+        }
+      }
+    }
+
     const enrolledEmails = new Set();
     const enrolledRolls = new Set();
     for (const existingId of existingParticipantSet) {
-      const existingP = await participantRepository.findById(existingId);
+      const existingP = participantMap.get(String(existingId));
       if (existingP?.email) enrolledEmails.add(String(existingP.email).toLowerCase().trim());
       if (existingP?.rollNumber) enrolledRolls.add(String(existingP.rollNumber).toUpperCase().trim());
     }
 
     const now = new Date().toISOString();
+    const toCreate = [];
 
     for (const pId of participantIds) {
       const sId = String(pId);
-      const p = await participantRepository.findById(sId);
+      const p = participantMap.get(sId) || null;
       const pEmail = p?.email ? String(p.email).toLowerCase().trim() : '';
       const pRoll = p?.rollNumber ? String(p.rollNumber).toUpperCase().trim() : '';
 
@@ -124,27 +145,38 @@ export class AssignmentsService {
         continue;
       }
 
-      const item = await assignmentRepository.create({
-        contestId,
-        participantId: sId,
-        teamId: null,
-        assignedAt: now,
-      });
       existingParticipantSet.add(sId);
       if (pEmail) enrolledEmails.add(pEmail);
       if (pRoll) enrolledRolls.add(pRoll);
-      created.push(item);
       newlyAssignedIds.push(sId);
+      toCreate.push({ sId, p });
+    }
 
-      // Ensure participant record includes this contestId in contestIds
-      if (p) {
-        const existingCIds = Array.isArray(p.contestIds) ? p.contestIds.map(String) : [];
-        if (!existingCIds.includes(String(contestId))) {
-          await participantRepository.update(p.id || sId, {
-            contestIds: [...existingCIds, String(contestId)],
-          }).catch(() => {});
-        }
-      }
+    const WRITE_CHUNK = 25;
+    for (let i = 0; i < toCreate.length; i += WRITE_CHUNK) {
+      const slice = toCreate.slice(i, i + WRITE_CHUNK);
+      const createdSlice = await Promise.all(
+        slice.map(async ({ sId, p }) => {
+          const item = await assignmentRepository.create({
+            contestId,
+            participantId: sId,
+            teamId: null,
+            assignedAt: now,
+          });
+          if (p) {
+            const existingCIds = Array.isArray(p.contestIds) ? p.contestIds.map(String) : [];
+            if (!existingCIds.includes(String(contestId))) {
+              await participantRepository
+                .update(p.id || sId, {
+                  contestIds: [...existingCIds, String(contestId)],
+                })
+                .catch(() => {});
+            }
+          }
+          return item;
+        })
+      );
+      created.push(...createdSlice);
     }
 
     for (const tId of teamIds) {
