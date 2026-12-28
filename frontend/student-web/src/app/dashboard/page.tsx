@@ -378,11 +378,11 @@ export default function DashboardPage() {
   const savedAvatarUrl =
     savedAvatar === 'photo' && resolvedProfilePhotoUrl
       ? resolvedProfilePhotoUrl
-      : `${apiBaseUrl}/media/assets/avatar-${savedAvatar === 'female' ? 'female' : 'male'}.png`;
+      : `/avatars/avatar-${savedAvatar === 'female' ? 'female' : 'male'}.png`;
   const draftAvatarUrl =
     draftAvatar === 'photo' && resolvedProfilePhotoUrl
       ? resolvedProfilePhotoUrl
-      : `${apiBaseUrl}/media/assets/avatar-${draftAvatar === 'female' ? 'female' : 'male'}.png`;
+      : `/avatars/avatar-${draftAvatar === 'female' ? 'female' : 'male'}.png`;
 
   const scrollToAssessments = () => {
     if (typeof document !== 'undefined') {
