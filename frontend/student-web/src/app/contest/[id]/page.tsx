@@ -150,7 +150,7 @@ export default function ContestEntryPage() {
       .then((proof) => contestApi.exchangeSebToken(sebToken, id, proof))
       .then((res) => {
         if (cancelled) return;
-        useAuthStore.getState().setAuth(res.user, res.accessToken);
+        useAuthStore.getState().setAuth(res.user, res.accessToken, res.refreshToken);
         const cleanUrl = window.location.pathname;
         window.history.replaceState(null, '', cleanUrl);
         queryClient.invalidateQueries({ queryKey: ['contest', id] });

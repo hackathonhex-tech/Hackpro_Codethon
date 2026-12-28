@@ -4,7 +4,12 @@ import { setupTestDatabase } from './setup.js';
 import { env } from '../src/config/env.js';
 import { ExecutionQueue } from '../src/modules/execution/executionQueue.js';
 import { executionService } from '../src/modules/execution/executionService.js';
-import { acquireRedisLock, releaseRedisLock } from '../src/config/redis.js';
+import { acquireRedisLock, releaseRedisLock, getRedis } from '../src/config/redis.js';
+import { RedisRateLimitStore } from '../src/middleware/rateLimit.middleware.js';
+import { contestRepository } from '../src/modules/contests/contests.repository.js';
+import { questionRepository } from '../src/modules/questions/questions.repository.js';
+import { rubricRepository } from '../src/modules/rubrics/rubrics.repository.js';
+import { attemptRepository } from '../src/modules/attempts/attempts.repository.js';
 import { SUBMISSION_VERDICT } from '@codeathon/shared';
 
 describe('Scalability Hardening: Batched Autosave, Execution Batching & Locks', () => {
@@ -117,5 +122,64 @@ describe('Scalability Hardening: Batched Autosave, Execution Batching & Locks', 
     expect(q0Saved?.selectedOptions).toEqual(['opt1']);
     expect(q0Saved?.isMarkedForReview).toBe(true);
     expect(q1Saved?.draftCode).toBe('print(42)');
+  });
+
+  it('tracks Redis-backed rate limit hits/resets and fails /api/health/ready in production when Redis is disconnected', async () => {
+    const store = new RedisRateLimitStore('test:rl:', 5000);
+    const h1 = await store.increment('user-x');
+    const h2 = await store.increment('user-x');
+    expect(h1.totalHits).toBe(1);
+    expect(h2.totalHits).toBe(2);
+    expect(h2.resetTime instanceof Date).toBe(true);
+
+    await store.resetKey('user-x');
+    const h3 = await store.increment('user-x');
+    expect(h3.totalHits).toBe(1);
+
+    const prevEnv = env.NODE_ENV;
+    try {
+      env.NODE_ENV = 'production';
+      const readyRes = await request(app).get('/api/health/ready');
+      expect(readyRes.status).toBe(503);
+      expect(readyRes.body.status).toBe('not_ready');
+    } finally {
+      env.NODE_ENV = prevEnv;
+    }
+  });
+
+  it('caches only contests, questions, and rubrics in Redis with versioned invalidation and tracks single-session key in Redis', async () => {
+    expect(contestRepository.enableRedisCache).toBe(true);
+    expect(questionRepository.enableRedisCache).toBe(true);
+    expect(rubricRepository.enableRedisCache).toBe(true);
+    expect(attemptRepository.enableRedisCache).toBe(false);
+
+    const created = await contestRepository.create({
+      title: 'Cached Scale Contest',
+      startTime: new Date().toISOString(),
+      endTime: new Date(Date.now() + 3600000).toISOString(),
+      durationMinutes: 45,
+    });
+    const firstRead = await contestRepository.findById(created.id);
+    expect(firstRead?.title).toBe('Cached Scale Contest');
+
+    const vBefore = await getRedis().get('cache_ver:contests');
+    await contestRepository.update(created.id, { title: 'Updated Scale Contest' });
+    const vAfter = await getRedis().get('cache_ver:contests');
+    expect(Number(vAfter)).toBeGreaterThan(Number(vBefore || 0));
+
+    const refreshedRead = await contestRepository.findById(created.id);
+    expect(refreshedRead?.title).toBe('Updated Scale Contest');
+
+    // Verify Redis active session key set on /state
+    await request(app)
+      .get(`/api/v1/student/contests/${contestId}/state`)
+      .set('Authorization', `Bearer ${studentToken}`)
+      .set('X-Exam-Session-Id', 'sess-alpha-1');
+
+    const attempt = await attemptRepository.findByContestAndUser(contestId, (await request(app).get('/api/v1/auth/me').set('Authorization', `Bearer ${studentToken}`)).body.data.id);
+    if (attempt) {
+      const storedSess = await getRedis().get(`session:active:${attempt.id}`);
+      expect(storedSess).toBe('sess-alpha-1');
+    }
   });
 });

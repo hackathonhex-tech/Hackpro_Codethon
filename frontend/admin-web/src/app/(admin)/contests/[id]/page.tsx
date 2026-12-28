@@ -296,6 +296,7 @@ export default function ContestDetailPage() {
     leaderboardAnonymous: false,
     leaderboardTopN: 50,
     showTotalPointsEarned: true,
+    feedbackEnabled: false,
     codeRunCooldownSeconds: 30,
     maxCodeSubmissions: 3,
     randomizeQuestions: false,
@@ -342,6 +343,7 @@ export default function ContestDetailPage() {
       leaderboardAnonymous: contest.leaderboardConfig?.displayMode === 'anonymous',
       leaderboardTopN: contest.leaderboardConfig?.topN ?? 50,
       showTotalPointsEarned: contest.showTotalPointsEarned ?? true,
+      feedbackEnabled: Boolean((contest as any).feedbackEnabled),
       codeRunCooldownSeconds: contest.codeRunCooldownSeconds ?? 30,
       maxCodeSubmissions: contest.maxCodeSubmissions ?? 3,
       randomizeQuestions: Boolean(contest.randomizeQuestions),
@@ -415,6 +417,7 @@ export default function ContestDetailPage() {
           freezeMinutesBeforeEnd: 0,
         },
         showTotalPointsEarned: editForm.showTotalPointsEarned,
+        feedbackEnabled: (contest as any)?.mode === 'assessment_drive' ? false : Boolean(editForm.feedbackEnabled),
         codeRunCooldownSeconds: Number(editForm.codeRunCooldownSeconds) ?? 30,
         maxCodeSubmissions: Number(editForm.maxCodeSubmissions) ?? 3,
         randomizeQuestions: editForm.randomizeQuestions,
@@ -2231,6 +2234,25 @@ export default function ContestDetailPage() {
               When unchecked, candidate results page will confirm submission but conceal points and score details.
             </p>
           </div>
+
+          {/* Candidate Feedback Form (Contest Only) */}
+          {(contest as any)?.mode !== 'assessment_drive' && (
+            <div className="border border-slate-200 rounded-[10px] p-4 space-y-2.5 bg-[#F7F8FC]/50">
+              <p className="text-xs font-bold text-slate-800">Post-Submission Feedback Form (Contest Only)</p>
+              <label className="flex items-center gap-2 cursor-pointer text-xs text-slate-700">
+                <input
+                  type="checkbox"
+                  className="w-4 h-4 text-[#3760F8] accent-[#3760F8] rounded cursor-pointer"
+                  checked={Boolean(editForm.feedbackEnabled)}
+                  onChange={(e) => setEditForm((f) => ({ ...f, feedbackEnabled: e.target.checked }))}
+                />
+                <span className="font-semibold text-slate-800">Enable Feedback Form after contest submission</span>
+              </label>
+              <p className="text-[11px] text-slate-500 ml-6">
+                When enabled, the candidate&apos;s score is saved first and then a single-page 20-question feedback survey is displayed before showing results.
+              </p>
+            </div>
+          )}
 
           {/* Coding Submission Limits & Execution Quotas */}
           <div className="border border-slate-200 rounded-[10px] p-4 space-y-3 bg-[#F7F8FC]/50">

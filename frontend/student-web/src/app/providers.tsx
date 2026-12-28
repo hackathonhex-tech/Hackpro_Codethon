@@ -25,9 +25,15 @@ function AuthBootstrap({ children }: { children: React.ReactNode }) {
       try {
         const user = await authApi.me();
         const token = sessionStorage.getItem('access_token') ?? '';
-        setAuth(user, token);
-      } catch {
-        clearAuth();
+        const refreshToken = sessionStorage.getItem('refresh_token') ?? undefined;
+        setAuth(user, token, refreshToken);
+      } catch (err: any) {
+        const status = err?.response?.status;
+        if (status === 401 || status === 403 || !sessionStorage.getItem('access_token')) {
+          clearAuth();
+        } else {
+          setLoading(false);
+        }
       }
     };
     bootstrap();

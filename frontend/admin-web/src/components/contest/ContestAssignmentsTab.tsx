@@ -2,7 +2,7 @@
 import { useState, useMemo } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import Link from 'next/link';
-import { assignmentsApi, participantsApi, teamsApi, emailTemplatesApi } from '@/lib/api';
+import { assignmentsApi, participantsApi, emailTemplatesApi } from '@/lib/api';
 import { getErrorMessage } from '@/lib/apiClient';
 import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
@@ -13,15 +13,12 @@ import { PillTabs } from '@/components/ui/PillTabs';
 import { Modal } from '@/components/ui/Modal';
 import {
   Users,
-  Network,
   CheckCircle2,
-  Search,
   User,
   AlertCircle,
+  AlertTriangle,
   Plus,
   Trash2,
-  ArrowRight,
-  Filter,
   UploadCloud,
   Mail,
   FileText,
@@ -37,13 +34,6 @@ interface Participant {
   department?: string;
 }
 
-interface Team {
-  _id?: string;
-  id?: string;
-  name: string;
-  memberIds: string[];
-}
-
 interface RawAssignment {
   id?: string;
   _id?: string;
@@ -51,7 +41,6 @@ interface RawAssignment {
   participantId?: string | null;
   teamId?: string | null;
   participant?: Participant | null;
-  team?: Team | null;
 }
 
 export function ContestAssignmentsTab({
@@ -63,14 +52,19 @@ export function ContestAssignmentsTab({
 }) {
   const qc = useQueryClient();
 
-  // Mode: 'individual' or 'team' (Contests) / 'email_draft' (Assessment Drives)
-  const [mode, setMode] = useState<'individual' | 'team' | 'email_draft'>('individual');
+  // Mode: 'individual' or 'email_draft' (Assessment Drives)
+  const [mode, setMode] = useState<'individual' | 'email_draft'>('individual');
   const [candidateSearch, setCandidateSearch] = useState('');
-  const [teamSearch, setTeamSearch] = useState('');
   const [selectedCandidates, setSelectedCandidates] = useState<string[]>([]);
   const [selectedTemplateId, setSelectedTemplateId] = useState<string>('');
   const [assignPopupTargets, setAssignPopupTargets] = useState<string[] | null>(null);
   const [statusBanner, setStatusBanner] = useState<string | null>(null);
+  const [duplicateWarning, setDuplicateWarning] = useState<{
+    message: string;
+    ids: string[];
+    emails: string[];
+    rolls: string[];
+  } | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
   const { data: assignmentsData, isLoading: aLoading } = useQuery({
@@ -95,28 +89,11 @@ export function ContestAssignmentsTab({
     return set;
   }, [rawAssignments]);
 
-  const assignedTeamIds = useMemo(() => {
-    const set = new Set<string>();
-    rawAssignments.forEach((a) => {
-      if (a.teamId) set.add(String(a.teamId));
-      if (a.team?._id) set.add(String(a.team._id));
-      if (a.team?.id) set.add(String(a.team.id));
-    });
-    return set;
-  }, [rawAssignments]);
-
   const { data: participantsData, isLoading: pLoading } = useQuery({
     queryKey: ['participants-contest', contestId],
     queryFn: () => participantsApi.list({ contestId, limit: 5000 }),
   });
   const participants: Participant[] = (participantsData as { data?: Participant[] })?.data || [];
-
-  const { data: teamsData, isLoading: tLoading } = useQuery({
-    queryKey: ['teams'],
-    queryFn: teamsApi.list,
-    enabled: !isAssessmentDrive,
-  });
-  const teams: Team[] = (teamsData as Team[]) || [];
 
   const { data: templatesRaw } = useQuery({
     queryKey: ['email-templates'],
@@ -124,6 +101,11 @@ export function ContestAssignmentsTab({
     enabled: isAssessmentDrive,
   });
   const emailTemplates: any[] = Array.isArray(templatesRaw) ? templatesRaw : [];
+
+  const returnToPath = isAssessmentDrive
+    ? `/assessment-drives/${contestId}?tab=assignments`
+    : `/contests/${contestId}?tab=assignments`;
+  const addImportHref = `/participants?contestId=${encodeURIComponent(contestId)}&returnTo=${encodeURIComponent(returnToPath)}`;
 
   const assignMutation = useMutation({
     mutationFn: (payload: {
@@ -137,6 +119,7 @@ export function ContestAssignmentsTab({
       return assignmentsApi.assign(contestId, payload.participantIds, payload.teamIds, {
         sendInvitation: payload.sendInvitation,
         templateId: payload.templateId,
+        includeMeta: true,
       });
     },
     onSuccess: (res: any) => {
@@ -145,6 +128,17 @@ export function ContestAssignmentsTab({
       qc.invalidateQueries({ queryKey: ['contest-invitations', contestId] });
       setSelectedCandidates([]);
       setAssignPopupTargets(null);
+
+      const skippedDups = Array.isArray(res?.duplicateParticipants) ? res.duplicateParticipants : [];
+      if (skippedDups.length > 0) {
+        setDuplicateWarning({
+          message: `${skippedDups.length} duplicate candidate(s) were skipped because their email or Superset ID is already assigned (${skippedDups.map((d: any) => d.email || d.rollNumber || d.name).join(', ')}).`,
+          ids: skippedDups.map((d: any) => String(d.id || d.participantId || '')).filter(Boolean),
+          emails: skippedDups.map((d: any) => String(d.email || '').toLowerCase()).filter(Boolean),
+          rolls: skippedDups.map((d: any) => String(d.rollNumber || '').toUpperCase()).filter(Boolean),
+        });
+      }
+
       if (res?.invitationResult) {
         const sent = res.invitationResult.successful ?? 0;
         const failed = res.invitationResult.failed ?? 0;
@@ -175,7 +169,6 @@ export function ContestAssignmentsTab({
   });
 
   const getPId = (p: Participant) => String(p._id || p.id || '');
-  const getTId = (t: Team) => String(t._id || t.id || '');
 
   // Unassigned Individuals
   const unassignedCandidates = useMemo(() => {
@@ -209,27 +202,55 @@ export function ContestAssignmentsTab({
     });
   }, [participants, assignedParticipantIds, candidateSearch]);
 
-  // Unassigned Teams
-  const unassignedTeams = useMemo(() => {
-    return teams.filter((t) => {
-      const tid = getTId(t);
-      if (assignedTeamIds.has(tid)) return false;
-      if (!teamSearch.trim()) return true;
-      const q = teamSearch.toLowerCase();
-      return t.name.toLowerCase().includes(q);
-    });
-  }, [teams, assignedTeamIds, teamSearch]);
+  const duplicateAnalysis = useMemo(() => {
+    const enrolledEmails = new Set(
+      participants
+        .filter((p) => assignedParticipantIds.has(getPId(p)))
+        .map((p) => String(p.email || '').toLowerCase().trim())
+        .filter(Boolean)
+    );
+    const enrolledRolls = new Set(
+      participants
+        .filter((p) => assignedParticipantIds.has(getPId(p)))
+        .map((p) => String(p.rollNumber || '').toUpperCase().trim())
+        .filter(Boolean)
+    );
 
-  // Assigned Teams
-  const assignedTeamsList = useMemo(() => {
-    return teams.filter((t) => {
-      const tid = getTId(t);
-      if (!assignedTeamIds.has(tid)) return false;
-      if (!teamSearch.trim()) return true;
-      const q = teamSearch.toLowerCase();
-      return t.name.toLowerCase().includes(q);
-    });
-  }, [teams, assignedTeamIds, teamSearch]);
+    const unassignedEmailCounts = new Map<string, number>();
+    const unassignedRollCounts = new Map<string, number>();
+    for (const p of unassignedCandidates) {
+      const e = String(p.email || '').toLowerCase().trim();
+      const r = String(p.rollNumber || '').toUpperCase().trim();
+      if (e) unassignedEmailCounts.set(e, (unassignedEmailCounts.get(e) || 0) + 1);
+      if (r) unassignedRollCounts.set(r, (unassignedRollCounts.get(r) || 0) + 1);
+    }
+
+    const reasonById = new Map<string, string>();
+    for (const p of unassignedCandidates) {
+      const pid = getPId(p);
+      const e = String(p.email || '').toLowerCase().trim();
+      const r = String(p.rollNumber || '').toUpperCase().trim();
+
+      if (enrolledEmails.has(e)) {
+        reasonById.set(pid, 'Duplicate email — already enrolled');
+      } else if (enrolledRolls.has(r)) {
+        reasonById.set(pid, 'Duplicate Superset ID — already enrolled');
+      } else if (e && (unassignedEmailCounts.get(e) || 0) > 1) {
+        reasonById.set(pid, 'Duplicate email in available list');
+      } else if (r && (unassignedRollCounts.get(r) || 0) > 1) {
+        reasonById.set(pid, 'Duplicate Superset ID in available list');
+      } else if (
+        duplicateWarning &&
+        (duplicateWarning.ids.includes(pid) ||
+          (e && duplicateWarning.emails.includes(e)) ||
+          (r && duplicateWarning.rolls.includes(r)))
+      ) {
+        reasonById.set(pid, 'Already assigned');
+      }
+    }
+
+    return { enrolledEmails, enrolledRolls, reasonById };
+  }, [participants, assignedParticipantIds, unassignedCandidates, duplicateWarning]);
 
   const toggleSelectCandidate = (id: string) => {
     setSelectedCandidates((prev) =>
@@ -245,21 +266,56 @@ export function ContestAssignmentsTab({
     }
   };
 
-  const handleBulkAssignCandidates = () => {
-    if (selectedCandidates.length === 0) return;
-    assignMutation.mutate({ participantIds: selectedCandidates, teamIds: [] });
-  };
-
   const triggerCandidateAssign = (ids: string[]) => {
     if (ids.length === 0) return;
-    if (isAssessmentDrive) {
-      setAssignPopupTargets(ids);
+
+    const validIds: string[] = [];
+    const seenBatchEmails = new Set<string>();
+    const seenBatchRolls = new Set<string>();
+    const blocked: { id: string; label: string; email: string; roll: string }[] = [];
+
+    for (const id of ids) {
+      const p = participants.find((item) => getPId(item) === id);
+      if (!p) continue;
+      const e = String(p.email || '').toLowerCase().trim();
+      const r = String(p.rollNumber || '').toUpperCase().trim();
+
+      const conflictsWithEnrolled =
+        duplicateAnalysis.enrolledEmails.has(e) || duplicateAnalysis.enrolledRolls.has(r);
+      const conflictsWithinSelection =
+        (e && seenBatchEmails.has(e)) || (r && seenBatchRolls.has(r));
+
+      if (conflictsWithEnrolled || conflictsWithinSelection) {
+        blocked.push({ id, label: `${p.name} (${p.email || p.rollNumber})`, email: e, roll: r });
+        continue;
+      }
+
+      if (e) seenBatchEmails.add(e);
+      if (r) seenBatchRolls.add(r);
+      validIds.push(id);
+    }
+
+    if (blocked.length > 0) {
+      setDuplicateWarning({
+        message: `Duplicate candidate warning: ${blocked.map((b) => b.label).join(', ')} cannot be assigned twice (matching email or Superset ID).`,
+        ids: blocked.map((b) => b.id),
+        emails: blocked.map((b) => b.email).filter(Boolean),
+        rolls: blocked.map((b) => b.roll).filter(Boolean),
+      });
     } else {
-      assignMutation.mutate({ participantIds: ids, teamIds: [] });
+      setDuplicateWarning(null);
+    }
+
+    if (validIds.length === 0) return;
+
+    if (isAssessmentDrive) {
+      setAssignPopupTargets(validIds);
+    } else {
+      assignMutation.mutate({ participantIds: validIds, teamIds: [] });
     }
   };
 
-  const isLoading = aLoading || pLoading || (!isAssessmentDrive && tLoading);
+  const isLoading = aLoading || pLoading;
 
   return (
     <div className="space-y-6">
@@ -273,40 +329,44 @@ export function ContestAssignmentsTab({
           <p className="text-xs text-slate-500 mt-0.5">
             {isAssessmentDrive
               ? 'Assign individual candidates and choose an Email Draft template to dispatch unique portal passwords automatically.'
-              : 'Choose whether to allocate only individual candidates or only teams for this contest.'}
+              : 'Manage individual candidate enrollments and assignment access for this contest.'}
           </p>
         </div>
 
         {/* Modern Pill Mode Selector */}
-        <div className="flex items-center gap-2.5">
-          <span className="text-xs font-bold text-slate-500 whitespace-nowrap">Allocation Target:</span>
-          {isAssessmentDrive ? (
+        {isAssessmentDrive && (
+          <div className="flex items-center gap-2.5">
+            <span className="text-xs font-bold text-slate-500 whitespace-nowrap">Allocation Target:</span>
             <PillTabs<'individual' | 'email_draft'>
               items={[
                 { id: 'individual', label: 'Individual Participants', icon: <User className="w-3.5 h-3.5" /> },
                 { id: 'email_draft', label: 'Email Draft', icon: <Mail className="w-3.5 h-3.5" /> },
               ]}
-              activeId={mode === 'email_draft' ? 'email_draft' : 'individual'}
+              activeId={mode}
               onChange={(m) => {
                 setMode(m);
                 setSelectedCandidates([]);
               }}
             />
-          ) : (
-            <PillTabs<'individual' | 'team'>
-              items={[
-                { id: 'individual', label: 'Individual Participants', icon: <User className="w-3.5 h-3.5" /> },
-                { id: 'team', label: 'Teams Only', icon: <Users className="w-3.5 h-3.5" /> },
-              ]}
-              activeId={mode === 'team' ? 'team' : 'individual'}
-              onChange={(m) => {
-                setMode(m);
-                setSelectedCandidates([]);
-              }}
-            />
-          )}
-        </div>
+          </div>
+        )}
       </div>
+
+      {duplicateWarning && (
+        <div className="p-3.5 bg-orange-50 border border-orange-300 text-orange-900 rounded-[8px] text-xs font-semibold flex items-center justify-between gap-2 shadow-2xs">
+          <div className="flex items-center gap-2">
+            <AlertTriangle className="w-4 h-4 text-orange-600 shrink-0" />
+            <span>{duplicateWarning.message}</span>
+          </div>
+          <button
+            type="button"
+            onClick={() => setDuplicateWarning(null)}
+            className="text-orange-700 underline text-[11px] shrink-0 cursor-pointer"
+          >
+            Dismiss
+          </button>
+        </div>
+      )}
 
       {statusBanner && (
         <div className="p-3.5 bg-emerald-50 border border-emerald-200 text-emerald-800 rounded-[8px] text-xs font-semibold flex items-center justify-between gap-2">
@@ -390,7 +450,7 @@ export function ContestAssignmentsTab({
             </div>
           )}
         </div>
-      ) : mode === 'individual' ? (
+      ) : (
         /* ================== INDIVIDUAL PARTICIPANTS VIEW ================== */
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
           {/* Left: Available / Unassigned */}
@@ -407,7 +467,7 @@ export function ContestAssignmentsTab({
               </div>
 
               <div className="flex items-center gap-2">
-                <Link href={`/participants?contestId=${contestId}`}>
+                <Link href={addImportHref}>
                   <Button size="sm" variant="outline" className="text-xs h-7 px-2.5" leftIcon={<UploadCloud className="w-3 h-3" />}>
                     Add / Import
                   </Button>
@@ -460,7 +520,7 @@ export function ContestAssignmentsTab({
                       : 'All contest candidates are already enrolled.'}
                   </p>
                   {!candidateSearch && participants.length === 0 && (
-                    <Link href={`/participants?contestId=${contestId}`}>
+                    <Link href={addImportHref}>
                       <Button size="sm" variant="outline" leftIcon={<UploadCloud className="w-3.5 h-3.5 text-[#3760F8]" />}>
                         Import Participants for This Contest
                       </Button>
@@ -471,41 +531,61 @@ export function ContestAssignmentsTab({
                 unassignedCandidates.map((p) => {
                   const pid = getPId(p);
                   const isSelected = selectedCandidates.includes(pid);
+                  const dupReason = duplicateAnalysis.reasonById.get(pid);
                   return (
                     <div
                       key={pid}
                       className={`flex items-center justify-between p-3 rounded-[8px] border transition-colors ${
-                        isSelected
+                        dupReason
+                          ? 'border-orange-400 bg-orange-50/90 ring-1 ring-orange-200'
+                          : isSelected
                           ? 'border-[#3760F8] bg-[#EEF2FF]'
                           : 'border-slate-100 hover:border-slate-200 bg-[#F7F8FC]/50'
                       }`}
                     >
-                      <div className="flex items-center gap-3">
+                      <div className="flex items-center gap-3 min-w-0">
                         <input
                           type="checkbox"
                           checked={isSelected}
                           onChange={() => toggleSelectCandidate(pid)}
                           className="w-4 h-4 rounded text-[#3760F8] focus:ring-[#3760F8] cursor-pointer"
                         />
-                        <div>
-                          <div className="flex items-center gap-2">
-                            <span className="font-bold text-xs text-slate-900">{p.name}</span>
-                            <span className="text-[10px] font-poppins tabular-nums bg-white px-1.5 py-0.5 rounded border border-slate-200 text-slate-600 font-semibold">
+                        <div className="min-w-0">
+                          <div className="flex items-center gap-2 flex-wrap">
+                            <span className={`font-bold text-xs ${dupReason ? 'text-orange-950' : 'text-slate-900'}`}>
+                              {p.name}
+                            </span>
+                            <span
+                              className={`text-[10px] font-poppins tabular-nums px-1.5 py-0.5 rounded border font-semibold ${
+                                dupReason
+                                  ? 'bg-orange-100 border-orange-300 text-orange-800'
+                                  : 'bg-white border-slate-200 text-slate-600'
+                              }`}
+                            >
                               {p.rollNumber}
                             </span>
+                            {dupReason && (
+                              <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-orange-100 text-orange-800 border border-orange-300">
+                                {dupReason}
+                              </span>
+                            )}
                           </div>
-                          <div className="text-[11px] text-slate-400">{p.email}</div>
+                          <div className={`text-[11px] truncate ${dupReason ? 'text-orange-700' : 'text-slate-400'}`}>
+                            {p.email}
+                          </div>
                         </div>
                       </div>
 
                       <Button
                         size="sm"
                         variant="outline"
-                        className="text-xs h-7 px-2.5"
+                        className={`text-xs h-7 px-2.5 shrink-0 ${
+                          dupReason ? 'border-orange-300 text-orange-800 bg-orange-100/70 hover:bg-orange-100' : ''
+                        }`}
                         disabled={assignMutation.isPending}
                         onClick={() => triggerCandidateAssign([pid])}
                       >
-                        Assign &rarr;
+                        {dupReason ? 'Duplicate' : 'Assign →'}
                       </Button>
                     </div>
                   );
@@ -568,122 +648,6 @@ export function ContestAssignmentsTab({
                       >
                         <Trash2 className="w-3.5 h-3.5 mr-1" />
                         Remove
-                      </Button>
-                    </div>
-                  );
-                })
-              )}
-            </div>
-          </div>
-        </div>
-      ) : (
-        /* ================== TEAMS VIEW ================== */
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-          {/* Left: Available Teams */}
-          <div className="bg-white rounded-[10px] border border-[#E0E1F5] p-5 shadow-[0_4px_16px_-2px_rgba(15,23,42,0.06),0_1px_4px_0_rgba(15,23,42,0.04)] flex flex-col h-[600px]">
-            <div className="pb-3 border-b border-slate-100 mb-3">
-              <h3 className="font-bold text-slate-900 text-sm flex items-center gap-2">
-                <Network className="w-4 h-4 text-[#3760F8]" />
-                <span>Available Teams ({unassignedTeams.length})</span>
-              </h3>
-              <p className="text-[11px] text-slate-400 mt-0.5">
-                Teams not yet registered in this contest
-              </p>
-            </div>
-
-            <div className="mb-3">
-              <Input
-                placeholder="Search teams by name..."
-                value={teamSearch}
-                onChange={(e) => setTeamSearch(e.target.value)}
-              />
-            </div>
-
-            <div className="flex-1 overflow-y-auto space-y-2 pr-1">
-              {unassignedTeams.length === 0 ? (
-                <div className="text-center py-16 text-xs text-slate-400">
-                  {teamSearch ? 'No matching teams found.' : 'All teams have been assigned.'}
-                </div>
-              ) : (
-                unassignedTeams.map((t) => {
-                  const tid = getTId(t);
-                  return (
-                    <div
-                      key={tid}
-                      className="flex items-center justify-between p-3.5 rounded-[8px] border border-slate-100 bg-[#F7F8FC]/50 hover:border-slate-200 transition-colors"
-                    >
-                      <div>
-                        <h4 className="font-bold text-xs text-slate-900">{t.name}</h4>
-                        <span className="text-[11px] text-slate-400 mt-0.5 inline-block">
-                          {t.memberIds?.length || 0} Members
-                        </span>
-                      </div>
-
-                      <Button
-                        size="sm"
-                        variant="outline"
-                        className="text-xs h-7 px-3"
-                        disabled={assignMutation.isPending}
-                        onClick={() => assignMutation.mutate({ participantIds: [], teamIds: [tid] })}
-                      >
-                        Assign Team &rarr;
-                      </Button>
-                    </div>
-                  );
-                })
-              )}
-            </div>
-          </div>
-
-          {/* Right: Enrolled Teams */}
-          <div className="bg-white rounded-[10px] border border-[#E0E1F5] p-5 shadow-[0_4px_16px_-2px_rgba(15,23,42,0.06),0_1px_4px_0_rgba(15,23,42,0.04)] flex flex-col h-[600px]">
-            <div className="pb-3 border-b border-slate-100 mb-3">
-              <h3 className="font-bold text-slate-900 text-sm flex items-center gap-2">
-                <CheckCircle2 className="w-4 h-4 text-emerald-600" />
-                <span>Enrolled Teams ({assignedTeamsList.length})</span>
-              </h3>
-              <p className="text-[11px] text-slate-400 mt-0.5">
-                Teams assigned to compete in this contest
-              </p>
-            </div>
-
-            <div className="mb-3">
-              <Input
-                placeholder="Search enrolled teams..."
-                value={teamSearch}
-                onChange={(e) => setTeamSearch(e.target.value)}
-              />
-            </div>
-
-            <div className="flex-1 overflow-y-auto space-y-2 pr-1">
-              {assignedTeamsList.length === 0 ? (
-                <div className="text-center py-16 text-xs text-slate-400">
-                  No teams currently assigned to this contest.
-                </div>
-              ) : (
-                assignedTeamsList.map((t) => {
-                  const tid = getTId(t);
-                  return (
-                    <div
-                      key={tid}
-                      className="flex items-center justify-between p-3.5 rounded-[8px] border border-slate-100 bg-white hover:border-slate-200 transition-colors"
-                    >
-                      <div>
-                        <h4 className="font-bold text-xs text-slate-900">{t.name}</h4>
-                        <span className="text-[11px] text-slate-400 mt-0.5 inline-block">
-                          {t.memberIds?.length || 0} Members
-                        </span>
-                      </div>
-
-                      <Button
-                        size="sm"
-                        variant="ghost"
-                        className="text-xs h-7 px-2 text-rose-600 hover:bg-rose-50 hover:text-rose-700"
-                        disabled={unassignMutation.isPending}
-                        onClick={() => unassignMutation.mutate({ teamId: tid })}
-                      >
-                        <Trash2 className="w-3.5 h-3.5 mr-1" />
-                        Remove Team
                       </Button>
                     </div>
                   );

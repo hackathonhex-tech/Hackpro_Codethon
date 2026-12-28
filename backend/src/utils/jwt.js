@@ -1,8 +1,18 @@
 import jwt from 'jsonwebtoken';
 import { env } from '../config/env.js';
 
+const STUDENT_ROLES = new Set(['student', 'candidate', 'participant']);
+
+export const resolveAccessTtlForUser = (payload) => {
+  const role = String(payload?.role || '').toLowerCase();
+  if (!payload?.isSuperAdmin && STUDENT_ROLES.has(role)) {
+    return env.STUDENT_ACCESS_TTL || '6h';
+  }
+  return env.ACCESS_TTL;
+};
+
 export const signAccessToken = (payload) => {
-  return jwt.sign(payload, env.JWT_ACCESS_SECRET, { expiresIn: env.ACCESS_TTL });
+  return jwt.sign(payload, env.JWT_ACCESS_SECRET, { expiresIn: resolveAccessTtlForUser(payload) });
 };
 
 export const signRefreshToken = (payload) => {

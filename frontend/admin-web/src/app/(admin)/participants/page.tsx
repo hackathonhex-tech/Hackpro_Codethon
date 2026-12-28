@@ -1,7 +1,7 @@
 'use client';
-import { useState, useRef, useEffect, Suspense } from 'react';
+import { useState, useRef, useEffect, useMemo, Suspense } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
-import { useSearchParams } from 'next/navigation';
+import { useSearchParams, useRouter } from 'next/navigation';
 import { participantsApi, contestsApi } from '@/lib/api';
 import { getErrorMessage } from '@/lib/apiClient';
 import { Table } from '@/components/ui/Table';
@@ -21,6 +21,7 @@ import {
   Download,
   Trash2,
   AlertCircle,
+  AlertTriangle,
   FileSpreadsheet,
   CheckCircle,
   Mail,
@@ -28,6 +29,7 @@ import {
   Check,
   RefreshCw,
   Layers,
+  ArrowLeft,
 } from 'lucide-react';
 
 interface Participant {
@@ -40,16 +42,121 @@ interface Participant {
   contestIds?: string[];
 }
 
+function parseCsvTextToObjects(text: string): Record<string, string>[] {
+  const lines = text.replace(/\r\n/g, '\n').replace(/\r/g, '\n').split('\n').filter((l) => l.trim().length > 0);
+  if (lines.length < 2) return [];
+  const splitLine = (line: string) => {
+    const cols: string[] = [];
+    let current = '';
+    let inQuotes = false;
+    for (let i = 0; i < line.length; i++) {
+      const ch = line[i];
+      if (ch === '"') {
+        if (inQuotes && line[i + 1] === '"') {
+          current += '"';
+          i++;
+        } else {
+          inQuotes = !inQuotes;
+        }
+      } else if (ch === ',' && !inQuotes) {
+        cols.push(current.trim());
+        current = '';
+      } else {
+        current += ch;
+      }
+    }
+    cols.push(current.trim());
+    return cols;
+  };
+  const headers = splitLine(lines[0]);
+  return lines.slice(1).map((line) => {
+    const vals = splitLine(line);
+    const obj: Record<string, string> = {};
+    headers.forEach((h, i) => {
+      if (h) obj[h] = vals[i] || '';
+    });
+    return obj;
+  });
+}
+
+function extractRowFields(row: Record<string, any>) {
+  const email = String(
+    row.email ||
+      row['Email'] ||
+      row['EMAIL'] ||
+      row['Email Address'] ||
+      row['emailAddress'] ||
+      row['Email ID'] ||
+      row['email id'] ||
+      row['Mail ID'] ||
+      row['mail id'] ||
+      row['MailId'] ||
+      row['mailId'] ||
+      row['Mail'] ||
+      row['mail'] ||
+      row['e-mail'] ||
+      Object.values(row).find((v) => typeof v === 'string' && v.includes('@')) ||
+      ''
+  )
+    .trim()
+    .toLowerCase();
+
+  const name = String(
+    row.name ||
+      row['Name'] ||
+      row['NAME'] ||
+      row['Candidate Name'] ||
+      row['candidateName'] ||
+      row['Student Name'] ||
+      row['studentName'] ||
+      row.fullName ||
+      row['Full Name'] ||
+      ''
+  ).trim();
+
+  const rollNumber = String(
+    row.supersetId ||
+      row.superset_id ||
+      row['Superset ID'] ||
+      row['Superset Id'] ||
+      row['superset id'] ||
+      row['SUPERSET ID'] ||
+      row['Super Set ID'] ||
+      row['super set id'] ||
+      row['Super Set Id'] ||
+      row.employeeId ||
+      row['Employee ID'] ||
+      row['EmployeeId'] ||
+      row.empId ||
+      row['Emp ID'] ||
+      row.rollNumber ||
+      row['Roll Number'] ||
+      row.roll_no ||
+      row['Roll No'] ||
+      row.id ||
+      ''
+  )
+    .trim()
+    .toUpperCase();
+
+  return { email, name, rollNumber };
+}
+
 function ParticipantsContent() {
   const qc = useQueryClient();
+  const router = useRouter();
   const searchParams = useSearchParams();
   const initialContestId = searchParams.get('contestId') || 'all';
+  const returnToParam = searchParams.get('returnTo') || '';
 
   const fileInputRef = useRef<HTMLInputElement>(null);
   const contestDropdownRef = useRef<HTMLDivElement>(null);
 
   const [selectedContestId, setSelectedContestId] = useState<string>(initialContestId);
   const [modalContestId, setModalContestId] = useState<string>(initialContestId);
+  const [lastActionContestId, setLastActionContestId] = useState<string>(
+    initialContestId !== 'all' ? initialContestId : ''
+  );
   const [isContestDropdownOpen, setIsContestDropdownOpen] = useState(false);
 
   const [search, setSearch] = useState('');
@@ -59,10 +166,19 @@ function ParticipantsContent() {
   const [showImport, setShowImport] = useState(false);
   const [csvText, setCsvText] = useState('');
   const [uploadedFileName, setUploadedFileName] = useState<string | null>(null);
-  const [parsedPreview, setParsedPreview] = useState<any[]>([]);
   const [deleteId, setDeleteId] = useState<string | null>(null);
   const [showDeleteAllConfirm, setShowDeleteAllConfirm] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [duplicateAlert, setDuplicateAlert] = useState<{
+    message: string;
+    ids: string[];
+    emails: string[];
+    rolls: string[];
+  } | null>(null);
+  const [importBanner, setImportBanner] = useState<{
+    message: string;
+    contestId?: string;
+  } | null>(null);
   const [form, setForm] = useState({ rollNumber: '', name: '', email: '', department: '', password: '' });
 
   // Sync URL query param if navigated from a contest page
@@ -97,6 +213,40 @@ function ParticipantsContent() {
   const activeContest = contests.find((c: any) => String(c.id || c._id) === String(selectedContestId)) || null;
   const modalTargetContest = contests.find((c: any) => String(c.id || c._id) === String(modalContestId)) || null;
 
+  const backTarget = useMemo(() => {
+    const effectiveContestId =
+      lastActionContestId || (selectedContestId && selectedContestId !== 'all' ? selectedContestId : '');
+    const effectiveContest = contests.find(
+      (c: any) => String(c.id || c._id) === String(effectiveContestId)
+    );
+
+    if (
+      returnToParam &&
+      returnToParam.startsWith('/') &&
+      (!effectiveContestId || effectiveContestId === initialContestId)
+    ) {
+      return {
+        href: returnToParam,
+        label: effectiveContest ? `Back to ${effectiveContest.title}` : 'Back to Assessment',
+      };
+    }
+
+    if (effectiveContestId) {
+      const href =
+        effectiveContest?.mode === 'assessment_drive'
+          ? `/assessment-drives/${effectiveContestId}?tab=assignments`
+          : effectiveContest
+          ? `/contests/${effectiveContestId}?tab=assignments`
+          : `/assessment-drives/${effectiveContestId}?tab=assignments`;
+      return {
+        href,
+        label: effectiveContest ? `Back to ${effectiveContest.title}` : 'Back to Assessment',
+      };
+    }
+
+    return null;
+  }, [returnToParam, lastActionContestId, selectedContestId, initialContestId, contests]);
+
   const { data, isLoading, isFetching, refetch } = useQuery({
     queryKey: ['participants', selectedContestId, search, page, limit],
     queryFn: () =>
@@ -110,9 +260,129 @@ function ParticipantsContent() {
   const participants: Participant[] = (data as { data?: Participant[] })?.data || [];
   const pagination = (data as any)?.pagination;
 
+  // Full candidate pool for duplicate validation (across all pages + Superset ID ownership)
+  const { data: allParticipantsRaw } = useQuery({
+    queryKey: ['participants-dup-check'],
+    queryFn: () => participantsApi.list({ limit: 5000 }),
+    enabled: showCreate || showImport,
+  });
+  const globalParticipants: Participant[] = (allParticipantsRaw as { data?: Participant[] })?.data || [];
+
+  const createDuplicateConflict = useMemo(() => {
+    if (!showCreate) return null;
+    const emailInput = form.email.trim().toLowerCase();
+    const rollInput = form.rollNumber.trim().toUpperCase();
+    const targetCId = modalContestId && modalContestId !== 'all' ? modalContestId : null;
+    const pool = globalParticipants.length > 0 ? globalParticipants : participants;
+
+    if (rollInput) {
+      const rollMatch = pool.find(
+        (p) => String(p.rollNumber || '').toUpperCase() === rollInput &&
+          (!emailInput || String(p.email || '').toLowerCase() !== emailInput)
+      );
+      if (rollMatch) {
+        return {
+          participant: rollMatch,
+          reason: `Duplicate Superset ID "${rollInput}" is already assigned to ${rollMatch.name} (${rollMatch.email}).`,
+        };
+      }
+    }
+
+    if (emailInput) {
+      const emailMatch = pool.find((p) => String(p.email || '').toLowerCase() === emailInput);
+      if (emailMatch) {
+        const cIds = Array.isArray(emailMatch.contestIds) ? emailMatch.contestIds.map(String) : [];
+        const alreadyInScope = targetCId ? cIds.includes(targetCId) : true;
+        if (alreadyInScope) {
+          return {
+            participant: emailMatch,
+            reason: targetCId
+              ? `${emailMatch.name} (${emailMatch.email}) is already added to this contest.`
+              : `${emailMatch.name} (${emailMatch.email}) already exists in the global roster.`,
+          };
+        }
+      }
+    }
+
+    return null;
+  }, [showCreate, form.email, form.rollNumber, modalContestId, globalParticipants, participants]);
+
+  const csvAnalysis = useMemo(() => {
+    if (!csvText.trim()) {
+      return { rows: [], duplicateCount: 0, validCount: 0 };
+    }
+    const rawRows = parseCsvTextToObjects(csvText);
+    const pool = globalParticipants.length > 0 ? globalParticipants : participants;
+    const targetCId = modalContestId && modalContestId !== 'all' ? modalContestId : null;
+
+    const byEmail = new Map<string, Participant>();
+    const byRoll = new Map<string, Participant>();
+    for (const p of pool) {
+      if (p.email) byEmail.set(p.email.toLowerCase().trim(), p);
+      if (p.rollNumber) byRoll.set(p.rollNumber.toUpperCase().trim(), p);
+    }
+
+    const seenEmails = new Set<string>();
+    const seenRolls = new Set<string>();
+    let duplicateCount = 0;
+    let validCount = 0;
+
+    const analyzedRows = rawRows.map((raw, idx) => {
+      const { email, name, rollNumber } = extractRowFields(raw);
+      let duplicateReason: string | null = null;
+
+      if (!email) {
+        duplicateReason = 'Missing email';
+      } else if (seenEmails.has(email)) {
+        duplicateReason = 'Duplicate email in CSV';
+      } else if (rollNumber && seenRolls.has(rollNumber)) {
+        duplicateReason = `Duplicate Superset ID (${rollNumber}) in CSV`;
+      } else {
+        const rollMatch = rollNumber ? byRoll.get(rollNumber) : undefined;
+        const emailMatch = byEmail.get(email);
+        if (rollMatch && (!emailMatch || String(rollMatch._id) !== String(emailMatch._id))) {
+          duplicateReason = `Superset ID ${rollNumber} used by ${rollMatch.email}`;
+        } else if (emailMatch) {
+          const cIds = Array.isArray(emailMatch.contestIds) ? emailMatch.contestIds.map(String) : [];
+          const inScope = targetCId ? cIds.includes(targetCId) : true;
+          if (inScope) {
+            duplicateReason = targetCId ? 'Already in this contest' : 'Already in global roster';
+          }
+        }
+      }
+
+      if (email) seenEmails.add(email);
+      if (rollNumber) seenRolls.add(rollNumber);
+
+      if (duplicateReason) duplicateCount++;
+      else validCount++;
+
+      return {
+        rowNumber: idx + 2,
+        name: name || (email ? email.split('@')[0] : '—'),
+        email: email || '—',
+        rollNumber: rollNumber || '—',
+        isDuplicate: Boolean(duplicateReason),
+        duplicateReason,
+      };
+    });
+
+    return { rows: analyzedRows, duplicateCount, validCount };
+  }, [csvText, modalContestId, globalParticipants, participants]);
+
   const createMutation = useMutation({
     mutationFn: async () => {
       setErrorMsg(null);
+      if (createDuplicateConflict) {
+        const dup = createDuplicateConflict.participant;
+        setDuplicateAlert({
+          message: createDuplicateConflict.reason,
+          ids: [String(dup._id || '')].filter(Boolean),
+          emails: [String(dup.email || '').toLowerCase()].filter(Boolean),
+          rolls: [String(dup.rollNumber || '').toUpperCase()].filter(Boolean),
+        });
+        throw new Error(createDuplicateConflict.reason);
+      }
       const trimmedPassword = form.password.trim();
       if (trimmedPassword && trimmedPassword.length < 6) {
         throw new Error('Password must be at least 6 characters (or leave blank to auto-assign)');
@@ -127,15 +397,37 @@ function ParticipantsContent() {
         ...(targetCId ? { contestId: targetCId } : {}),
       });
     },
-    onSuccess: () => {
+    onSuccess: (created: any) => {
+      const targetCId = modalContestId && modalContestId !== 'all' ? modalContestId : '';
+      if (targetCId) {
+        setSelectedContestId(targetCId);
+        setLastActionContestId(targetCId);
+      }
       qc.invalidateQueries({ queryKey: ['participants'] });
       qc.invalidateQueries({ queryKey: ['participants-contest'] });
       qc.invalidateQueries({ queryKey: ['participants-all'] });
+      qc.invalidateQueries({ queryKey: ['participants-dup-check'] });
+      qc.invalidateQueries({ queryKey: ['assignments'] });
+      setDuplicateAlert(null);
+      setImportBanner({
+        message: `Added candidate "${created?.name || form.email}"${targetCId ? ' to this contest.' : '.'}`,
+        contestId: targetCId || undefined,
+      });
       setShowCreate(false);
       setForm({ rollNumber: '', name: '', email: '', department: '', password: '' });
     },
     onError: (err: any) => {
-      setErrorMsg(getErrorMessage(err, 'Failed to register candidate'));
+      const msg = getErrorMessage(err, 'Failed to register candidate');
+      const dup = err?.response?.data?.error?.details?.duplicate;
+      if (err?.response?.status === 409 || dup) {
+        setDuplicateAlert({
+          message: msg,
+          ids: dup?.id || dup?._id ? [String(dup.id || dup._id)] : [],
+          emails: dup?.email ? [String(dup.email).toLowerCase()] : [form.email.trim().toLowerCase()].filter(Boolean),
+          rolls: dup?.rollNumber ? [String(dup.rollNumber).toUpperCase()] : [form.rollNumber.trim().toUpperCase()].filter(Boolean),
+        });
+      }
+      setErrorMsg(msg);
     },
   });
 
@@ -145,10 +437,40 @@ function ParticipantsContent() {
       const targetCId = modalContestId && modalContestId !== 'all' ? modalContestId : undefined;
       return participantsApi.importCsv(csvText, targetCId);
     },
-    onSuccess: () => {
+    onSuccess: (res: any) => {
+      const targetCId = modalContestId && modalContestId !== 'all' ? modalContestId : '';
+      if (targetCId) {
+        setSelectedContestId(targetCId);
+        setLastActionContestId(targetCId);
+      }
       qc.invalidateQueries({ queryKey: ['participants'] });
       qc.invalidateQueries({ queryKey: ['participants-contest'] });
       qc.invalidateQueries({ queryKey: ['participants-all'] });
+      qc.invalidateQueries({ queryKey: ['participants-dup-check'] });
+      qc.invalidateQueries({ queryKey: ['assignments'] });
+
+      const dups = Array.isArray(res?.duplicates) ? res.duplicates : [];
+      if (dups.length > 0) {
+        setDuplicateAlert({
+          message: `Skipped ${dups.length} duplicate candidate(s): ${dups
+            .slice(0, 5)
+            .map((d: any) => `${d.email || d.rollNumber} (${d.reason})`)
+            .join(', ')}${dups.length > 5 ? ` +${dups.length - 5} more` : ''}`,
+          ids: dups.map((d: any) => String(d.id || '')).filter(Boolean),
+          emails: dups.map((d: any) => String(d.email || '').toLowerCase()).filter(Boolean),
+          rolls: dups.map((d: any) => String(d.rollNumber || '').toUpperCase()).filter(Boolean),
+        });
+      } else {
+        setDuplicateAlert(null);
+      }
+
+      setImportBanner({
+        message: `Imported ${res?.imported ?? 0} candidate(s)${
+          dups.length > 0 ? ` (${dups.length} duplicate row(s) blocked)` : ''
+        }.`,
+        contestId: targetCId || undefined,
+      });
+
       setShowImport(false);
       setCsvText('');
     },
@@ -164,6 +486,8 @@ function ParticipantsContent() {
       qc.invalidateQueries({ queryKey: ['participants'] });
       qc.invalidateQueries({ queryKey: ['participants-contest'] });
       qc.invalidateQueries({ queryKey: ['participants-all'] });
+      qc.invalidateQueries({ queryKey: ['participants-dup-check'] });
+      qc.invalidateQueries({ queryKey: ['assignments'] });
       setDeleteId(null);
     },
   });
@@ -175,6 +499,8 @@ function ParticipantsContent() {
       qc.invalidateQueries({ queryKey: ['participants'] });
       qc.invalidateQueries({ queryKey: ['participants-contest'] });
       qc.invalidateQueries({ queryKey: ['participants-all'] });
+      qc.invalidateQueries({ queryKey: ['participants-dup-check'] });
+      qc.invalidateQueries({ queryKey: ['assignments'] });
       setShowDeleteAllConfirm(false);
       setPage(1);
     },
@@ -209,7 +535,6 @@ function ParticipantsContent() {
     setModalContestId(selectedContestId);
     setCsvText('');
     setUploadedFileName(null);
-    setParsedPreview([]);
     setShowImport(true);
   };
 
@@ -243,9 +568,6 @@ function ParticipantsContent() {
           const worksheet = workbook.Sheets[firstSheetName];
           const csv = XLSX.utils.sheet_to_csv(worksheet);
           setCsvText(csv);
-
-          const jsonData: any[] = XLSX.utils.sheet_to_json(worksheet);
-          setParsedPreview(jsonData.slice(0, 5));
         } catch (err: any) {
           setErrorMsg('Failed to parse Excel file. Please ensure valid .xlsx or .xls format.');
         }
@@ -256,20 +578,6 @@ function ParticipantsContent() {
         try {
           const text = evt.target?.result as string;
           setCsvText(text);
-
-          const lines = text.trim().split('\n').filter(Boolean);
-          if (lines.length > 1) {
-            const headers = lines[0].split(',').map((h) => h.trim());
-            const sampleRows = lines.slice(1, 6).map((line) => {
-              const vals = line.split(',').map((v) => v.trim());
-              const rowObj: any = {};
-              headers.forEach((h, i) => {
-                rowObj[h] = vals[i] || '';
-              });
-              return rowObj;
-            });
-            setParsedPreview(sampleRows);
-          }
         } catch (err) {
           setErrorMsg('Failed to read CSV file.');
         }
@@ -278,44 +586,74 @@ function ParticipantsContent() {
     }
   };
 
+  const isRowDuplicateHighlighted = (p: Participant) => {
+    if (!duplicateAlert) return false;
+    const pid = String(p._id || '');
+    const email = String(p.email || '').toLowerCase().trim();
+    const roll = String(p.rollNumber || '').toUpperCase().trim();
+    return (
+      (pid && duplicateAlert.ids.includes(pid)) ||
+      (email && duplicateAlert.emails.includes(email)) ||
+      (roll && duplicateAlert.rolls.includes(roll))
+    );
+  };
+
   const columns = [
     {
       key: 'rollNumber',
       header: 'Superset ID',
-      render: (p: Participant) => (
-        <span className="font-poppins tabular-nums font-bold text-xs text-slate-800 bg-slate-100 px-2.5 py-1 rounded-md border border-slate-200">
-          {p.rollNumber}
-        </span>
-      ),
+      render: (p: Participant) => {
+        const isDup = isRowDuplicateHighlighted(p);
+        return (
+          <span
+            className={`font-poppins tabular-nums font-bold text-xs px-2.5 py-1 rounded-md border ${
+              isDup
+                ? 'bg-orange-100 text-orange-900 border-orange-300'
+                : 'text-slate-800 bg-slate-100 border-slate-200'
+            }`}
+          >
+            {p.rollNumber}
+          </span>
+        );
+      },
     },
     {
       key: 'name',
       header: 'Candidate Name',
-      render: (p: Participant) => (
-        <div className="flex items-center gap-2">
-          <div className="w-6 h-6 rounded-full bg-[#3760F8]/10 text-[#3760F8] flex items-center justify-center text-xs font-bold shrink-0">
-            {p.name ? p.name.charAt(0).toUpperCase() : 'C'}
+      render: (p: Participant) => {
+        const isDup = isRowDuplicateHighlighted(p);
+        return (
+          <div className="flex items-center gap-2">
+            <div
+              className={`w-6 h-6 rounded-full flex items-center justify-center text-xs font-bold shrink-0 ${
+                isDup ? 'bg-orange-200 text-orange-900' : 'bg-[#3760F8]/10 text-[#3760F8]'
+              }`}
+            >
+              {p.name ? p.name.charAt(0).toUpperCase() : 'C'}
+            </div>
+            <span className={`font-semibold tracking-tight text-xs ${isDup ? 'text-orange-950' : 'text-slate-900'}`}>
+              {p.name}
+            </span>
+            {isDup && (
+              <span className="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-orange-100 text-orange-800 border border-orange-300">
+                Duplicate
+              </span>
+            )}
           </div>
-          <span className="font-semibold text-slate-900 tracking-tight text-xs">{p.name}</span>
-        </div>
-      ),
+        );
+      },
     },
     {
       key: 'email',
       header: 'Email Address',
-      render: (p: Participant) => (
-        <span className="text-xs text-slate-600 font-poppins tabular-nums font-medium">{p.email || '—'}</span>
-      ),
-    },
-    {
-      key: 'team',
-      header: 'Team Association',
-      render: (p: Participant) =>
-        p.teamName ? (
-          <Badge color="neon">{p.teamName}</Badge>
-        ) : (
-          <span className="text-xs text-slate-400 italic">Individual</span>
-        ),
+      render: (p: Participant) => {
+        const isDup = isRowDuplicateHighlighted(p);
+        return (
+          <span className={`text-xs font-poppins tabular-nums font-medium ${isDup ? 'text-orange-800 font-semibold' : 'text-slate-600'}`}>
+            {p.email || '—'}
+          </span>
+        );
+      },
     },
     {
       key: 'actions',
@@ -338,20 +676,33 @@ function ParticipantsContent() {
     <div className="p-6 sm:p-8 space-y-6 max-w-7xl mx-auto">
       {/* Header */}
       <div className="flex flex-col lg:flex-row items-start lg:items-center justify-between gap-4">
-        <div>
-          <div className="flex items-center gap-2.5 flex-wrap">
-            <h1 className="text-2xl font-bold text-slate-900 tracking-tight">Candidate Roster</h1>
-            {activeContest ? (
-              <Badge color="primary">{activeContest.title}</Badge>
-            ) : (
-              <Badge color="gray">All Contests (Global Pool)</Badge>
-            )}
+        <div className="flex items-start gap-3">
+          {backTarget && (
+            <button
+              type="button"
+              onClick={() => router.push(backTarget.href)}
+              className="mt-0.5 inline-flex items-center gap-1.5 text-xs font-semibold text-[#3760F8] hover:text-[#254EDB] px-3 py-2 rounded-[8px] bg-[#EEF2FF] hover:bg-[#E0E7FF] border border-[#C7D2FE] transition-colors shrink-0 cursor-pointer"
+              title={backTarget.label}
+            >
+              <ArrowLeft className="w-3.5 h-3.5" />
+              <span>{backTarget.label}</span>
+            </button>
+          )}
+          <div>
+            <div className="flex items-center gap-2.5 flex-wrap">
+              <h1 className="text-2xl font-bold text-slate-900 tracking-tight">Candidate Roster</h1>
+              {activeContest ? (
+                <Badge color="primary">{activeContest.title}</Badge>
+              ) : (
+                <Badge color="gray">All Contests (Global Pool)</Badge>
+              )}
+            </div>
+            <p className="text-xs text-slate-500 mt-1">
+              {activeContest
+                ? `Viewing and importing candidates specifically for ${activeContest.title}`
+                : 'Manage student identities across all contests, single registration, and bulk CSV ingestion'}
+            </p>
           </div>
-          <p className="text-xs text-slate-500 mt-1">
-            {activeContest
-              ? `Viewing and importing candidates specifically for ${activeContest.title}`
-              : 'Manage student identities across all contests, single registration, and bulk CSV ingestion'}
-          </p>
         </div>
 
         <div className="flex items-center gap-2.5 flex-wrap">
@@ -502,11 +853,60 @@ function ParticipantsContent() {
         </div>
       </div>
 
+      {importBanner && (
+        <div className="flex flex-wrap items-center justify-between gap-3 p-3.5 rounded-[10px] bg-emerald-50 border border-emerald-200 text-emerald-900 text-xs font-medium">
+          <div className="flex items-center gap-2">
+            <CheckCircle className="w-4 h-4 text-emerald-600 shrink-0" />
+            <span>{importBanner.message}</span>
+          </div>
+          <div className="flex items-center gap-2.5">
+            {backTarget && (
+              <button
+                type="button"
+                onClick={() => router.push(backTarget.href)}
+                className="inline-flex items-center gap-1.5 px-3 py-1 rounded-[6px] bg-emerald-700 hover:bg-emerald-800 text-white font-semibold text-xs cursor-pointer"
+              >
+                <ArrowLeft className="w-3 h-3" />
+                <span>{backTarget.label}</span>
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={() => setImportBanner(null)}
+              className="text-emerald-700 underline text-[11px] cursor-pointer"
+            >
+              Dismiss
+            </button>
+          </div>
+        </div>
+      )}
+
+      {duplicateAlert && (
+        <div className="flex items-center justify-between gap-3 p-3.5 rounded-[10px] bg-orange-50 border border-orange-300 text-orange-900 text-xs font-semibold">
+          <div className="flex items-center gap-2">
+            <AlertTriangle className="w-4 h-4 text-orange-600 shrink-0" />
+            <span>{duplicateAlert.message}</span>
+          </div>
+          <button
+            type="button"
+            onClick={() => setDuplicateAlert(null)}
+            className="text-orange-700 underline text-[11px] shrink-0 cursor-pointer"
+          >
+            Dismiss
+          </button>
+        </div>
+      )}
+
       <Table
         columns={columns}
         data={participants}
         loading={isLoading}
         rowKey={(p) => p._id}
+        rowClassName={(p) =>
+          isRowDuplicateHighlighted(p)
+            ? 'bg-orange-50/90 hover:bg-orange-100/80 ring-1 ring-inset ring-orange-300'
+            : 'hover:bg-[#F7F8FC]/70'
+        }
         emptyMessage={
           activeContest
             ? `No candidates added for "${activeContest.title}" yet. Click 'Bulk CSV' or 'Add Candidate' to enroll students for this contest.`
@@ -531,10 +931,20 @@ function ParticipantsContent() {
       {/* Create Modal */}
       <Modal open={showCreate} onClose={() => setShowCreate(false)} title="Register Single Candidate">
         <div className="space-y-4">
-          {errorMsg && (
-            <div className="flex items-center gap-2.5 p-3 rounded-[8px] bg-rose-50 border border-rose-200 text-rose-700 text-xs font-medium">
-              <AlertCircle className="w-4 h-4 shrink-0" />
-              <span>{errorMsg}</span>
+          {(errorMsg || createDuplicateConflict) && (
+            <div
+              className={`flex items-center gap-2.5 p-3 rounded-[8px] border text-xs font-medium ${
+                createDuplicateConflict
+                  ? 'bg-orange-50 border-orange-300 text-orange-900'
+                  : 'bg-rose-50 border-rose-200 text-rose-700'
+              }`}
+            >
+              {createDuplicateConflict ? (
+                <AlertTriangle className="w-4 h-4 text-orange-600 shrink-0" />
+              ) : (
+                <AlertCircle className="w-4 h-4 shrink-0" />
+              )}
+              <span>{createDuplicateConflict ? createDuplicateConflict.reason : errorMsg}</span>
             </div>
           )}
 
@@ -600,7 +1010,7 @@ function ParticipantsContent() {
               size="sm"
               onClick={() => createMutation.mutate()}
               loading={createMutation.isPending}
-              disabled={!form.email.trim() || !form.email.includes('@')}
+              disabled={!form.email.trim() || !form.email.includes('@') || Boolean(createDuplicateConflict)}
             >
               Add Candidate
             </Button>
@@ -611,10 +1021,20 @@ function ParticipantsContent() {
       {/* Bulk Import Modal */}
       <Modal open={showImport} onClose={() => setShowImport(false)} title="Bulk Import Candidates (Excel / CSV)" size="lg">
         <div className="space-y-4">
-          {errorMsg && (
-            <div className="flex items-center gap-2.5 p-3 rounded-[8px] bg-rose-50 border border-rose-200 text-rose-700 text-xs font-medium">
-              <AlertCircle className="w-4 h-4 shrink-0" />
-              <span>{errorMsg}</span>
+          {(errorMsg || createDuplicateConflict) && (
+            <div
+              className={`flex items-center gap-2.5 p-3 rounded-[8px] border text-xs font-medium ${
+                createDuplicateConflict
+                  ? 'bg-orange-50 border-orange-300 text-orange-900'
+                  : 'bg-rose-50 border-rose-200 text-rose-700'
+              }`}
+            >
+              {createDuplicateConflict ? (
+                <AlertTriangle className="w-4 h-4 text-orange-600 shrink-0" />
+              ) : (
+                <AlertCircle className="w-4 h-4 shrink-0" />
+              )}
+              <span>{createDuplicateConflict ? createDuplicateConflict.reason : errorMsg}</span>
             </div>
           )}
 
@@ -687,38 +1107,66 @@ function ParticipantsContent() {
             </p>
           </div>
 
-          {/* Preview of Parsed Rows */}
-          {parsedPreview.length > 0 && (
-            <div className="space-y-2 border border-slate-200 rounded-[10px] p-3 bg-white">
+          {/* Preview of Parsed Rows with Duplicate Detection */}
+          {csvAnalysis.rows.length > 0 && (
+            <div className="space-y-2.5 border border-slate-200 rounded-[10px] p-3 bg-white">
+              {csvAnalysis.duplicateCount > 0 && (
+                <div className="flex items-center gap-2 p-2.5 rounded-[8px] bg-orange-50 border border-orange-300 text-orange-900 text-xs font-semibold">
+                  <AlertTriangle className="w-4 h-4 text-orange-600 shrink-0" />
+                  <span>
+                    {csvAnalysis.duplicateCount} duplicate row(s) detected and highlighted in orange — duplicates cannot be imported and will be skipped.
+                  </span>
+                </div>
+              )}
+
               <div className="flex items-center justify-between text-xs font-bold text-slate-800">
                 <span className="flex items-center gap-1.5 text-emerald-700">
                   <CheckCircle className="w-4 h-4 text-emerald-600" />
-                  Spreadsheet Preview (First {parsedPreview.length} Candidates)
+                  Spreadsheet Preview ({csvAnalysis.validCount} ready, {csvAnalysis.duplicateCount} duplicate)
                 </span>
-                <span className="text-slate-400 font-normal">
-                  Total lines: {csvText.trim().split('\n').filter(Boolean).length - 1}
+                <span className="text-slate-400 font-poppins tabular-nums font-normal">
+                  Total rows: {csvAnalysis.rows.length}
                 </span>
               </div>
-              <div className="overflow-x-auto max-h-40">
+              <div className="overflow-x-auto max-h-48">
                 <table className="min-w-full divide-y divide-slate-100 text-[11px]">
                   <thead>
                     <tr className="bg-[#F7F8FC] text-slate-500 font-semibold">
                       <th className="px-2.5 py-1.5 text-left">Superset ID</th>
                       <th className="px-2.5 py-1.5 text-left">Candidate Name</th>
                       <th className="px-2.5 py-1.5 text-left">Mail ID</th>
+                      <th className="px-2.5 py-1.5 text-left">Status</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-100">
-                    {parsedPreview.map((row, i) => (
-                      <tr key={i} className="hover:bg-[#F7F8FC]/50">
-                        <td className="px-2.5 py-1 font-poppins tabular-nums font-bold text-slate-700">
-                          {row.supersetId || row['Superset ID'] || row['super set id'] || row['Super Set ID'] || row['superset id'] || row.employeeId || row['Employee ID'] || row.empId || row.rollNumber || row['Roll Number'] || row['Roll No'] || '—'}
+                    {csvAnalysis.rows.slice(0, 50).map((row, i) => (
+                      <tr
+                        key={i}
+                        className={
+                          row.isDuplicate
+                            ? 'bg-orange-50 text-orange-900 border-l-4 border-l-orange-500'
+                            : 'hover:bg-[#F7F8FC]/50'
+                        }
+                      >
+                        <td className="px-2.5 py-1.5 font-poppins tabular-nums font-bold">
+                          {row.rollNumber}
                         </td>
-                        <td className="px-2.5 py-1 font-semibold text-slate-900">
-                          {row.name || row['Name'] || row['Candidate Name'] || row['candidateName'] || row['Student Name'] || row['Full Name'] || '—'}
+                        <td className="px-2.5 py-1.5 font-semibold">
+                          {row.name}
                         </td>
-                        <td className="px-2.5 py-1 text-slate-600 font-poppins tabular-nums">
-                          {row.email || row['Email'] || row['Mail ID'] || row['mail id'] || row['MailId'] || row['Mail'] || row['mail'] || '—'}
+                        <td className="px-2.5 py-1.5 font-poppins tabular-nums">
+                          {row.email}
+                        </td>
+                        <td className="px-2.5 py-1.5">
+                          {row.isDuplicate ? (
+                            <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-semibold bg-orange-100 text-orange-800 border border-orange-300">
+                              {row.duplicateReason}
+                            </span>
+                          ) : (
+                            <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200">
+                              Ready
+                            </span>
+                          )}
                         </td>
                       </tr>
                     ))}
@@ -749,9 +1197,13 @@ function ParticipantsContent() {
               size="sm"
               onClick={() => importMutation.mutate()}
               loading={importMutation.isPending}
-              disabled={!csvText.trim()}
+              disabled={!csvText.trim() || csvAnalysis.validCount === 0}
             >
-              {importMutation.isPending ? 'Importing Batch...' : 'Confirm & Import Batch'}
+              {importMutation.isPending
+                ? 'Importing Batch...'
+                : csvAnalysis.validCount === 0 && csvAnalysis.duplicateCount > 0
+                ? 'All Rows Are Duplicates'
+                : `Confirm & Import (${csvAnalysis.validCount})`}
             </Button>
           </div>
         </div>

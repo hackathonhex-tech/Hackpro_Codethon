@@ -1,11 +1,76 @@
 import { v4 as uuidv4 } from 'uuid';
+import crypto from 'crypto';
 import fs from 'fs';
 import path from 'path';
 import mongoose from 'mongoose';
 import { logger } from './logger.js';
+import { getRedis, getRedisStatus } from '../config/redis.js';
 
 // Global registry of all instantiated repositories to sync when MongoDB connects
 const repositoryRegistry = new Set();
+
+function isMongoReady() {
+  return Boolean(mongoose.connection && mongoose.connection.readyState === 1);
+}
+
+function stableStringify(obj) {
+  if (obj === null || typeof obj !== 'object') return JSON.stringify(obj);
+  if (Array.isArray(obj)) return `[${obj.map(stableStringify).join(',')}]`;
+  const keys = Object.keys(obj).sort();
+  return `{${keys.map((k) => `${JSON.stringify(k)}:${stableStringify(obj[k])}`).join(',')}}`;
+}
+
+function buildIdFilter(val) {
+  const strId = String(val);
+  const orList = [{ id: strId }, { _id: strId }];
+  if (mongoose.Types.ObjectId.isValid(strId)) {
+    orList.push({ _id: new mongoose.Types.ObjectId(strId) });
+  }
+  return { $or: orList };
+}
+
+function toMongoFilter(query = {}) {
+  const filter = {};
+  const andConditions = [];
+
+  for (const [key, val] of Object.entries(query || {})) {
+    if (val === undefined) continue;
+
+    if (key === 'id' || key === '_id') {
+      if (val !== null && typeof val === 'object' && !Array.isArray(val)) {
+        filter[key] = val;
+      } else if (Array.isArray(val)) {
+        filter.id = { $in: val.map(String) };
+      } else if (val !== null) {
+        andConditions.push(buildIdFilter(val));
+      }
+      continue;
+    }
+
+    if (Array.isArray(val)) {
+      filter[key] = { $in: val };
+    } else if (val !== null && typeof val === 'object') {
+      filter[key] = val;
+    } else {
+      filter[key] = val;
+    }
+  }
+
+  if (andConditions.length === 1 && Object.keys(filter).length === 0) {
+    return andConditions[0];
+  }
+  if (andConditions.length > 0) {
+    return { $and: [filter, ...andConditions] };
+  }
+  return filter;
+}
+
+function normalizeMongoDoc(doc) {
+  if (!doc) return null;
+  const id = String(doc.id || doc._id);
+  const copy = { ...doc, id, _id: id };
+  return copy;
+}
 
 mongoose.connection.on('connected', async () => {
   for (const repo of repositoryRegistry) {
@@ -18,23 +83,25 @@ mongoose.connection.on('connected', async () => {
 });
 
 export class BaseRepository {
-  constructor(name, mongooseModel = null, indexes = []) {
+  constructor(name, mongooseModel = null, indexes = [], options = {}) {
     this.name = name;
     this.mongooseModel = mongooseModel;
     this.indexes = Array.isArray(indexes) ? indexes : [];
-    this.items = new Map(); // id -> item (fast memory cache)
+    this.enableRedisCache = Boolean(options?.enableRedisCache);
+    this.cacheTtlSeconds = Number(options?.cacheTtlSeconds) || 60;
+    this.items = new Map(); // Only used in offline/test fallback when MongoDB is not connected
     this.dataDir = path.resolve(process.cwd(), 'data');
     this.filePath = path.join(this.dataDir, `${this.name}.json`);
     this._saveTimer = null;
 
     repositoryRegistry.add(this);
 
-    // 1. Immediately load local persisted file data on startup
-    this.loadFromFile();
-
-    // 2. If MongoDB is already connected, sync immediately
-    if (mongoose.connection && mongoose.connection.readyState === 1) {
-      this.syncWithMongo().catch(() => {});
+    // In offline/test fallback mode load local persisted file data;
+    // when MongoDB is connected, reads always go directly to MongoDB (stateless API)
+    if (!isMongoReady()) {
+      this.loadFromFile();
+    } else {
+      this.ensureIndexes().catch(() => {});
     }
   }
 
@@ -63,15 +130,14 @@ export class BaseRepository {
   }
 
   saveToFile() {
-    // Skip blocking local disk writes when MongoDB is actively connected (avoids event-loop stalls at 1,000+ users)
-    if (mongoose.connection && mongoose.connection.readyState === 1 && process.env.NODE_ENV !== 'test') {
+    // Never maintain local JSON snapshots when MongoDB is actively connected
+    if (isMongoReady()) {
       return;
     }
     if (process.env.NODE_ENV === 'test') {
       this._writeFileSyncNow();
       return;
     }
-    // Debounce non-blocking async file persistence in in-memory fallback mode
     if (this._saveTimer) return;
     this._saveTimer = setTimeout(async () => {
       this._saveTimer = null;
@@ -100,47 +166,35 @@ export class BaseRepository {
   }
 
   async syncWithMongo() {
-    if (!mongoose.connection || mongoose.connection.readyState !== 1) return;
+    if (!isMongoReady()) return;
     try {
       const col = mongoose.connection.collection(this.name);
-      const docs = await col.find({}).toArray();
 
-      // Load docs from MongoDB into items
-      for (const doc of docs) {
-        const id = String(doc.id || doc._id);
-        if (id) {
-          // If in memory doesn't have it or doc is newer, set it
-          this.items.set(id, { ...doc, id, _id: id });
+      // Push any startup bootstrap items (e.g. default system roles created pre-connect) if missing in Mongo
+      if (this.items.size > 0) {
+        for (const [id, item] of this.items.entries()) {
+          await col.updateOne({ id: String(id) }, { $setOnInsert: item }, { upsert: true });
         }
+        // Release per-process full-collection memory cache (stateless API)
+        this.items.clear();
       }
 
-      // If items has records that are not in MongoDB yet, insert them
-      const mongoIds = new Set(docs.map((d) => String(d.id || d._id)));
-      for (const [id, item] of this.items.entries()) {
-        if (!mongoIds.has(id)) {
-          await col.updateOne({ id }, { $set: item }, { upsert: true });
-        }
-      }
-
-      this.saveToFile();
       await this.ensureIndexes();
     } catch (err) {
-      logger.warn(`Error during MongoDB sync for ${this.name}: ${err.message}`);
+      logger.warn(`Error during MongoDB init for ${this.name}: ${err.message}`);
     }
   }
 
   async ensureIndexes() {
-    if (!mongoose.connection || mongoose.connection.readyState !== 1) return;
+    if (!isMongoReady()) return;
     const col = mongoose.connection.collection(this.name);
 
-    // Ensure unique index on logical id field
     try {
       await col.createIndex({ id: 1 }, { unique: true, sparse: true });
     } catch (err) {
       logger.warn(`Index {id:1} setup note for ${this.name}: ${err.message}`);
     }
 
-    // Ensure collection-specific compound/lookup indexes
     for (const idx of this.indexes) {
       try {
         await col.createIndex(idx.keys, idx.options || {});
@@ -150,73 +204,180 @@ export class BaseRepository {
     }
   }
 
-  async find(query = {}) {
-    const list = Array.from(this.items.values());
-    return list.filter((item) => {
-      for (const [key, val] of Object.entries(query)) {
-        if (Array.isArray(val)) {
-          if (!val.includes(item[key])) return false;
-        } else if (typeof val === 'object' && val !== null) {
-          if (val.$in && !val.$in.includes(item[key])) return false;
-          if (val.$ne && item[key] === val.$ne) return false;
-          if (val.$regex && !new RegExp(val.$regex, val.$options || 'i').test(item[key])) return false;
-        } else if (item[key] !== val && String(item[key]) !== String(val)) {
-          return false;
+  async _getCacheVersion() {
+    try {
+      const client = getRedis();
+      const ver = await client.get(`cache_ver:${this.name}`);
+      return ver || '1';
+    } catch {
+      return '1';
+    }
+  }
+
+  async _invalidateRedisCache() {
+    if (!this.enableRedisCache) return;
+    try {
+      const status = getRedisStatus();
+      if (!status.isConnected && process.env.NODE_ENV !== 'test') return;
+      const client = getRedis();
+      if (typeof client.incr === 'function') {
+        await client.incr(`cache_ver:${this.name}`);
+        if (typeof client.expire === 'function') {
+          await client.expire(`cache_ver:${this.name}`, 86400);
         }
       }
-      return true;
-    });
+    } catch (_) {}
+  }
+
+  async _readRedisCache(op, payload) {
+    if (!this.enableRedisCache) return null;
+    try {
+      const status = getRedisStatus();
+      if (!status.isConnected && process.env.NODE_ENV !== 'test') return null;
+      const client = getRedis();
+      const ver = await this._getCacheVersion();
+      const hash = crypto
+        .createHash('sha1')
+        .update(stableStringify(payload))
+        .digest('hex')
+        .slice(0, 20);
+      const key = `cache:${this.name}:v${ver}:${op}:${hash}`;
+      const raw = await client.get(key);
+      if (!raw) return { key, hit: false };
+      const parsed = JSON.parse(raw);
+      return { key, hit: true, value: parsed.data };
+    } catch {
+      return null;
+    }
+  }
+
+  async _writeRedisCache(key, value) {
+    if (!this.enableRedisCache || !key) return;
+    try {
+      const client = getRedis();
+      await client.set(key, JSON.stringify({ data: value }), 'EX', this.cacheTtlSeconds);
+    } catch (_) {}
+  }
+
+  async find(query = {}) {
+    const cacheAttempt = await this._readRedisCache('find', query);
+    if (cacheAttempt?.hit) {
+      return Array.isArray(cacheAttempt.value) ? cacheAttempt.value.map((d) => ({ ...d })) : [];
+    }
+
+    let results;
+    if (isMongoReady()) {
+      const col = mongoose.connection.collection(this.name);
+      const filter = toMongoFilter(query);
+      const docs = await col.find(filter).toArray();
+      results = docs.map(normalizeMongoDoc);
+    } else {
+      const list = Array.from(this.items.values());
+      results = list.filter((item) => {
+        for (const [key, val] of Object.entries(query || {})) {
+          if (val === undefined) continue;
+          if (Array.isArray(val)) {
+            if (!val.includes(item[key])) return false;
+          } else if (typeof val === 'object' && val !== null) {
+            if (val.$in && !val.$in.includes(item[key])) return false;
+            if (val.$ne && item[key] === val.$ne) return false;
+            if (val.$regex && !new RegExp(val.$regex, val.$options || 'i').test(item[key])) return false;
+          } else if (Array.isArray(item[key])) {
+            if (!item[key].includes(val) && !item[key].map(String).includes(String(val))) return false;
+          } else if (item[key] !== val && String(item[key]) !== String(val)) {
+            return false;
+          }
+        }
+        return true;
+      });
+    }
+
+    if (cacheAttempt && !cacheAttempt.hit) {
+      await this._writeRedisCache(cacheAttempt.key, results);
+    }
+    return results;
   }
 
   async findOne(query = {}) {
-    const matches = await this.find(query);
-    return matches.length > 0 ? { ...matches[0] } : null;
+    const cacheAttempt = await this._readRedisCache('findOne', query);
+    if (cacheAttempt?.hit) {
+      return cacheAttempt.value ? { ...cacheAttempt.value } : null;
+    }
+
+    let doc = null;
+    if (isMongoReady()) {
+      const col = mongoose.connection.collection(this.name);
+      const filter = toMongoFilter(query);
+      const found = await col.findOne(filter);
+      doc = normalizeMongoDoc(found);
+    } else {
+      const matches = await this.find(query);
+      doc = matches.length > 0 ? { ...matches[0] } : null;
+    }
+
+    if (cacheAttempt && !cacheAttempt.hit) {
+      await this._writeRedisCache(cacheAttempt.key, doc);
+    }
+    return doc;
   }
 
   async findById(id) {
     if (!id) return null;
-    let item = this.items.get(String(id));
-    if (!item) {
-      for (const val of this.items.values()) {
-        if (String(val.id) === String(id) || String(val._id) === String(id)) {
-          item = val;
-          break;
+    const strId = String(id);
+    const cacheAttempt = await this._readRedisCache('findById', { id: strId });
+    if (cacheAttempt?.hit) {
+      return cacheAttempt.value ? { ...cacheAttempt.value } : null;
+    }
+
+    let doc = null;
+    if (isMongoReady()) {
+      const col = mongoose.connection.collection(this.name);
+      const found = await col.findOne(buildIdFilter(strId));
+      doc = normalizeMongoDoc(found);
+    } else {
+      let item = this.items.get(strId);
+      if (!item) {
+        for (const val of this.items.values()) {
+          if (String(val.id) === strId || String(val._id) === strId) {
+            item = val;
+            break;
+          }
         }
       }
+      doc = item ? { ...item } : null;
     }
-    return item ? { ...item } : null;
+
+    if (cacheAttempt && !cacheAttempt.hit) {
+      await this._writeRedisCache(cacheAttempt.key, doc);
+    }
+    return doc;
   }
 
   async create(data) {
-    const id = data.id || data._id || uuidv4();
+    const id = String(data.id || data._id || uuidv4());
     const now = new Date().toISOString();
     const item = {
       ...data,
-      id: String(id),
-      _id: String(id),
+      id,
+      _id: id,
       createdAt: data.createdAt || now,
       updatedAt: now,
     };
-    // Persist to MongoDB first so write failures never return false success
-    if (mongoose.connection && mongoose.connection.readyState === 1) {
+
+    if (isMongoReady()) {
       try {
         const col = mongoose.connection.collection(this.name);
-        const filter = {
-          $or: [{ id: String(id) }, { _id: String(id) }],
-        };
-        if (mongoose.Types.ObjectId.isValid(String(id))) {
-          filter.$or.push({ _id: new mongoose.Types.ObjectId(String(id)) });
-        }
-        await col.updateOne(filter, { $set: item }, { upsert: true });
+        await col.updateOne(buildIdFilter(id), { $set: item }, { upsert: true });
       } catch (err) {
         logger.error(`Failed to persist created ${this.name} to MongoDB: ${err.message}`);
         throw new Error(`Database write failed (${this.name}): ${err.message}`);
       }
+    } else {
+      this.items.set(id, item);
+      this.saveToFile();
     }
 
-    this.items.set(String(id), item);
-    this.saveToFile();
-
+    await this._invalidateRedisCache();
     return { ...item };
   }
 
@@ -224,34 +385,29 @@ export class BaseRepository {
     const existing = await this.findById(id);
     if (!existing) return null;
 
+    const strId = String(id);
     const updated = {
       ...existing,
       ...updates,
-      id: String(id),
-      _id: String(id),
+      id: strId,
+      _id: strId,
       updatedAt: new Date().toISOString(),
     };
 
-    // Persist to MongoDB first so write failures never return false success
-    if (mongoose.connection && mongoose.connection.readyState === 1) {
+    if (isMongoReady()) {
       try {
         const col = mongoose.connection.collection(this.name);
-        const filter = {
-          $or: [{ id: String(id) }, { _id: String(id) }],
-        };
-        if (mongoose.Types.ObjectId.isValid(String(id))) {
-          filter.$or.push({ _id: new mongoose.Types.ObjectId(String(id)) });
-        }
-        await col.updateOne(filter, { $set: updated }, { upsert: true });
+        await col.updateOne(buildIdFilter(strId), { $set: updated }, { upsert: true });
       } catch (err) {
         logger.error(`Failed to persist updated ${this.name} to MongoDB: ${err.message}`);
         throw new Error(`Database update failed (${this.name}): ${err.message}`);
       }
+    } else {
+      this.items.set(strId, updated);
+      this.saveToFile();
     }
 
-    this.items.set(String(id), updated);
-    this.saveToFile();
-
+    await this._invalidateRedisCache();
     return { ...updated };
   }
 
@@ -259,15 +415,12 @@ export class BaseRepository {
     if (!id) return false;
     const strId = String(id);
 
-    // Persist deletion to MongoDB first so failures never return false success
-    if (mongoose.connection && mongoose.connection.readyState === 1) {
+    if (isMongoReady()) {
       try {
         const col = mongoose.connection.collection(this.name);
-        const queries = [{ id: strId }, { _id: strId }];
-        if (mongoose.Types.ObjectId.isValid(strId)) {
-          queries.push({ _id: new mongoose.Types.ObjectId(strId) });
-        }
-        await col.deleteOne({ $or: queries });
+        const res = await col.deleteOne(buildIdFilter(strId));
+        await this._invalidateRedisCache();
+        return (res?.deletedCount || 0) > 0;
       } catch (err) {
         logger.error(`Failed to delete ${this.name} from MongoDB: ${err.message}`);
         throw new Error(`Database delete failed (${this.name}): ${err.message}`);
@@ -282,11 +435,25 @@ export class BaseRepository {
       }
     }
     this.saveToFile();
+    await this._invalidateRedisCache();
 
     return deleted;
   }
 
   async deleteMany(query = {}) {
+    if (isMongoReady()) {
+      try {
+        const col = mongoose.connection.collection(this.name);
+        const filter = toMongoFilter(query);
+        const res = await col.deleteMany(filter);
+        await this._invalidateRedisCache();
+        return res?.deletedCount || 0;
+      } catch (err) {
+        logger.error(`Failed to deleteMany ${this.name} from MongoDB: ${err.message}`);
+        throw new Error(`Database deleteMany failed (${this.name}): ${err.message}`);
+      }
+    }
+
     const matches = await this.find(query);
     let count = 0;
     for (const item of matches) {
@@ -300,6 +467,11 @@ export class BaseRepository {
   }
 
   async count(query = {}) {
+    if (isMongoReady()) {
+      const col = mongoose.connection.collection(this.name);
+      const filter = toMongoFilter(query);
+      return col.countDocuments(filter);
+    }
     const matches = await this.find(query);
     return matches.length;
   }
@@ -307,7 +479,7 @@ export class BaseRepository {
   async clear() {
     this.items.clear();
     this.saveToFile();
-    if (mongoose.connection && mongoose.connection.readyState === 1) {
+    if (isMongoReady()) {
       try {
         const col = mongoose.connection.collection(this.name);
         await col.deleteMany({});
@@ -315,5 +487,6 @@ export class BaseRepository {
         logger.warn(`Failed to clear ${this.name} in MongoDB: ${err.message}`);
       }
     }
+    await this._invalidateRedisCache();
   }
 }

@@ -13,6 +13,7 @@ import { Select } from '@/components/ui/Select';
 import { Badge } from '@/components/ui/Badge';
 import { Modal } from '@/components/ui/Modal';
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
+import { Pagination } from '@/components/ui/Pagination';
 import { PillTabs } from '@/components/ui/PillTabs';
 import { Spinner } from '@/components/ui/Spinner';
 import {
@@ -84,6 +85,8 @@ function QuestionBankContent() {
   const [isDropdownOpen, setIsDropdownOpen] = useState(false);
   const [typeFilter, setTypeFilter] = useState<'all' | 'coding' | 'mcq' | 'fill_blank'>('all');
   const [search, setSearch] = useState('');
+  const [page, setPage] = useState(1);
+  const [limit, setLimit] = useState(10);
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
 
   // Preview Modal
@@ -602,6 +605,17 @@ function QuestionBankContent() {
     });
   }, [allQuestions, typeFilter, search]);
 
+  useEffect(() => {
+    setPage(1);
+  }, [typeFilter, search, sourceContestFilter]);
+
+  const totalPages = Math.max(1, Math.ceil(filteredQuestions.length / limit));
+  const safePage = Math.min(page, totalPages);
+  const paginatedQuestions = useMemo(() => {
+    const start = (safePage - 1) * limit;
+    return filteredQuestions.slice(start, start + limit);
+  }, [filteredQuestions, safePage, limit]);
+
   const codingCount = allQuestions.filter((q) => q.type === 'coding').length;
   const mcqCount = allQuestions.filter((q) => q.type === 'mcq').length;
   const fillBlankCount = allQuestions.filter((q) => q.type === 'fill_blank').length;
@@ -871,9 +885,9 @@ function QuestionBankContent() {
 
       {/* Filter & Source Contest Dropdown Toolbar */}
       <div className="bg-white p-4 rounded-[10px] border border-[#E0E1F5] shadow-[0_4px_16px_-2px_rgba(15,23,42,0.06),0_1px_4px_0_rgba(15,23,42,0.04)] space-y-3">
-        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
-          <div className="flex flex-col sm:flex-row sm:items-center gap-3 flex-1">
-            <div className="w-full sm:max-w-xs">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex flex-wrap items-center gap-3 flex-1 min-w-0">
+            <div className="w-full sm:w-64 shrink-0">
               <Input
                 placeholder="Search by title, statement, contest..."
                 value={search}
@@ -890,6 +904,7 @@ function QuestionBankContent() {
               ]}
               activeId={typeFilter}
               onChange={(val) => setTypeFilter(val as 'all' | 'coding' | 'mcq' | 'fill_blank')}
+              className="shrink-0"
             />
           </div>
 
@@ -1029,7 +1044,7 @@ function QuestionBankContent() {
         </div>
       ) : (
         <div className="bg-white rounded-[10px] border border-[#E0E1F5] shadow-[0_4px_16px_-2px_rgba(15,23,42,0.06),0_1px_4px_0_rgba(15,23,42,0.04)] overflow-hidden divide-y divide-slate-100">
-          {filteredQuestions.map((q, idx) => {
+          {paginatedQuestions.map((q, idx) => {
             const qid = getQId(q);
             const isSelected = selectedIds.includes(qid);
             const testCasesCount = q.codingConfig?.testCases?.length || 0;
@@ -1145,6 +1160,20 @@ function QuestionBankContent() {
             );
           })}
         </div>
+      )}
+
+      {filteredQuestions.length > 0 && (
+        <Pagination
+          page={safePage}
+          totalPages={totalPages}
+          total={filteredQuestions.length}
+          limit={limit}
+          onPageChange={(p) => setPage(p)}
+          onLimitChange={(l) => {
+            setLimit(l);
+            setPage(1);
+          }}
+        />
       )}
 
       {/* Assign to Contest Modal */}

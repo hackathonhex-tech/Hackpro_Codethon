@@ -83,6 +83,26 @@ describe('Auth Module & RBAC', () => {
 
       expect(replayRes.status).toBe(401);
     });
+
+    it('should support body-based refreshToken fallback without cookies (for cross-domain/SEB)', async () => {
+      const loginRes = await request(app)
+        .post('/api/v1/auth/login')
+        .send({
+          identifier: env.SUPER_ADMIN_EMAIL,
+          password: env.SUPER_ADMIN_PASSWORD,
+        });
+
+      expect(loginRes.status).toBe(200);
+      expect(typeof loginRes.body.data.refreshToken).toBe('string');
+
+      const refreshRes = await request(app)
+        .post('/api/v1/auth/refresh')
+        .send({ refreshToken: loginRes.body.data.refreshToken });
+
+      expect(refreshRes.status).toBe(200);
+      expect(refreshRes.body.data.accessToken).toBeDefined();
+      expect(refreshRes.body.data.refreshToken).toBeDefined();
+    });
   });
 
   describe('GET /api/v1/auth/me', () => {

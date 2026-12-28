@@ -2,9 +2,15 @@ import { BaseRepository } from '../../utils/baseRepository.js';
 
 class QuestionRepository extends BaseRepository {
   constructor() {
-    super('questions', null, [
-      { keys: { contestId: 1, sectionId: 1 } },
-    ]);
+    super(
+      'questions',
+      null,
+      [
+        { keys: { contestId: 1, sectionId: 1 } },
+        { keys: { contestId: 1, order: 1 } },
+      ],
+      { enableRedisCache: true }
+    );
   }
 
   async findByContest(contestId) {

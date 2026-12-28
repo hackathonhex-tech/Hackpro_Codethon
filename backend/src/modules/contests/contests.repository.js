@@ -2,7 +2,16 @@ import { BaseRepository } from '../../utils/baseRepository.js';
 
 class ContestRepository extends BaseRepository {
   constructor() {
-    super('contests');
+    super(
+      'contests',
+      null,
+      [
+        { keys: { batchCode: 1 } },
+        { keys: { status: 1 } },
+        { keys: { mode: 1 } },
+      ],
+      { enableRedisCache: true }
+    );
   }
 
   async findActiveContests() {

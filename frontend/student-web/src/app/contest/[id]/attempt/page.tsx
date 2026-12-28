@@ -803,20 +803,18 @@ export default function AttemptPage() {
 
   // Authoritative remaining seconds calculation based on server endsAt & server clock offset
   const targetEndsAt = attempt?.endsAt || attempt?.attempt?.endsAt;
+  const parsedEndMs = targetEndsAt ? new Date(targetEndsAt).getTime() : NaN;
+  const hasAuthoritativeEndMs = Number.isFinite(parsedEndMs);
   const fallbackRemaining = typeof attempt?.remainingSeconds === 'number' ? attempt.remainingSeconds : 0;
 
   const calculateRemainingSeconds = useCallback(() => {
-    if (!targetEndsAt) {
-      return fallbackRemaining;
-    }
-    const endMs = new Date(targetEndsAt).getTime();
-    if (isNaN(endMs)) {
+    if (!hasAuthoritativeEndMs) {
       return fallbackRemaining;
     }
     const serverNow = Date.now() + serverClockOffsetRef.current;
-    const diff = Math.floor((endMs - serverNow) / 1000);
+    const diff = Math.floor((parsedEndMs - serverNow) / 1000);
     return Math.max(0, diff);
-  }, [targetEndsAt, fallbackRemaining]);
+  }, [hasAuthoritativeEndMs, parsedEndMs, fallbackRemaining]);
 
   const activeWaitUntil =
     stageWaitScreen?.stageWaitingUntil ||
@@ -876,7 +874,7 @@ export default function AttemptPage() {
 
   // Live Wall-Clock Timer: immune to mobile background sleep and client clock skew
   useEffect(() => {
-    if (!attempt || isWaitingForNextStage) return;
+    if (!attempt || isWaitingForNextStage || !hasAuthoritativeEndMs) return;
     const current = calculateRemainingSeconds();
     setRemaining(current);
 
@@ -901,12 +899,17 @@ export default function AttemptPage() {
     }, 1000);
 
     return () => clearInterval(interval);
-  }, [attempt?.status, isWaitingForNextStage, targetEndsAt, fallbackRemaining, calculateRemainingSeconds, handleExpire]);
+  }, [attempt?.status, isWaitingForNextStage, hasAuthoritativeEndMs, targetEndsAt, fallbackRemaining, calculateRemainingSeconds, handleExpire]);
 
   // Window visibility / mobile app resume listener: auto-submit instantly if time ran out while device was asleep
   useEffect(() => {
     const onVisibilityChange = () => {
-      if (document.visibilityState === 'visible' && attempt?.status === 'in_progress') {
+      if (
+        document.visibilityState === 'visible' &&
+        attempt?.status === 'in_progress' &&
+        !isWaitingForNextStage &&
+        hasAuthoritativeEndMs
+      ) {
         const rem = calculateRemainingSeconds();
         setRemaining(rem);
         if (rem <= 0) {
@@ -920,7 +923,7 @@ export default function AttemptPage() {
       document.removeEventListener('visibilitychange', onVisibilityChange);
       window.removeEventListener('focus', onVisibilityChange);
     };
-  }, [attempt?.status, calculateRemainingSeconds, handleExpire]);
+  }, [attempt?.status, isWaitingForNextStage, hasAuthoritativeEndMs, calculateRemainingSeconds, handleExpire]);
 
   // Real-time listener: connect socket, join contest room, sync timer/settings changes & auto-submit
   useEffect(() => {
@@ -4805,6 +4808,32 @@ export default function AttemptPage() {
                       }
                       setRemaining(begun.remainingSeconds);
                     }
+                    queryClient.setQueryData(['attempt-state', contestId], (prev: any) =>
+                      prev
+                        ? {
+                            ...prev,
+                            stageAwaitingStart: false,
+                            stageWaitingUntil: null,
+                            endsAt: begun?.endsAt ?? prev.endsAt,
+                            remainingSeconds:
+                              typeof begun?.remainingSeconds === 'number'
+                                ? begun.remainingSeconds
+                                : prev.remainingSeconds,
+                            attempt: prev.attempt
+                              ? {
+                                  ...prev.attempt,
+                                  stageAwaitingStart: false,
+                                  stageWaitingUntil: null,
+                                  endsAt: begun?.endsAt ?? prev.attempt.endsAt,
+                                  remainingSeconds:
+                                    typeof begun?.remainingSeconds === 'number'
+                                      ? begun.remainingSeconds
+                                      : prev.attempt.remainingSeconds,
+                                }
+                              : prev.attempt,
+                          }
+                        : prev
+                    );
                     expiredRef.current = false;
                     isSubmittingRef.current = false;
                     setActiveSectionIdx(0);

@@ -201,6 +201,7 @@ export declare const createContestSchema: z.ZodEffects<z.ZodObject<{
     rubricId: z.ZodOptional<z.ZodString>;
     activationMode: z.ZodDefault<z.ZodEnum<["scheduled", "manual"]>>;
     showTotalPointsEarned: z.ZodDefault<z.ZodBoolean>;
+    feedbackEnabled: z.ZodDefault<z.ZodBoolean>;
     isTurnedOff: z.ZodOptional<z.ZodBoolean>;
     shuffleQuestions: z.ZodDefault<z.ZodBoolean>;
     shuffleOptions: z.ZodDefault<z.ZodBoolean>;
@@ -351,6 +352,7 @@ export declare const createContestSchema: z.ZodEffects<z.ZodObject<{
     gracePeriodMinutes: number;
     activationMode: "scheduled" | "manual";
     showTotalPointsEarned: boolean;
+    feedbackEnabled: boolean;
     shuffleQuestions: boolean;
     shuffleOptions: boolean;
     randomizeQuestions: boolean;
@@ -454,6 +456,7 @@ export declare const createContestSchema: z.ZodEffects<z.ZodObject<{
     rubricId?: string | undefined;
     activationMode?: "scheduled" | "manual" | undefined;
     showTotalPointsEarned?: boolean | undefined;
+    feedbackEnabled?: boolean | undefined;
     isTurnedOff?: boolean | undefined;
     shuffleQuestions?: boolean | undefined;
     shuffleOptions?: boolean | undefined;
@@ -537,6 +540,7 @@ export declare const createContestSchema: z.ZodEffects<z.ZodObject<{
     gracePeriodMinutes: number;
     activationMode: "scheduled" | "manual";
     showTotalPointsEarned: boolean;
+    feedbackEnabled: boolean;
     shuffleQuestions: boolean;
     shuffleOptions: boolean;
     randomizeQuestions: boolean;
@@ -640,6 +644,7 @@ export declare const createContestSchema: z.ZodEffects<z.ZodObject<{
     rubricId?: string | undefined;
     activationMode?: "scheduled" | "manual" | undefined;
     showTotalPointsEarned?: boolean | undefined;
+    feedbackEnabled?: boolean | undefined;
     isTurnedOff?: boolean | undefined;
     shuffleQuestions?: boolean | undefined;
     shuffleOptions?: boolean | undefined;
@@ -793,6 +798,7 @@ export declare const updateContestSchema: z.ZodEffects<z.ZodObject<{
     rubricId: z.ZodOptional<z.ZodOptional<z.ZodString>>;
     activationMode: z.ZodOptional<z.ZodDefault<z.ZodEnum<["scheduled", "manual"]>>>;
     showTotalPointsEarned: z.ZodOptional<z.ZodDefault<z.ZodBoolean>>;
+    feedbackEnabled: z.ZodOptional<z.ZodDefault<z.ZodBoolean>>;
     isTurnedOff: z.ZodOptional<z.ZodOptional<z.ZodBoolean>>;
     shuffleQuestions: z.ZodOptional<z.ZodDefault<z.ZodBoolean>>;
     shuffleOptions: z.ZodOptional<z.ZodDefault<z.ZodBoolean>>;
@@ -953,6 +959,7 @@ export declare const updateContestSchema: z.ZodEffects<z.ZodObject<{
     rubricId?: string | undefined;
     activationMode?: "scheduled" | "manual" | undefined;
     showTotalPointsEarned?: boolean | undefined;
+    feedbackEnabled?: boolean | undefined;
     isTurnedOff?: boolean | undefined;
     shuffleQuestions?: boolean | undefined;
     shuffleOptions?: boolean | undefined;
@@ -1046,6 +1053,7 @@ export declare const updateContestSchema: z.ZodEffects<z.ZodObject<{
     rubricId?: string | undefined;
     activationMode?: "scheduled" | "manual" | undefined;
     showTotalPointsEarned?: boolean | undefined;
+    feedbackEnabled?: boolean | undefined;
     isTurnedOff?: boolean | undefined;
     shuffleQuestions?: boolean | undefined;
     shuffleOptions?: boolean | undefined;
@@ -1139,6 +1147,7 @@ export declare const updateContestSchema: z.ZodEffects<z.ZodObject<{
     rubricId?: string | undefined;
     activationMode?: "scheduled" | "manual" | undefined;
     showTotalPointsEarned?: boolean | undefined;
+    feedbackEnabled?: boolean | undefined;
     isTurnedOff?: boolean | undefined;
     shuffleQuestions?: boolean | undefined;
     shuffleOptions?: boolean | undefined;
@@ -1232,6 +1241,7 @@ export declare const updateContestSchema: z.ZodEffects<z.ZodObject<{
     rubricId?: string | undefined;
     activationMode?: "scheduled" | "manual" | undefined;
     showTotalPointsEarned?: boolean | undefined;
+    feedbackEnabled?: boolean | undefined;
     isTurnedOff?: boolean | undefined;
     shuffleQuestions?: boolean | undefined;
     shuffleOptions?: boolean | undefined;

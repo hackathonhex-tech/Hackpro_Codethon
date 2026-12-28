@@ -382,7 +382,17 @@ export class ProctoringService {
           status: att.status,
           startedAt: att.startedAt,
           submittedAt: att.submittedAt || null,
-          completionTimeSeconds: att.completionTimeSeconds || 0,
+          completionTimeSeconds:
+            Number(att.completionTimeSeconds) > 0
+              ? Number(att.completionTimeSeconds)
+              : att.submittedAt && att.startedAt
+                ? Math.max(
+                    0,
+                    Math.floor(
+                      (new Date(att.submittedAt).getTime() - new Date(att.startedAt).getTime()) / 1000
+                    )
+                  )
+                : 0,
           totalScore,
           maxScore,
           overallPct,
@@ -643,7 +653,18 @@ export class ProctoringService {
         status: attempt.status,
         startedAt: attempt.startedAt,
         submittedAt: attempt.submittedAt || null,
-        completionTimeSeconds: attempt.completionTimeSeconds || 0,
+        completionTimeSeconds:
+          Number(attempt.completionTimeSeconds) > 0
+            ? Number(attempt.completionTimeSeconds)
+            : attempt.submittedAt && attempt.startedAt
+              ? Math.max(
+                  0,
+                  Math.floor(
+                    (new Date(attempt.submittedAt).getTime() - new Date(attempt.startedAt).getTime()) /
+                      1000
+                  )
+                )
+              : 0,
         baselineFaceUrl,
         verificationPoses: {
           front: baselineFaceUrl,

@@ -89,9 +89,15 @@ describe('Unit Tests: Utilities, Shared Schemas, Repository & Execution Engine',
       expect(verifyAccessToken('tampered.token.value')).toBeNull();
       expect(verifyRefreshToken(access)).toBeNull(); // wrong secret
 
-      const cookieOpts = getCookieOptions(true);
+  const cookieOpts = getCookieOptions(true);
       expect(cookieOpts.httpOnly).toBe(true);
       expect(cookieOpts.maxAge).toBe(7 * 24 * 60 * 60 * 1000);
+
+      // Verify student access tokens live >= 6h (prevents 15m mid-exam logout) while admin keeps short TTL
+      const studentDecoded = verifyAccessToken(access);
+      const adminDecoded = verifyAccessToken(signAccessToken({ userId: 'a_1', role: 'admin' }));
+      expect(studentDecoded.exp - studentDecoded.iat).toBeGreaterThanOrEqual(6 * 3600);
+      expect(adminDecoded.exp - adminDecoded.iat).toBeLessThan(6 * 3600);
     });
   });
 

@@ -26,7 +26,7 @@ export function PillTabs<T extends string = string>({
 }: PillTabsProps<T>) {
   return (
     <div
-      className={`inline-flex items-center p-1 bg-[#F1F3FA] rounded-[8px] gap-1 border border-[#E0E1F5] overflow-x-auto scrollbar-none font-poppins ${className}`}
+      className={`inline-flex flex-wrap items-center p-1 bg-[#F1F3FA] rounded-[8px] gap-1 border border-[#E0E1F5] font-poppins ${className}`}
     >
       {items.map((item) => {
         const isActive = activeId === item.id;

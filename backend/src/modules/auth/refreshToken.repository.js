@@ -2,7 +2,10 @@ import { BaseRepository } from '../../utils/baseRepository.js';
 
 class RefreshTokenRepository extends BaseRepository {
   constructor() {
-    super('refresh_tokens');
+    super('refresh_tokens', null, [
+      { keys: { token: 1 } },
+      { keys: { userId: 1 } },
+    ]);
   }
 
   async findByToken(token) {
