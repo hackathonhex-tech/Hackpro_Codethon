@@ -11,7 +11,9 @@ import {
   submitCodeSchema,
   vibeGenerateSchema,
   vibeDebugSchema,
+  submitContestFeedbackSchema,
 } from '@codeathon/shared';
+import { feedbackController } from '../feedback/feedback.controller.js';
 import { asyncHandler } from '../../utils/asyncHandler.js';
 
 const router = Router();
@@ -114,6 +116,18 @@ router.post(
 router.post(
   '/:id/finish',
   asyncHandler((req, res) => attemptsController.finishAttempt(req, res))
+);
+
+// Contest-only post-submission feedback form
+router.get(
+  '/:id/feedback',
+  asyncHandler((req, res) => feedbackController.getMyStatus(req, res))
+);
+
+router.post(
+  '/:id/feedback',
+  validateBody(submitContestFeedbackSchema),
+  asyncHandler((req, res) => feedbackController.submit(req, res))
 );
 
 export default router;

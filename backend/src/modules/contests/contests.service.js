@@ -167,6 +167,7 @@ export class ContestsService {
     const contest = await contestRepository.create({
       ...data,
       mode,
+      feedbackEnabled: mode === 'assessment_drive' ? false : Boolean(data.feedbackEnabled),
       assessmentMode: isChainedBank ? 'chained' : (data.assessmentMode || 'standard'),
       stages: isChainedBank ? bank.stages : (data.stages || []),
       durationMinutes: isChainedBank ? chainedDurationMinutes : data.durationMinutes,
@@ -274,6 +275,15 @@ export class ContestsService {
     if ('expectedCodingCount' in updates) cleanUpdates.expectedCodingCount = Number(updates.expectedCodingCount) || 0;
     if ('questionsPerParticipant' in updates) cleanUpdates.questionsPerParticipant = Number(updates.questionsPerParticipant) || 0;
     if ('questionAllocationMethod' in updates) cleanUpdates.questionAllocationMethod = updates.questionAllocationMethod || 'round_robin';
+    if ('feedbackEnabled' in updates || 'mode' in updates) {
+      const effectiveMode = updates.mode || contest.mode || 'contest';
+      cleanUpdates.feedbackEnabled =
+        effectiveMode === 'assessment_drive'
+          ? false
+          : 'feedbackEnabled' in updates
+            ? Boolean(updates.feedbackEnabled)
+            : Boolean(contest.feedbackEnabled);
+    }
 
     const bankUpdated =
       'questionBankId' in updates ||

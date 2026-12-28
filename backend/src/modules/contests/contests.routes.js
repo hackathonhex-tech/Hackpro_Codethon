@@ -5,6 +5,7 @@ import { requirePermission } from '../../middleware/rbac.middleware.js';
 import { checkContestScope } from '../../middleware/contestScope.middleware.js';
 import { validateBody } from '../../middleware/validate.middleware.js';
 import { createContestSchema, updateContestSchema, adjustTimingSchema, PERMISSIONS } from '@codeathon/shared';
+import { feedbackController } from '../feedback/feedback.controller.js';
 import { asyncHandler } from '../../utils/asyncHandler.js';
 import { logAudit } from '../../middleware/audit.middleware.js';
 
@@ -68,6 +69,13 @@ router.post(
   requirePermission(PERMISSIONS.CONTESTS_CREATE),
   logAudit('CONTEST_DUPLICATED', (req) => ({ originalId: req.params.id })),
   asyncHandler((req, res) => contestsController.duplicate(req, res))
+);
+
+router.get(
+  '/:id/feedback',
+  requirePermission(PERMISSIONS.CONTESTS_VIEW),
+  checkContestScope('id'),
+  asyncHandler((req, res) => feedbackController.listByContest(req, res))
 );
 
 router.delete(

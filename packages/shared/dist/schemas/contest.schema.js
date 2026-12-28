@@ -58,6 +58,7 @@ const baseContestSchema = z.object({
     rubricId: z.string().optional(),
     activationMode: z.enum(['scheduled', 'manual']).default('scheduled'),
     showTotalPointsEarned: z.boolean().default(true),
+    feedbackEnabled: z.boolean().default(false),
     isTurnedOff: z.boolean().optional(),
     shuffleQuestions: z.boolean().default(false),
     shuffleOptions: z.boolean().default(false),

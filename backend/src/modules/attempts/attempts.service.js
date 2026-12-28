@@ -1193,6 +1193,7 @@ export class AttemptsService {
         proctorConfig: contest.proctorConfig || {},
         sebConfig: sanitizeSebConfigForStudent(contest),
         showTotalPointsEarned: canShowScore,
+        feedbackEnabled: contest.mode !== 'assessment_drive' && Boolean(contest.feedbackEnabled),
         resultVisibility: canShowScore ? (contest.resultVisibility || 'immediate') : 'hidden',
         activationMode: contest.activationMode || 'scheduled',
         isTurnedOff: Boolean(contest.isTurnedOff),

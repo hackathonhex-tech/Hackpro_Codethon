@@ -85,6 +85,7 @@ interface Contest {
     quitPassword?: string;
   };
   showTotalPointsEarned?: boolean;
+  feedbackEnabled?: boolean;
   codeRunCooldownSeconds?: number;
   maxCodeSubmissions?: number;
   activationMode?: 'scheduled' | 'manual';
@@ -153,6 +154,7 @@ const getDefaultForm = () => {
     leaderboardAnonymous: false,
     leaderboardTopN: 50,
     showTotalPointsEarned: true,
+    feedbackEnabled: false,
     codeRunCooldownSeconds: 30,
     maxCodeSubmissions: 3,
     activationMode: 'scheduled',
@@ -803,6 +805,23 @@ function ContestFormInputs({
         </p>
       </div>
 
+      {/* Candidate Feedback Form (Contest Only) */}
+      <div className="border border-slate-200 rounded-[10px] p-4 space-y-2.5 bg-[#F7F8FC]/50">
+        <p className="text-xs font-bold text-slate-800">Post-Submission Feedback Form (Contest Only)</p>
+        <label className="flex items-center gap-2 cursor-pointer text-xs text-slate-700">
+          <input
+            type="checkbox"
+            className="w-4 h-4 text-[#3760F8] accent-[#3760F8] rounded cursor-pointer"
+            checked={Boolean(form.feedbackEnabled)}
+            onChange={(e) => setForm((f) => ({ ...f, feedbackEnabled: e.target.checked }))}
+          />
+          <span className="font-semibold text-slate-800">Enable Feedback Form after contest submission</span>
+        </label>
+        <p className="text-[11px] text-slate-500 ml-6">
+          When enabled, the candidate&apos;s score is saved first and then a single-page 20-question feedback survey is displayed before showing results.
+        </p>
+      </div>
+
       {/* Coding Submission Limits & Execution Quotas */}
       <div className="border border-slate-200 rounded-[10px] p-4 space-y-3 bg-[#F7F8FC]/50">
         <div>
@@ -940,6 +959,7 @@ export default function ContestsPage() {
           quitPassword: String(form.sebQuitPassword || '').trim(),
         },
         showTotalPointsEarned: form.showTotalPointsEarned,
+        feedbackEnabled: Boolean(form.feedbackEnabled),
         codeRunCooldownSeconds: Number(form.codeRunCooldownSeconds) ?? 30,
         maxCodeSubmissions: Number(form.maxCodeSubmissions) ?? 3,
         enableMcq: form.enableMcq,
@@ -1020,6 +1040,7 @@ export default function ContestsPage() {
           quitPassword: String(form.sebQuitPassword || '').trim(),
         },
         showTotalPointsEarned: form.showTotalPointsEarned,
+        feedbackEnabled: Boolean(form.feedbackEnabled),
         codeRunCooldownSeconds: Number(form.codeRunCooldownSeconds) ?? 30,
         maxCodeSubmissions: Number(form.maxCodeSubmissions) ?? 3,
         enableMcq: form.enableMcq,
@@ -1118,6 +1139,7 @@ export default function ContestsPage() {
       leaderboardAnonymous: c.leaderboardConfig?.displayMode === 'anonymous',
       leaderboardTopN: c.leaderboardConfig?.topN ?? 50,
       showTotalPointsEarned: c.showTotalPointsEarned ?? true,
+      feedbackEnabled: Boolean(c.feedbackEnabled),
       codeRunCooldownSeconds: c.codeRunCooldownSeconds ?? 30,
       maxCodeSubmissions: c.maxCodeSubmissions ?? 3,
       enableMcq: Boolean(c.enableMcq),

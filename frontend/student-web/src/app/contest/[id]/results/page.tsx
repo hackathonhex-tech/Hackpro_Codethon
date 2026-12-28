@@ -9,6 +9,7 @@ import { Spinner } from '@/components/ui/Spinner';
 import { ResultsSkeleton } from '@/components/ui/Skeleton';
 import { Badge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
+import { ContestFeedbackForm } from '@/components/ContestFeedbackForm';
 import { Trophy, Clock, ArrowLeft, CheckCircle2, Award, Sparkles, Calendar, User, Lock } from 'lucide-react';
 
 interface LeaderboardEntry {
@@ -38,6 +39,7 @@ export default function ResultsPage() {
   const [mounted, setMounted] = useState(false);
   const [inSeb, setInSeb] = useState(false);
   const [sebExitSeconds, setSebExitSeconds] = useState<number | null>(null);
+  const [feedbackSubmittedLocal, setFeedbackSubmittedLocal] = useState(false);
 
   useEffect(() => {
     setMounted(true);
@@ -61,11 +63,30 @@ export default function ResultsPage() {
 
   const rawAttempt: any = (attemptData as any)?.attempt || attemptData;
   const contestInfo: any = (attemptData as any)?.contest || attemptData || {};
+  const isContestWithFeedback =
+    contestInfo?.mode !== 'assessment_drive' &&
+    Boolean(contestInfo?.feedbackEnabled) &&
+    (rawAttempt?.status === 'submitted' || rawAttempt?.status === 'graded');
+
+  const { data: feedbackStatus, isLoading: feedbackStatusLoading } = useQuery({
+    queryKey: ['contest-feedback-status', id],
+    queryFn: () => contestApi.getFeedbackStatus(id),
+    enabled: Boolean(id && isContestWithFeedback),
+    retry: 1,
+  });
+
+  const feedbackAlreadySubmitted =
+    feedbackSubmittedLocal || Boolean(feedbackStatus?.submitted);
+  const shouldShowFeedbackForm =
+    isContestWithFeedback && !feedbackStatusLoading && !feedbackAlreadySubmitted;
+
   const allowSebAutoQuit =
     inSeb &&
     Boolean(contestInfo?.sebConfig?.enabled) &&
     contestInfo?.sebConfig?.allowQuitAfterSubmit !== false &&
-    (rawAttempt?.status === 'submitted' || rawAttempt?.status === 'graded');
+    (rawAttempt?.status === 'submitted' || rawAttempt?.status === 'graded') &&
+    !shouldShowFeedbackForm &&
+    !(isContestWithFeedback && feedbackStatusLoading);
 
   useEffect(() => {
     if (!allowSebAutoQuit) {
@@ -150,7 +171,7 @@ export default function ResultsPage() {
     return list.map((item, idx) => ({ ...item, displayRank: idx + 1 }));
   }, [rawEntries, rawAttempt?.userId]);
 
-  if (isLoading) {
+  if (isLoading || (isContestWithFeedback && feedbackStatusLoading)) {
     return <ResultsSkeleton />;
   }
 
@@ -273,6 +294,25 @@ export default function ResultsPage() {
       </header>
 
       <main className="max-w-3xl mx-auto px-4 py-8 sm:py-10 space-y-5">
+        {shouldShowFeedbackForm ? (
+          <ContestFeedbackForm
+            contestId={id}
+            contestTitle={contestInfo?.title}
+            onSubmitted={() => {
+              setFeedbackSubmittedLocal(true);
+              if (typeof window !== 'undefined') {
+                window.scrollTo({ top: 0, behavior: 'smooth' });
+              }
+            }}
+          />
+        ) : (
+          <>
+        {feedbackAlreadySubmitted && isContestWithFeedback && (
+          <div className="bg-emerald-50 border border-emerald-200 rounded-[12px] px-4 py-3 flex items-center gap-2.5 text-xs sm:text-sm text-emerald-800">
+            <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
+            <span>Thank you! Your feedback has been saved successfully.</span>
+          </div>
+        )}
         {inSeb && contestInfo?.sebConfig?.enabled && (
           <div className="bg-[#EEF2FF] border border-[#C7D4FC] rounded-[12px] p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-[0_2px_10px_rgba(56,93,245,0.08)]">
             <div className="flex items-start gap-2.5 text-xs text-[#1A1B24]">
@@ -575,6 +615,8 @@ export default function ResultsPage() {
             Back to Dashboard
           </Button>
         </div>
+          </>
+        )}
       </main>
     </div>
   );

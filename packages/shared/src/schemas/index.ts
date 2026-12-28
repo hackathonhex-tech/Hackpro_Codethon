@@ -11,3 +11,4 @@ export * from './report.schema.js';
 export * from './tempUpload.schema.js';
 export * from './questionBank.schema.js';
 export * from './emailTemplate.schema.js';
+export * from './feedback.schema.js';

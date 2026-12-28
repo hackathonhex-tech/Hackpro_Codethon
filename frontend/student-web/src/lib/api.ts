@@ -237,6 +237,26 @@ export const contestApi = {
     });
     return res.data.data;
   },
+
+  getFeedbackStatus: async (contestId: string) => {
+    const res = await apiClient.get(`/student/contests/${contestId}/feedback`);
+    return res.data.data as {
+      feedbackEnabled: boolean;
+      mode: string;
+      submitted: boolean;
+      feedback: any | null;
+    };
+  },
+
+  submitFeedback: async (contestId: string, responses: Record<string, any>) => {
+    const res = await apiClient.post(`/student/contests/${contestId}/feedback`, {
+      responses,
+    });
+    return res.data.data as {
+      alreadySubmitted: boolean;
+      feedback: any;
+    };
+  },
 };
 
 export const leaderboardApi = {

@@ -1,0 +1,142 @@
+import { z } from 'zod';
+export interface FeedbackQuestionDef {
+    id: 'q1' | 'q2' | 'q3' | 'q4' | 'q5' | 'q6' | 'q7' | 'q8' | 'q9' | 'q10' | 'q11' | 'q12' | 'q13' | 'q14' | 'q15' | 'q16' | 'q17' | 'q18' | 'q19' | 'q20';
+    number: number;
+    text: string;
+    type: 'single' | 'multi' | 'text';
+    options?: string[];
+    required: boolean;
+    allowOther?: boolean;
+}
+export interface FeedbackSectionDef {
+    id: string;
+    title: string;
+    questions: FeedbackQuestionDef[];
+}
+export declare const CONTEST_FEEDBACK_THANK_YOU_MESSAGE: readonly ["Thank you for participating in the assessment through our platform!", "We are continuously working to improve your assessment experience. Your feedback will help us understand what worked well and identify areas where we can make improvements.", "This survey will take approximately 3–5 minutes. We appreciate your honest feedback."];
+export declare const CONTEST_FEEDBACK_SECTIONS: FeedbackSectionDef[];
+export declare const submitContestFeedbackSchema: z.ZodObject<{
+    responses: z.ZodObject<{
+        q1: z.ZodString;
+        q2: z.ZodString;
+        q3: z.ZodString;
+        q4: z.ZodString;
+        q5: z.ZodString;
+        q6: z.ZodString;
+        q7: z.ZodString;
+        q8: z.ZodString;
+        q9: z.ZodString;
+        q10: z.ZodArray<z.ZodString, "many">;
+        q10Other: z.ZodDefault<z.ZodOptional<z.ZodString>>;
+        q11: z.ZodString;
+        q12: z.ZodString;
+        q13: z.ZodString;
+        q14: z.ZodArray<z.ZodString, "many">;
+        q14Other: z.ZodDefault<z.ZodOptional<z.ZodString>>;
+        q15: z.ZodDefault<z.ZodOptional<z.ZodString>>;
+        q16: z.ZodDefault<z.ZodOptional<z.ZodString>>;
+        q17: z.ZodDefault<z.ZodOptional<z.ZodString>>;
+        q18: z.ZodString;
+        q19: z.ZodString;
+        q20: z.ZodDefault<z.ZodOptional<z.ZodString>>;
+    }, "strip", z.ZodTypeAny, {
+        q1: string;
+        q2: string;
+        q3: string;
+        q4: string;
+        q5: string;
+        q6: string;
+        q7: string;
+        q8: string;
+        q9: string;
+        q10: string[];
+        q11: string;
+        q12: string;
+        q13: string;
+        q14: string[];
+        q15: string;
+        q16: string;
+        q17: string;
+        q18: string;
+        q19: string;
+        q20: string;
+        q10Other: string;
+        q14Other: string;
+    }, {
+        q1: string;
+        q2: string;
+        q3: string;
+        q4: string;
+        q5: string;
+        q6: string;
+        q7: string;
+        q8: string;
+        q9: string;
+        q10: string[];
+        q11: string;
+        q12: string;
+        q13: string;
+        q14: string[];
+        q18: string;
+        q19: string;
+        q15?: string | undefined;
+        q16?: string | undefined;
+        q17?: string | undefined;
+        q20?: string | undefined;
+        q10Other?: string | undefined;
+        q14Other?: string | undefined;
+    }>;
+}, "strip", z.ZodTypeAny, {
+    responses: {
+        q1: string;
+        q2: string;
+        q3: string;
+        q4: string;
+        q5: string;
+        q6: string;
+        q7: string;
+        q8: string;
+        q9: string;
+        q10: string[];
+        q11: string;
+        q12: string;
+        q13: string;
+        q14: string[];
+        q15: string;
+        q16: string;
+        q17: string;
+        q18: string;
+        q19: string;
+        q20: string;
+        q10Other: string;
+        q14Other: string;
+    };
+}, {
+    responses: {
+        q1: string;
+        q2: string;
+        q3: string;
+        q4: string;
+        q5: string;
+        q6: string;
+        q7: string;
+        q8: string;
+        q9: string;
+        q10: string[];
+        q11: string;
+        q12: string;
+        q13: string;
+        q14: string[];
+        q18: string;
+        q19: string;
+        q15?: string | undefined;
+        q16?: string | undefined;
+        q17?: string | undefined;
+        q20?: string | undefined;
+        q10Other?: string | undefined;
+        q14Other?: string | undefined;
+    };
+}>;
+export type SubmitContestFeedbackInput = z.infer<typeof submitContestFeedbackSchema>;
+export type ContestFeedbackResponses = SubmitContestFeedbackInput['responses'];
+//# sourceMappingURL=feedback.schema.d.ts.map
