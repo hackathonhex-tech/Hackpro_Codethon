@@ -312,6 +312,26 @@ export const proctorApi = {
       // Fallback below for image snapshots when direct-to-R2 PUT is unavailable
     }
 
+    if (params.contentType.startsWith('video/') && params.blob.size > 0 && params.blob.size <= 14.5 * 1024 * 1024) {
+      try {
+        const cleanType = params.contentType.split(';')[0].trim().toLowerCase() || 'video/webm';
+        const query = new URLSearchParams({
+          contestId: params.contestId,
+          ...(params.attemptId ? { attemptId: params.attemptId } : {}),
+          contentType: cleanType,
+        });
+        const res = await apiClient.post(`/proctor/upload-clip?${query.toString()}`, params.blob, {
+          headers: { 'Content-Type': cleanType },
+          timeout: 60000,
+        });
+        if (res.data?.data?.key) {
+          return { key: res.data.data.key };
+        }
+      } catch {
+        // Ignore transient clip upload failure
+      }
+    }
+
     if (params.contentType.startsWith('image/') && params.blob.size <= 2.4 * 1024 * 1024) {
       const dataUrl = await new Promise<string>((resolve, reject) => {
         const reader = new FileReader();

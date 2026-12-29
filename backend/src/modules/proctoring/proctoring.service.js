@@ -13,7 +13,7 @@ import { attemptsService } from '../attempts/attempts.service.js';
 import { ApiError } from '../../utils/ApiError.js';
 import { PROCTOR_ACTION, ATTEMPT_STATUS } from '@codeathon/shared';
 import { getSocketServer } from '../../sockets/index.js';
-import { isR2Configured, createPresignedUploadUrl, createPresignedReadUrl } from '../../utils/r2Storage.js';
+import { isR2Configured, createPresignedUploadUrl, createPresignedReadUrl, uploadBufferToR2 } from '../../utils/r2Storage.js';
 import {
   SEVERITY_BY_TYPE,
   EXT_BY_MIME,
@@ -56,6 +56,36 @@ export class ProctoringService {
       mode: 'r2',
       ...signed,
     };
+  }
+
+  async uploadClipBuffer(user, { contestId, attemptId, contentType, buffer }) {
+    if (!contestId) {
+      throw ApiError.badRequest('contestId is required for video clip upload.');
+    }
+    if (!Buffer.isBuffer(buffer) || buffer.length === 0) {
+      throw ApiError.badRequest('Empty video clip payload.');
+    }
+    if (buffer.length > 15 * 1024 * 1024) {
+      throw ApiError.badRequest('Video clip exceeds 15 MB limit.');
+    }
+    const cleanMime = String(contentType || 'video/webm').split(';')[0].trim().toLowerCase();
+    const ext = EXT_BY_MIME[cleanMime] || 'webm';
+
+    let resolvedAttemptId = attemptId;
+    if (!resolvedAttemptId) {
+      const attempt = await attemptRepository.findByContestAndUser(contestId, user.userId);
+      resolvedAttemptId = attempt?.id || `att_${user.userId}`;
+    }
+
+    if (!isR2Configured()) {
+      throw ApiError.badRequest('Cloud R2 storage is not configured for video clip upload.');
+    }
+
+    const safeContest = String(contestId).replace(/[^a-zA-Z0-9_-]/g, '');
+    const safeAttempt = String(resolvedAttemptId).replace(/[^a-zA-Z0-9_-]/g, '');
+    const key = `proctoring/${safeContest}/${safeAttempt}/video_clip/${Date.now()}-${uuidv4().slice(0, 8)}.${ext}`;
+    await uploadBufferToR2({ key, buffer, contentType: cleanMime });
+    return { key, url: null, byteLength: buffer.length };
   }
 
   async getSignedMediaUrl(key) {

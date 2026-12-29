@@ -1,4 +1,4 @@
-import { Router } from 'express';
+import express, { Router } from 'express';
 import { proctoringController } from './proctoring.controller.js';
 import { authMiddleware } from '../../middleware/auth.middleware.js';
 import { requirePermission } from '../../middleware/rbac.middleware.js';
@@ -15,6 +15,13 @@ router.post(
   '/upload-url',
   validateBody(presignProctorUploadSchema),
   asyncHandler((req, res) => proctoringController.getUploadUrl(req, res))
+);
+
+// Server-side proxy fallback for 30s before/after video clips when direct-to-R2 PUT is blocked by CORS/SEB/network
+router.post(
+  '/upload-clip',
+  express.raw({ type: ['video/webm', 'application/octet-stream'], limit: '15mb' }),
+  asyncHandler((req, res) => proctoringController.uploadClip(req, res))
 );
 
 // Signed read URL for private R2 proctoring artifacts
