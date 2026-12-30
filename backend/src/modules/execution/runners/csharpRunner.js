@@ -13,8 +13,10 @@ export class CSharpRunner extends BaseRunner {
       for (const p of candidates) {
         if (fs.existsSync(p)) return p;
       }
+      return 'csc';
     }
-    return 'csc';
+    // Linux containers (e.g., Debian/Ubuntu mono-mcs) install `mcs` instead of `csc`
+    return 'mcs';
   }
 
   async execute({ code, input = '', timeLimitMs = 2000, memoryLimitMb = 256 }) {

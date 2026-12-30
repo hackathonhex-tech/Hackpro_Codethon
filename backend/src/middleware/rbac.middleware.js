@@ -15,12 +15,12 @@ export const requirePermission = (permissionKey, sensitiveRecheck = false) => {
       const roleNameStr = String(user.roleName || '').toLowerCase();
       const emailStr = String(user.email || '').toLowerCase();
 
-      // Super Admin bypass all checks
+      // Super Admin bypass all checks (exact reserved role IDs only — never match display name substrings)
       if (
-        roleStr === 'super_admin' ||
+        roleStr === SYSTEM_ROLES.SUPER_ADMIN ||
         roleStr === 'superadmin' ||
         user.isSuperAdmin === true ||
-        roleNameStr.includes('super')
+        user.roleId === SYSTEM_ROLES.SUPER_ADMIN
       ) {
         return next();
       }
@@ -100,10 +100,10 @@ export const requireAnyPermission = (permissionKeys = [], sensitiveRecheck = fal
       const roleStr = String(user.role || '').toLowerCase();
       const roleNameStr = String(user.roleName || '').toLowerCase();
       if (
-        roleStr === 'super_admin' ||
+        roleStr === SYSTEM_ROLES.SUPER_ADMIN ||
         roleStr === 'superadmin' ||
         user.isSuperAdmin === true ||
-        roleNameStr.includes('super')
+        user.roleId === SYSTEM_ROLES.SUPER_ADMIN
       ) {
         return next();
       }
@@ -177,11 +177,10 @@ export const requireSuperAdmin = () => {
     const roleStr = String(user.role || '').toLowerCase();
     const roleNameStr = String(user.roleName || '').toLowerCase();
     if (
-      roleStr === 'super_admin' ||
+      roleStr === SYSTEM_ROLES.SUPER_ADMIN ||
       roleStr === 'superadmin' ||
       user.isSuperAdmin === true ||
-      roleNameStr === 'super admin' ||
-      roleNameStr === 'super_admin'
+      user.roleId === SYSTEM_ROLES.SUPER_ADMIN
     ) {
       return next();
     }

@@ -5,6 +5,19 @@ import { ApiError } from '../../utils/ApiError.js';
 import { SYSTEM_ROLES } from '@codeathon/shared';
 import { env } from '../../config/env.js';
 
+function toSafeUser(user) {
+  if (!user) return user;
+  const {
+    password,
+    resetToken,
+    resetTokenExpires,
+    refreshToken,
+    refreshTokens,
+    ...safeUser
+  } = user;
+  return safeUser;
+}
+
 export class UsersService {
   async getAllUsers(options = {}) {
     let users = await userRepository.find({});
@@ -23,17 +36,13 @@ export class UsersService {
       const q = options.search.toLowerCase();
       users = users.filter((u) => u.name.toLowerCase().includes(q) || u.email.toLowerCase().includes(q));
     }
-    return users.map((u) => {
-      const { password, ...safeUser } = u;
-      return safeUser;
-    });
+    return users.map(toSafeUser);
   }
 
   async getUserById(id) {
     const user = await userRepository.findById(id);
     if (!user) throw ApiError.notFound('User not found');
-    const { password, ...safeUser } = user;
-    return safeUser;
+    return toSafeUser(user);
   }
 
   async createUser(data) {
@@ -69,8 +78,7 @@ export class UsersService {
         contestScope: data.contestScope || existing.contestScope || [],
         isActive: true,
       });
-      const { password, ...safeUser } = updated;
-      return safeUser;
+      return toSafeUser(updated);
     }
 
     const created = await userRepository.create({
@@ -84,8 +92,7 @@ export class UsersService {
       isActive: data.isActive !== undefined ? data.isActive : true,
     });
 
-    const { password, ...safeUser } = created;
-    return safeUser;
+    return toSafeUser(created);
   }
 
   async updateUser(id, updates) {
@@ -105,8 +112,7 @@ export class UsersService {
     }
 
     const updated = await userRepository.update(id, updateData);
-    const { password, ...safeUser } = updated;
-    return safeUser;
+    return toSafeUser(updated);
   }
 
   async deleteUser(id) {
@@ -118,7 +124,7 @@ export class UsersService {
     if (!user) throw ApiError.notFound('Staff user not found');
     const isSuper =
       user.role === SYSTEM_ROLES.SUPER_ADMIN ||
-      String(user.roleName || '').toLowerCase().includes('super') ||
+      user.roleId === SYSTEM_ROLES.SUPER_ADMIN ||
       user.email === env.SUPER_ADMIN_EMAIL;
     if (isSuper) {
       throw ApiError.badRequest('Cannot delete Super Admin account');

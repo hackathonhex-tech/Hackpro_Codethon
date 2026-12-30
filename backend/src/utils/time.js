@@ -18,8 +18,8 @@ export const calculateAttemptTiming = (
     const maxContestEndMs = new Date(contestEndAt).getTime() + (graceMinutes || 0) * 60 * 1000;
     if (maxContestEndMs > startMs) {
       if (extensionSeconds > 0) {
-        // Administrative extension takes precedence
-        endsAtMs = Math.max(durationEndMs, maxContestEndMs);
+        // Administrative extension adds only the granted extension seconds (never jump to the full contest window)
+        endsAtMs = durationEndMs;
       } else {
         endsAtMs = Math.min(durationEndMs, maxContestEndMs);
       }

@@ -36,11 +36,13 @@ router.post(
 
 router.get(
   '/contest/:contestId',
+  requirePermission(PERMISSIONS.QUESTIONS_VIEW),
   asyncHandler((req, res) => questionsController.getByContest(req, res))
 );
 
 router.get(
   '/:id',
+  requirePermission(PERMISSIONS.QUESTIONS_VIEW),
   asyncHandler((req, res) => questionsController.getById(req, res))
 );
 

@@ -25,13 +25,17 @@ export default function LoginPage() {
       const params = new URLSearchParams(window.location.search);
       const autoToken = params.get('autoToken') || params.get('token');
       const userData = params.get('userData');
-      const redirect = params.get('redirect') || '/dashboard';
+      const rawRedirect = params.get('redirect') || '/dashboard';
+      const safeRedirect =
+        rawRedirect.startsWith('/') && !rawRedirect.startsWith('//') && !rawRedirect.includes('\\')
+          ? rawRedirect
+          : '/dashboard';
       if (autoToken && userData) {
         try {
           const user = JSON.parse(decodeURIComponent(userData));
           setAuth(user, autoToken);
           startNavigation('Loading dashboard...');
-          router.replace(redirect);
+          router.replace(safeRedirect);
         } catch (e) {
           // fallback if parsing fails
         }

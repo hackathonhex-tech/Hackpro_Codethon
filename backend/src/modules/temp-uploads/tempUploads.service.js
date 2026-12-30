@@ -68,10 +68,10 @@ export class TempUploadsService {
     const roleNameStr = String(user.roleName || '').toLowerCase();
 
     if (
-      roleStr === 'super_admin' ||
+      roleStr === SYSTEM_ROLES.SUPER_ADMIN ||
       roleStr === 'superadmin' ||
       user.isSuperAdmin === true ||
-      roleNameStr.includes('super')
+      user.roleId === SYSTEM_ROLES.SUPER_ADMIN
     ) {
       return { isFullAdmin: true, permissions: [], roleId: SYSTEM_ROLES.SUPER_ADMIN };
     }

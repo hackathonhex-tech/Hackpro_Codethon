@@ -1503,8 +1503,14 @@ export default function AttemptPage() {
 
     const detectTabSwitchEnabled = Boolean(cfg.detectTabSwitch ?? cfg.blockTabSwitch ?? true);
 
+    const initialDpr = typeof window !== 'undefined' ? window.devicePixelRatio || 1 : 1;
+
     const isSidePanelOpen = () => {
       if (typeof window === 'undefined' || window.screen.width < 900) return false;
+      // Ignore browser zoom (e.g. 125%-200% zoom shrinks innerWidth relative to outerWidth)
+      const currentDpr = window.devicePixelRatio || 1;
+      const zoomRatio = initialDpr > 0 ? currentDpr / initialDpr : 1;
+      if (Math.abs(zoomRatio - 1) > 0.05) return false;
       const chromeGap = window.outerWidth - window.innerWidth;
       return chromeGap >= 220;
     };

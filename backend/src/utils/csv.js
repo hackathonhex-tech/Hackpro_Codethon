@@ -44,7 +44,9 @@ export const toCsv = (rows, headers) => {
   const lines = rows.map((row) =>
     resolvedHeaders
       .map((header) => {
-        const val = row[header] !== undefined && row[header] !== null ? String(row[header]) : '';
+        const rawVal = row[header] !== undefined && row[header] !== null ? String(row[header]) : '';
+        // Neutralize spreadsheet formula injection (=, +, -, @, tab, CR)
+        const val = /^[=+\-@\t\r]/.test(rawVal) ? `'${rawVal}` : rawVal;
         if (val.includes(',') || val.includes('"') || val.includes('\n')) {
           return `"${val.replace(/"/g, '""')}"`;
         }

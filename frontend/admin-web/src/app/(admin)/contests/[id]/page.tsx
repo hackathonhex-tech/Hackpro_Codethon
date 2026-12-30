@@ -316,11 +316,18 @@ export default function ContestDetailPage() {
   const openEditContest = () => {
     if (!contest) return;
     setErrorMsg(null);
+    const toLocalInput = (iso?: string) => {
+      if (!iso) return '';
+      const d = new Date(iso);
+      if (Number.isNaN(d.getTime())) return '';
+      const pad = (n: number) => String(n).padStart(2, '0');
+      return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+    };
     setEditForm({
       title: contest.title || '',
       batchCode: contest.batchCode || '',
-      startTime: contest.startTime?.slice(0, 16) || '',
-      endTime: contest.endTime?.slice(0, 16) || '',
+      startTime: toLocalInput(contest.startTime),
+      endTime: toLocalInput(contest.endTime),
       durationMinutes: contest.durationMinutes || 60,
       activationMode: (contest as any).activationMode || 'scheduled',
       rubricId: contest.rubricId || '',
@@ -410,6 +417,7 @@ export default function ContestDetailPage() {
           maxViolations: Number(editForm.maxViolations) || 5,
           violationAction: editForm.autoSubmitOnLimit === false ? 'warn' : 'auto_submit',
           autoSubmitOnLimit: editForm.autoSubmitOnLimit !== false,
+          headerWarningOnly: Boolean(contest?.proctorConfig?.headerWarningOnly),
         },
         leaderboardConfig: {
           enabled: editForm.leaderboardEnabled,
