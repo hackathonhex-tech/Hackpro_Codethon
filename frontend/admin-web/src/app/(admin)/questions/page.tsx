@@ -2523,7 +2523,7 @@ function QuestionBankContent() {
             </div>
           )}
 
-          {qType === 'coding' && (
+          {(qType === 'coding' || qType === 'vibe_coding') && (
             <div className="space-y-3 bg-[#F7F8FC] p-4 rounded-[10px] border border-slate-200">
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <Input
