@@ -132,11 +132,23 @@ export function sanitizeQuestionForStudent(q) {
     id: q.id,
     sectionId: q.sectionId,
     type: 'coding',
+    ...(q.originalType ? { originalType: q.originalType } : {}),
     title: q.title,
     statement: toggles.showStatement !== false ? q.statement : '',
     marks: q.marks,
     negativeMarks: q.negativeMarks,
     order: q.order,
+    ...(q.vivaConfig?.enabled
+      ? {
+          vivaConfig: {
+            enabled: true,
+            prompt: q.vivaConfig.prompt || 'Explain your approach, logic, time complexity, and edge cases handled.',
+            maxDurationSeconds: Number(q.vivaConfig.maxDurationSeconds) || 90,
+            codeWeightPercent: q.vivaConfig.codeWeightPercent ?? 70,
+            vivaWeightPercent: q.vivaConfig.vivaWeightPercent ?? 30,
+          },
+        }
+      : {}),
     codingConfig: {
       inputFormat: toggles.showInputFormat !== false ? cfg.inputFormat : '',
       outputFormat: toggles.showOutputFormat !== false ? cfg.outputFormat : '',

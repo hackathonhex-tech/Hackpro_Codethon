@@ -2044,6 +2044,24 @@ export default function AttemptPage() {
 
   // Navigation & Save Helpers
   const handleSaveAndNext = () => {
+    const qViva = (activeQuestion as any)?.vivaConfig;
+    const alreadyDidViva = Boolean(
+      qId && ((attempt as any)?.vivaResponses?.[qId] || (attempt as any)?.attempt?.vivaResponses?.[qId])
+    );
+    const hasSubmittedThisQ = Boolean(qId && (submissionCounts[qId] || 0) > 0);
+    if (qViva?.enabled && hasSubmittedThisQ && !alreadyDidViva && !activeVivaModal && !postSubmitCountdown) {
+      setPostSubmitCountdown({
+        secondsLeft: 10,
+        title: 'Next: Spoken Self-Explanation',
+        message:
+          'Before moving to the next question, get ready to record your single-take spoken explanation. The recording screen will open automatically in 10 seconds.',
+        nextAction: 'viva',
+        questionId: qId,
+        questionTitle: activeQuestion?.title || 'Coding Challenge',
+        vivaConfig: qViva,
+      });
+      return;
+    }
     if (qId && currentAnswer) {
       contestApi
         .saveAnswer(contestId, {
@@ -2388,7 +2406,8 @@ export default function AttemptPage() {
         Number((res as any)?.totalCases) > 0 &&
         Number((res as any)?.passedCases) >= Number((res as any)?.totalCases);
       const qViva = (activeQuestion as any)?.vivaConfig;
-      const shouldOpenViva = Boolean(qViva?.enabled && qId && !activeVivaModal);
+      const alreadyDidViva = Boolean((attempt as any)?.vivaResponses?.[qId] || (attempt as any)?.attempt?.vivaResponses?.[qId]);
+      const shouldOpenViva = Boolean(qViva?.enabled && qId && !alreadyDidViva && !activeVivaModal);
       if (passedAll || shouldOpenViva) {
         setPostSubmitCountdown({
           secondsLeft: 10,
