@@ -66,6 +66,12 @@ export function ContestAssignmentsTab({
     rolls: string[];
   } | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [assignProgress, setAssignProgress] = useState<{
+    done: number;
+    total: number;
+    assigned: number;
+    skipped: number;
+  } | null>(null);
 
   const { data: assignmentsData, isLoading: aLoading } = useQuery({
     queryKey: ['assignments', contestId],
@@ -108,7 +114,7 @@ export function ContestAssignmentsTab({
   const addImportHref = `/participants?contestId=${encodeURIComponent(contestId)}&returnTo=${encodeURIComponent(returnToPath)}`;
 
   const assignMutation = useMutation({
-    mutationFn: (payload: {
+    mutationFn: async (payload: {
       participantIds: string[];
       teamIds: string[];
       sendInvitation?: boolean;
@@ -116,11 +122,89 @@ export function ContestAssignmentsTab({
     }) => {
       setErrorMsg(null);
       setStatusBanner(null);
-      return assignmentsApi.assign(contestId, payload.participantIds, payload.teamIds, {
-        sendInvitation: payload.sendInvitation,
-        templateId: payload.templateId,
-        includeMeta: true,
-      });
+
+      const ids = payload.participantIds || [];
+      const CHUNK_SIZE = 50;
+
+      // Single small request (or team assignment)
+      if (ids.length <= CHUNK_SIZE) {
+        if (ids.length > 1) {
+          setAssignProgress({ done: 0, total: ids.length, assigned: 0, skipped: 0 });
+        }
+        try {
+          const res = await assignmentsApi.assign(contestId, ids, payload.teamIds, {
+            sendInvitation: payload.sendInvitation,
+            templateId: payload.templateId,
+            includeMeta: true,
+          });
+          if (ids.length > 1) {
+            const skippedDups = Array.isArray(res?.duplicateParticipants) ? res.duplicateParticipants : [];
+            setAssignProgress({
+              done: ids.length,
+              total: ids.length,
+              assigned: Math.max(0, ids.length - skippedDups.length),
+              skipped: skippedDups.length,
+            });
+          }
+          return res;
+        } finally {
+          setAssignProgress(null);
+        }
+      }
+
+      // Chunked bulk assignment with live progress bar (prevents 90s timeout on large cohorts)
+      let totalAssigned = 0;
+      let totalSent = 0;
+      let totalFailed = 0;
+      let hasInvitationResult = false;
+      const allDuplicateParticipants: any[] = [];
+
+      setAssignProgress({ done: 0, total: ids.length, assigned: 0, skipped: 0 });
+      try {
+        for (let i = 0; i < ids.length; i += CHUNK_SIZE) {
+          const chunk = ids.slice(i, i + CHUNK_SIZE);
+          const res: any = await assignmentsApi.assign(
+            contestId,
+            chunk,
+            i === 0 ? payload.teamIds : [],
+            {
+              sendInvitation: payload.sendInvitation,
+              templateId: payload.templateId,
+              includeMeta: true,
+            }
+          );
+
+          const skippedDups = Array.isArray(res?.duplicateParticipants) ? res.duplicateParticipants : [];
+          allDuplicateParticipants.push(...skippedDups);
+          totalAssigned += Math.max(0, chunk.length - skippedDups.length);
+
+          if (res?.invitationResult) {
+            hasInvitationResult = true;
+            totalSent += res.invitationResult.successful ?? 0;
+            totalFailed += res.invitationResult.failed ?? 0;
+          }
+
+          setAssignProgress({
+            done: Math.min(i + chunk.length, ids.length),
+            total: ids.length,
+            assigned: totalAssigned,
+            skipped: allDuplicateParticipants.length,
+          });
+        }
+
+        return {
+          totalAssigned,
+          duplicateParticipants: allDuplicateParticipants,
+          invitationResult: hasInvitationResult
+            ? { successful: totalSent, failed: totalFailed }
+            : null,
+        };
+      } finally {
+        setAssignProgress(null);
+        qc.invalidateQueries({ queryKey: ['assignments', contestId] });
+        qc.invalidateQueries({ queryKey: ['attendance', contestId] });
+        qc.invalidateQueries({ queryKey: ['contest-invitations', contestId] });
+      }
     },
     onSuccess: (res: any) => {
       qc.invalidateQueries({ queryKey: ['assignments', contestId] });
@@ -132,7 +216,7 @@ export function ContestAssignmentsTab({
       const skippedDups = Array.isArray(res?.duplicateParticipants) ? res.duplicateParticipants : [];
       if (skippedDups.length > 0) {
         setDuplicateWarning({
-          message: `${skippedDups.length} duplicate candidate(s) were skipped because their email or Unique ID is already assigned (${skippedDups.map((d: any) => d.email || d.rollNumber || d.name).join(', ')}).`,
+          message: `${skippedDups.length} duplicate candidate(s) were skipped because their email or Unique ID is already assigned (${skippedDups.slice(0, 10).map((d: any) => d.email || d.rollNumber || d.name).join(', ')}${skippedDups.length > 10 ? ', ...' : ''}).`,
           ids: skippedDups.map((d: any) => String(d.id || d.participantId || '')).filter(Boolean),
           emails: skippedDups.map((d: any) => String(d.email || '').toLowerCase()).filter(Boolean),
           rolls: skippedDups.map((d: any) => String(d.rollNumber || '').toUpperCase()).filter(Boolean),
@@ -147,6 +231,8 @@ export function ContestAssignmentsTab({
             failed > 0 ? ` (${failed} failed — check Invitations tab)` : ' with unique portal passwords (Batch Code withheld).'
           }`
         );
+      } else if (typeof res?.totalAssigned === 'number' && res.totalAssigned > 0) {
+        setStatusBanner(`Successfully assigned ${res.totalAssigned} candidate(s) to this contest.`);
       }
     },
     onError: (err: any) => {
@@ -478,24 +564,40 @@ export function ContestAssignmentsTab({
                       size="sm"
                       variant="ghost"
                       className="text-xs h-7 px-2"
+                      disabled={assignMutation.isPending}
                       onClick={selectAllUnassigned}
                     >
                       {selectedCandidates.length === unassignedCandidates.length ? 'Deselect All' : 'Select All'}
                     </Button>
-                    <Button
-                      size="sm"
-                      className="text-xs h-7 px-3 bg-[#3760F8] hover:bg-[#254EDB]"
-                      disabled={unassignedCandidates.length === 0 || assignMutation.isPending}
-                      loading={assignMutation.isPending}
-                      onClick={() => {
-                        const targets = selectedCandidates.length > 0 ? selectedCandidates : unassignedCandidates.map(getPId);
-                        triggerCandidateAssign(targets);
-                      }}
-                    >
-                      {selectedCandidates.length > 0
-                        ? `Assign Selected (${selectedCandidates.length})`
-                        : `Assign All (${unassignedCandidates.length})`}
-                    </Button>
+                    {assignProgress && assignProgress.total > 0 ? (
+                      <div className="relative h-8 min-w-[168px] rounded-[8px] bg-[#EEF2FF] border border-[#C7D4FC] overflow-hidden flex items-center justify-center px-3 shadow-xs">
+                        <div
+                          className="absolute inset-y-0 left-0 bg-[#3760F8] transition-all duration-300 ease-out"
+                          style={{
+                            width: `${Math.max(4, Math.round((assignProgress.done / assignProgress.total) * 100))}%`,
+                          }}
+                        />
+                        <span className="relative z-10 text-[11px] font-semibold font-poppins tabular-nums whitespace-nowrap text-[#1A1B24] drop-shadow-[0_0_2px_rgba(255,255,255,0.85)]">
+                          Assigning {assignProgress.done} / {assignProgress.total} (
+                          {Math.round((assignProgress.done / assignProgress.total) * 100)}%)
+                        </span>
+                      </div>
+                    ) : (
+                      <Button
+                        size="sm"
+                        className="text-xs h-7 px-3 bg-[#3760F8] hover:bg-[#254EDB]"
+                        disabled={unassignedCandidates.length === 0 || assignMutation.isPending}
+                        loading={assignMutation.isPending}
+                        onClick={() => {
+                          const targets = selectedCandidates.length > 0 ? selectedCandidates : unassignedCandidates.map(getPId);
+                          triggerCandidateAssign(targets);
+                        }}
+                      >
+                        {selectedCandidates.length > 0
+                          ? `Assign Selected (${selectedCandidates.length})`
+                          : `Assign All (${unassignedCandidates.length})`}
+                      </Button>
+                    )}
                   </>
                 )}
               </div>

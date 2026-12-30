@@ -1,6 +1,7 @@
 export const MODULES = [
     'dashboard',
     'contests',
+    'assessment_drives',
     'sections_questions',
     'participants',
     'team_access',
@@ -26,6 +27,13 @@ export const PERMISSIONS = {
     CONTESTS_DELETE: 'contests.delete',
     CONTESTS_PUBLISH: 'contests.publish',
     CONTESTS_ADJUST_TIMING: 'contests.adjust_timing',
+    // Assessment Drive Management
+    ASSESSMENT_DRIVES_VIEW: 'assessment_drives.view',
+    ASSESSMENT_DRIVES_CREATE: 'assessment_drives.create',
+    ASSESSMENT_DRIVES_UPDATE: 'assessment_drives.update',
+    ASSESSMENT_DRIVES_DELETE: 'assessment_drives.delete',
+    ASSESSMENT_DRIVES_PUBLISH: 'assessment_drives.publish',
+    ASSESSMENT_DRIVES_ADJUST_TIMING: 'assessment_drives.adjust_timing',
     // Sections & Questions
     QUESTIONS_VIEW: 'sections_questions.view',
     QUESTIONS_CREATE: 'sections_questions.create',
@@ -99,6 +107,18 @@ export const MODULE_PERMISSIONS = [
             { key: PERMISSIONS.CONTESTS_DELETE, label: 'Delete / Archive Contests' },
             { key: PERMISSIONS.CONTESTS_PUBLISH, label: 'Publish / Schedule Contests' },
             { key: PERMISSIONS.CONTESTS_ADJUST_TIMING, label: 'Adjust Live Timing / Extension' },
+        ],
+    },
+    {
+        module: 'assessment_drives',
+        label: 'Assessment Drive Management',
+        permissions: [
+            { key: PERMISSIONS.ASSESSMENT_DRIVES_VIEW, label: 'View Assessment Drives' },
+            { key: PERMISSIONS.ASSESSMENT_DRIVES_CREATE, label: 'Create Assessment Drives' },
+            { key: PERMISSIONS.ASSESSMENT_DRIVES_UPDATE, label: 'Update Assessment Drives' },
+            { key: PERMISSIONS.ASSESSMENT_DRIVES_DELETE, label: 'Delete / Archive Assessment Drives' },
+            { key: PERMISSIONS.ASSESSMENT_DRIVES_PUBLISH, label: 'Publish / Toggle Assessment Drives' },
+            { key: PERMISSIONS.ASSESSMENT_DRIVES_ADJUST_TIMING, label: 'Adjust Drive Timing / Extension' },
         ],
     },
     {

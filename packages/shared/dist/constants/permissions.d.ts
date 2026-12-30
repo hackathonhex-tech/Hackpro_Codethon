@@ -1,4 +1,4 @@
-export declare const MODULES: readonly ["dashboard", "contests", "sections_questions", "participants", "team_access", "attendance", "proctoring", "leaderboard", "rubrics", "reports", "submissions", "users_roles", "audit_logs", "temp_uploads", "settings"];
+export declare const MODULES: readonly ["dashboard", "contests", "assessment_drives", "sections_questions", "participants", "team_access", "attendance", "proctoring", "leaderboard", "rubrics", "reports", "submissions", "users_roles", "audit_logs", "temp_uploads", "settings"];
 export type Module = (typeof MODULES)[number];
 export declare const PERMISSIONS: {
     readonly DASHBOARD_VIEW: "dashboard.view";
@@ -9,6 +9,12 @@ export declare const PERMISSIONS: {
     readonly CONTESTS_DELETE: "contests.delete";
     readonly CONTESTS_PUBLISH: "contests.publish";
     readonly CONTESTS_ADJUST_TIMING: "contests.adjust_timing";
+    readonly ASSESSMENT_DRIVES_VIEW: "assessment_drives.view";
+    readonly ASSESSMENT_DRIVES_CREATE: "assessment_drives.create";
+    readonly ASSESSMENT_DRIVES_UPDATE: "assessment_drives.update";
+    readonly ASSESSMENT_DRIVES_DELETE: "assessment_drives.delete";
+    readonly ASSESSMENT_DRIVES_PUBLISH: "assessment_drives.publish";
+    readonly ASSESSMENT_DRIVES_ADJUST_TIMING: "assessment_drives.adjust_timing";
     readonly QUESTIONS_VIEW: "sections_questions.view";
     readonly QUESTIONS_CREATE: "sections_questions.create";
     readonly QUESTIONS_UPDATE: "sections_questions.update";
@@ -61,5 +67,5 @@ export interface ModulePermissionDefinition {
     }[];
 }
 export declare const MODULE_PERMISSIONS: ModulePermissionDefinition[];
-export declare const ALL_PERMISSIONS: ("dashboard.view" | "dashboard.export" | "contests.view" | "contests.create" | "contests.update" | "contests.delete" | "contests.publish" | "contests.adjust_timing" | "sections_questions.view" | "sections_questions.create" | "sections_questions.update" | "sections_questions.delete" | "sections_questions.toggle_fields" | "participants.view" | "participants.create" | "participants.import_csv" | "participants.update" | "participants.delete" | "team_access.view" | "team_access.assign" | "team_access.unassign" | "attendance.view" | "attendance.export" | "proctoring.view" | "proctoring.configure" | "proctoring.act_violations" | "leaderboard.view" | "leaderboard.configure_visibility" | "rubrics.view" | "rubrics.create" | "rubrics.update" | "rubrics.delete" | "reports.view" | "reports.edit_mock" | "reports.export" | "submissions.view" | "submissions.revoke" | "users_roles.view" | "users_roles.create" | "users_roles.update" | "users_roles.delete" | "audit_logs.view" | "temp_uploads.view" | "temp_uploads.upload" | "temp_uploads.download" | "temp_uploads.delete" | "settings.view" | "settings.update")[];
+export declare const ALL_PERMISSIONS: ("dashboard.view" | "dashboard.export" | "contests.view" | "contests.create" | "contests.update" | "contests.delete" | "contests.publish" | "contests.adjust_timing" | "assessment_drives.view" | "assessment_drives.create" | "assessment_drives.update" | "assessment_drives.delete" | "assessment_drives.publish" | "assessment_drives.adjust_timing" | "sections_questions.view" | "sections_questions.create" | "sections_questions.update" | "sections_questions.delete" | "sections_questions.toggle_fields" | "participants.view" | "participants.create" | "participants.import_csv" | "participants.update" | "participants.delete" | "team_access.view" | "team_access.assign" | "team_access.unassign" | "attendance.view" | "attendance.export" | "proctoring.view" | "proctoring.configure" | "proctoring.act_violations" | "leaderboard.view" | "leaderboard.configure_visibility" | "rubrics.view" | "rubrics.create" | "rubrics.update" | "rubrics.delete" | "reports.view" | "reports.edit_mock" | "reports.export" | "submissions.view" | "submissions.revoke" | "users_roles.view" | "users_roles.create" | "users_roles.update" | "users_roles.delete" | "audit_logs.view" | "temp_uploads.view" | "temp_uploads.upload" | "temp_uploads.download" | "temp_uploads.delete" | "settings.view" | "settings.update")[];
 //# sourceMappingURL=permissions.d.ts.map

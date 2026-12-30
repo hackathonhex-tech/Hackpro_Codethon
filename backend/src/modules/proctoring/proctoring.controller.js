@@ -18,6 +18,16 @@ export class ProctoringController {
     return successResponse(res, data);
   }
 
+  async uploadClip(req, res) {
+    const data = await proctoringService.uploadClipBuffer(req.user, {
+      contestId: req.query.contestId || req.headers['x-contest-id'],
+      attemptId: req.query.attemptId || req.headers['x-attempt-id'],
+      contentType: req.query.contentType || req.headers['content-type'] || 'video/webm',
+      buffer: req.body,
+    });
+    return successResponse(res, data, 201);
+  }
+
   async getMediaUrl(req, res) {
     const data = await proctoringService.getSignedMediaUrl(req.query.key);
     return successResponse(res, data);
