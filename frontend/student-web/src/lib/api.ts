@@ -257,6 +257,32 @@ export const contestApi = {
       feedback: any;
     };
   },
+
+  submitVivaExplanation: async ({
+    contestId,
+    questionId,
+    blob,
+    transcriptFallback,
+  }: {
+    contestId: string;
+    questionId: string;
+    blob: Blob;
+    transcriptFallback?: string;
+  }) => {
+    const res = await apiClient.post(
+      `/student/contests/${contestId}/viva/evaluate?questionId=${encodeURIComponent(questionId)}`,
+      blob,
+      {
+        headers: {
+          'Content-Type': blob.type || 'video/webm',
+          'x-question-id': questionId,
+          ...(transcriptFallback ? { 'x-viva-transcript': transcriptFallback.slice(0, 1500) } : {}),
+        },
+        timeout: 45000,
+      }
+    );
+    return res.data.data;
+  },
 };
 
 export const leaderboardApi = {

@@ -50,6 +50,15 @@ export const fillBlankConfigSchema = z.object({
     trimWhitespace: z.boolean().default(true),
     placeholder: z.string().optional().default('Type the exact expected output or answer...'),
 });
+export const vivaConfigSchema = z.object({
+    enabled: z.boolean().default(false),
+    prompt: z.string().optional().default(''),
+    keywords: z.array(z.string()).default([]),
+    maxDurationSeconds: z.number().int().min(15).max(300).default(90),
+    codeWeightPercent: z.number().min(0).max(100).default(70),
+    vivaWeightPercent: z.number().min(0).max(100).default(30),
+    useSemanticAi: z.boolean().default(true),
+});
 export const createQuestionSchema = z.object({
     contestId: z.string().optional().default('global_bank'),
     sectionId: z.string().optional().default(''),
@@ -76,6 +85,8 @@ export const createQuestionSchema = z.object({
     fillBlankConfig: fillBlankConfigSchema.optional(),
     // Coding specific
     codingConfig: codingConfigSchema.optional(),
+    // Vibe Coding Spoken-Explanation (Viva) Rubric
+    vivaConfig: vivaConfigSchema.optional(),
 });
 export const updateQuestionSchema = createQuestionSchema.partial();
 export const bulkImportQuestionsSchema = z.object({

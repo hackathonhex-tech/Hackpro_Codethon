@@ -225,6 +225,31 @@ export declare const fillBlankConfigSchema: z.ZodObject<{
     trimWhitespace?: boolean | undefined;
     placeholder?: string | undefined;
 }>;
+export declare const vivaConfigSchema: z.ZodObject<{
+    enabled: z.ZodDefault<z.ZodBoolean>;
+    prompt: z.ZodDefault<z.ZodOptional<z.ZodString>>;
+    keywords: z.ZodDefault<z.ZodArray<z.ZodString, "many">>;
+    maxDurationSeconds: z.ZodDefault<z.ZodNumber>;
+    codeWeightPercent: z.ZodDefault<z.ZodNumber>;
+    vivaWeightPercent: z.ZodDefault<z.ZodNumber>;
+    useSemanticAi: z.ZodDefault<z.ZodBoolean>;
+}, "strip", z.ZodTypeAny, {
+    enabled: boolean;
+    prompt: string;
+    keywords: string[];
+    maxDurationSeconds: number;
+    codeWeightPercent: number;
+    vivaWeightPercent: number;
+    useSemanticAi: boolean;
+}, {
+    enabled?: boolean | undefined;
+    prompt?: string | undefined;
+    keywords?: string[] | undefined;
+    maxDurationSeconds?: number | undefined;
+    codeWeightPercent?: number | undefined;
+    vivaWeightPercent?: number | undefined;
+    useSemanticAi?: boolean | undefined;
+}>;
 export declare const createQuestionSchema: z.ZodObject<{
     contestId: z.ZodDefault<z.ZodOptional<z.ZodString>>;
     sectionId: z.ZodDefault<z.ZodOptional<z.ZodString>>;
@@ -390,6 +415,31 @@ export declare const createQuestionSchema: z.ZodObject<{
             explanation?: string | undefined;
         }[] | undefined;
     }>>;
+    vivaConfig: z.ZodOptional<z.ZodObject<{
+        enabled: z.ZodDefault<z.ZodBoolean>;
+        prompt: z.ZodDefault<z.ZodOptional<z.ZodString>>;
+        keywords: z.ZodDefault<z.ZodArray<z.ZodString, "many">>;
+        maxDurationSeconds: z.ZodDefault<z.ZodNumber>;
+        codeWeightPercent: z.ZodDefault<z.ZodNumber>;
+        vivaWeightPercent: z.ZodDefault<z.ZodNumber>;
+        useSemanticAi: z.ZodDefault<z.ZodBoolean>;
+    }, "strip", z.ZodTypeAny, {
+        enabled: boolean;
+        prompt: string;
+        keywords: string[];
+        maxDurationSeconds: number;
+        codeWeightPercent: number;
+        vivaWeightPercent: number;
+        useSemanticAi: boolean;
+    }, {
+        enabled?: boolean | undefined;
+        prompt?: string | undefined;
+        keywords?: string[] | undefined;
+        maxDurationSeconds?: number | undefined;
+        codeWeightPercent?: number | undefined;
+        vivaWeightPercent?: number | undefined;
+        useSemanticAi?: boolean | undefined;
+    }>>;
 }, "strip", z.ZodTypeAny, {
     type: "mcq" | "fill_blank" | "coding" | "vibe_coding";
     title: string;
@@ -445,6 +495,15 @@ export declare const createQuestionSchema: z.ZodObject<{
             id?: string | undefined;
         }[];
     } | undefined;
+    vivaConfig?: {
+        enabled: boolean;
+        prompt: string;
+        keywords: string[];
+        maxDurationSeconds: number;
+        codeWeightPercent: number;
+        vivaWeightPercent: number;
+        useSemanticAi: boolean;
+    } | undefined;
 }, {
     type: "mcq" | "fill_blank" | "coding" | "vibe_coding";
     title: string;
@@ -499,6 +558,15 @@ export declare const createQuestionSchema: z.ZodObject<{
             weight?: number | undefined;
             explanation?: string | undefined;
         }[] | undefined;
+    } | undefined;
+    vivaConfig?: {
+        enabled?: boolean | undefined;
+        prompt?: string | undefined;
+        keywords?: string[] | undefined;
+        maxDurationSeconds?: number | undefined;
+        codeWeightPercent?: number | undefined;
+        vivaWeightPercent?: number | undefined;
+        useSemanticAi?: boolean | undefined;
     } | undefined;
 }>;
 export declare const updateQuestionSchema: z.ZodObject<{
@@ -666,6 +734,31 @@ export declare const updateQuestionSchema: z.ZodObject<{
             explanation?: string | undefined;
         }[] | undefined;
     }>>>;
+    vivaConfig: z.ZodOptional<z.ZodOptional<z.ZodObject<{
+        enabled: z.ZodDefault<z.ZodBoolean>;
+        prompt: z.ZodDefault<z.ZodOptional<z.ZodString>>;
+        keywords: z.ZodDefault<z.ZodArray<z.ZodString, "many">>;
+        maxDurationSeconds: z.ZodDefault<z.ZodNumber>;
+        codeWeightPercent: z.ZodDefault<z.ZodNumber>;
+        vivaWeightPercent: z.ZodDefault<z.ZodNumber>;
+        useSemanticAi: z.ZodDefault<z.ZodBoolean>;
+    }, "strip", z.ZodTypeAny, {
+        enabled: boolean;
+        prompt: string;
+        keywords: string[];
+        maxDurationSeconds: number;
+        codeWeightPercent: number;
+        vivaWeightPercent: number;
+        useSemanticAi: boolean;
+    }, {
+        enabled?: boolean | undefined;
+        prompt?: string | undefined;
+        keywords?: string[] | undefined;
+        maxDurationSeconds?: number | undefined;
+        codeWeightPercent?: number | undefined;
+        vivaWeightPercent?: number | undefined;
+        useSemanticAi?: boolean | undefined;
+    }>>>;
 }, "strip", z.ZodTypeAny, {
     type?: "mcq" | "fill_blank" | "coding" | "vibe_coding" | undefined;
     title?: string | undefined;
@@ -721,6 +814,15 @@ export declare const updateQuestionSchema: z.ZodObject<{
             id?: string | undefined;
         }[];
     } | undefined;
+    vivaConfig?: {
+        enabled: boolean;
+        prompt: string;
+        keywords: string[];
+        maxDurationSeconds: number;
+        codeWeightPercent: number;
+        vivaWeightPercent: number;
+        useSemanticAi: boolean;
+    } | undefined;
 }, {
     type?: "mcq" | "fill_blank" | "coding" | "vibe_coding" | undefined;
     title?: string | undefined;
@@ -775,6 +877,15 @@ export declare const updateQuestionSchema: z.ZodObject<{
             weight?: number | undefined;
             explanation?: string | undefined;
         }[] | undefined;
+    } | undefined;
+    vivaConfig?: {
+        enabled?: boolean | undefined;
+        prompt?: string | undefined;
+        keywords?: string[] | undefined;
+        maxDurationSeconds?: number | undefined;
+        codeWeightPercent?: number | undefined;
+        vivaWeightPercent?: number | undefined;
+        useSemanticAi?: boolean | undefined;
     } | undefined;
 }>;
 export declare const bulkImportQuestionsSchema: z.ZodObject<{
@@ -945,6 +1056,31 @@ export declare const bulkImportQuestionsSchema: z.ZodObject<{
                 explanation?: string | undefined;
             }[] | undefined;
         }>>;
+        vivaConfig: z.ZodOptional<z.ZodObject<{
+            enabled: z.ZodDefault<z.ZodBoolean>;
+            prompt: z.ZodDefault<z.ZodOptional<z.ZodString>>;
+            keywords: z.ZodDefault<z.ZodArray<z.ZodString, "many">>;
+            maxDurationSeconds: z.ZodDefault<z.ZodNumber>;
+            codeWeightPercent: z.ZodDefault<z.ZodNumber>;
+            vivaWeightPercent: z.ZodDefault<z.ZodNumber>;
+            useSemanticAi: z.ZodDefault<z.ZodBoolean>;
+        }, "strip", z.ZodTypeAny, {
+            enabled: boolean;
+            prompt: string;
+            keywords: string[];
+            maxDurationSeconds: number;
+            codeWeightPercent: number;
+            vivaWeightPercent: number;
+            useSemanticAi: boolean;
+        }, {
+            enabled?: boolean | undefined;
+            prompt?: string | undefined;
+            keywords?: string[] | undefined;
+            maxDurationSeconds?: number | undefined;
+            codeWeightPercent?: number | undefined;
+            vivaWeightPercent?: number | undefined;
+            useSemanticAi?: boolean | undefined;
+        }>>;
     }, "contestId" | "sectionId">, "strip", z.ZodTypeAny, {
         type: "mcq" | "fill_blank" | "coding" | "vibe_coding";
         title: string;
@@ -998,6 +1134,15 @@ export declare const bulkImportQuestionsSchema: z.ZodObject<{
                 id?: string | undefined;
             }[];
         } | undefined;
+        vivaConfig?: {
+            enabled: boolean;
+            prompt: string;
+            keywords: string[];
+            maxDurationSeconds: number;
+            codeWeightPercent: number;
+            vivaWeightPercent: number;
+            useSemanticAi: boolean;
+        } | undefined;
     }, {
         type: "mcq" | "fill_blank" | "coding" | "vibe_coding";
         title: string;
@@ -1050,6 +1195,15 @@ export declare const bulkImportQuestionsSchema: z.ZodObject<{
                 weight?: number | undefined;
                 explanation?: string | undefined;
             }[] | undefined;
+        } | undefined;
+        vivaConfig?: {
+            enabled?: boolean | undefined;
+            prompt?: string | undefined;
+            keywords?: string[] | undefined;
+            maxDurationSeconds?: number | undefined;
+            codeWeightPercent?: number | undefined;
+            vivaWeightPercent?: number | undefined;
+            useSemanticAi?: boolean | undefined;
         } | undefined;
     }>, "many">;
 }, "strip", z.ZodTypeAny, {
@@ -1108,6 +1262,15 @@ export declare const bulkImportQuestionsSchema: z.ZodObject<{
                 id?: string | undefined;
             }[];
         } | undefined;
+        vivaConfig?: {
+            enabled: boolean;
+            prompt: string;
+            keywords: string[];
+            maxDurationSeconds: number;
+            codeWeightPercent: number;
+            vivaWeightPercent: number;
+            useSemanticAi: boolean;
+        } | undefined;
     }[];
 }, {
     contestId: string;
@@ -1165,6 +1328,15 @@ export declare const bulkImportQuestionsSchema: z.ZodObject<{
                 explanation?: string | undefined;
             }[] | undefined;
         } | undefined;
+        vivaConfig?: {
+            enabled?: boolean | undefined;
+            prompt?: string | undefined;
+            keywords?: string[] | undefined;
+            maxDurationSeconds?: number | undefined;
+            codeWeightPercent?: number | undefined;
+            vivaWeightPercent?: number | undefined;
+            useSemanticAi?: boolean | undefined;
+        } | undefined;
     }[];
 }>;
 export declare const assignQuestionsSchema: z.ZodObject<{
@@ -1185,6 +1357,7 @@ export type McqOption = z.infer<typeof mcqOptionSchema>;
 export type TestCase = z.infer<typeof testCaseSchema>;
 export type CodingDisplayToggles = z.infer<typeof codingDisplayTogglesSchema>;
 export type CodingConfig = z.infer<typeof codingConfigSchema>;
+export type VivaConfig = z.infer<typeof vivaConfigSchema>;
 export type CreateQuestionInput = z.infer<typeof createQuestionSchema>;
 export type UpdateQuestionInput = z.infer<typeof updateQuestionSchema>;
 export type AssignQuestionsInput = z.infer<typeof assignQuestionsSchema>;

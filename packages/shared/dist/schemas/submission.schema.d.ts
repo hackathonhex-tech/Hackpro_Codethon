@@ -97,13 +97,13 @@ export declare const vibeGenerateSchema: z.ZodObject<{
     prompt: z.ZodString;
     language: z.ZodString;
 }, "strip", z.ZodTypeAny, {
+    prompt: string;
     questionId: string;
     language: string;
-    prompt: string;
 }, {
+    prompt: string;
     questionId: string;
     language: string;
-    prompt: string;
 }>;
 export declare const vibeDebugSchema: z.ZodObject<{
     questionId: z.ZodString;

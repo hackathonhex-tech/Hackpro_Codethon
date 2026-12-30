@@ -162,6 +162,15 @@ function QuestionBankContent() {
       { input: '10\n20', output: '30', isHidden: true },
     ],
   });
+  const [qVivaCfg, setQVivaCfg] = useState({
+    enabled: true,
+    prompt: 'Explain your approach, logic, time complexity, and edge cases handled.',
+    keywordsText: '',
+    maxDurationSeconds: 90,
+    codeWeightPercent: 70,
+    vivaWeightPercent: 30,
+    useSemanticAi: true,
+  });
 
   const openAddQuestionModal = (
     preferredType?: 'mcq' | 'fill_blank' | 'coding' | 'vibe_coding',
@@ -315,6 +324,22 @@ function QuestionBankContent() {
           constraints: qCodingCfg.constraints,
           testCases,
         },
+        ...(qType === 'vibe_coding'
+          ? {
+              vivaConfig: {
+                enabled: Boolean(qVivaCfg.enabled),
+                prompt: qVivaCfg.prompt.trim() || 'Explain your approach, logic, and edge cases handled.',
+                keywords: qVivaCfg.keywordsText
+                  .split(/[\n,]+/)
+                  .map((s) => s.trim())
+                  .filter(Boolean),
+                maxDurationSeconds: Math.min(300, Math.max(15, Number(qVivaCfg.maxDurationSeconds) || 90)),
+                codeWeightPercent: Math.min(100, Math.max(0, Number(qVivaCfg.codeWeightPercent) || 70)),
+                vivaWeightPercent: Math.min(100, Math.max(0, Number(qVivaCfg.vivaWeightPercent) || 30)),
+                useSemanticAi: Boolean(qVivaCfg.useSemanticAi),
+              },
+            }
+          : {}),
       });
     },
     onSuccess: (created: any) => {
@@ -2575,6 +2600,110 @@ function QuestionBankContent() {
                   </div>
                 ))}
               </div>
+            </div>
+          )}
+
+          {qType === 'vibe_coding' && (
+            <div className="p-4 rounded-xl bg-purple-50/60 border border-purple-200 space-y-3">
+              <div className="flex items-center justify-between gap-2">
+                <div>
+                  <span className="text-xs font-bold text-purple-900">
+                    Spoken Self-Explanation (Viva) Rubric
+                  </span>
+                  <p className="text-[11px] text-purple-700">
+                    Single-take webcam recording evaluated via Groq Whisper + flexible keyword matching.
+                  </p>
+                </div>
+                <label className="flex items-center gap-1.5 text-xs font-semibold text-purple-900 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={qVivaCfg.enabled}
+                    onChange={(e) => setQVivaCfg((p) => ({ ...p, enabled: e.target.checked }))}
+                    className="w-4 h-4 accent-purple-600"
+                  />
+                  <span>Enabled</span>
+                </label>
+              </div>
+
+              {qVivaCfg.enabled && (
+                <div className="space-y-2.5">
+                  <div>
+                    <label className="block text-[11px] font-semibold text-purple-800 mb-1">
+                      Viva Prompt Shown to Candidate
+                    </label>
+                    <input
+                      type="text"
+                      value={qVivaCfg.prompt}
+                      onChange={(e) => setQVivaCfg((p) => ({ ...p, prompt: e.target.value }))}
+                      className="w-full px-3 py-1.5 text-xs rounded-lg border border-purple-200 bg-white"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[11px] font-semibold text-purple-800 mb-1">
+                      Expected Keywords (comma or new-line separated; use | for aliases, e.g. binary search, O(log n) | log n)
+                    </label>
+                    <textarea
+                      rows={2}
+                      value={qVivaCfg.keywordsText}
+                      onChange={(e) => setQVivaCfg((p) => ({ ...p, keywordsText: e.target.value }))}
+                      placeholder="binary search, hash map | hashmap, edge case"
+                      className="w-full px-3 py-1.5 text-xs rounded-lg border border-purple-200 bg-white"
+                    />
+                  </div>
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                    <div>
+                      <label className="block text-[11px] font-semibold text-purple-800 mb-1">Code + Debug %</label>
+                      <input
+                        type="number"
+                        min={0}
+                        max={100}
+                        value={qVivaCfg.codeWeightPercent}
+                        onChange={(e) => {
+                          const v = Math.min(100, Math.max(0, Number(e.target.value) || 0));
+                          setQVivaCfg((p) => ({ ...p, codeWeightPercent: v, vivaWeightPercent: 100 - v }));
+                        }}
+                        className="w-full px-2.5 py-1.5 text-xs rounded-lg border border-purple-200 bg-white"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-[11px] font-semibold text-purple-800 mb-1">Self-Explanation %</label>
+                      <input
+                        type="number"
+                        min={0}
+                        max={100}
+                        value={qVivaCfg.vivaWeightPercent}
+                        onChange={(e) => {
+                          const v = Math.min(100, Math.max(0, Number(e.target.value) || 0));
+                          setQVivaCfg((p) => ({ ...p, vivaWeightPercent: v, codeWeightPercent: 100 - v }));
+                        }}
+                        className="w-full px-2.5 py-1.5 text-xs rounded-lg border border-purple-200 bg-white"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-[11px] font-semibold text-purple-800 mb-1">Max Recording (s)</label>
+                      <input
+                        type="number"
+                        min={15}
+                        max={300}
+                        value={qVivaCfg.maxDurationSeconds}
+                        onChange={(e) =>
+                          setQVivaCfg((p) => ({ ...p, maxDurationSeconds: Number(e.target.value) || 90 }))
+                        }
+                        className="w-full px-2.5 py-1.5 text-xs rounded-lg border border-purple-200 bg-white"
+                      />
+                    </div>
+                  </div>
+                  <label className="flex items-center gap-2 text-[11px] font-medium text-purple-800 cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={qVivaCfg.useSemanticAi}
+                      onChange={(e) => setQVivaCfg((p) => ({ ...p, useSemanticAi: e.target.checked }))}
+                      className="w-3.5 h-3.5 accent-purple-600"
+                    />
+                    <span>Enable low-token AI semantic check (60% keywords + 40% AI, falls back to 100% keywords on timeout)</span>
+                  </label>
+                </div>
+              )}
             </div>
           )}
 

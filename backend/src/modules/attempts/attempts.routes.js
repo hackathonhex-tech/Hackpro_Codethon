@@ -1,5 +1,6 @@
-import { Router } from 'express';
+import express, { Router } from 'express';
 import { attemptsController } from './attempts.controller.js';
+import { uploadAndEvaluateViva } from './vibeViva.controller.js';
 import { authMiddleware } from '../../middleware/auth.middleware.js';
 import { attemptGuard } from '../../middleware/attemptGuard.middleware.js';
 import { codeRunRateLimiter } from '../../middleware/rateLimit.middleware.js';
@@ -98,6 +99,13 @@ router.post(
   attemptGuard,
   validateBody(vibeDebugSchema),
   asyncHandler((req, res) => attemptsController.triggerVibeDebug(req, res))
+);
+
+// Vibe Coding Spoken Self-Explanation (single-take upload + Groq Whisper STT + keyword/AI evaluation)
+router.post(
+  '/:id/viva/evaluate',
+  express.raw({ type: ['video/webm', 'audio/webm', 'application/octet-stream'], limit: '20mb' }),
+  asyncHandler((req, res) => uploadAndEvaluateViva(req, res))
 );
 
 // Submit current stage in a chained assessment and check qualification

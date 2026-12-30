@@ -194,6 +194,7 @@ export class QuestionsService {
         ...(src.type === 'mcq' ? { isMultiSelect: Boolean(src.isMultiSelect), mcqOptions: clonedMcqOptions || [] } : {}),
         ...(src.type === 'fill_blank' && clonedFillBlankConfig ? { fillBlankConfig: clonedFillBlankConfig } : {}),
         ...((src.type === 'coding' || src.type === 'vibe_coding') && clonedCodingConfig ? { codingConfig: clonedCodingConfig } : {}),
+        ...(src.vivaConfig ? { vivaConfig: { ...src.vivaConfig, keywords: Array.isArray(src.vivaConfig.keywords) ? [...src.vivaConfig.keywords] : [] } } : {}),
       });
 
       existingSourceSet.add(rootSourceId);
@@ -302,6 +303,17 @@ export class QuestionsService {
           sampleTestCases: toggles.showSampleTestCases !== false ? sampleTestCases : [],
           hiddenTestCasesCount: toggles.showHiddenTestCasesCount !== false ? hiddenCount : 0,
         },
+        ...(q.vivaConfig?.enabled
+          ? {
+              vivaConfig: {
+                enabled: true,
+                prompt: q.vivaConfig.prompt || 'Explain your approach, logic, and edge cases handled.',
+                maxDurationSeconds: Number(q.vivaConfig.maxDurationSeconds) || 90,
+                codeWeightPercent: q.vivaConfig.codeWeightPercent ?? 70,
+                vivaWeightPercent: q.vivaConfig.vivaWeightPercent ?? 30,
+              },
+            }
+          : {}),
       };
     }
 
