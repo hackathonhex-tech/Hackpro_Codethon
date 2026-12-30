@@ -17,6 +17,7 @@ import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
 import { Spinner } from '@/components/ui/Spinner';
 import { CodeEditor } from '@/components/ui/CodeEditor';
 import { AttemptSkeleton } from '@/components/ui/Skeleton';
+import { StageTransitionGate } from '@/components/StageTransitionGate';
 import {
   Clock,
   AlertTriangle,
@@ -4747,128 +4748,96 @@ export default function AttemptPage() {
         </div>
       </Modal>
 
-      {/* ===================== FULL-PAGE STAGE QUALIFICATION & 30-MIN WAIT SCREEN ===================== */}
+      {/* ===================== FULL-PAGE STAGE QUALIFICATION & 30-SEC WAIT SCREEN ===================== */}
       {isWaitingForNextStage && (
-        <div className="fixed inset-0 z-[65] bg-[#F4F6FB] flex flex-col font-poppins">
-          <div className="h-14 bg-white border-b border-[#E0E1F5] px-6 flex items-center justify-between shrink-0">
-            <div className="flex items-center gap-2.5">
-              <img src="/logo.png" alt="HACKPRO" className="h-7 w-auto object-contain" />
-              <span className="font-bold text-sm text-[#1A1B24] tracking-tight">
-                {attempt?.contest?.title || 'Assessment Portal'}
-              </span>
-            </div>
-            <span className="text-xs font-medium text-slate-500">
-              Round Transition Gate
-            </span>
-          </div>
-
-          <div className="flex-1 flex items-center justify-center p-4 sm:p-6">
-            <div className="max-w-lg w-full bg-white rounded-[12px] border border-[#E0E1F5] shadow-[0_14px_40px_rgba(15,23,42,0.08)] p-6 sm:p-8 text-center space-y-5">
-              <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-[6px] bg-emerald-50 border border-emerald-200 text-emerald-700 text-xs font-semibold">
-                <CheckCircle2 className="w-3.5 h-3.5" />
-                <span>Round Cleared &bull; Selected for Next Round</span>
-              </div>
-
-              <div className="space-y-2">
-                <h2 className="text-lg sm:text-xl font-bold text-[#1A1B24] tracking-tight">
-                  Congratulations! You have been selected for{' '}
-                  {stageWaitScreen?.nextStage?.title || activeStageMeta?.title || `Stage ${currentStageOrder}`}
-                </h2>
-                <p className="text-xs sm:text-sm text-slate-600 leading-relaxed">
-                  {stageWaitScreen?.stageResult?.title
-                    ? `You successfully qualified from ${stageWaitScreen.stageResult.title}.`
-                    : 'You successfully cleared the previous stage.'}{' '}
-                  Please wait for the cooldown timer below before starting your next round ({stageWaitScreen?.nextStage?.durationMinutes || activeStageMeta?.durationMinutes || 30} mins).
-                </p>
-              </div>
-
-              <div className="p-4 rounded-[10px] bg-[#F7F8FC] border border-[#E0E1F5] space-y-1">
-                <span className="block text-[11px] font-semibold text-slate-500 uppercase tracking-wider">
-                  {stageWaitRemaining > 0 ? 'Time Remaining Before Next Round Starts' : 'Next Round Ready'}
-                </span>
-                <div className="text-3xl font-bold text-[#385DF5] font-poppins tabular-nums tracking-tight">
-                  {String(Math.floor(stageWaitRemaining / 60)).padStart(2, '0')}:
-                  {String(stageWaitRemaining % 60).padStart(2, '0')}
-                </div>
-              </div>
-
-              {stageWaitError && (
-                <div className="p-2.5 rounded-[8px] bg-rose-50 border border-rose-200 text-xs text-rose-700 font-medium">
-                  {stageWaitError}
-                </div>
-              )}
-
-              <Button
-                className="w-full py-2.5 text-sm font-semibold"
-                disabled={stageWaitRemaining > 0 || startingNextStage}
-                loading={startingNextStage}
-                onClick={async () => {
-                  setStartingNextStage(true);
-                  setStageWaitError(null);
-                  try {
-                    const begun = await contestApi.beginStage(contestId);
-                    if (begun?.endsAt && typeof begun?.remainingSeconds === 'number') {
-                      const endMs = new Date(begun.endsAt).getTime();
-                      if (!isNaN(endMs)) {
-                        serverClockOffsetRef.current = endMs - begun.remainingSeconds * 1000 - Date.now();
-                      }
-                      setRemaining(begun.remainingSeconds);
-                    }
-                    queryClient.setQueryData(['attempt-state', contestId], (prev: any) =>
-                      prev
+        <StageTransitionGate
+          contestTitle={attempt?.contest?.title || 'Assessment Portal'}
+          previousStageTitle={
+            stageWaitScreen?.stageResult?.title ||
+            stageSummaries.find((s) => Number(s.stageOrder) === Math.max(1, currentStageOrder - 1))?.title ||
+            `Stage ${Math.max(1, currentStageOrder - 1)}`
+          }
+          previousStageOrder={
+            Number(stageWaitScreen?.stageResult?.stageOrder) ||
+            Math.max(1, (Number(stageWaitScreen?.nextStage?.stageOrder) || currentStageOrder) - 1)
+          }
+          nextStageTitle={
+            stageWaitScreen?.nextStage?.title || activeStageMeta?.title || `Stage ${currentStageOrder}`
+          }
+          nextStageOrder={Number(stageWaitScreen?.nextStage?.stageOrder) || currentStageOrder}
+          nextStageDurationMinutes={
+            Number(stageWaitScreen?.nextStage?.durationMinutes || activeStageMeta?.durationMinutes) || 30
+          }
+          nextStageType={stageWaitScreen?.nextStage?.stageType || activeStageMeta?.stageType}
+          stages={stageSummaries.map((s) => ({
+            stageOrder: Number(s.stageOrder),
+            title: s.title,
+            durationMinutes: s.durationMinutes,
+            stageType: s.stageType,
+          }))}
+          waitRemainingSeconds={stageWaitRemaining}
+          proctorEnabled={attempt?.contest?.proctorConfig?.enabled !== false}
+          fullscreenRequired={attempt?.contest?.proctorConfig?.enforceFullscreen !== false}
+          error={stageWaitError}
+          starting={startingNextStage}
+          onStartNextStage={async () => {
+            setStartingNextStage(true);
+            setStageWaitError(null);
+            try {
+              const begun = await contestApi.beginStage(contestId);
+              if (begun?.endsAt && typeof begun?.remainingSeconds === 'number') {
+                const endMs = new Date(begun.endsAt).getTime();
+                if (!isNaN(endMs)) {
+                  serverClockOffsetRef.current = endMs - begun.remainingSeconds * 1000 - Date.now();
+                }
+                setRemaining(begun.remainingSeconds);
+              }
+              queryClient.setQueryData(['attempt-state', contestId], (prev: any) =>
+                prev
+                  ? {
+                      ...prev,
+                      stageAwaitingStart: false,
+                      stageWaitingUntil: null,
+                      endsAt: begun?.endsAt ?? prev.endsAt,
+                      remainingSeconds:
+                        typeof begun?.remainingSeconds === 'number'
+                          ? begun.remainingSeconds
+                          : prev.remainingSeconds,
+                      attempt: prev.attempt
                         ? {
-                            ...prev,
+                            ...prev.attempt,
                             stageAwaitingStart: false,
                             stageWaitingUntil: null,
-                            endsAt: begun?.endsAt ?? prev.endsAt,
+                            endsAt: begun?.endsAt ?? prev.attempt.endsAt,
                             remainingSeconds:
                               typeof begun?.remainingSeconds === 'number'
                                 ? begun.remainingSeconds
-                                : prev.remainingSeconds,
-                            attempt: prev.attempt
-                              ? {
-                                  ...prev.attempt,
-                                  stageAwaitingStart: false,
-                                  stageWaitingUntil: null,
-                                  endsAt: begun?.endsAt ?? prev.attempt.endsAt,
-                                  remainingSeconds:
-                                    typeof begun?.remainingSeconds === 'number'
-                                      ? begun.remainingSeconds
-                                      : prev.attempt.remainingSeconds,
-                                }
-                              : prev.attempt,
+                                : prev.attempt.remainingSeconds,
                           }
-                        : prev
-                    );
-                    expiredRef.current = false;
-                    isSubmittingRef.current = false;
-                    setActiveSectionIdx(0);
-                    setActiveQuestionIdx(0);
-                    setRunResult(null);
-                    setSubmitCodeResult(null);
-                    setSubmitConfirmText('');
-                    setStageWaitScreen(null);
-                    await queryClient.invalidateQueries({ queryKey: ['attempt-state', contestId] });
-                  } catch (err: any) {
-                    setStageWaitError(
-                      err?.response?.data?.error?.message ||
-                        err?.message ||
-                        'Could not start next round yet. Please wait for the countdown to finish.'
-                    );
-                  } finally {
-                    setStartingNextStage(false);
-                  }
-                }}
-              >
-                {stageWaitRemaining > 0
-                  ? `Wait ${String(Math.floor(stageWaitRemaining / 60)).padStart(2, '0')}:${String(
-                      stageWaitRemaining % 60
-                    ).padStart(2, '0')} to Start Next Round`
-                  : `Start ${stageWaitScreen?.nextStage?.title || activeStageMeta?.title || 'Next Round'}`}
-              </Button>
-            </div>
-          </div>
-        </div>
+                        : prev.attempt,
+                    }
+                  : prev
+              );
+              expiredRef.current = false;
+              isSubmittingRef.current = false;
+              setActiveSectionIdx(0);
+              setActiveQuestionIdx(0);
+              setRunResult(null);
+              setSubmitCodeResult(null);
+              setSubmitConfirmText('');
+              setStageWaitScreen(null);
+              await queryClient.invalidateQueries({ queryKey: ['attempt-state', contestId] });
+            } catch (err: any) {
+              setStageWaitError(
+                err?.response?.data?.error?.message ||
+                  err?.message ||
+                  'Could not start next round yet. Please wait for the countdown to finish.'
+              );
+            } finally {
+              setStartingNextStage(false);
+            }
+          }}
+        />
       )}
 
       {/* ===================== RESET CODE CONFIRM MODAL ===================== */}

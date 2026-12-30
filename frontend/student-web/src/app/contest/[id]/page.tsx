@@ -1120,43 +1120,12 @@ export default function ContestEntryPage() {
                 )}
               </div>
 
-              <div className="grid grid-cols-2 sm:grid-cols-4 gap-4 pt-3.5 border-t border-white/20 sm:divide-x sm:divide-white/20">
-                <div className="sm:pr-3">
+              <div className="flex items-center justify-between gap-4 pt-3.5 border-t border-white/20">
+                <div>
                   <span className="text-[11px] font-medium text-white/75 block mb-0.5">Duration</span>
                   <div className="text-sm font-bold text-white">
                     {contest?.durationMinutes ? formatDuration(contest.durationMinutes) : '—'}
                   </div>
-                </div>
-
-                <div className="sm:pl-4">
-                  <span className="text-[11px] font-medium text-white/75 block mb-0.5">Total Marks</span>
-                  <div className="text-sm font-extrabold text-[#D0FF4A]">
-                    {contest?.totalMarks ?? '—'} pts
-                  </div>
-                </div>
-
-                <div className="sm:pl-4">
-                  <span className="text-[11px] font-medium text-white/75 block mb-0.5">Starts</span>
-                  <div className="text-xs font-bold text-white leading-snug">
-                    {isManual
-                      ? (requiresFaceCapture ? 'After Verify' : 'Manual')
-                      : (start ? start.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : '—')}
-                  </div>
-                  {!isManual && start && (
-                    <div className="text-[10.5px] text-white/75">{start.toLocaleDateString()}</div>
-                  )}
-                </div>
-
-                <div className="sm:pl-4">
-                  <span className="text-[11px] font-medium text-white/75 block mb-0.5">Ends</span>
-                  <div className="text-xs font-bold text-white leading-snug">
-                    {isManual
-                      ? 'Auto-submit'
-                      : (end ? end.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : '—')}
-                  </div>
-                  {!isManual && end && (
-                    <div className="text-[10.5px] text-white/75">{end.toLocaleDateString()}</div>
-                  )}
                 </div>
               </div>
 

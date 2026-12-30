@@ -425,15 +425,6 @@ export default function DashboardPage() {
           <div className="flex items-center gap-2 sm:gap-3 shrink-0">
             <button
               type="button"
-              onClick={() => void runQuickProctorCheck()}
-              className="inline-flex items-center gap-1.5 px-3 sm:px-4 py-2 rounded-full bg-[#EEF2FF] border border-[#C7D4FC] text-[#385DF5] hover:bg-[#DCE8FF] text-xs font-semibold transition-all cursor-pointer whitespace-nowrap"
-            >
-              <ShieldCheck className="w-4 h-4 shrink-0" />
-              <span className="hidden sm:inline">Proctoring Check</span>
-            </button>
-
-            <button
-              type="button"
               onClick={handleLogout}
               disabled={isLoggingOut}
               className="inline-flex items-center gap-1.5 px-3 sm:px-4 py-2 rounded-full bg-[#F7F8FC] border border-[#E0E1F5] text-[#444655] hover:bg-rose-50 hover:text-rose-600 hover:border-rose-200 text-xs font-semibold transition-all cursor-pointer disabled:opacity-60 whitespace-nowrap"
@@ -485,11 +476,11 @@ export default function DashboardPage() {
 
           <button
             type="button"
-            onClick={scrollToAssessments}
-            className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-white border border-[#E0E1F5] hover:border-[#C7D4FC] hover:text-[#385DF5] text-xs font-semibold text-[#444655] transition-all cursor-pointer shrink-0"
+            onClick={() => void runQuickProctorCheck()}
+            className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-[#EEF2FF] border border-[#C7D4FC] text-[#385DF5] hover:bg-[#DCE8FF] text-xs font-semibold transition-all cursor-pointer shrink-0 whitespace-nowrap"
           >
-            <ClipboardList className="w-3.5 h-3.5" />
-            <span>View Assessments</span>
+            <ShieldCheck className="w-4 h-4 shrink-0" />
+            <span>Proctoring Check</span>
           </button>
         </header>
 
