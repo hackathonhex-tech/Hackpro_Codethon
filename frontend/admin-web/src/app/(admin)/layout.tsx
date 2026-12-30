@@ -190,13 +190,10 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
       <aside className="w-64 bg-white border-r border-[#E0E1F5] flex flex-col flex-shrink-0 shadow-[2px_0_14px_rgba(15,23,42,0.04)] print:hidden">
         {/* Brand Header */}
         <div className="px-5 py-4 border-b border-[#E0E1F5]/70 flex items-center justify-between">
-          <div className="flex items-center gap-3">
-            <img src="/logo.png" alt="HACKPRO" className="h-9 w-auto max-w-[120px] object-contain rounded-[6px]" />
-            <div>
-              <div className="flex items-center gap-1.5">
-                <span className="font-bold text-[#1A1B24] tracking-tight text-base">HACKPRO</span>
-                <span className="w-2 h-2 rounded-full bg-[#3760F8]" />
-              </div>
+          <div className="flex flex-col items-start gap-1">
+            <img src="/logo.png" alt="HACKPRO" className="h-11 w-auto max-w-[195px] object-contain" />
+            <div className="flex items-center gap-1.5 pl-0.5">
+              <span className="w-1.5 h-1.5 rounded-full bg-[#3760F8]" />
               <p className="text-[10px] font-semibold text-slate-400 uppercase tracking-wider">
                 Admin Console
               </p>

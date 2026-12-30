@@ -115,7 +115,7 @@ function SebSetupContent() {
       <header className="bg-white/95 backdrop-blur-md border-b border-slate-200/90 px-6 py-3.5 sticky top-0 z-10 shadow-2xs">
         <div className="max-w-4xl mx-auto flex items-center justify-between gap-4">
           <div className="flex items-center gap-3">
-            <img src="/logo.png" alt="HACKPRO" className="h-9 w-auto object-contain" />
+            <img src="/logo.png" alt="HACKPRO" className="h-11 w-auto max-w-[190px] object-contain" />
             <div className="h-5 w-px bg-slate-200 hidden sm:block" />
             <span className="text-xs font-bold text-slate-700 hidden sm:inline">
               Safe Exam Browser Portal

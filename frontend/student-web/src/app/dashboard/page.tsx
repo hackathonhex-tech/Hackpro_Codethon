@@ -402,188 +402,57 @@ export default function DashboardPage() {
 
   const hasAnyProctoredContest = contests.some((c: any) => Boolean(c.proctorConfig?.enabled));
 
-  const sidebarContent = (
-    <>
-      <div className="flex flex-col gap-6">
-        {/* Brand */}
-        <div className="flex items-center justify-between gap-2 px-2 pt-1">
-          <div className="flex items-center gap-2 min-w-0">
-            <img src="/logo.png" alt="HACKPRO" className="h-9 w-auto object-contain shrink-0" />
-            <div className="h-5 w-px bg-[#E0E1F5] shrink-0" />
-            <span className="font-poppins text-[10.5px] font-medium text-[#747687] leading-tight whitespace-nowrap">
+  return (
+    <div className="min-h-screen bg-[#F7F8FC] text-[#1A1B24] font-poppins flex flex-col">
+      {/* Clean Full-Width Top Navigation Bar (Replaces Left Sidebar) */}
+      <nav
+        className="w-full bg-white/95 backdrop-blur-md border-b border-[#E0E1F5] sticky top-0 z-30 shadow-[0_1px_6px_rgba(15,23,42,0.04)]"
+        aria-label="Candidate navigation"
+      >
+        <div className="max-w-[1360px] mx-auto px-4 sm:px-6 lg:px-8 h-[72px] flex items-center justify-between gap-4">
+          <div className="flex items-center gap-3 min-w-0">
+            <img
+              src="/logo.png"
+              alt="HACKPRO"
+              className="h-10 sm:h-11 w-auto max-w-[195px] object-contain shrink-0"
+            />
+            <span className="hidden sm:inline-block h-6 w-px bg-[#E0E1F5] shrink-0" />
+            <span className="hidden sm:inline-block font-poppins text-xs font-medium text-[#747687] tracking-wide uppercase whitespace-nowrap">
               Assessment Portal
             </span>
           </div>
-          {mobileMenuOpen && (
-            <button
-              type="button"
-              onClick={() => setMobileMenuOpen(false)}
-              className="lg:hidden p-1.5 rounded-full text-[#444655] hover:bg-[#F7F8FC]"
-              aria-label="Close navigation"
-            >
-              <X className="w-5 h-5" />
-            </button>
-          )}
-        </div>
 
-        {/* Navigation Section matching reference Image 2 */}
-        <div className="space-y-2">
-          <span className="block px-3 text-[11px] font-semibold uppercase tracking-[0.14em] text-[#9A9DB0]">
-            Menu
-          </span>
-          <nav className="flex flex-col gap-1.5" aria-label="Candidate navigation">
+          <div className="flex items-center gap-2 sm:gap-3 shrink-0">
             <button
               type="button"
-              onClick={() => {
-                setActiveNav('dashboard');
-                setActiveTab('all');
-                setMobileMenuOpen(false);
-              }}
-              className={`w-full flex items-center gap-3 px-4 py-2.5 rounded-full transition-all cursor-pointer ${
-                activeNav === 'dashboard'
-                  ? 'bg-gradient-to-r from-[#385DF5] to-[#5274FF] text-white shadow-[0_6px_16px_-4px_rgba(56,93,245,0.5)]'
-                  : 'text-[#8C90A4] hover:bg-[#F7F8FC] hover:text-[#1A1B24]'
-              }`}
+              onClick={() => void runQuickProctorCheck()}
+              className="inline-flex items-center gap-1.5 px-3 sm:px-4 py-2 rounded-full bg-[#EEF2FF] border border-[#C7D4FC] text-[#385DF5] hover:bg-[#DCE8FF] text-xs font-semibold transition-all cursor-pointer whitespace-nowrap"
             >
-              <Home className="w-[18px] h-[18px] shrink-0" />
-              <span className="text-[13px] font-semibold">Dashboard</span>
+              <ShieldCheck className="w-4 h-4 shrink-0" />
+              <span className="hidden sm:inline">Proctoring Check</span>
             </button>
 
             <button
               type="button"
-              onClick={() => {
-                setActiveNav('assessments');
-                setActiveTab('all');
-                setMobileMenuOpen(false);
-                scrollToAssessments();
-              }}
-              className={`w-full flex items-center gap-3 px-4 py-2.5 rounded-full transition-all cursor-pointer ${
-                activeNav === 'assessments'
-                  ? 'bg-gradient-to-r from-[#385DF5] to-[#5274FF] text-white shadow-[0_6px_16px_-4px_rgba(56,93,245,0.5)]'
-                  : 'text-[#8C90A4] hover:bg-[#F7F8FC] hover:text-[#1A1B24]'
-              }`}
+              onClick={handleLogout}
+              disabled={isLoggingOut}
+              className="inline-flex items-center gap-1.5 px-3 sm:px-4 py-2 rounded-full bg-[#F7F8FC] border border-[#E0E1F5] text-[#444655] hover:bg-rose-50 hover:text-rose-600 hover:border-rose-200 text-xs font-semibold transition-all cursor-pointer disabled:opacity-60 whitespace-nowrap"
             >
-              <ClipboardList className="w-[18px] h-[18px] shrink-0" />
-              <span className="text-[13px] font-semibold">Assessments</span>
+              <LogOut className="w-4 h-4 shrink-0" />
+              <span>{isLoggingOut ? 'Signing out...' : 'Sign out'}</span>
             </button>
 
-            <button
-              type="button"
-              onClick={() => {
-                setActiveNav('proctoring');
-                setMobileMenuOpen(false);
-                void runQuickProctorCheck();
-              }}
-              className={`w-full flex items-center gap-3 px-4 py-2.5 rounded-full transition-all cursor-pointer ${
-                activeNav === 'proctoring'
-                  ? 'bg-gradient-to-r from-[#385DF5] to-[#5274FF] text-white shadow-[0_6px_16px_-4px_rgba(56,93,245,0.5)]'
-                  : 'text-[#8C90A4] hover:bg-[#F7F8FC] hover:text-[#1A1B24]'
-              }`}
-            >
-              <ShieldCheck className="w-[18px] h-[18px] shrink-0" />
-              <span className="text-[13px] font-semibold">Proctoring Check</span>
-            </button>
-          </nav>
-        </div>
-      </div>
-
-      {/* Bottom Sign Out */}
-      <div className="flex flex-col gap-3 pt-4">
-        <button
-          type="button"
-          onClick={handleLogout}
-          disabled={isLoggingOut}
-          className="flex items-center justify-center gap-2 px-4 py-2 rounded-full bg-[#F7F8FC] border border-[#E0E1F5] text-[#444655] hover:bg-rose-50 hover:text-rose-600 hover:border-rose-200 transition-all cursor-pointer disabled:opacity-60"
-        >
-          <LogOut className="w-4 h-4 shrink-0" />
-          <span className="text-[12px] font-semibold whitespace-nowrap">
-            {isLoggingOut ? 'Signing out...' : 'Sign out'}
-          </span>
-        </button>
-      </div>
-    </>
-  );
-
-  return (
-    <div className="min-h-screen bg-[#F7F8FC] text-[#1A1B24] font-poppins flex flex-col lg:flex-row">
-      {/* Mobile Header Bar */}
-      <div className="lg:hidden bg-white border-b border-[#E0E1F5] px-4 py-3 flex items-center justify-between sticky top-0 z-30">
-        <div className="flex items-center gap-2.5">
-          <button
-            type="button"
-            onClick={() => setMobileMenuOpen(true)}
-            className="p-2 rounded-full border border-[#E0E1F5] text-[#444655] hover:text-[#1A1B24]"
-            aria-label="Open menu"
-          >
-            <Menu className="w-5 h-5" />
-          </button>
-          <img src="/logo.png" alt="HACKPRO" className="h-8 w-auto object-contain" />
-        </div>
-        <div className="relative w-9 h-9">
-          {savedAvatar === 'photo' && resolvedProfilePhotoUrl ? (
-            <img
-              src={savedAvatarUrl}
-              alt="Candidate photo"
-              className="w-9 h-9 rounded-full object-cover border-2 border-white shadow-2xs"
-            />
-          ) : (
-            <>
-              <div className="absolute inset-0 rounded-full bg-gradient-to-br from-[#B9F6B0] via-[#7CE7C7] to-[#65A8FA] border-2 border-white shadow-2xs" />
-              <div className="absolute -top-1 inset-x-0 bottom-[2px] rounded-b-full overflow-hidden flex items-end justify-center pointer-events-none">
-                <img
-                  src={savedAvatarUrl}
-                  alt="Candidate avatar"
-                  className="w-full h-full object-contain object-bottom"
-                />
-              </div>
-            </>
-          )}
-        </div>
-      </div>
-
-      {/* Mobile Drawer Overlay */}
-      {mobileMenuOpen && (
-        <div className="fixed inset-0 z-50 lg:hidden flex">
-          <div
-            className="fixed inset-0 bg-[#0E1226]/50 backdrop-blur-xs"
-            onClick={() => setMobileMenuOpen(false)}
-          />
-          <aside className="relative z-10 w-64 max-w-[82vw] bg-white border-r border-[#E0E1F5] min-h-screen flex flex-col justify-between p-4 shadow-xl">
-            {sidebarContent}
-          </aside>
-        </div>
-      )}
-
-      {/* Desktop Left Candidate Sidebar */}
-      <aside className="hidden lg:flex w-60 xl:w-64 shrink-0 bg-white border-r border-[#E0E1F5] min-h-screen flex-col justify-between p-4 sticky top-0 self-start">
-        {sidebarContent}
-      </aside>
-
-      {/* Main Content Area */}
-      <main className="flex-1 min-w-0 p-4 sm:p-6 xl:p-7 flex flex-col gap-5">
-        {/* Top Welcome Header Card with Top-Layer Batch Join */}
-        <header className="rounded-[10px] bg-gradient-to-r from-white via-[#FAFBFD] to-[#EEF3FF] border border-[#E0E1F5] px-5 sm:px-6 py-4 shadow-[0_3px_12px_-2px_rgba(15,23,42,0.07),0_1px_4px_0_rgba(15,23,42,0.04)] flex flex-wrap items-center justify-between gap-4">
-          <div className="min-w-0">
-            <h1 className="text-[20px] sm:text-[23px] leading-[28px] tracking-[-0.25px] font-bold text-[#1A1B24]">
-              Welcome back, {firstName}
-            </h1>
-            <p className="text-[12px] sm:text-[13px] leading-[19px] font-normal text-[#444655] mt-0.5 truncate">
-              {currentUser?.email ? `${currentUser.email} • ` : ''}Candidate Assessment Portal
-            </p>
-          </div>
-
-          <div className="flex items-center gap-3 shrink-0">
-            <div className="relative w-11 h-11" title={currentUser?.name || 'Candidate'}>
+            <div className="relative w-10 h-10 shrink-0" title={currentUser?.name || 'Candidate'}>
               {savedAvatar === 'photo' && resolvedProfilePhotoUrl ? (
                 <img
                   src={savedAvatarUrl}
                   alt={currentUser?.name || 'Candidate photo'}
-                  className="w-11 h-11 rounded-full object-cover border-2 border-white shadow-[0_3px_10px_-2px_rgba(56,93,245,0.28)]"
+                  className="w-10 h-10 rounded-full object-cover border-2 border-white shadow-[0_3px_10px_-2px_rgba(56,93,245,0.28)]"
                 />
               ) : (
                 <>
                   <div className="absolute inset-0 rounded-full bg-gradient-to-br from-[#B9F6B0] via-[#7CE7C7] to-[#65A8FA] border-2 border-white shadow-2xs" />
-                  <div className="absolute -top-2 inset-x-0 bottom-[2px] rounded-b-full overflow-hidden flex items-end justify-center pointer-events-none">
+                  <div className="absolute -top-1.5 inset-x-0 bottom-[2px] rounded-b-full overflow-hidden flex items-end justify-center pointer-events-none">
                     <img
                       src={savedAvatarUrl}
                       alt={currentUser?.name || 'Candidate avatar'}
@@ -598,6 +467,30 @@ export default function DashboardPage() {
               />
             </div>
           </div>
+        </div>
+      </nav>
+
+      {/* Main Centered Content Area */}
+      <main className="flex-1 w-full max-w-[1360px] mx-auto px-4 sm:px-6 lg:px-8 py-5 sm:py-6 flex flex-col gap-5">
+        {/* Top Welcome Header Card */}
+        <header className="rounded-[12px] bg-gradient-to-r from-white via-[#FAFBFD] to-[#EEF3FF] border border-[#E0E1F5] px-5 sm:px-7 py-4 sm:py-5 shadow-[0_3px_12px_-2px_rgba(15,23,42,0.06),0_1px_4px_0_rgba(15,23,42,0.03)] flex flex-wrap items-center justify-between gap-4">
+          <div className="min-w-0">
+            <h1 className="text-[20px] sm:text-[24px] leading-[30px] tracking-[-0.25px] font-bold text-[#1A1B24]">
+              Welcome back, {firstName}
+            </h1>
+            <p className="text-[12px] sm:text-[13px] leading-[19px] font-normal text-[#444655] mt-0.5 truncate">
+              {currentUser?.email ? `${currentUser.email} • ` : ''}Candidate Assessment Portal
+            </p>
+          </div>
+
+          <button
+            type="button"
+            onClick={scrollToAssessments}
+            className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-white border border-[#E0E1F5] hover:border-[#C7D4FC] hover:text-[#385DF5] text-xs font-semibold text-[#444655] transition-all cursor-pointer shrink-0"
+          >
+            <ClipboardList className="w-3.5 h-3.5" />
+            <span>View Assessments</span>
+          </button>
         </header>
 
         {/* Top Layer Bento Row: Featured Hero (5) + Progress & Stats (3) + Candidate Profile (4) */}

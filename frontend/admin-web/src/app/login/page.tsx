@@ -83,7 +83,7 @@ export default function AdminLoginPage() {
         
         {/* Brand Logo & Header */}
         <div className="flex flex-col items-center text-center space-y-3">
-          <img src="/logo.png" alt="HACKPRO" className="h-10 w-auto object-contain" />
+          <img src="/logo.png" alt="HACKPRO" className="h-16 sm:h-[72px] w-auto max-w-[280px] object-contain" />
           <div className="space-y-1">
             <h1 className="text-2xl font-bold tracking-tight text-slate-900">Sign In</h1>
             <p className="text-xs text-slate-500 font-medium">
