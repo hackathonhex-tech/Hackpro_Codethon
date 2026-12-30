@@ -14,7 +14,9 @@ export const stageVibeConfigSchema = z.object({
 
 export const questionBankStageSchema = z.object({
   stageOrder: z.number().int().min(1).max(10),
-  title: z.string().min(2, 'Stage title must be at least 2 characters'),
+  stageId: z.string().optional(),
+  stageCode: z.string().optional(),
+  title: z.string().min(2, 'Stage title must be at least 2 characters').optional().default('Stage'),
   stageType: z.enum(['standard', 'vibe_debug']).default('standard'),
   durationMinutes: z.number().int().min(1, 'Stage timer must be at least 1 minute').default(30),
   nextStageWaitSeconds: z.number().int().min(0).max(3600).default(30),
@@ -29,6 +31,9 @@ export const questionBankStageSchema = z.object({
   enableCoding: z.boolean().default(false),
   questionsPerParticipant: z.number().int().min(0).default(0),
   codingQuestionIds: z.array(z.string()).default([]),
+  enableVibeCoding: z.boolean().optional().default(false),
+  vibeCodingQuestionsPerParticipant: z.number().int().min(0).optional().default(0),
+  vibeCodingQuestionIds: z.array(z.string()).optional().default([]),
 });
 
 export const baseQuestionBankSchema = z.object({
@@ -64,15 +69,18 @@ export const createQuestionBankSchema = baseQuestionBankSchema.superRefine((val,
       return;
     }
     val.stages.forEach((stage, idx) => {
+      // Reusable stage reference (linked by stageId/stageCode) will be resolved on the server
+      if (stage.stageId || stage.stageCode) return;
       const hasSection =
         (stage.enableMcq && stage.mcqQuestionIds.length > 0) ||
         (stage.enableFillBlank && stage.fillBlankQuestionIds.length > 0) ||
-        (stage.enableCoding && stage.codingQuestionIds.length > 0);
+        (stage.enableCoding && stage.codingQuestionIds.length > 0) ||
+        (stage.enableVibeCoding && (stage.vibeCodingQuestionIds?.length || 0) > 0);
       if (!hasSection) {
         ctx.addIssue({
           code: z.ZodIssueCode.custom,
           path: ['stages', idx],
-          message: `Stage ${stage.stageOrder || idx + 1} (${stage.title}) must have at least 1 assigned question.`,
+          message: `Stage ${stage.stageOrder || idx + 1} (${stage.title}) must link a Question Stage or have at least 1 assigned question.`,
         });
       }
     });

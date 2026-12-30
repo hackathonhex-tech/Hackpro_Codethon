@@ -1,5 +1,6 @@
 import { questionRepository } from './questions.repository.js';
 import { questionBanksRepository } from '../question-banks/questionBanks.repository.js';
+import { questionStagesRepository } from '../question-stages/questionStages.repository.js';
 import { contestRepository } from '../contests/contests.repository.js';
 import { sectionRepository } from '../sections/sections.repository.js';
 import { ApiError } from '../../utils/ApiError.js';
@@ -52,6 +53,7 @@ export class QuestionsService {
       const qStr = options.search.trim().toLowerCase();
       list = list.filter(
         (q) =>
+          (q.questionCode || '').toLowerCase().includes(qStr) ||
           (q.title || '').toLowerCase().includes(qStr) ||
           (q.statement || '').toLowerCase().includes(qStr) ||
           (q.contestTitle || '').toLowerCase().includes(qStr)
@@ -157,7 +159,7 @@ export class QuestionsService {
       }
 
       let clonedCodingConfig = undefined;
-      if (src.type === 'coding' && src.codingConfig) {
+      if ((src.type === 'coding' || src.type === 'vibe_coding') && src.codingConfig) {
         clonedCodingConfig = {
           ...src.codingConfig,
           displayToggles: src.codingConfig.displayToggles ? { ...src.codingConfig.displayToggles } : undefined,
@@ -179,7 +181,9 @@ export class QuestionsService {
         sectionId: targetSectionId,
         sourceQuestionId: rootSourceId,
         ...(targetStageOrder != null ? { stageOrder: targetStageOrder } : {}),
-        type: src.type,
+        type: src.type === 'vibe_coding' ? 'coding' : src.type,
+        ...(src.type === 'vibe_coding' ? { originalType: 'vibe_coding' } : {}),
+        ...(src.questionCode ? { questionCode: src.questionCode } : {}),
         title: src.title,
         statement: src.statement,
         marks: src.marks ?? 10,
@@ -189,7 +193,7 @@ export class QuestionsService {
         ...(src.promptImageUrl ? { promptImageUrl: src.promptImageUrl } : {}),
         ...(src.type === 'mcq' ? { isMultiSelect: Boolean(src.isMultiSelect), mcqOptions: clonedMcqOptions || [] } : {}),
         ...(src.type === 'fill_blank' && clonedFillBlankConfig ? { fillBlankConfig: clonedFillBlankConfig } : {}),
-        ...(src.type === 'coding' && clonedCodingConfig ? { codingConfig: clonedCodingConfig } : {}),
+        ...((src.type === 'coding' || src.type === 'vibe_coding') && clonedCodingConfig ? { codingConfig: clonedCodingConfig } : {}),
       });
 
       existingSourceSet.add(rootSourceId);
@@ -261,7 +265,7 @@ export class QuestionsService {
       };
     }
 
-    if (q.type === 'coding') {
+    if (q.type === 'coding' || q.type === 'vibe_coding') {
       const cfg = q.codingConfig || {};
       const toggles = cfg.displayToggles || {};
       const allTestCases = cfg.testCases || [];
@@ -305,6 +309,15 @@ export class QuestionsService {
   }
 
   async createQuestion(data) {
+    const isGlobal = !data.contestId || data.contestId === 'global_bank';
+    let cleanQuestionCode = data.questionCode ? String(data.questionCode).trim().toUpperCase() : undefined;
+    if (isGlobal && cleanQuestionCode) {
+      const dup = await questionRepository.findByCodeInGlobalBank(cleanQuestionCode);
+      if (dup) {
+        throw ApiError.conflict(`Question ID "${cleanQuestionCode}" already exists. Every question must have a unique ID.`);
+      }
+    }
+
     // Generate IDs for mcq options and test cases if missing
     let mcqOptions = data.mcqOptions;
     if (mcqOptions && Array.isArray(mcqOptions)) {
@@ -324,6 +337,7 @@ export class QuestionsService {
 
     return questionRepository.create({
       ...data,
+      ...(cleanQuestionCode ? { questionCode: cleanQuestionCode } : {}),
       mcqOptions,
       codingConfig,
     });
@@ -334,6 +348,17 @@ export class QuestionsService {
     if (!q) throw ApiError.notFound('Question not found');
 
     const merged = { ...updates };
+    if (updates.questionCode !== undefined) {
+      const cleanCode = String(updates.questionCode || '').trim().toUpperCase();
+      const isGlobal = !q.contestId || q.contestId === 'global_bank';
+      if (isGlobal && cleanCode) {
+        const dup = await questionRepository.findByCodeInGlobalBank(cleanCode);
+        if (dup && String(dup.id || dup._id) !== String(id)) {
+          throw ApiError.conflict(`Question ID "${cleanCode}" already exists. Every question must have a unique ID.`);
+        }
+      }
+      merged.questionCode = cleanCode || undefined;
+    }
     if (updates.codingConfig && q.codingConfig) {
       merged.codingConfig = {
         ...q.codingConfig,
@@ -355,7 +380,7 @@ export class QuestionsService {
   async toggleFieldDisplay(id, toggleUpdates) {
     const q = await questionRepository.findById(id);
     if (!q) throw ApiError.notFound('Question not found');
-    if (q.type !== 'coding' || !q.codingConfig) {
+    if ((q.type !== 'coding' && q.type !== 'vibe_coding') || !q.codingConfig) {
       throw ApiError.badRequest('Field toggles only apply to coding questions');
     }
 
@@ -411,6 +436,34 @@ export class QuestionsService {
           mcqQuestionIds: nextMcq,
           fillBlankQuestionIds: nextFill,
           codingQuestionIds: nextCoding,
+        });
+      }
+    }
+
+    // Also clean deleted question references from reusable Question Stages
+    const allStages = await questionStagesRepository.find({});
+    for (const st of allStages) {
+      const sMcq = Array.isArray(st.mcqQuestionIds) ? st.mcqQuestionIds.map(String) : [];
+      const sFill = Array.isArray(st.fillBlankQuestionIds) ? st.fillBlankQuestionIds.map(String) : [];
+      const sCod = Array.isArray(st.codingQuestionIds) ? st.codingQuestionIds.map(String) : [];
+      const sVibe = Array.isArray(st.vibeCodingQuestionIds) ? st.vibeCodingQuestionIds.map(String) : [];
+
+      const nMcq = sMcq.filter((qid) => qid !== targetId);
+      const nFill = sFill.filter((qid) => qid !== targetId);
+      const nCod = sCod.filter((qid) => qid !== targetId);
+      const nVibe = sVibe.filter((qid) => qid !== targetId);
+
+      if (
+        nMcq.length !== sMcq.length ||
+        nFill.length !== sFill.length ||
+        nCod.length !== sCod.length ||
+        nVibe.length !== sVibe.length
+      ) {
+        await questionStagesRepository.update(st.id || st._id, {
+          mcqQuestionIds: nMcq,
+          fillBlankQuestionIds: nFill,
+          codingQuestionIds: nCod,
+          vibeCodingQuestionIds: nVibe,
         });
       }
     }

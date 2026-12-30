@@ -68,8 +68,8 @@ export function StageTransitionGate({
   onStartNextStage,
 }: StageTransitionGateProps) {
   // Capture the highest countdown value seen in this mount so the progress ring scales accurately
-  // whether the cooldown is 30 seconds or longer (e.g., 2m / 30m).
-  const initialTotalRef = useRef<number>(Math.max(30, waitRemainingSeconds || 30));
+  // for whatever cooldown duration is configured on the stage (e.g., 10s, 30s, 2m, or 30m).
+  const initialTotalRef = useRef<number>(Math.max(1, waitRemainingSeconds || 0));
   useEffect(() => {
     if (waitRemainingSeconds > initialTotalRef.current) {
       initialTotalRef.current = waitRemainingSeconds;
@@ -329,9 +329,7 @@ export function StageTransitionGate({
                   loading={starting}
                   onClick={onStartNextStage}
                 >
-                  {isReady
-                    ? `Start ${nextStageTitle}`
-                    : `Please wait ${formatTimer(waitRemainingSeconds)} to start`}
+                  {isReady ? `Start ${nextStageTitle}` : 'Please wait to start'}
                 </Button>
 
                 <p className="text-[11px] text-slate-500 text-center leading-relaxed">

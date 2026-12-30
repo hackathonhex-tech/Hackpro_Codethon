@@ -9,7 +9,7 @@ import { ApiError } from '../../utils/ApiError.js';
 import { ATTEMPT_STATUS, CONTEST_STATUS } from '@codeathon/shared';
 import { getSocketServer } from '../../sockets/index.js';
 import { calculateAttemptTiming } from '../../utils/time.js';
-import { syncContestWithQuestionBank } from './contestBankSync.js';
+import { syncContestWithQuestionBank, syncContestWithQuestionStage } from './contestBankSync.js';
 
 function resolveContestComputedStatus(c, now = Date.now()) {
   const isManual = c.activationMode === 'manual';
@@ -174,6 +174,8 @@ export class ContestsService {
       rubricId: resolvedRubricId,
       questionBankId: bank ? String(bank.id || bank._id) : data.questionBankId || undefined,
       questionBankCode: bank ? bank.code : data.questionBankCode || undefined,
+      questionStageId: data.questionStageId || undefined,
+      questionStageCode: data.questionStageCode ? String(data.questionStageCode).trim().toUpperCase() : undefined,
       activationMode,
       isTurnedOff,
       status: initialStatus,
@@ -196,6 +198,9 @@ export class ContestsService {
     // For Chained Question Banks, scaffold per-stage sections & question pools via contestBankSync.
     if (isChainedBank) {
       return syncContestWithQuestionBank(contest, { pruneRemoved: false });
+    }
+    if (contest.questionStageId || contest.questionStageCode) {
+      return syncContestWithQuestionStage(contest, { pruneRemoved: false });
     }
 
     // Standard single-stage: 1. MCQ -> 2. Fill in the Blanks -> 3. Coding
@@ -288,6 +293,9 @@ export class ContestsService {
     const bankUpdated =
       'questionBankId' in updates ||
       'questionBankCode' in updates;
+    const stageUpdated =
+      'questionStageId' in updates ||
+      'questionStageCode' in updates;
     if (
       contest.mode === 'assessment_drive' &&
       bankUpdated &&
@@ -301,6 +309,8 @@ export class ContestsService {
 
     if (bankUpdated && (updated?.questionBankId || updated?.questionBankCode)) {
       updated = await syncContestWithQuestionBank(updated, { pruneRemoved: true });
+    } else if (stageUpdated && (updated?.questionStageId || updated?.questionStageCode)) {
+      updated = await syncContestWithQuestionStage(updated, { pruneRemoved: true });
     }
 
     const timingChanged =

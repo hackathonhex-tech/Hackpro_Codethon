@@ -229,7 +229,8 @@ export declare const createQuestionSchema: z.ZodObject<{
     contestId: z.ZodDefault<z.ZodOptional<z.ZodString>>;
     sectionId: z.ZodDefault<z.ZodOptional<z.ZodString>>;
     sourceQuestionId: z.ZodOptional<z.ZodString>;
-    type: z.ZodEnum<["mcq", "fill_blank", "coding"]>;
+    questionCode: z.ZodOptional<z.ZodEffects<z.ZodString, string, string>>;
+    type: z.ZodEnum<["mcq", "fill_blank", "coding", "vibe_coding"]>;
     title: z.ZodString;
     statement: z.ZodString;
     marks: z.ZodDefault<z.ZodNumber>;
@@ -390,7 +391,7 @@ export declare const createQuestionSchema: z.ZodObject<{
         }[] | undefined;
     }>>;
 }, "strip", z.ZodTypeAny, {
-    type: "mcq" | "fill_blank" | "coding";
+    type: "mcq" | "fill_blank" | "coding" | "vibe_coding";
     title: string;
     contestId: string;
     order: number;
@@ -406,6 +407,7 @@ export declare const createQuestionSchema: z.ZodObject<{
         isCorrect: boolean;
     }[];
     sourceQuestionId?: string | undefined;
+    questionCode?: string | undefined;
     includeInRandomPool?: boolean | undefined;
     fillBlankConfig?: {
         promptImageUrl: string;
@@ -444,7 +446,7 @@ export declare const createQuestionSchema: z.ZodObject<{
         }[];
     } | undefined;
 }, {
-    type: "mcq" | "fill_blank" | "coding";
+    type: "mcq" | "fill_blank" | "coding" | "vibe_coding";
     title: string;
     statement: string;
     contestId?: string | undefined;
@@ -452,6 +454,7 @@ export declare const createQuestionSchema: z.ZodObject<{
     promptImageUrl?: string | undefined;
     sectionId?: string | undefined;
     sourceQuestionId?: string | undefined;
+    questionCode?: string | undefined;
     marks?: number | undefined;
     negativeMarks?: number | undefined;
     includeInRandomPool?: boolean | undefined;
@@ -502,7 +505,8 @@ export declare const updateQuestionSchema: z.ZodObject<{
     contestId: z.ZodOptional<z.ZodDefault<z.ZodOptional<z.ZodString>>>;
     sectionId: z.ZodOptional<z.ZodDefault<z.ZodOptional<z.ZodString>>>;
     sourceQuestionId: z.ZodOptional<z.ZodOptional<z.ZodString>>;
-    type: z.ZodOptional<z.ZodEnum<["mcq", "fill_blank", "coding"]>>;
+    questionCode: z.ZodOptional<z.ZodOptional<z.ZodEffects<z.ZodString, string, string>>>;
+    type: z.ZodOptional<z.ZodEnum<["mcq", "fill_blank", "coding", "vibe_coding"]>>;
     title: z.ZodOptional<z.ZodString>;
     statement: z.ZodOptional<z.ZodString>;
     marks: z.ZodOptional<z.ZodDefault<z.ZodNumber>>;
@@ -663,13 +667,14 @@ export declare const updateQuestionSchema: z.ZodObject<{
         }[] | undefined;
     }>>>;
 }, "strip", z.ZodTypeAny, {
-    type?: "mcq" | "fill_blank" | "coding" | undefined;
+    type?: "mcq" | "fill_blank" | "coding" | "vibe_coding" | undefined;
     title?: string | undefined;
     contestId?: string | undefined;
     order?: number | undefined;
     promptImageUrl?: string | undefined;
     sectionId?: string | undefined;
     sourceQuestionId?: string | undefined;
+    questionCode?: string | undefined;
     statement?: string | undefined;
     marks?: number | undefined;
     negativeMarks?: number | undefined;
@@ -717,13 +722,14 @@ export declare const updateQuestionSchema: z.ZodObject<{
         }[];
     } | undefined;
 }, {
-    type?: "mcq" | "fill_blank" | "coding" | undefined;
+    type?: "mcq" | "fill_blank" | "coding" | "vibe_coding" | undefined;
     title?: string | undefined;
     contestId?: string | undefined;
     order?: number | undefined;
     promptImageUrl?: string | undefined;
     sectionId?: string | undefined;
     sourceQuestionId?: string | undefined;
+    questionCode?: string | undefined;
     statement?: string | undefined;
     marks?: number | undefined;
     negativeMarks?: number | undefined;
@@ -778,7 +784,8 @@ export declare const bulkImportQuestionsSchema: z.ZodObject<{
         contestId: z.ZodDefault<z.ZodOptional<z.ZodString>>;
         sectionId: z.ZodDefault<z.ZodOptional<z.ZodString>>;
         sourceQuestionId: z.ZodOptional<z.ZodString>;
-        type: z.ZodEnum<["mcq", "fill_blank", "coding"]>;
+        questionCode: z.ZodOptional<z.ZodEffects<z.ZodString, string, string>>;
+        type: z.ZodEnum<["mcq", "fill_blank", "coding", "vibe_coding"]>;
         title: z.ZodString;
         statement: z.ZodString;
         marks: z.ZodDefault<z.ZodNumber>;
@@ -939,7 +946,7 @@ export declare const bulkImportQuestionsSchema: z.ZodObject<{
             }[] | undefined;
         }>>;
     }, "contestId" | "sectionId">, "strip", z.ZodTypeAny, {
-        type: "mcq" | "fill_blank" | "coding";
+        type: "mcq" | "fill_blank" | "coding" | "vibe_coding";
         title: string;
         order: number;
         promptImageUrl: string;
@@ -953,6 +960,7 @@ export declare const bulkImportQuestionsSchema: z.ZodObject<{
             isCorrect: boolean;
         }[];
         sourceQuestionId?: string | undefined;
+        questionCode?: string | undefined;
         includeInRandomPool?: boolean | undefined;
         fillBlankConfig?: {
             promptImageUrl: string;
@@ -991,12 +999,13 @@ export declare const bulkImportQuestionsSchema: z.ZodObject<{
             }[];
         } | undefined;
     }, {
-        type: "mcq" | "fill_blank" | "coding";
+        type: "mcq" | "fill_blank" | "coding" | "vibe_coding";
         title: string;
         statement: string;
         order?: number | undefined;
         promptImageUrl?: string | undefined;
         sourceQuestionId?: string | undefined;
+        questionCode?: string | undefined;
         marks?: number | undefined;
         negativeMarks?: number | undefined;
         includeInRandomPool?: boolean | undefined;
@@ -1047,7 +1056,7 @@ export declare const bulkImportQuestionsSchema: z.ZodObject<{
     contestId: string;
     sectionId: string;
     questions: {
-        type: "mcq" | "fill_blank" | "coding";
+        type: "mcq" | "fill_blank" | "coding" | "vibe_coding";
         title: string;
         order: number;
         promptImageUrl: string;
@@ -1061,6 +1070,7 @@ export declare const bulkImportQuestionsSchema: z.ZodObject<{
             isCorrect: boolean;
         }[];
         sourceQuestionId?: string | undefined;
+        questionCode?: string | undefined;
         includeInRandomPool?: boolean | undefined;
         fillBlankConfig?: {
             promptImageUrl: string;
@@ -1103,12 +1113,13 @@ export declare const bulkImportQuestionsSchema: z.ZodObject<{
     contestId: string;
     sectionId: string;
     questions: {
-        type: "mcq" | "fill_blank" | "coding";
+        type: "mcq" | "fill_blank" | "coding" | "vibe_coding";
         title: string;
         statement: string;
         order?: number | undefined;
         promptImageUrl?: string | undefined;
         sourceQuestionId?: string | undefined;
+        questionCode?: string | undefined;
         marks?: number | undefined;
         negativeMarks?: number | undefined;
         includeInRandomPool?: boolean | undefined;

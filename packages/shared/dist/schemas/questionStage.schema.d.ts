@@ -1,0 +1,301 @@
+import { z } from 'zod';
+export declare const baseQuestionStageSchema: z.ZodObject<{
+    stageCode: z.ZodEffects<z.ZodString, string, string>;
+    name: z.ZodString;
+    description: z.ZodDefault<z.ZodOptional<z.ZodString>>;
+    durationMinutes: z.ZodDefault<z.ZodNumber>;
+    nextStageWaitSeconds: z.ZodDefault<z.ZodNumber>;
+    enableMcq: z.ZodDefault<z.ZodBoolean>;
+    mcqQuestionsPerParticipant: z.ZodDefault<z.ZodNumber>;
+    mcqQuestionIds: z.ZodDefault<z.ZodArray<z.ZodString, "many">>;
+    enableFillBlank: z.ZodDefault<z.ZodBoolean>;
+    fillBlankQuestionsPerParticipant: z.ZodDefault<z.ZodNumber>;
+    fillBlankQuestionIds: z.ZodDefault<z.ZodArray<z.ZodString, "many">>;
+    enableCoding: z.ZodDefault<z.ZodBoolean>;
+    questionsPerParticipant: z.ZodDefault<z.ZodNumber>;
+    codingQuestionIds: z.ZodDefault<z.ZodArray<z.ZodString, "many">>;
+    enableVibeCoding: z.ZodDefault<z.ZodBoolean>;
+    vibeCodingQuestionsPerParticipant: z.ZodDefault<z.ZodNumber>;
+    vibeCodingQuestionIds: z.ZodDefault<z.ZodArray<z.ZodString, "many">>;
+    vibeConfig: z.ZodOptional<z.ZodObject<{
+        maxPromptsPerQuestion: z.ZodDefault<z.ZodNumber>;
+        promptCooldownSeconds: z.ZodDefault<z.ZodNumber>;
+        debugBugCount: z.ZodDefault<z.ZodNumber>;
+        primaryProvider: z.ZodDefault<z.ZodEnum<["auto", "openai", "gemini", "groq"]>>;
+    }, "strip", z.ZodTypeAny, {
+        maxPromptsPerQuestion: number;
+        promptCooldownSeconds: number;
+        debugBugCount: number;
+        primaryProvider: "auto" | "openai" | "gemini" | "groq";
+    }, {
+        maxPromptsPerQuestion?: number | undefined;
+        promptCooldownSeconds?: number | undefined;
+        debugBugCount?: number | undefined;
+        primaryProvider?: "auto" | "openai" | "gemini" | "groq" | undefined;
+    }>>;
+}, "strip", z.ZodTypeAny, {
+    name: string;
+    description: string;
+    stageCode: string;
+    durationMinutes: number;
+    nextStageWaitSeconds: number;
+    enableMcq: boolean;
+    mcqQuestionsPerParticipant: number;
+    mcqQuestionIds: string[];
+    enableFillBlank: boolean;
+    fillBlankQuestionsPerParticipant: number;
+    fillBlankQuestionIds: string[];
+    enableCoding: boolean;
+    questionsPerParticipant: number;
+    codingQuestionIds: string[];
+    enableVibeCoding: boolean;
+    vibeCodingQuestionsPerParticipant: number;
+    vibeCodingQuestionIds: string[];
+    vibeConfig?: {
+        maxPromptsPerQuestion: number;
+        promptCooldownSeconds: number;
+        debugBugCount: number;
+        primaryProvider: "auto" | "openai" | "gemini" | "groq";
+    } | undefined;
+}, {
+    name: string;
+    stageCode: string;
+    description?: string | undefined;
+    durationMinutes?: number | undefined;
+    nextStageWaitSeconds?: number | undefined;
+    vibeConfig?: {
+        maxPromptsPerQuestion?: number | undefined;
+        promptCooldownSeconds?: number | undefined;
+        debugBugCount?: number | undefined;
+        primaryProvider?: "auto" | "openai" | "gemini" | "groq" | undefined;
+    } | undefined;
+    enableMcq?: boolean | undefined;
+    mcqQuestionsPerParticipant?: number | undefined;
+    mcqQuestionIds?: string[] | undefined;
+    enableFillBlank?: boolean | undefined;
+    fillBlankQuestionsPerParticipant?: number | undefined;
+    fillBlankQuestionIds?: string[] | undefined;
+    enableCoding?: boolean | undefined;
+    questionsPerParticipant?: number | undefined;
+    codingQuestionIds?: string[] | undefined;
+    enableVibeCoding?: boolean | undefined;
+    vibeCodingQuestionsPerParticipant?: number | undefined;
+    vibeCodingQuestionIds?: string[] | undefined;
+}>;
+export declare const createQuestionStageSchema: z.ZodEffects<z.ZodObject<{
+    stageCode: z.ZodEffects<z.ZodString, string, string>;
+    name: z.ZodString;
+    description: z.ZodDefault<z.ZodOptional<z.ZodString>>;
+    durationMinutes: z.ZodDefault<z.ZodNumber>;
+    nextStageWaitSeconds: z.ZodDefault<z.ZodNumber>;
+    enableMcq: z.ZodDefault<z.ZodBoolean>;
+    mcqQuestionsPerParticipant: z.ZodDefault<z.ZodNumber>;
+    mcqQuestionIds: z.ZodDefault<z.ZodArray<z.ZodString, "many">>;
+    enableFillBlank: z.ZodDefault<z.ZodBoolean>;
+    fillBlankQuestionsPerParticipant: z.ZodDefault<z.ZodNumber>;
+    fillBlankQuestionIds: z.ZodDefault<z.ZodArray<z.ZodString, "many">>;
+    enableCoding: z.ZodDefault<z.ZodBoolean>;
+    questionsPerParticipant: z.ZodDefault<z.ZodNumber>;
+    codingQuestionIds: z.ZodDefault<z.ZodArray<z.ZodString, "many">>;
+    enableVibeCoding: z.ZodDefault<z.ZodBoolean>;
+    vibeCodingQuestionsPerParticipant: z.ZodDefault<z.ZodNumber>;
+    vibeCodingQuestionIds: z.ZodDefault<z.ZodArray<z.ZodString, "many">>;
+    vibeConfig: z.ZodOptional<z.ZodObject<{
+        maxPromptsPerQuestion: z.ZodDefault<z.ZodNumber>;
+        promptCooldownSeconds: z.ZodDefault<z.ZodNumber>;
+        debugBugCount: z.ZodDefault<z.ZodNumber>;
+        primaryProvider: z.ZodDefault<z.ZodEnum<["auto", "openai", "gemini", "groq"]>>;
+    }, "strip", z.ZodTypeAny, {
+        maxPromptsPerQuestion: number;
+        promptCooldownSeconds: number;
+        debugBugCount: number;
+        primaryProvider: "auto" | "openai" | "gemini" | "groq";
+    }, {
+        maxPromptsPerQuestion?: number | undefined;
+        promptCooldownSeconds?: number | undefined;
+        debugBugCount?: number | undefined;
+        primaryProvider?: "auto" | "openai" | "gemini" | "groq" | undefined;
+    }>>;
+}, "strip", z.ZodTypeAny, {
+    name: string;
+    description: string;
+    stageCode: string;
+    durationMinutes: number;
+    nextStageWaitSeconds: number;
+    enableMcq: boolean;
+    mcqQuestionsPerParticipant: number;
+    mcqQuestionIds: string[];
+    enableFillBlank: boolean;
+    fillBlankQuestionsPerParticipant: number;
+    fillBlankQuestionIds: string[];
+    enableCoding: boolean;
+    questionsPerParticipant: number;
+    codingQuestionIds: string[];
+    enableVibeCoding: boolean;
+    vibeCodingQuestionsPerParticipant: number;
+    vibeCodingQuestionIds: string[];
+    vibeConfig?: {
+        maxPromptsPerQuestion: number;
+        promptCooldownSeconds: number;
+        debugBugCount: number;
+        primaryProvider: "auto" | "openai" | "gemini" | "groq";
+    } | undefined;
+}, {
+    name: string;
+    stageCode: string;
+    description?: string | undefined;
+    durationMinutes?: number | undefined;
+    nextStageWaitSeconds?: number | undefined;
+    vibeConfig?: {
+        maxPromptsPerQuestion?: number | undefined;
+        promptCooldownSeconds?: number | undefined;
+        debugBugCount?: number | undefined;
+        primaryProvider?: "auto" | "openai" | "gemini" | "groq" | undefined;
+    } | undefined;
+    enableMcq?: boolean | undefined;
+    mcqQuestionsPerParticipant?: number | undefined;
+    mcqQuestionIds?: string[] | undefined;
+    enableFillBlank?: boolean | undefined;
+    fillBlankQuestionsPerParticipant?: number | undefined;
+    fillBlankQuestionIds?: string[] | undefined;
+    enableCoding?: boolean | undefined;
+    questionsPerParticipant?: number | undefined;
+    codingQuestionIds?: string[] | undefined;
+    enableVibeCoding?: boolean | undefined;
+    vibeCodingQuestionsPerParticipant?: number | undefined;
+    vibeCodingQuestionIds?: string[] | undefined;
+}>, {
+    name: string;
+    description: string;
+    stageCode: string;
+    durationMinutes: number;
+    nextStageWaitSeconds: number;
+    enableMcq: boolean;
+    mcqQuestionsPerParticipant: number;
+    mcqQuestionIds: string[];
+    enableFillBlank: boolean;
+    fillBlankQuestionsPerParticipant: number;
+    fillBlankQuestionIds: string[];
+    enableCoding: boolean;
+    questionsPerParticipant: number;
+    codingQuestionIds: string[];
+    enableVibeCoding: boolean;
+    vibeCodingQuestionsPerParticipant: number;
+    vibeCodingQuestionIds: string[];
+    vibeConfig?: {
+        maxPromptsPerQuestion: number;
+        promptCooldownSeconds: number;
+        debugBugCount: number;
+        primaryProvider: "auto" | "openai" | "gemini" | "groq";
+    } | undefined;
+}, {
+    name: string;
+    stageCode: string;
+    description?: string | undefined;
+    durationMinutes?: number | undefined;
+    nextStageWaitSeconds?: number | undefined;
+    vibeConfig?: {
+        maxPromptsPerQuestion?: number | undefined;
+        promptCooldownSeconds?: number | undefined;
+        debugBugCount?: number | undefined;
+        primaryProvider?: "auto" | "openai" | "gemini" | "groq" | undefined;
+    } | undefined;
+    enableMcq?: boolean | undefined;
+    mcqQuestionsPerParticipant?: number | undefined;
+    mcqQuestionIds?: string[] | undefined;
+    enableFillBlank?: boolean | undefined;
+    fillBlankQuestionsPerParticipant?: number | undefined;
+    fillBlankQuestionIds?: string[] | undefined;
+    enableCoding?: boolean | undefined;
+    questionsPerParticipant?: number | undefined;
+    codingQuestionIds?: string[] | undefined;
+    enableVibeCoding?: boolean | undefined;
+    vibeCodingQuestionsPerParticipant?: number | undefined;
+    vibeCodingQuestionIds?: string[] | undefined;
+}>;
+export declare const updateQuestionStageSchema: z.ZodObject<{
+    stageCode: z.ZodOptional<z.ZodEffects<z.ZodString, string, string>>;
+    name: z.ZodOptional<z.ZodString>;
+    description: z.ZodOptional<z.ZodDefault<z.ZodOptional<z.ZodString>>>;
+    durationMinutes: z.ZodOptional<z.ZodDefault<z.ZodNumber>>;
+    nextStageWaitSeconds: z.ZodOptional<z.ZodDefault<z.ZodNumber>>;
+    enableMcq: z.ZodOptional<z.ZodDefault<z.ZodBoolean>>;
+    mcqQuestionsPerParticipant: z.ZodOptional<z.ZodDefault<z.ZodNumber>>;
+    mcqQuestionIds: z.ZodOptional<z.ZodDefault<z.ZodArray<z.ZodString, "many">>>;
+    enableFillBlank: z.ZodOptional<z.ZodDefault<z.ZodBoolean>>;
+    fillBlankQuestionsPerParticipant: z.ZodOptional<z.ZodDefault<z.ZodNumber>>;
+    fillBlankQuestionIds: z.ZodOptional<z.ZodDefault<z.ZodArray<z.ZodString, "many">>>;
+    enableCoding: z.ZodOptional<z.ZodDefault<z.ZodBoolean>>;
+    questionsPerParticipant: z.ZodOptional<z.ZodDefault<z.ZodNumber>>;
+    codingQuestionIds: z.ZodOptional<z.ZodDefault<z.ZodArray<z.ZodString, "many">>>;
+    enableVibeCoding: z.ZodOptional<z.ZodDefault<z.ZodBoolean>>;
+    vibeCodingQuestionsPerParticipant: z.ZodOptional<z.ZodDefault<z.ZodNumber>>;
+    vibeCodingQuestionIds: z.ZodOptional<z.ZodDefault<z.ZodArray<z.ZodString, "many">>>;
+    vibeConfig: z.ZodOptional<z.ZodOptional<z.ZodObject<{
+        maxPromptsPerQuestion: z.ZodDefault<z.ZodNumber>;
+        promptCooldownSeconds: z.ZodDefault<z.ZodNumber>;
+        debugBugCount: z.ZodDefault<z.ZodNumber>;
+        primaryProvider: z.ZodDefault<z.ZodEnum<["auto", "openai", "gemini", "groq"]>>;
+    }, "strip", z.ZodTypeAny, {
+        maxPromptsPerQuestion: number;
+        promptCooldownSeconds: number;
+        debugBugCount: number;
+        primaryProvider: "auto" | "openai" | "gemini" | "groq";
+    }, {
+        maxPromptsPerQuestion?: number | undefined;
+        promptCooldownSeconds?: number | undefined;
+        debugBugCount?: number | undefined;
+        primaryProvider?: "auto" | "openai" | "gemini" | "groq" | undefined;
+    }>>>;
+}, "strip", z.ZodTypeAny, {
+    name?: string | undefined;
+    description?: string | undefined;
+    stageCode?: string | undefined;
+    durationMinutes?: number | undefined;
+    nextStageWaitSeconds?: number | undefined;
+    vibeConfig?: {
+        maxPromptsPerQuestion: number;
+        promptCooldownSeconds: number;
+        debugBugCount: number;
+        primaryProvider: "auto" | "openai" | "gemini" | "groq";
+    } | undefined;
+    enableMcq?: boolean | undefined;
+    mcqQuestionsPerParticipant?: number | undefined;
+    mcqQuestionIds?: string[] | undefined;
+    enableFillBlank?: boolean | undefined;
+    fillBlankQuestionsPerParticipant?: number | undefined;
+    fillBlankQuestionIds?: string[] | undefined;
+    enableCoding?: boolean | undefined;
+    questionsPerParticipant?: number | undefined;
+    codingQuestionIds?: string[] | undefined;
+    enableVibeCoding?: boolean | undefined;
+    vibeCodingQuestionsPerParticipant?: number | undefined;
+    vibeCodingQuestionIds?: string[] | undefined;
+}, {
+    name?: string | undefined;
+    description?: string | undefined;
+    stageCode?: string | undefined;
+    durationMinutes?: number | undefined;
+    nextStageWaitSeconds?: number | undefined;
+    vibeConfig?: {
+        maxPromptsPerQuestion?: number | undefined;
+        promptCooldownSeconds?: number | undefined;
+        debugBugCount?: number | undefined;
+        primaryProvider?: "auto" | "openai" | "gemini" | "groq" | undefined;
+    } | undefined;
+    enableMcq?: boolean | undefined;
+    mcqQuestionsPerParticipant?: number | undefined;
+    mcqQuestionIds?: string[] | undefined;
+    enableFillBlank?: boolean | undefined;
+    fillBlankQuestionsPerParticipant?: number | undefined;
+    fillBlankQuestionIds?: string[] | undefined;
+    enableCoding?: boolean | undefined;
+    questionsPerParticipant?: number | undefined;
+    codingQuestionIds?: string[] | undefined;
+    enableVibeCoding?: boolean | undefined;
+    vibeCodingQuestionsPerParticipant?: number | undefined;
+    vibeCodingQuestionIds?: string[] | undefined;
+}>;
+export type CreateQuestionStageInput = z.infer<typeof createQuestionStageSchema>;
+export type UpdateQuestionStageInput = z.infer<typeof updateQuestionStageSchema>;
+//# sourceMappingURL=questionStage.schema.d.ts.map

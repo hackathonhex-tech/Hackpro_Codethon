@@ -250,6 +250,28 @@ export const questionBanksApi = {
   },
 };
 
+export const questionStagesApi = {
+  list: async () => {
+    const res = await apiClient.get('/question-stages');
+    return res.data.data;
+  },
+  get: async (id: string) => {
+    const res = await apiClient.get(`/question-stages/${id}`);
+    return res.data.data;
+  },
+  create: async (data: any) => {
+    const res = await apiClient.post('/question-stages', data);
+    return res.data.data;
+  },
+  update: async (id: string, data: any) => {
+    const res = await apiClient.patch(`/question-stages/${id}`, data);
+    return res.data.data;
+  },
+  delete: async (id: string) => {
+    await apiClient.delete(`/question-stages/${id}`);
+  },
+};
+
 export interface EmailTemplatePayload {
   templateId: string;
   subject: string;

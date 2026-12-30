@@ -44,6 +44,8 @@ const baseContestSchema = z.object({
     batchCode: z.string().optional().default(''),
     questionBankId: z.string().optional(),
     questionBankCode: z.string().optional(),
+    questionStageId: z.string().optional(),
+    questionStageCode: z.string().optional(),
     startTime: z.string().datetime({ message: 'Invalid start time' }),
     endTime: z.string().datetime({ message: 'Invalid end time' }),
     durationMinutes: z.number().int().min(5, 'Duration must be at least 5 minutes'),

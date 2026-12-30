@@ -362,8 +362,8 @@ export default function ResultsPage() {
                       Chained Stage Progression Breakdown
                     </h3>
                     {rawAttempt?.disqualifiedAtStage && (
-                      <span className="text-[11px] font-semibold px-2.5 py-0.5 rounded-full bg-rose-50 border border-rose-200 text-rose-700">
-                        Ended at Stage {rawAttempt.disqualifiedAtStage}
+                      <span className="text-[11px] font-semibold px-2.5 py-0.5 rounded-full bg-[#EEF2FF] border border-[#C7D4FC] text-[#385DF5]">
+                        Completed at Stage {rawAttempt.disqualifiedAtStage}
                       </span>
                     )}
                   </div>
@@ -374,7 +374,7 @@ export default function ResultsPage() {
                         className={`rounded-[10px] border px-4 py-3 space-y-1 ${
                           sr.qualified
                             ? 'bg-emerald-50/70 border-emerald-200'
-                            : 'bg-rose-50/70 border-rose-200'
+                            : 'bg-[#F7F8FC] border-[#E0E1F5]'
                         }`}
                       >
                         <div className="flex items-center justify-between gap-2">
@@ -382,15 +382,19 @@ export default function ResultsPage() {
                             S{sr.stageOrder}: {sr.title}
                           </span>
                           <span
-                            className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${
-                              sr.qualified ? 'bg-emerald-600 text-white' : 'bg-rose-600 text-white'
+                            className={`text-[10px] font-bold px-2 py-0.5 rounded-full shrink-0 ${
+                              sr.qualified
+                                ? 'bg-emerald-600 text-white'
+                                : 'bg-slate-200 text-slate-700'
                             }`}
                           >
-                            {sr.qualified ? 'Passed' : 'Not Qualified'}
+                            {sr.qualified ? 'Passed' : 'Under Review'}
                           </span>
                         </div>
-                        <p className="text-xs font-poppins tabular-nums text-slate-700">
-                          <strong>{sr.score}</strong> / {sr.maxScore} pts &bull; {sr.correctCount}/{sr.totalCount} correct
+                        <p className="text-xs text-slate-600">
+                          {sr.qualified
+                            ? 'Qualified for the next round.'
+                            : 'Thank you for attending. We will inform you soon.'}
                         </p>
                       </div>
                     ))}
@@ -439,10 +443,10 @@ export default function ResultsPage() {
                 <CheckCircle2 className="w-7 h-7" />
               </div>
               <h2 className="text-lg sm:text-xl font-semibold text-[#1A1B24] tracking-tight">
-                Thank You for Participating
+                Thank You for Attending
               </h2>
               <p className="text-xs sm:text-sm text-[#444655] leading-relaxed">
-                You have not cleared Stage {rawAttempt.disqualifiedAtStage}. Your assessment has been submitted, and the remaining information will be sent by your administrator.
+                Your responses have been submitted successfully. We appreciate your effort &mdash; the remaining instructions and further updates will be shared by your coordinator soon.
               </p>
             </div>
           ) : (

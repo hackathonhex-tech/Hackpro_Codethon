@@ -6,6 +6,8 @@ import { useSearchParams } from 'next/navigation';
 import Link from 'next/link';
 import { questionsApi, contestsApi, sectionsApi, questionBanksApi, resolveMediaUrl } from '@/lib/api';
 import { PromptImageInput } from '@/components/ui/PromptImageInput';
+import { QuestionStagesTab } from '@/components/questions/QuestionStagesTab';
+import { ChainedQuestionBanksTab } from '@/components/questions/ChainedQuestionBanksTab';
 import { getErrorMessage } from '@/lib/apiClient';
 import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
@@ -34,6 +36,8 @@ import {
   Edit2,
   Image as ImageIcon,
   X,
+  Database,
+  Sparkles,
 } from 'lucide-react';
 
 interface BankQuestion {
@@ -45,7 +49,8 @@ interface BankQuestion {
   sectionId?: string;
   sectionTitle?: string | null;
   sourceQuestionId?: string;
-  type: 'coding' | 'mcq' | 'fill_blank';
+  questionCode?: string;
+  type: 'coding' | 'mcq' | 'fill_blank' | 'vibe_coding';
   title: string;
   statement?: string;
   marks: number;
@@ -81,9 +86,10 @@ function QuestionBankContent() {
   const initialSourceContest = searchParams.get('sourceContestId') || 'all';
 
   const dropdownRef = useRef<HTMLDivElement>(null);
+  const [mainSection, setMainSection] = useState<'questions' | 'stages' | 'banks'>('questions');
   const [sourceContestFilter, setSourceContestFilter] = useState<string>(initialSourceContest);
   const [isDropdownOpen, setIsDropdownOpen] = useState(false);
-  const [typeFilter, setTypeFilter] = useState<'all' | 'coding' | 'mcq' | 'fill_blank'>('all');
+  const [typeFilter, setTypeFilter] = useState<'all' | 'coding' | 'mcq' | 'fill_blank' | 'vibe_coding'>('all');
   const [search, setSearch] = useState('');
   const [page, setPage] = useState(1);
   const [limit, setLimit] = useState(10);
@@ -130,8 +136,8 @@ function QuestionBankContent() {
   const [addQModalOpen, setAddQModalOpen] = useState(false);
   const [addQAutoSelectInPool, setAddQAutoSelectInPool] = useState(false);
   const [addQError, setAddQError] = useState<string | null>(null);
-  const [qType, setQType] = useState<'mcq' | 'fill_blank' | 'coding'>('fill_blank');
-  const [qCommon, setQCommon] = useState({ title: '', statement: '', marks: 10, negativeMarks: 0 });
+  const [qType, setQType] = useState<'mcq' | 'fill_blank' | 'coding' | 'vibe_coding'>('fill_blank');
+  const [qCommon, setQCommon] = useState({ questionCode: '', title: '', statement: '', marks: 10, negativeMarks: 0 });
   const [qMcqImageUrl, setQMcqImageUrl] = useState('');
   const [qMcqMultiSelect, setQMcqMultiSelect] = useState(false);
   const [qMcqOpts, setQMcqOpts] = useState([
@@ -158,7 +164,7 @@ function QuestionBankContent() {
   });
 
   const openAddQuestionModal = (
-    preferredType?: 'mcq' | 'fill_blank' | 'coding',
+    preferredType?: 'mcq' | 'fill_blank' | 'coding' | 'vibe_coding',
     autoSelectInPool = false,
     targetStageOrder: number | null = null
   ) => {
@@ -169,9 +175,10 @@ function QuestionBankContent() {
     setAddQTargetStageOrder(targetStageOrder);
     setAddQError(null);
     setQCommon({
+      questionCode: '',
       title: '',
       statement: '',
-      marks: resolvedType === 'coding' ? 50 : 10,
+      marks: resolvedType === 'coding' || resolvedType === 'vibe_coding' ? 50 : 10,
       negativeMarks: 0,
     });
     setQMcqOpts([
@@ -230,6 +237,7 @@ function QuestionBankContent() {
         return questionsApi.create({
           contestId: 'global_bank',
           sectionId: '',
+          ...(qCommon.questionCode.trim() ? { questionCode: qCommon.questionCode.trim().toUpperCase() } : {}),
           type: 'mcq',
           title: qCommon.title.trim(),
           statement,
@@ -265,6 +273,7 @@ function QuestionBankContent() {
         return questionsApi.create({
           contestId: 'global_bank',
           sectionId: '',
+          ...(qCommon.questionCode.trim() ? { questionCode: qCommon.questionCode.trim().toUpperCase() } : {}),
           type: 'fill_blank',
           title: qCommon.title.trim(),
           statement,
@@ -294,7 +303,8 @@ function QuestionBankContent() {
       return questionsApi.create({
         contestId: 'global_bank',
         sectionId: '',
-        type: 'coding',
+        ...(qCommon.questionCode.trim() ? { questionCode: qCommon.questionCode.trim().toUpperCase() } : {}),
+        type: qType === 'vibe_coding' ? 'vibe_coding' : 'coding',
         title: qCommon.title.trim(),
         statement,
         marks: Number(qCommon.marks) || 50,
@@ -883,6 +893,38 @@ function QuestionBankContent() {
         </div>
       )}
 
+      {/* 3-Section Question Bank Architecture Tabs */}
+      <div className="flex flex-wrap items-center gap-2 border-b border-slate-200 pb-3">
+        {[
+          { id: 'questions' as const, label: 'Questions', icon: FileQuestion, desc: 'MCQ · Fill Blank · Coding · Vibe Coding' },
+          { id: 'stages' as const, label: 'Question Stages', icon: Layers, desc: 'Reusable Stage Codes (for Contests & Banks)' },
+          { id: 'banks' as const, label: 'Question Bank', icon: Database, desc: 'Chained Multi-Round Blueprints (Assessment Drives)' },
+        ].map((tab) => {
+          const Icon = tab.icon;
+          const active = mainSection === tab.id;
+          return (
+            <button
+              key={tab.id}
+              type="button"
+              onClick={() => setMainSection(tab.id)}
+              className={`inline-flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs font-bold border transition-all cursor-pointer ${
+                active
+                  ? 'bg-[#3760F8] text-white border-[#3760F8] shadow-sm'
+                  : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-50'
+              }`}
+            >
+              <Icon className="w-4 h-4 shrink-0" />
+              <span>{tab.label}</span>
+            </button>
+          );
+        })}
+      </div>
+
+      {mainSection === 'stages' && <QuestionStagesTab />}
+      {mainSection === 'banks' && <ChainedQuestionBanksTab />}
+
+      {mainSection === 'questions' && (
+        <>
       {/* Filter & Source Contest Dropdown Toolbar */}
       <div className="bg-white p-4 rounded-[10px] border border-[#E0E1F5] shadow-[0_4px_16px_-2px_rgba(15,23,42,0.06),0_1px_4px_0_rgba(15,23,42,0.04)] space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-3">
@@ -901,9 +943,10 @@ function QuestionBankContent() {
                 { id: 'mcq', label: 'MCQ', count: mcqCount },
                 { id: 'fill_blank', label: 'Fill in the Blanks', count: fillBlankCount },
                 { id: 'coding', label: 'Coding', count: codingCount },
+                { id: 'vibe_coding', label: 'Vibe Coding', count: allQuestions.filter((q) => q.type === 'vibe_coding').length },
               ]}
               activeId={typeFilter}
-              onChange={(val) => setTypeFilter(val as 'all' | 'coding' | 'mcq' | 'fill_blank')}
+              onChange={(val) => setTypeFilter(val as 'all' | 'coding' | 'mcq' | 'fill_blank' | 'vibe_coding')}
               className="shrink-0"
             />
           </div>
@@ -1174,6 +1217,8 @@ function QuestionBankContent() {
             setPage(1);
           }}
         />
+      )}
+        </>
       )}
 
       {/* Assign to Contest Modal */}
@@ -2212,6 +2257,7 @@ function QuestionBankContent() {
                 { id: 'mcq', label: 'MCQ' },
                 { id: 'fill_blank', label: 'Fill in the Blanks' },
                 { id: 'coding', label: 'Coding' },
+                { id: 'vibe_coding', label: 'Vibe Coding' },
               ] as const
             ).map((t) => (
               <button
@@ -2219,7 +2265,7 @@ function QuestionBankContent() {
                 type="button"
                 onClick={() => {
                   setQType(t.id);
-                  setQCommon((p) => ({ ...p, marks: t.id === 'coding' ? 50 : 10 }));
+                  setQCommon((p) => ({ ...p, marks: t.id === 'coding' || t.id === 'vibe_coding' ? 50 : 10 }));
                 }}
                 className={`px-3.5 py-1.5 rounded-[8px] text-xs font-bold border transition-all cursor-pointer ${
                   qType === t.id
@@ -2232,7 +2278,21 @@ function QuestionBankContent() {
             ))}
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+          <div className="grid grid-cols-1 sm:grid-cols-4 gap-3">
+            <Input
+              label="Question ID (Unique)"
+              placeholder={
+                qType === 'mcq'
+                  ? 'e.g. MCQ-001'
+                  : qType === 'fill_blank'
+                    ? 'e.g. FB-001'
+                    : qType === 'vibe_coding'
+                      ? 'e.g. VIBE-001'
+                      : 'e.g. COD-001'
+              }
+              value={qCommon.questionCode}
+              onChange={(e) => setQCommon((p) => ({ ...p, questionCode: e.target.value.toUpperCase() }))}
+            />
             <div className="sm:col-span-2">
               <Input
                 label="Question Title *"
@@ -2241,7 +2301,9 @@ function QuestionBankContent() {
                     ? 'e.g. Predict Output of Nested Loop'
                     : qType === 'mcq'
                       ? 'e.g. Time Complexity of Binary Search'
-                      : 'e.g. Two Sum Problem'
+                      : qType === 'vibe_coding'
+                        ? 'e.g. Debug Cart Discount Logic'
+                        : 'e.g. Two Sum Problem'
                 }
                 value={qCommon.title}
                 onChange={(e) => setQCommon((p) => ({ ...p, title: e.target.value }))}

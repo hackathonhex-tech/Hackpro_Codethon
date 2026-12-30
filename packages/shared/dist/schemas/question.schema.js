@@ -54,7 +54,13 @@ export const createQuestionSchema = z.object({
     contestId: z.string().optional().default('global_bank'),
     sectionId: z.string().optional().default(''),
     sourceQuestionId: z.string().optional(),
-    type: z.enum(['mcq', 'fill_blank', 'coding']),
+    questionCode: z
+        .string()
+        .trim()
+        .max(40, 'Question ID must be at most 40 characters')
+        .transform((v) => v.toUpperCase())
+        .optional(),
+    type: z.enum(['mcq', 'fill_blank', 'coding', 'vibe_coding']),
     title: z.string().min(2, 'Question title is required'),
     statement: z.string().min(2, 'Problem statement is required'),
     marks: z.number().min(1, 'Marks must be positive').default(10),

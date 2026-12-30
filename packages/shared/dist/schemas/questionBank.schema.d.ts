@@ -27,7 +27,9 @@ export declare const stageVibeConfigSchema: z.ZodObject<{
 }>;
 export declare const questionBankStageSchema: z.ZodObject<{
     stageOrder: z.ZodNumber;
-    title: z.ZodString;
+    stageId: z.ZodOptional<z.ZodString>;
+    stageCode: z.ZodOptional<z.ZodString>;
+    title: z.ZodDefault<z.ZodOptional<z.ZodString>>;
     stageType: z.ZodDefault<z.ZodEnum<["standard", "vibe_debug"]>>;
     durationMinutes: z.ZodDefault<z.ZodNumber>;
     nextStageWaitSeconds: z.ZodDefault<z.ZodNumber>;
@@ -66,6 +68,9 @@ export declare const questionBankStageSchema: z.ZodObject<{
     enableCoding: z.ZodDefault<z.ZodBoolean>;
     questionsPerParticipant: z.ZodDefault<z.ZodNumber>;
     codingQuestionIds: z.ZodDefault<z.ZodArray<z.ZodString, "many">>;
+    enableVibeCoding: z.ZodDefault<z.ZodOptional<z.ZodBoolean>>;
+    vibeCodingQuestionsPerParticipant: z.ZodDefault<z.ZodOptional<z.ZodNumber>>;
+    vibeCodingQuestionIds: z.ZodDefault<z.ZodOptional<z.ZodArray<z.ZodString, "many">>>;
 }, "strip", z.ZodTypeAny, {
     stageOrder: number;
     title: string;
@@ -85,6 +90,11 @@ export declare const questionBankStageSchema: z.ZodObject<{
     enableCoding: boolean;
     questionsPerParticipant: number;
     codingQuestionIds: string[];
+    enableVibeCoding: boolean;
+    vibeCodingQuestionsPerParticipant: number;
+    vibeCodingQuestionIds: string[];
+    stageId?: string | undefined;
+    stageCode?: string | undefined;
     vibeConfig?: {
         maxPromptsPerQuestion: number;
         promptCooldownSeconds: number;
@@ -93,7 +103,9 @@ export declare const questionBankStageSchema: z.ZodObject<{
     } | undefined;
 }, {
     stageOrder: number;
-    title: string;
+    stageId?: string | undefined;
+    stageCode?: string | undefined;
+    title?: string | undefined;
     stageType?: "standard" | "vibe_debug" | undefined;
     durationMinutes?: number | undefined;
     nextStageWaitSeconds?: number | undefined;
@@ -116,6 +128,9 @@ export declare const questionBankStageSchema: z.ZodObject<{
     enableCoding?: boolean | undefined;
     questionsPerParticipant?: number | undefined;
     codingQuestionIds?: string[] | undefined;
+    enableVibeCoding?: boolean | undefined;
+    vibeCodingQuestionsPerParticipant?: number | undefined;
+    vibeCodingQuestionIds?: string[] | undefined;
 }>;
 export declare const baseQuestionBankSchema: z.ZodObject<{
     code: z.ZodEffects<z.ZodString, string, string>;
@@ -124,7 +139,9 @@ export declare const baseQuestionBankSchema: z.ZodObject<{
     assessmentMode: z.ZodDefault<z.ZodEnum<["standard", "chained"]>>;
     stages: z.ZodDefault<z.ZodArray<z.ZodObject<{
         stageOrder: z.ZodNumber;
-        title: z.ZodString;
+        stageId: z.ZodOptional<z.ZodString>;
+        stageCode: z.ZodOptional<z.ZodString>;
+        title: z.ZodDefault<z.ZodOptional<z.ZodString>>;
         stageType: z.ZodDefault<z.ZodEnum<["standard", "vibe_debug"]>>;
         durationMinutes: z.ZodDefault<z.ZodNumber>;
         nextStageWaitSeconds: z.ZodDefault<z.ZodNumber>;
@@ -163,6 +180,9 @@ export declare const baseQuestionBankSchema: z.ZodObject<{
         enableCoding: z.ZodDefault<z.ZodBoolean>;
         questionsPerParticipant: z.ZodDefault<z.ZodNumber>;
         codingQuestionIds: z.ZodDefault<z.ZodArray<z.ZodString, "many">>;
+        enableVibeCoding: z.ZodDefault<z.ZodOptional<z.ZodBoolean>>;
+        vibeCodingQuestionsPerParticipant: z.ZodDefault<z.ZodOptional<z.ZodNumber>>;
+        vibeCodingQuestionIds: z.ZodDefault<z.ZodOptional<z.ZodArray<z.ZodString, "many">>>;
     }, "strip", z.ZodTypeAny, {
         stageOrder: number;
         title: string;
@@ -182,6 +202,11 @@ export declare const baseQuestionBankSchema: z.ZodObject<{
         enableCoding: boolean;
         questionsPerParticipant: number;
         codingQuestionIds: string[];
+        enableVibeCoding: boolean;
+        vibeCodingQuestionsPerParticipant: number;
+        vibeCodingQuestionIds: string[];
+        stageId?: string | undefined;
+        stageCode?: string | undefined;
         vibeConfig?: {
             maxPromptsPerQuestion: number;
             promptCooldownSeconds: number;
@@ -190,7 +215,9 @@ export declare const baseQuestionBankSchema: z.ZodObject<{
         } | undefined;
     }, {
         stageOrder: number;
-        title: string;
+        stageId?: string | undefined;
+        stageCode?: string | undefined;
+        title?: string | undefined;
         stageType?: "standard" | "vibe_debug" | undefined;
         durationMinutes?: number | undefined;
         nextStageWaitSeconds?: number | undefined;
@@ -213,6 +240,9 @@ export declare const baseQuestionBankSchema: z.ZodObject<{
         enableCoding?: boolean | undefined;
         questionsPerParticipant?: number | undefined;
         codingQuestionIds?: string[] | undefined;
+        enableVibeCoding?: boolean | undefined;
+        vibeCodingQuestionsPerParticipant?: number | undefined;
+        vibeCodingQuestionIds?: string[] | undefined;
     }>, "many">>;
     enableMcq: z.ZodDefault<z.ZodBoolean>;
     mcqQuestionsPerParticipant: z.ZodDefault<z.ZodNumber>;
@@ -257,6 +287,11 @@ export declare const baseQuestionBankSchema: z.ZodObject<{
         enableCoding: boolean;
         questionsPerParticipant: number;
         codingQuestionIds: string[];
+        enableVibeCoding: boolean;
+        vibeCodingQuestionsPerParticipant: number;
+        vibeCodingQuestionIds: string[];
+        stageId?: string | undefined;
+        stageCode?: string | undefined;
         vibeConfig?: {
             maxPromptsPerQuestion: number;
             promptCooldownSeconds: number;
@@ -281,7 +316,9 @@ export declare const baseQuestionBankSchema: z.ZodObject<{
     assessmentMode?: "standard" | "chained" | undefined;
     stages?: {
         stageOrder: number;
-        title: string;
+        stageId?: string | undefined;
+        stageCode?: string | undefined;
+        title?: string | undefined;
         stageType?: "standard" | "vibe_debug" | undefined;
         durationMinutes?: number | undefined;
         nextStageWaitSeconds?: number | undefined;
@@ -304,6 +341,9 @@ export declare const baseQuestionBankSchema: z.ZodObject<{
         enableCoding?: boolean | undefined;
         questionsPerParticipant?: number | undefined;
         codingQuestionIds?: string[] | undefined;
+        enableVibeCoding?: boolean | undefined;
+        vibeCodingQuestionsPerParticipant?: number | undefined;
+        vibeCodingQuestionIds?: string[] | undefined;
     }[] | undefined;
     questionAllocationMethod?: "round_robin" | "all" | "random" | undefined;
 }>;
@@ -314,7 +354,9 @@ export declare const createQuestionBankSchema: z.ZodEffects<z.ZodObject<{
     assessmentMode: z.ZodDefault<z.ZodEnum<["standard", "chained"]>>;
     stages: z.ZodDefault<z.ZodArray<z.ZodObject<{
         stageOrder: z.ZodNumber;
-        title: z.ZodString;
+        stageId: z.ZodOptional<z.ZodString>;
+        stageCode: z.ZodOptional<z.ZodString>;
+        title: z.ZodDefault<z.ZodOptional<z.ZodString>>;
         stageType: z.ZodDefault<z.ZodEnum<["standard", "vibe_debug"]>>;
         durationMinutes: z.ZodDefault<z.ZodNumber>;
         nextStageWaitSeconds: z.ZodDefault<z.ZodNumber>;
@@ -353,6 +395,9 @@ export declare const createQuestionBankSchema: z.ZodEffects<z.ZodObject<{
         enableCoding: z.ZodDefault<z.ZodBoolean>;
         questionsPerParticipant: z.ZodDefault<z.ZodNumber>;
         codingQuestionIds: z.ZodDefault<z.ZodArray<z.ZodString, "many">>;
+        enableVibeCoding: z.ZodDefault<z.ZodOptional<z.ZodBoolean>>;
+        vibeCodingQuestionsPerParticipant: z.ZodDefault<z.ZodOptional<z.ZodNumber>>;
+        vibeCodingQuestionIds: z.ZodDefault<z.ZodOptional<z.ZodArray<z.ZodString, "many">>>;
     }, "strip", z.ZodTypeAny, {
         stageOrder: number;
         title: string;
@@ -372,6 +417,11 @@ export declare const createQuestionBankSchema: z.ZodEffects<z.ZodObject<{
         enableCoding: boolean;
         questionsPerParticipant: number;
         codingQuestionIds: string[];
+        enableVibeCoding: boolean;
+        vibeCodingQuestionsPerParticipant: number;
+        vibeCodingQuestionIds: string[];
+        stageId?: string | undefined;
+        stageCode?: string | undefined;
         vibeConfig?: {
             maxPromptsPerQuestion: number;
             promptCooldownSeconds: number;
@@ -380,7 +430,9 @@ export declare const createQuestionBankSchema: z.ZodEffects<z.ZodObject<{
         } | undefined;
     }, {
         stageOrder: number;
-        title: string;
+        stageId?: string | undefined;
+        stageCode?: string | undefined;
+        title?: string | undefined;
         stageType?: "standard" | "vibe_debug" | undefined;
         durationMinutes?: number | undefined;
         nextStageWaitSeconds?: number | undefined;
@@ -403,6 +455,9 @@ export declare const createQuestionBankSchema: z.ZodEffects<z.ZodObject<{
         enableCoding?: boolean | undefined;
         questionsPerParticipant?: number | undefined;
         codingQuestionIds?: string[] | undefined;
+        enableVibeCoding?: boolean | undefined;
+        vibeCodingQuestionsPerParticipant?: number | undefined;
+        vibeCodingQuestionIds?: string[] | undefined;
     }>, "many">>;
     enableMcq: z.ZodDefault<z.ZodBoolean>;
     mcqQuestionsPerParticipant: z.ZodDefault<z.ZodNumber>;
@@ -447,6 +502,11 @@ export declare const createQuestionBankSchema: z.ZodEffects<z.ZodObject<{
         enableCoding: boolean;
         questionsPerParticipant: number;
         codingQuestionIds: string[];
+        enableVibeCoding: boolean;
+        vibeCodingQuestionsPerParticipant: number;
+        vibeCodingQuestionIds: string[];
+        stageId?: string | undefined;
+        stageCode?: string | undefined;
         vibeConfig?: {
             maxPromptsPerQuestion: number;
             promptCooldownSeconds: number;
@@ -471,7 +531,9 @@ export declare const createQuestionBankSchema: z.ZodEffects<z.ZodObject<{
     assessmentMode?: "standard" | "chained" | undefined;
     stages?: {
         stageOrder: number;
-        title: string;
+        stageId?: string | undefined;
+        stageCode?: string | undefined;
+        title?: string | undefined;
         stageType?: "standard" | "vibe_debug" | undefined;
         durationMinutes?: number | undefined;
         nextStageWaitSeconds?: number | undefined;
@@ -494,6 +556,9 @@ export declare const createQuestionBankSchema: z.ZodEffects<z.ZodObject<{
         enableCoding?: boolean | undefined;
         questionsPerParticipant?: number | undefined;
         codingQuestionIds?: string[] | undefined;
+        enableVibeCoding?: boolean | undefined;
+        vibeCodingQuestionsPerParticipant?: number | undefined;
+        vibeCodingQuestionIds?: string[] | undefined;
     }[] | undefined;
     questionAllocationMethod?: "round_robin" | "all" | "random" | undefined;
 }>, {
@@ -529,6 +594,11 @@ export declare const createQuestionBankSchema: z.ZodEffects<z.ZodObject<{
         enableCoding: boolean;
         questionsPerParticipant: number;
         codingQuestionIds: string[];
+        enableVibeCoding: boolean;
+        vibeCodingQuestionsPerParticipant: number;
+        vibeCodingQuestionIds: string[];
+        stageId?: string | undefined;
+        stageCode?: string | undefined;
         vibeConfig?: {
             maxPromptsPerQuestion: number;
             promptCooldownSeconds: number;
@@ -553,7 +623,9 @@ export declare const createQuestionBankSchema: z.ZodEffects<z.ZodObject<{
     assessmentMode?: "standard" | "chained" | undefined;
     stages?: {
         stageOrder: number;
-        title: string;
+        stageId?: string | undefined;
+        stageCode?: string | undefined;
+        title?: string | undefined;
         stageType?: "standard" | "vibe_debug" | undefined;
         durationMinutes?: number | undefined;
         nextStageWaitSeconds?: number | undefined;
@@ -576,6 +648,9 @@ export declare const createQuestionBankSchema: z.ZodEffects<z.ZodObject<{
         enableCoding?: boolean | undefined;
         questionsPerParticipant?: number | undefined;
         codingQuestionIds?: string[] | undefined;
+        enableVibeCoding?: boolean | undefined;
+        vibeCodingQuestionsPerParticipant?: number | undefined;
+        vibeCodingQuestionIds?: string[] | undefined;
     }[] | undefined;
     questionAllocationMethod?: "round_robin" | "all" | "random" | undefined;
 }>;
@@ -586,7 +661,9 @@ export declare const updateQuestionBankSchema: z.ZodObject<{
     assessmentMode: z.ZodOptional<z.ZodDefault<z.ZodEnum<["standard", "chained"]>>>;
     stages: z.ZodOptional<z.ZodDefault<z.ZodArray<z.ZodObject<{
         stageOrder: z.ZodNumber;
-        title: z.ZodString;
+        stageId: z.ZodOptional<z.ZodString>;
+        stageCode: z.ZodOptional<z.ZodString>;
+        title: z.ZodDefault<z.ZodOptional<z.ZodString>>;
         stageType: z.ZodDefault<z.ZodEnum<["standard", "vibe_debug"]>>;
         durationMinutes: z.ZodDefault<z.ZodNumber>;
         nextStageWaitSeconds: z.ZodDefault<z.ZodNumber>;
@@ -625,6 +702,9 @@ export declare const updateQuestionBankSchema: z.ZodObject<{
         enableCoding: z.ZodDefault<z.ZodBoolean>;
         questionsPerParticipant: z.ZodDefault<z.ZodNumber>;
         codingQuestionIds: z.ZodDefault<z.ZodArray<z.ZodString, "many">>;
+        enableVibeCoding: z.ZodDefault<z.ZodOptional<z.ZodBoolean>>;
+        vibeCodingQuestionsPerParticipant: z.ZodDefault<z.ZodOptional<z.ZodNumber>>;
+        vibeCodingQuestionIds: z.ZodDefault<z.ZodOptional<z.ZodArray<z.ZodString, "many">>>;
     }, "strip", z.ZodTypeAny, {
         stageOrder: number;
         title: string;
@@ -644,6 +724,11 @@ export declare const updateQuestionBankSchema: z.ZodObject<{
         enableCoding: boolean;
         questionsPerParticipant: number;
         codingQuestionIds: string[];
+        enableVibeCoding: boolean;
+        vibeCodingQuestionsPerParticipant: number;
+        vibeCodingQuestionIds: string[];
+        stageId?: string | undefined;
+        stageCode?: string | undefined;
         vibeConfig?: {
             maxPromptsPerQuestion: number;
             promptCooldownSeconds: number;
@@ -652,7 +737,9 @@ export declare const updateQuestionBankSchema: z.ZodObject<{
         } | undefined;
     }, {
         stageOrder: number;
-        title: string;
+        stageId?: string | undefined;
+        stageCode?: string | undefined;
+        title?: string | undefined;
         stageType?: "standard" | "vibe_debug" | undefined;
         durationMinutes?: number | undefined;
         nextStageWaitSeconds?: number | undefined;
@@ -675,6 +762,9 @@ export declare const updateQuestionBankSchema: z.ZodObject<{
         enableCoding?: boolean | undefined;
         questionsPerParticipant?: number | undefined;
         codingQuestionIds?: string[] | undefined;
+        enableVibeCoding?: boolean | undefined;
+        vibeCodingQuestionsPerParticipant?: number | undefined;
+        vibeCodingQuestionIds?: string[] | undefined;
     }>, "many">>>;
     enableMcq: z.ZodOptional<z.ZodDefault<z.ZodBoolean>>;
     mcqQuestionsPerParticipant: z.ZodOptional<z.ZodDefault<z.ZodNumber>>;
@@ -719,6 +809,11 @@ export declare const updateQuestionBankSchema: z.ZodObject<{
         enableCoding: boolean;
         questionsPerParticipant: number;
         codingQuestionIds: string[];
+        enableVibeCoding: boolean;
+        vibeCodingQuestionsPerParticipant: number;
+        vibeCodingQuestionIds: string[];
+        stageId?: string | undefined;
+        stageCode?: string | undefined;
         vibeConfig?: {
             maxPromptsPerQuestion: number;
             promptCooldownSeconds: number;
@@ -743,7 +838,9 @@ export declare const updateQuestionBankSchema: z.ZodObject<{
     assessmentMode?: "standard" | "chained" | undefined;
     stages?: {
         stageOrder: number;
-        title: string;
+        stageId?: string | undefined;
+        stageCode?: string | undefined;
+        title?: string | undefined;
         stageType?: "standard" | "vibe_debug" | undefined;
         durationMinutes?: number | undefined;
         nextStageWaitSeconds?: number | undefined;
@@ -766,6 +863,9 @@ export declare const updateQuestionBankSchema: z.ZodObject<{
         enableCoding?: boolean | undefined;
         questionsPerParticipant?: number | undefined;
         codingQuestionIds?: string[] | undefined;
+        enableVibeCoding?: boolean | undefined;
+        vibeCodingQuestionsPerParticipant?: number | undefined;
+        vibeCodingQuestionIds?: string[] | undefined;
     }[] | undefined;
     questionAllocationMethod?: "round_robin" | "all" | "random" | undefined;
 }>;

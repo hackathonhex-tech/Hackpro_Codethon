@@ -1,40 +1,67 @@
 import { questionBanksRepository } from './questionBanks.repository.js';
+import { questionStagesRepository } from '../question-stages/questionStages.repository.js';
 import { questionRepository } from '../questions/questions.repository.js';
 import { contestRepository } from '../contests/contests.repository.js';
 import { syncContestWithQuestionBank } from '../contests/contestBankSync.js';
 import { ApiError } from '../../utils/ApiError.js';
 
-function normalizeStagesPayload(rawStages = []) {
+async function normalizeStagesPayload(rawStages = []) {
   const sorted = (Array.isArray(rawStages) ? rawStages : [])
     .slice()
     .sort((a, b) => (Number(a?.stageOrder) || 0) - (Number(b?.stageOrder) || 0));
 
-  return sorted.map((st, idx) => {
-    const enableMcq = Boolean(st?.enableMcq);
-    const mcqIds = enableMcq ? Array.from(new Set((st?.mcqQuestionIds || []).map(String))) : [];
-    const enableFillBlank = Boolean(st?.enableFillBlank);
-    const fillIds = enableFillBlank ? Array.from(new Set((st?.fillBlankQuestionIds || []).map(String))) : [];
-    const enableCoding = Boolean(st?.enableCoding);
-    const codingIds = enableCoding ? Array.from(new Set((st?.codingQuestionIds || []).map(String))) : [];
+  const resolved = [];
+  for (let idx = 0; idx < sorted.length; idx++) {
+    let st = sorted[idx];
+    let linkedStage = null;
+    if (st?.stageId) {
+      linkedStage = await questionStagesRepository.findById(st.stageId);
+      if (!linkedStage) {
+        throw ApiError.badRequest(`Stage ${idx + 1}: referenced Question Stage ID "${st.stageId}" was not found.`);
+      }
+    } else if (st?.stageCode) {
+      linkedStage = await questionStagesRepository.findByCode(st.stageCode);
+      if (!linkedStage) {
+        throw ApiError.badRequest(`Stage ${idx + 1}: Question Stage code "${st.stageCode}" was not found.`);
+      }
+    }
+
+    const src = linkedStage || st;
+    const enableMcq = Boolean(src?.enableMcq);
+    const mcqIds = enableMcq ? Array.from(new Set((src?.mcqQuestionIds || []).map(String))) : [];
+    const enableFillBlank = Boolean(src?.enableFillBlank);
+    const fillIds = enableFillBlank ? Array.from(new Set((src?.fillBlankQuestionIds || []).map(String))) : [];
+
+    const enableCodingBase = Boolean(src?.enableCoding);
+    const baseCodingIds = enableCodingBase ? (src?.codingQuestionIds || []).map(String) : [];
+    const enableVibeCoding = Boolean(src?.enableVibeCoding);
+    const vibeIds = enableVibeCoding ? (src?.vibeCodingQuestionIds || []).map(String) : [];
+
+    const enableCoding = enableCodingBase || enableVibeCoding;
+    const codingIds = Array.from(new Set([...baseCodingIds, ...vibeIds]));
 
     const metric = ['score_points', 'correct_count', 'percentage'].includes(st?.passingCriteria?.metric)
       ? st.passingCriteria.metric
       : 'score_points';
 
-    const rawStageType = st?.stageType === 'vibe_debug' ? 'vibe_debug' : 'standard';
-    const rawVibe = st?.vibeConfig || {};
+    const rawStageType =
+      enableVibeCoding || src?.stageType === 'vibe_debug' ? 'vibe_debug' : 'standard';
+    const rawVibe = src?.vibeConfig || st?.vibeConfig || {};
     const primaryProvider = ['auto', 'openai', 'gemini', 'groq'].includes(rawVibe?.primaryProvider)
       ? rawVibe.primaryProvider
       : 'auto';
 
-    return {
+    resolved.push({
       stageOrder: idx + 1,
-      title: String(st?.title || `Stage ${idx + 1}`).trim(),
+      ...(linkedStage ? { stageId: String(linkedStage.id || linkedStage._id), stageCode: linkedStage.stageCode } : {}),
+      title: String(linkedStage?.name || st?.title || `Stage ${idx + 1}`).trim(),
       stageType: rawStageType,
-      durationMinutes: Math.max(1, Number(st?.durationMinutes) || 30),
+      durationMinutes: Math.max(1, Number(linkedStage?.durationMinutes ?? st?.durationMinutes) || 30),
       nextStageWaitSeconds:
         st?.nextStageWaitSeconds !== undefined
           ? Math.min(3600, Math.max(0, Number(st.nextStageWaitSeconds) || 0))
+          : linkedStage?.nextStageWaitSeconds !== undefined
+          ? Math.min(3600, Math.max(0, Number(linkedStage.nextStageWaitSeconds) || 0))
           : 30,
       passingCriteria: {
         metric,
@@ -52,21 +79,34 @@ function normalizeStagesPayload(rawStages = []) {
         : {}),
       enableMcq,
       mcqQuestionsPerParticipant: enableMcq
-        ? Math.max(1, Number(st?.mcqQuestionsPerParticipant) || mcqIds.length || 1)
+        ? Math.max(1, Number(src?.mcqQuestionsPerParticipant) || mcqIds.length || 1)
         : 0,
       mcqQuestionIds: mcqIds,
       enableFillBlank,
       fillBlankQuestionsPerParticipant: enableFillBlank
-        ? Math.max(1, Number(st?.fillBlankQuestionsPerParticipant) || fillIds.length || 1)
+        ? Math.max(1, Number(src?.fillBlankQuestionsPerParticipant) || fillIds.length || 1)
         : 0,
       fillBlankQuestionIds: fillIds,
       enableCoding,
       questionsPerParticipant: enableCoding
-        ? Math.max(1, Number(st?.questionsPerParticipant) || codingIds.length || 1)
+        ? Math.max(
+            1,
+            (enableCodingBase ? Number(src?.questionsPerParticipant) || baseCodingIds.length : 0) +
+              (enableVibeCoding ? Number(src?.vibeCodingQuestionsPerParticipant) || vibeIds.length : 0) ||
+              codingIds.length ||
+              1
+          )
         : 0,
       codingQuestionIds: codingIds,
-    };
-  });
+      enableVibeCoding,
+      vibeCodingQuestionsPerParticipant: enableVibeCoding
+        ? Math.max(1, Number(src?.vibeCodingQuestionsPerParticipant) || vibeIds.length || 1)
+        : 0,
+      vibeCodingQuestionIds: vibeIds,
+    });
+  }
+
+  return resolved;
 }
 
 export class QuestionBanksService {
@@ -162,7 +202,7 @@ export class QuestionBanksService {
     const isChained = data.assessmentMode === 'chained';
 
     if (isChained) {
-      const stages = normalizeStagesPayload(data.stages);
+      const stages = await normalizeStagesPayload(data.stages);
       if (stages.length < 2) {
         throw ApiError.badRequest('A Chained Assessment Question Bank requires at least 2 stages.');
       }
@@ -246,7 +286,7 @@ export class QuestionBanksService {
 
     const nextMode = data.assessmentMode || existing.assessmentMode || 'standard';
     if (nextMode === 'chained' && (data.stages || data.assessmentMode === 'chained')) {
-      const stages = normalizeStagesPayload(data.stages || existing.stages || []);
+      const stages = await normalizeStagesPayload(data.stages || existing.stages || []);
       if (stages.length < 2) {
         throw ApiError.badRequest('A Chained Assessment Question Bank requires at least 2 stages.');
       }

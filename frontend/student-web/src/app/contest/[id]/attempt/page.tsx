@@ -432,7 +432,7 @@ export default function AttemptPage() {
   const [stageWaitRemaining, setStageWaitRemaining] = useState<number>(0);
   const [startingNextStage, setStartingNextStage] = useState<boolean>(false);
   const [stageWaitError, setStageWaitError] = useState<string | null>(null);
-  const [vibePromptOpen, setVibePromptOpen] = useState<boolean>(true);
+  const [vibePromptOpen, setVibePromptOpen] = useState<boolean>(false);
   const [problemPanelSide, setProblemPanelSide] = useState<'left' | 'right'>('left');
   const [splitWidthPct, setSplitWidthPct] = useState<number>(36);
   const splitContainerRef = useRef<HTMLDivElement | null>(null);
@@ -3887,31 +3887,7 @@ export default function AttemptPage() {
               />
 
               {/* Action Controls Bar */}
-              <div className="px-3 sm:px-4 py-2 bg-[#131922] border-t border-slate-800 flex items-center justify-between gap-2 shrink-0">
-                {/* Left: Slide Down / Slide Up Toggle Button */}
-                <button
-                  type="button"
-                  onClick={() => setIsConsoleCollapsed((prev) => !prev)}
-                  className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold border transition-all cursor-pointer shadow-xs active:scale-95 ${
-                    isConsoleCollapsed
-                      ? 'bg-blue-950/70 hover:bg-blue-900 text-blue-300 hover:text-white border-blue-500/40'
-                      : 'bg-slate-800 hover:bg-slate-700 text-slate-300 hover:text-white border-slate-700'
-                  }`}
-                  title={isConsoleCollapsed ? 'Slide up test cases and console' : 'Slide down test cases and console'}
-                >
-                  {isConsoleCollapsed ? (
-                    <>
-                      <ChevronUp className="w-3.5 h-3.5 text-blue-400 stroke-[2.5]" />
-                      <span>Slide Up</span>
-                    </>
-                  ) : (
-                    <>
-                      <ChevronDown className="w-3.5 h-3.5 text-slate-400 stroke-[2.5]" />
-                      <span>Slide Down</span>
-                    </>
-                  )}
-                </button>
-
+              <div className="px-3 sm:px-4 py-2 bg-[#131922] border-t border-slate-800 flex items-center justify-end gap-2 shrink-0">
                 {/* Right: Run Code & Submit Actions */}
                 <div className="flex items-center gap-2 shrink-0">
                   <button
@@ -4079,25 +4055,25 @@ export default function AttemptPage() {
                       </button>
                     )}
 
-                    {/* Dedicated Slide Down / Slide Up Toggle */}
+                    {/* Simple Up / Down Arrow Toggle */}
                     <button
                       type="button"
                       onClick={(e) => {
                         e.stopPropagation();
                         setIsConsoleCollapsed((prev) => !prev);
                       }}
-                      className={`flex items-center gap-1 px-2 sm:px-2.5 py-1 rounded-lg text-[11px] sm:text-xs font-semibold whitespace-nowrap shrink-0 transition-all cursor-pointer shadow-xs active:scale-95 ${
+                      className={`p-1.5 rounded-lg transition-colors cursor-pointer shrink-0 ${
                         isConsoleCollapsed
-                          ? 'bg-blue-950/60 hover:bg-blue-900/60 text-blue-300 hover:text-white border border-blue-500/40'
-                          : 'bg-slate-800 hover:bg-slate-700 text-slate-300 hover:text-white border border-slate-700/80'
+                          ? 'text-blue-400 hover:text-white hover:bg-blue-900/50'
+                          : 'text-slate-400 hover:text-white hover:bg-slate-800'
                       }`}
-                      title={isConsoleCollapsed ? 'Slide up test cases' : 'Slide down test cases'}
+                      aria-label={isConsoleCollapsed ? 'Expand test cases' : 'Collapse test cases'}
+                      title={isConsoleCollapsed ? 'Expand test cases' : 'Collapse test cases'}
                     >
-                      <span>{isConsoleCollapsed ? 'Slide Up' : 'Slide Down'}</span>
                       {isConsoleCollapsed ? (
-                        <ChevronUp className="w-3.5 h-3.5 text-blue-400 shrink-0" />
+                        <ChevronUp className="w-4 h-4 shrink-0" />
                       ) : (
-                        <ChevronDown className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+                        <ChevronDown className="w-4 h-4 shrink-0" />
                       )}
                     </button>
                   </div>
