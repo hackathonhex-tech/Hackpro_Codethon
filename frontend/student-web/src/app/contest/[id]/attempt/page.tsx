@@ -18,6 +18,7 @@ import { Spinner } from '@/components/ui/Spinner';
 import { CodeEditor } from '@/components/ui/CodeEditor';
 import { AttemptSkeleton } from '@/components/ui/Skeleton';
 import { StageTransitionGate } from '@/components/StageTransitionGate';
+import { VibeVivaRecorderModal } from '@/components/VibeVivaRecorderModal';
 import {
   Clock,
   AlertTriangle,
@@ -432,6 +433,50 @@ export default function AttemptPage() {
   const [stageWaitRemaining, setStageWaitRemaining] = useState<number>(0);
   const [startingNextStage, setStartingNextStage] = useState<boolean>(false);
   const [stageWaitError, setStageWaitError] = useState<string | null>(null);
+  const [postSubmitCountdown, setPostSubmitCountdown] = useState<{
+    secondsLeft: number;
+    title: string;
+    message: string;
+    nextAction: 'viva' | 'none';
+    questionId: string;
+    questionTitle: string;
+    vivaConfig?: any;
+  } | null>(null);
+  const [activeVivaModal, setActiveVivaModal] = useState<{
+    questionId: string;
+    questionTitle: string;
+    prompt: string;
+    maxDurationSeconds: number;
+    codeWeightPercent: number;
+    vivaWeightPercent: number;
+  } | null>(null);
+
+  useEffect(() => {
+    if (!postSubmitCountdown) return;
+    if (postSubmitCountdown.secondsLeft <= 0) {
+      const done = postSubmitCountdown;
+      setPostSubmitCountdown(null);
+      if (done.nextAction === 'viva' && done.vivaConfig?.enabled) {
+        setActiveVivaModal({
+          questionId: done.questionId,
+          questionTitle: done.questionTitle,
+          prompt:
+            done.vivaConfig.prompt ||
+            'Explain your approach, logic, time complexity, and edge cases handled.',
+          maxDurationSeconds: Number(done.vivaConfig.maxDurationSeconds) || 90,
+          codeWeightPercent: done.vivaConfig.codeWeightPercent ?? 70,
+          vivaWeightPercent: done.vivaConfig.vivaWeightPercent ?? 30,
+        });
+      }
+      return;
+    }
+    const id = setTimeout(() => {
+      setPostSubmitCountdown((prev) =>
+        prev ? { ...prev, secondsLeft: prev.secondsLeft - 1 } : null
+      );
+    }, 1000);
+    return () => clearTimeout(id);
+  }, [postSubmitCountdown]);
   const [vibePromptOpen, setVibePromptOpen] = useState<boolean>(false);
   const [problemPanelSide, setProblemPanelSide] = useState<'left' | 'right'>('left');
   const [splitWidthPct, setSplitWidthPct] = useState<number>(36);
@@ -2337,6 +2382,32 @@ export default function AttemptPage() {
         [qId]: (prev[qId] || 0) + 1,
       }));
       setActiveConsoleTab('result');
+
+      // Single-site post-submit 10s instruction popup (auto-advances without requiring permission click)
+      const passedAll =
+        Number((res as any)?.totalCases) > 0 &&
+        Number((res as any)?.passedCases) >= Number((res as any)?.totalCases);
+      const qViva = (activeQuestion as any)?.vivaConfig;
+      const shouldOpenViva = Boolean(qViva?.enabled && qId && !activeVivaModal);
+      if (passedAll || shouldOpenViva) {
+        setPostSubmitCountdown({
+          secondsLeft: 10,
+          title: shouldOpenViva
+            ? 'Code Submitted — Next: Self-Explanation'
+            : isVibeStage && !isVibeCompleted
+            ? 'Test Cases Passed — Preparing Next Phase'
+            : 'Test Cases Passed',
+          message: shouldOpenViva
+            ? 'Your code is saved. In 10 seconds, the single-take Self-Explanation screen will open automatically. Get ready to explain your logic, complexity, and edge cases.'
+            : isVibeStage && !isVibeCompleted
+            ? 'Your generated solution passed! Please wait 10 seconds while instructions for the next phase load automatically.'
+            : 'Your solution passed all test cases and is safely saved.',
+          nextAction: shouldOpenViva ? 'viva' : 'none',
+          questionId: qId,
+          questionTitle: activeQuestion?.title || 'Coding Challenge',
+          vivaConfig: qViva,
+        });
+      }
     } catch (err: any) {
       setSubmitCodeResult({
         verdict: err.response?.data?.error?.message || err.message || 'Submission Error',
@@ -4812,6 +4883,60 @@ export default function AttemptPage() {
             } finally {
               setStartingNextStage(false);
             }
+          }}
+        />
+      )}
+
+      {/* ===================== 10-SECOND AUTO-TRANSITION INSTRUCTION POPUP ===================== */}
+      {postSubmitCountdown && (
+        <div className="fixed inset-0 z-[75] bg-slate-950/60 backdrop-blur-xs flex items-center justify-center p-4 font-poppins">
+          <div className="w-full max-w-md bg-white rounded-2xl border border-[#E6E8F6] shadow-2xl p-7 space-y-5 text-center">
+            <span className="inline-block px-3 py-1 rounded-full bg-emerald-50 border border-emerald-200/80 text-emerald-700 text-[11px] font-semibold">
+              Submission Saved
+            </span>
+            <div className="space-y-2">
+              <h3 className="text-lg font-semibold text-[#1A1B24] tracking-tight">
+                {postSubmitCountdown.title}
+              </h3>
+              <p className="text-xs text-[#5A5E72] leading-relaxed">
+                {postSubmitCountdown.message}
+              </p>
+            </div>
+            <div className="space-y-2 pt-1">
+              <div className="text-3xl font-semibold text-[#385DF5] tabular-nums">
+                {postSubmitCountdown.secondsLeft}s
+              </div>
+              <div className="w-full h-1.5 rounded-full bg-[#EEF0FA] overflow-hidden">
+                <div
+                  className="h-full bg-[#385DF5] rounded-full transition-all duration-700 ease-linear"
+                  style={{ width: `${Math.round(((10 - postSubmitCountdown.secondsLeft) / 10) * 100)}%` }}
+                />
+              </div>
+              <p className="text-[11px] text-slate-500">
+                {postSubmitCountdown.nextAction === 'viva'
+                  ? 'Transitioning to Self-Explanation automatically...'
+                  : 'Continuing automatically...'}
+              </p>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* ===================== SINGLE-TAKE VIBE VIVA RECORDING MODAL ===================== */}
+      {activeVivaModal && (
+        <VibeVivaRecorderModal
+          open={Boolean(activeVivaModal)}
+          contestId={contestId}
+          questionId={activeVivaModal.questionId}
+          questionTitle={activeVivaModal.questionTitle}
+          prompt={activeVivaModal.prompt}
+          maxDurationSeconds={activeVivaModal.maxDurationSeconds}
+          codeWeightPercent={activeVivaModal.codeWeightPercent}
+          vivaWeightPercent={activeVivaModal.vivaWeightPercent}
+          onSubmitClip={(payload) => contestApi.submitVivaExplanation(payload)}
+          onComplete={() => {
+            setActiveVivaModal(null);
+            queryClient.invalidateQueries({ queryKey: ['attempt-state', contestId] });
           }}
         />
       )}

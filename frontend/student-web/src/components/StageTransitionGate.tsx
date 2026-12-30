@@ -168,28 +168,19 @@ export function StageTransitionGate({
       {/* Main Content */}
       <main className="flex-1 flex items-start sm:items-center justify-center p-4 sm:p-6 lg:p-8">
         <div className="w-full max-w-5xl space-y-5">
-          {/* Qualification Celebration Banner */}
-          <section className="relative overflow-hidden bg-white rounded-[16px] border border-[#E0E1F5] shadow-[0_8px_28px_rgba(15,23,42,0.06)] p-5 sm:p-6">
-            <div className="pointer-events-none absolute -top-16 -right-16 w-48 h-48 rounded-full bg-emerald-100/60 blur-3xl" />
-            <div className="pointer-events-none absolute -bottom-20 -left-16 w-56 h-56 rounded-full bg-blue-100/50 blur-3xl" />
-
-            <div className="relative flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
-              <div className="flex items-start gap-3.5 sm:gap-4">
-                <div className="w-11 h-11 sm:w-12 sm:h-12 rounded-[12px] bg-emerald-50 border border-emerald-200 flex items-center justify-center shrink-0 shadow-[0_4px_12px_rgba(16,185,129,0.12)]">
-                  <CheckCircle2 className="w-6 h-6 text-emerald-600" />
-                </div>
-                <div className="space-y-1">
-                  <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-emerald-50 border border-emerald-200 text-emerald-700 text-[11px] font-semibold">
-                    <Sparkles className="w-3 h-3" />
-                    <span>Stage {previousStageOrder} Cleared &bull; Qualified for Next Round</span>
-                  </div>
-                  <h1 className="text-lg sm:text-xl font-bold text-[#1A1B24] tracking-tight">
-                    Congratulations! You are advancing to {nextStageTitle}
-                  </h1>
-                  <p className="text-xs sm:text-sm text-slate-600 leading-relaxed max-w-2xl">
-                    Your responses for <span className="font-semibold text-[#1A1B24]">{previousStageTitle}</span> have been safely saved. Please review the rules and regulations below while your next round unlocks.
-                  </p>
-                </div>
+          {/* Clean, Soft Stage Cleared / Thank You Banner (Poppins, no cluttered icons) */}
+          <section className="bg-white rounded-[16px] border border-[#E6E8F6] shadow-[0_6px_24px_rgba(15,23,42,0.04)] px-6 py-6 sm:px-8 sm:py-7">
+            <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-5">
+              <div className="space-y-2 max-w-2xl">
+                <span className="inline-block px-3 py-1 rounded-full bg-emerald-50 border border-emerald-200/80 text-emerald-700 text-[11px] font-semibold tracking-wide">
+                  Stage {previousStageOrder} Cleared &middot; Qualified for Next Round
+                </span>
+                <h1 className="text-xl sm:text-2xl font-semibold text-[#1A1B24] tracking-tight leading-snug">
+                  Thank you &mdash; you are advancing to {nextStageTitle}
+                </h1>
+                <p className="text-xs sm:text-sm text-[#5A5E72] leading-relaxed font-normal">
+                  Your responses for <span className="font-semibold text-[#1A1B24]">{previousStageTitle}</span> have been saved safely. Take a moment to review the guidelines below before your next round begins.
+                </p>
               </div>
 
               {/* Compact Stage Progress Stepper */}
