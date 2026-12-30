@@ -51,7 +51,11 @@ export default function LoginPage() {
     setIsLoading(true);
     setServerError('');
     try {
-      const result = await authApi.login(data.identifier, data.password, data.batchCode);
+      const result = await authApi.login(
+        data.identifier.trim(),
+        data.password.trim(),
+        data.batchCode?.trim()
+      );
       
       // Role-based portal navigation
       if (result.targetPortal === 'admin' || (result.user.role !== 'student' && result.user.role !== 'candidate')) {

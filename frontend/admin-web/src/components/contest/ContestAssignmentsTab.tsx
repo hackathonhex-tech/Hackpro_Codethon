@@ -503,7 +503,7 @@ export function ContestAssignmentsTab({
 
             <div className="mb-3">
               <Input
-                placeholder="Search candidates by name, Superset ID, or email..."
+                placeholder="Search candidates by name, Unique ID, or email..."
                 value={candidateSearch}
                 onChange={(e) => setCandidateSearch(e.target.value)}
               />

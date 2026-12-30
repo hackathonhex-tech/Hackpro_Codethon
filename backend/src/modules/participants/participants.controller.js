@@ -50,7 +50,7 @@ export class ParticipantsController {
     });
     const formatted = all.map((p, idx) => ({
       'S.No': idx + 1,
-      'Superset ID': p.rollNumber || '—',
+      'Unique ID': p.rollNumber || '—',
       'Candidate Name': p.name || 'Candidate',
       'Email Address': p.email || '—',
       'Team Association': p.teamName || 'Individual',

@@ -28,11 +28,11 @@ function generatePortalPassword() {
 }
 
 export class InvitationsService {
-  async provisionCandidatePortalPassword(participant) {
+  async prepareCandidatePortalCredentials(participant) {
     const email = String(participant?.email || '').trim().toLowerCase();
     if (!email) return null;
 
-    let user = await userRepository.findByEmail(email);
+    const user = await userRepository.findByEmail(email);
     const isStaff =
       user &&
       user.role !== SYSTEM_ROLES.STUDENT &&
@@ -45,28 +45,46 @@ export class InvitationsService {
     const plainPassword = generatePortalPassword();
     const passwordHash = await hashPassword(plainPassword);
 
-    if (user) {
-      await userRepository.update(user.id || user._id, {
-        password: passwordHash,
-        isActive: true,
-      });
-    } else {
-      await userRepository.create({
-        id: participant.userId || participant.participantId || participant.id,
-        name: participant.name || email.split('@')[0],
-        email,
-        rollNumber: participant.rollNumber && participant.rollNumber !== '—'
-          ? participant.rollNumber
-          : `EMP${Math.floor(100000 + Math.random() * 900000)}`,
-        password: passwordHash,
-        role: SYSTEM_ROLES.STUDENT,
-        roleId: SYSTEM_ROLES.STUDENT,
-        roleName: 'Student',
-        isActive: true,
-      });
-    }
+    return {
+      plainPassword,
+      passwordHash,
+      existingUser: user,
+      createPayload: user
+        ? null
+        : {
+            id: participant.userId || participant.participantId || participant.id,
+            name: participant.name || email.split('@')[0],
+            email,
+            rollNumber:
+              participant.rollNumber && participant.rollNumber !== '—'
+                ? participant.rollNumber
+                : `EMP${Math.floor(100000 + Math.random() * 900000)}`,
+            password: passwordHash,
+            role: SYSTEM_ROLES.STUDENT,
+            roleId: SYSTEM_ROLES.STUDENT,
+            roleName: 'Student',
+            isActive: true,
+          },
+    };
+  }
 
-    return plainPassword;
+  async commitCandidatePortalCredentials(prepared) {
+    if (!prepared) return;
+    if (prepared.existingUser) {
+      await userRepository.update(prepared.existingUser.id || prepared.existingUser._id, {
+        password: prepared.passwordHash,
+        isActive: true,
+      });
+    } else if (prepared.createPayload) {
+      await userRepository.create(prepared.createPayload);
+    }
+  }
+
+  async provisionCandidatePortalPassword(participant) {
+    const prepared = await this.prepareCandidatePortalCredentials(participant);
+    if (!prepared) return null;
+    await this.commitCandidatePortalCredentials(prepared);
+    return prepared.plainPassword;
   }
 
   /**
@@ -348,6 +366,12 @@ export class InvitationsService {
       throw ApiError.badRequest('No eligible participants found to send invitations.');
     }
 
+    if (!env.BREVO_API_KEY || !env.BREVO_SENDER_EMAIL) {
+      throw ApiError.badRequest(
+        'Email service is not configured. Set BREVO_API_KEY and BREVO_SENDER_EMAIL in backend/.env.'
+      );
+    }
+
     const portalUrl = resolveCandidatePortalUrl(env.STUDENT_PORTAL_URL);
     let successCount = 0;
     let failCount = 0;
@@ -360,11 +384,12 @@ export class InvitationsService {
       await Promise.all(
         chunk.map(async (p) => {
           try {
-            const portalPassword = await this.provisionCandidatePortalPassword(p);
+            // Prepare credentials in memory first; persist password ONLY after Brevo confirms delivery
+            const prepared = await this.prepareCandidatePortalCredentials(p);
             const messageId = await this.sendSingleEmail({
               toEmail: p.email,
               toName: p.name,
-              portalPassword,
+              portalPassword: prepared?.plainPassword || '',
               contestTitle: contest.title,
               portalUrl,
               durationMinutes: contest.durationMinutes,
@@ -372,6 +397,8 @@ export class InvitationsService {
               contestEndTime: contest.endTime,
               customTemplate,
             });
+
+            await this.commitCandidatePortalCredentials(prepared);
 
             await invitationLogRepository.upsertLog(contestId, p.participantId, {
               email: p.email,

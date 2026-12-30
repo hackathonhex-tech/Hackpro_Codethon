@@ -353,7 +353,7 @@ export class AttendanceService {
         'S.No': index + 1,
         'Candidate Name': r.name || r.participantName || 'Candidate',
         'Email Address': r.email || '—',
-        'Superset ID': (r.rollNumber || '—').replace(/^EMP/i, ''),
+        'Unique ID': (r.rollNumber || '—').replace(/^EMP/i, ''),
         'Department': r.department || '—',
         'Contest Title': contest?.title || r.contestTitle || 'Assessment Contest',
         'Batch Code': contest?.batchCode || r.batchCode || '—',
@@ -364,7 +364,7 @@ export class AttendanceService {
     });
 
     if (formattedRecords.length === 0) {
-      return 'S.No,Candidate Name,Email Address,Superset ID,Department,Contest Title,Batch Code,Team Allocation,Attendance Status,Login Status\n';
+      return 'S.No,Candidate Name,Email Address,Unique ID,Department,Contest Title,Batch Code,Team Allocation,Attendance Status,Login Status\n';
     }
 
     return toCsv(formattedRecords);

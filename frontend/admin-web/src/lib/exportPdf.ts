@@ -96,7 +96,7 @@ export function exportAttendancePdf({
   doc.setTextColor(239, 68, 68); // Red
   doc.text(`${absent}`, 163, 42);
 
-  // 3. Table Rows (Clean Superset ID without EMP prefix; Check-in & Turn-in removed as requested)
+  // 3. Table Rows (Clean Unique ID without EMP prefix; Check-in & Turn-in removed as requested)
   const tableData = records.map((r, index) => {
     const candidateName = r.name || r.participantName || r.userName || 'Candidate';
     const rollNo = (r.rollNumber && r.rollNumber !== 'null' ? r.rollNumber : '—').replace(/^EMP/i, '');
@@ -130,7 +130,7 @@ export function exportAttendancePdf({
     head: [
       [
         '#',
-        'Superset ID',
+        'Unique ID',
         'Candidate Name',
         'Candidate Email',
         'Team Allocation',
@@ -295,7 +295,7 @@ export function exportSubmissionsPdf({
     head: [
       [
         '#',
-        'Superset ID',
+        'Unique ID',
         'Candidate Name',
         'Email Address',
         'Submission Status',

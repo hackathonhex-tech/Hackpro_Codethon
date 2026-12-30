@@ -26,7 +26,7 @@ export function exportSubmissionsExcel({
 
     return {
       'S.No': index + 1,
-      'Superset ID': s.rollNumber && s.rollNumber !== 'null' ? s.rollNumber : s.userRoll || '—',
+      'Unique ID': s.rollNumber && s.rollNumber !== 'null' ? s.rollNumber : s.userRoll || '—',
       'Candidate Name': s.participantName || s.userName || s.name || 'Candidate',
       'Email Address': s.email || s.userEmail || '—',
       'Contest Title': s.contestTitle || contestTitle,
@@ -84,7 +84,7 @@ export function exportAttendanceExcel({
 
     return {
       'S.No': index + 1,
-      'Superset ID': (r.rollNumber && r.rollNumber !== 'null' ? r.rollNumber : '—').replace(/^EMP/i, ''),
+      'Unique ID': (r.rollNumber && r.rollNumber !== 'null' ? r.rollNumber : '—').replace(/^EMP/i, ''),
       'Candidate Name': r.name || r.participantName || r.userName || 'Candidate',
       'Email Address': r.email || '—',
       'Department': r.department || '—',
@@ -142,7 +142,7 @@ export function exportCandidateReports({
     return {
       'Rank': index + 1,
       'Candidate Name': r.name || 'Candidate',
-      'Roll / Superset ID': r.rollNumber || '—',
+      'Roll / Unique ID': r.rollNumber || '—',
       'Email Address': r.email || '—',
       'Batch Code': batchCode,
       'Attempt Status': String(r.status || 'in_progress').toUpperCase(),

@@ -101,8 +101,8 @@ export class ParticipantsService {
       name = emailUserPart.charAt(0).toUpperCase() + emailUserPart.slice(1);
     }
 
-    // Auto-generate or derive rollNumber (Superset ID) if not provided
-    const rawRollInput = (data.rollNumber || data.supersetId || data.employeeId || '').trim();
+    // Auto-generate or derive rollNumber (Unique ID) if not provided
+    const rawRollInput = (data.rollNumber || data.uniqueId || data.employeeId || '').trim();
     const hasExplicitRoll = Boolean(rawRollInput);
     let rollUpper = rawRollInput.toUpperCase();
     if (!rollUpper) {
@@ -120,9 +120,9 @@ export class ParticipantsService {
       (!existingParticipant || String(existingByRoll.id) !== String(existingParticipant.id))
     ) {
       throw ApiError.conflict(
-        `Duplicate Superset ID "${rollUpper}": already belongs to ${existingByRoll.name} (${existingByRoll.email}).`,
+        `Duplicate Unique ID "${rollUpper}": already belongs to ${existingByRoll.name} (${existingByRoll.email}).`,
         'DUPLICATE_PARTICIPANT',
-        { reason: 'superset_id', duplicate: sanitizeParticipant(existingByRoll) }
+        { reason: 'unique_id', duplicate: sanitizeParticipant(existingByRoll) }
       );
     }
 
@@ -290,15 +290,12 @@ export class ParticipantsService {
         }
 
         let explicitRollUpper = (
-          row.supersetId ||
-          row.superset_id ||
-          row['Superset ID'] ||
-          row['Superset Id'] ||
-          row['superset id'] ||
-          row['SUPERSET ID'] ||
-          row['Super Set ID'] ||
-          row['super set id'] ||
-          row['Super Set Id'] ||
+          row.uniqueId ||
+          row.unique_id ||
+          row['Unique ID'] ||
+          row['Unique Id'] ||
+          row['unique id'] ||
+          row['UNIQUE ID'] ||
           row.employeeId ||
           row['Employee ID'] ||
           row['EmployeeId'] ||
@@ -331,7 +328,7 @@ export class ParticipantsService {
             name,
             email,
             rollNumber: explicitRollUpper,
-            reason: `Duplicate Superset ID (${explicitRollUpper}) in uploaded CSV`,
+            reason: `Duplicate Unique ID (${explicitRollUpper}) in uploaded CSV`,
           });
           continue;
         }
@@ -354,7 +351,7 @@ export class ParticipantsService {
             name,
             email,
             rollNumber: explicitRollUpper,
-            reason: `Superset ID ${explicitRollUpper} already belongs to ${existingByRoll.email}`,
+            reason: `Unique ID ${explicitRollUpper} already belongs to ${existingByRoll.email}`,
           });
           continue;
         }

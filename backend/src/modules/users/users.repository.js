@@ -11,7 +11,11 @@ class UserRepository extends BaseRepository {
 
   async findByEmail(email) {
     if (!email) return null;
-    return this.findOne({ email: email.toLowerCase() });
+    const cleanEmail = String(email).trim().toLowerCase();
+    const direct = await this.findOne({ email: cleanEmail });
+    if (direct) return direct;
+    const escaped = cleanEmail.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    return this.findOne({ email: { $regex: `^${escaped}$`, $options: 'i' } });
   }
 
   async findByIdentifier(identifier) {

@@ -115,15 +115,12 @@ function extractRowFields(row: Record<string, any>) {
   ).trim();
 
   const rollNumber = String(
-    row.supersetId ||
-      row.superset_id ||
-      row['Superset ID'] ||
-      row['Superset Id'] ||
-      row['superset id'] ||
-      row['SUPERSET ID'] ||
-      row['Super Set ID'] ||
-      row['super set id'] ||
-      row['Super Set Id'] ||
+    row.uniqueId ||
+      row.unique_id ||
+      row['Unique ID'] ||
+      row['Unique Id'] ||
+      row['unique id'] ||
+      row['UNIQUE ID'] ||
       row.employeeId ||
       row['Employee ID'] ||
       row['EmployeeId'] ||
@@ -260,7 +257,7 @@ function ParticipantsContent() {
   const participants: Participant[] = (data as { data?: Participant[] })?.data || [];
   const pagination = (data as any)?.pagination;
 
-  // Full candidate pool for duplicate validation (across all pages + Superset ID ownership)
+  // Full candidate pool for duplicate validation (across all pages + Unique ID ownership)
   const { data: allParticipantsRaw } = useQuery({
     queryKey: ['participants-dup-check'],
     queryFn: () => participantsApi.list({ limit: 5000 }),
@@ -283,7 +280,7 @@ function ParticipantsContent() {
       if (rollMatch) {
         return {
           participant: rollMatch,
-          reason: `Duplicate Superset ID "${rollInput}" is already assigned to ${rollMatch.name} (${rollMatch.email}).`,
+          reason: `Duplicate Unique ID "${rollInput}" is already assigned to ${rollMatch.name} (${rollMatch.email}).`,
         };
       }
     }
@@ -336,12 +333,12 @@ function ParticipantsContent() {
       } else if (seenEmails.has(email)) {
         duplicateReason = 'Duplicate email in CSV';
       } else if (rollNumber && seenRolls.has(rollNumber)) {
-        duplicateReason = `Duplicate Superset ID (${rollNumber}) in CSV`;
+        duplicateReason = `Duplicate Unique ID (${rollNumber}) in CSV`;
       } else {
         const rollMatch = rollNumber ? byRoll.get(rollNumber) : undefined;
         const emailMatch = byEmail.get(email);
         if (rollMatch && (!emailMatch || String(rollMatch._id) !== String(emailMatch._id))) {
-          duplicateReason = `Superset ID ${rollNumber} used by ${rollMatch.email}`;
+          duplicateReason = `Unique ID ${rollNumber} used by ${rollMatch.email}`;
         } else if (emailMatch) {
           const cIds = Array.isArray(emailMatch.contestIds) ? emailMatch.contestIds.map(String) : [];
           const inScope = targetCId ? cIds.includes(targetCId) : true;
@@ -539,7 +536,7 @@ function ParticipantsContent() {
   };
 
   const downloadSampleTemplate = () => {
-    const templateContent = 'Name,Mail ID,Superset ID\nJohn Doe,john.doe@example.com,SUP2026101\nJane Smith,jane.smith@example.com,SUP2026102\n';
+    const templateContent = 'Name,Mail ID,Unique ID\nJohn Doe,john.doe@example.com,UID2026101\nJane Smith,jane.smith@example.com,UID2026102\n';
     const blob = new Blob([templateContent], { type: 'text/csv;charset=utf-8;' });
     const url = URL.createObjectURL(blob);
     const link = document.createElement('a');
@@ -601,7 +598,7 @@ function ParticipantsContent() {
   const columns = [
     {
       key: 'rollNumber',
-      header: 'Superset ID',
+      header: 'Unique ID',
       render: (p: Participant) => {
         const isDup = isRowDuplicateHighlighted(p);
         return (
@@ -738,7 +735,7 @@ function ParticipantsContent() {
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-white p-4 rounded-[10px] border border-[#E0E1F5] shadow-[0_4px_16px_-2px_rgba(15,23,42,0.06),0_1px_4px_0_rgba(15,23,42,0.04)]">
         <div className="w-full sm:max-w-md">
           <Input
-            placeholder="Filter by Superset ID, name, or email..."
+            placeholder="Filter by Unique ID, name, or email..."
             value={search}
             onChange={(e) => {
               setSearch(e.target.value);
@@ -989,10 +986,10 @@ function ParticipantsContent() {
             placeholder="e.g. John Doe (auto-derived from email if empty)"
           />
           <Input
-            label="Superset ID (Optional)"
+            label="Unique ID (Optional)"
             value={form.rollNumber}
             onChange={(e) => setForm((f) => ({ ...f, rollNumber: e.target.value }))}
-            placeholder="e.g. SUP2026001 (auto-generated if empty)"
+            placeholder="e.g. UID2026001 (auto-generated if empty)"
           />
           <Input
             label="Default Password (Optional)"
@@ -1132,7 +1129,7 @@ function ParticipantsContent() {
                 <table className="min-w-full divide-y divide-slate-100 text-[11px]">
                   <thead>
                     <tr className="bg-[#F7F8FC] text-slate-500 font-semibold">
-                      <th className="px-2.5 py-1.5 text-left">Superset ID</th>
+                      <th className="px-2.5 py-1.5 text-left">Unique ID</th>
                       <th className="px-2.5 py-1.5 text-left">Candidate Name</th>
                       <th className="px-2.5 py-1.5 text-left">Mail ID</th>
                       <th className="px-2.5 py-1.5 text-left">Status</th>
@@ -1185,7 +1182,7 @@ function ParticipantsContent() {
               className="mt-2 w-full border border-slate-200 rounded-[8px] px-3 py-2 text-xs font-poppins tabular-nums focus:ring-1 focus:ring-[#3760F8] focus:outline-none h-32 bg-[#F7F8FC]/50"
               value={csvText}
               onChange={(e) => setCsvText(e.target.value)}
-              placeholder="Name,Mail ID,Superset ID"
+              placeholder="Name,Mail ID,Unique ID"
             />
           </details>
 
