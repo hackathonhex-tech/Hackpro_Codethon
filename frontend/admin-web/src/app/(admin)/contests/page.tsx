@@ -2,7 +2,7 @@
 import { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
-import { contestsApi, rubricsApi } from '@/lib/api';
+import { contestsApi, rubricsApi, questionStagesApi } from '@/lib/api';
 import { getErrorMessage } from '@/lib/apiClient';
 import { Table } from '@/components/ui/Table';
 import { Button } from '@/components/ui/Button';
@@ -122,6 +122,8 @@ const getDefaultForm = () => {
     durationMinutes: 180,
     totalMarks: 100,
     rubricId: '',
+    questionStageId: '',
+    questionStageCode: '',
     description: '',
     instructions: '',
     enableMcq: false,
@@ -201,6 +203,10 @@ function ContestFormInputs({
   rubrics: Rubric[];
   idPrefix?: string;
 }) {
+  const { data: availableStages = [] } = useQuery<any[]>({
+    queryKey: ['question-stages'],
+    queryFn: () => questionStagesApi.list(),
+  });
   return (
     <div className="space-y-4">
       <Input
@@ -354,6 +360,95 @@ function ContestFormInputs({
           <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-blue-100 text-[#3760F8] border border-blue-200">
             Exam Ready
           </span>
+        </div>
+
+        {/* Optional: Assign Reusable Question Stage OR Manual Pool Setup */}
+        <div className="bg-white border border-blue-200/80 rounded-[8px] p-3 space-y-2.5">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <span className="text-xs font-bold text-slate-800">
+              Question Source (Choose Either)
+            </span>
+            <div className="flex items-center gap-1.5">
+              <button
+                type="button"
+                onClick={() =>
+                  setForm((f) => ({ ...f, questionStageId: '', questionStageCode: '' }))
+                }
+                className={`px-3 py-1 rounded-full text-[11px] font-bold border transition-all cursor-pointer ${
+                  !form.questionStageId
+                    ? 'bg-[#3760F8] text-white border-[#3760F8]'
+                    : 'bg-slate-50 text-slate-600 border-slate-200 hover:bg-slate-100'
+                }`}
+              >
+                Manual Setup
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  const first = (availableStages as any[])[0];
+                  if (first && !form.questionStageId) {
+                    setForm((f) => ({
+                      ...f,
+                      questionStageId: String(first.id || first._id),
+                      questionStageCode: first.stageCode || '',
+                    }));
+                  }
+                }}
+                className={`px-3 py-1 rounded-full text-[11px] font-bold border transition-all cursor-pointer ${
+                  form.questionStageId
+                    ? 'bg-[#3760F8] text-white border-[#3760F8]'
+                    : 'bg-slate-50 text-slate-600 border-slate-200 hover:bg-slate-100'
+                }`}
+              >
+                Assign Question Stage
+              </button>
+            </div>
+          </div>
+
+          <div>
+            <label className="block text-[11px] font-semibold text-slate-600 mb-1">
+              Assign Reusable Question Stage (by Stage Code)
+            </label>
+            <select
+              value={form.questionStageId || ''}
+              onChange={(e) => {
+                const val = e.target.value;
+                const picked = (availableStages as any[]).find(
+                  (s) => String(s.id || s._id) === val
+                );
+                setForm((f) => ({
+                  ...f,
+                  questionStageId: val,
+                  questionStageCode: picked?.stageCode || '',
+                  ...(picked
+                    ? {
+                        enableMcq: Boolean(picked.enableMcq),
+                        mcqQuestionsPerParticipant: Number(picked.mcqQuestionsPerParticipant) || 0,
+                        enableFillBlank: Boolean(picked.enableFillBlank),
+                        fillBlankQuestionsPerParticipant: Number(picked.fillBlankQuestionsPerParticipant) || 0,
+                        enableCoding: Boolean(picked.enableCoding || picked.enableVibeCoding),
+                        questionsPerParticipant:
+                          (picked.enableCoding ? Number(picked.questionsPerParticipant) || 0 : 0) +
+                          (picked.enableVibeCoding ? Number(picked.vibeCodingQuestionsPerParticipant) || 0 : 0),
+                      }
+                    : {}),
+                }));
+              }}
+              className="w-full px-3 py-2 text-xs rounded-lg border border-slate-300 bg-white focus:border-[#3760F8] focus:outline-none"
+            >
+              <option value="">— Manual Contest Pool Setup (No Stage Assigned) —</option>
+              {(availableStages as any[]).map((st: any) => (
+                <option key={st.id || st._id} value={st.id || st._id}>
+                  {st.stageCode} — {st.name} ({st.totalQuestions || 0} Qs, {st.durationMinutes}m)
+                </option>
+              ))}
+            </select>
+            {form.questionStageCode && (
+              <p className="text-[11px] text-emerald-700 font-medium mt-1.5">
+                Stage <strong>{form.questionStageCode}</strong> will automatically sync its questions and sections into this contest.
+              </p>
+            )}
+          </div>
         </div>
 
         {/* Section 1: MCQ Pool */}
@@ -927,6 +1022,8 @@ export default function ContestsPage() {
         endTime: endIso,
         durationMinutes: Number(form.durationMinutes) || 60,
         rubricId: form.rubricId || undefined,
+        questionStageId: form.questionStageId || undefined,
+        questionStageCode: form.questionStageCode || undefined,
         proctorConfig: {
           enabled: form.proctorEnabled,
           detectTabSwitch: form.detectTabSwitch,
@@ -1008,6 +1105,8 @@ export default function ContestsPage() {
         endTime: endIso,
         durationMinutes: Number(form.durationMinutes) || 60,
         rubricId: form.rubricId || undefined,
+        questionStageId: form.questionStageId || undefined,
+        questionStageCode: form.questionStageCode || undefined,
         proctorConfig: {
           enabled: form.proctorEnabled,
           detectTabSwitch: form.detectTabSwitch,
@@ -1114,6 +1213,8 @@ export default function ContestsPage() {
       endTime: c.endTime?.slice(0, 16) || '',
       durationMinutes: c.durationMinutes || 60,
       rubricId: c.rubricId || '',
+      questionStageId: (c as any).questionStageId || '',
+      questionStageCode: (c as any).questionStageCode || '',
       description: c.description || '',
       instructions: c.instructions || '',
       proctorEnabled: c.proctorConfig?.enabled ?? true,

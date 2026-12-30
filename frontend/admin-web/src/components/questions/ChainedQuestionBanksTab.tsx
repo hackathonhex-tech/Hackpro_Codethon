@@ -319,15 +319,31 @@ export function ChainedQuestionBanksTab() {
                 Create at least 2 stages in the <strong>Question Stages</strong> tab first so you can link them here by Stage Code.
               </div>
             ) : (
-              <div className="space-y-2.5">
+              <div className="space-y-3">
                 {rounds.map((r, idx) => (
                   <div
                     key={idx}
-                    className="grid grid-cols-1 sm:grid-cols-12 gap-2.5 items-end p-3 rounded-xl bg-slate-50 border border-slate-200"
+                    className="p-4 rounded-xl bg-slate-50 border border-slate-200 space-y-3"
                   >
-                    <div className="sm:col-span-5">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="inline-flex items-center px-2.5 py-0.5 rounded-full bg-[#EEF2FF] border border-[#C7D4FC] text-[#385DF5] text-[11px] font-bold">
+                        Round {idx + 1}
+                      </span>
+                      <button
+                        type="button"
+                        disabled={rounds.length <= 2}
+                        onClick={() => setRounds((prev) => prev.filter((_, i) => i !== idx))}
+                        className="inline-flex items-center gap-1 px-2 py-1 rounded-lg text-[11px] font-medium text-slate-400 hover:text-rose-600 hover:bg-rose-50 disabled:opacity-30 disabled:hover:bg-transparent disabled:hover:text-slate-400 cursor-pointer transition-colors"
+                        title="Remove round"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                        <span>Remove</span>
+                      </button>
+                    </div>
+
+                    <div>
                       <label className="block text-[11px] font-semibold text-slate-600 mb-1">
-                        Round {idx + 1} — Question Stage
+                        Question Stage (by Stage Code)
                       </label>
                       <select
                         value={r.stageId}
@@ -346,7 +362,7 @@ export function ChainedQuestionBanksTab() {
                             )
                           );
                         }}
-                        className="w-full px-2.5 py-2 text-xs rounded-lg border border-slate-300 bg-white focus:border-[#385DF5] focus:outline-none"
+                        className="w-full px-3 py-2 text-xs rounded-lg border border-slate-300 bg-white focus:border-[#385DF5] focus:outline-none"
                       >
                         <option value="">Select Stage Code...</option>
                         {stages.map((st: any) => (
@@ -356,69 +372,61 @@ export function ChainedQuestionBanksTab() {
                         ))}
                       </select>
                     </div>
-                    <div className="sm:col-span-3">
-                      <label className="block text-[11px] font-semibold text-slate-600 mb-1">Pass Metric</label>
-                      <select
-                        value={r.metric}
-                        onChange={(e) =>
-                          setRounds((prev) =>
-                            prev.map((item, i) =>
-                              i === idx ? { ...item, metric: e.target.value as any } : item
+
+                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                      <div>
+                        <label className="block text-[11px] font-semibold text-slate-600 mb-1">Pass Metric</label>
+                        <select
+                          value={r.metric}
+                          onChange={(e) =>
+                            setRounds((prev) =>
+                              prev.map((item, i) =>
+                                i === idx ? { ...item, metric: e.target.value as any } : item
+                              )
                             )
-                          )
-                        }
-                        className="w-full px-2.5 py-2 text-xs rounded-lg border border-slate-300 bg-white"
-                      >
-                        <option value="score_points">Score Points</option>
-                        <option value="correct_count">Correct Count</option>
-                        <option value="percentage">Percentage %</option>
-                      </select>
-                    </div>
-                    <div className="sm:col-span-2">
-                      <label className="block text-[11px] font-semibold text-slate-600 mb-1">Pass Mark</label>
-                      <input
-                        type="number"
-                        min={0}
-                        value={r.minPassValue}
-                        onChange={(e) =>
-                          setRounds((prev) =>
-                            prev.map((item, i) =>
-                              i === idx ? { ...item, minPassValue: Math.max(0, Number(e.target.value) || 0) } : item
+                          }
+                          className="w-full px-3 py-2 text-xs rounded-lg border border-slate-300 bg-white focus:border-[#385DF5] focus:outline-none"
+                        >
+                          <option value="score_points">Score Points</option>
+                          <option value="correct_count">Correct Count</option>
+                          <option value="percentage">Percentage %</option>
+                        </select>
+                      </div>
+                      <div>
+                        <label className="block text-[11px] font-semibold text-slate-600 mb-1">Pass Mark</label>
+                        <input
+                          type="number"
+                          min={0}
+                          value={r.minPassValue}
+                          onChange={(e) =>
+                            setRounds((prev) =>
+                              prev.map((item, i) =>
+                                i === idx ? { ...item, minPassValue: Math.max(0, Number(e.target.value) || 0) } : item
+                              )
                             )
-                          )
-                        }
-                        className="w-full px-2.5 py-2 text-xs rounded-lg border border-slate-300 bg-white"
-                      />
-                    </div>
-                    <div className="sm:col-span-1">
-                      <label className="block text-[11px] font-semibold text-slate-600 mb-1">Wait(s)</label>
-                      <input
-                        type="number"
-                        min={0}
-                        max={3600}
-                        value={r.nextStageWaitSeconds}
-                        onChange={(e) =>
-                          setRounds((prev) =>
-                            prev.map((item, i) =>
-                              i === idx
-                                ? { ...item, nextStageWaitSeconds: Math.min(3600, Math.max(0, Number(e.target.value) || 0)) }
-                                : item
+                          }
+                          className="w-full px-3 py-2 text-xs rounded-lg border border-slate-300 bg-white focus:border-[#385DF5] focus:outline-none"
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-[11px] font-semibold text-slate-600 mb-1">Wait Timer (seconds)</label>
+                        <input
+                          type="number"
+                          min={0}
+                          max={3600}
+                          value={r.nextStageWaitSeconds}
+                          onChange={(e) =>
+                            setRounds((prev) =>
+                              prev.map((item, i) =>
+                                i === idx
+                                  ? { ...item, nextStageWaitSeconds: Math.min(3600, Math.max(0, Number(e.target.value) || 0)) }
+                                  : item
+                              )
                             )
-                          )
-                        }
-                        className="w-full px-2 py-2 text-xs rounded-lg border border-slate-300 bg-white"
-                      />
-                    </div>
-                    <div className="sm:col-span-1 flex justify-end">
-                      <button
-                        type="button"
-                        disabled={rounds.length <= 2}
-                        onClick={() => setRounds((prev) => prev.filter((_, i) => i !== idx))}
-                        className="p-2 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 disabled:opacity-30 cursor-pointer"
-                        title="Remove round"
-                      >
-                        <Trash2 className="w-4 h-4" />
-                      </button>
+                          }
+                          className="w-full px-3 py-2 text-xs rounded-lg border border-slate-300 bg-white focus:border-[#385DF5] focus:outline-none"
+                        />
+                      </div>
                     </div>
                   </div>
                 ))}
