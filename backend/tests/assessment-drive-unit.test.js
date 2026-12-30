@@ -279,6 +279,9 @@ describe('Unit Tests: Question Banks, Email Templates, Scheduler, Auth Provision
         durationMinutes: 60,
       });
 
+      const beforeUser = await userRepository.findByEmail('unit.student@test.com');
+      const beforeHash = beforeUser?.password;
+
       const assignRes = await assignmentsService.assign(drive.id, [p.id], [], {
         sendInvitation: true,
         templateId: 'NON_EXISTENT',
@@ -286,6 +289,10 @@ describe('Unit Tests: Question Banks, Email Templates, Scheduler, Auth Provision
       });
       expect(assignRes.assignments).toHaveLength(1);
       expect(assignRes.invitationResult).toBeDefined();
+
+      // Failed email send must never overwrite the candidate's existing password hash
+      const afterUser = await userRepository.findByEmail('unit.student@test.com');
+      expect(afterUser?.password).toBe(beforeHash);
     });
   });
 

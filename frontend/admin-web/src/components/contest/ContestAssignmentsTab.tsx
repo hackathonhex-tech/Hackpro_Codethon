@@ -216,7 +216,7 @@ export function ContestAssignmentsTab({
       const skippedDups = Array.isArray(res?.duplicateParticipants) ? res.duplicateParticipants : [];
       if (skippedDups.length > 0) {
         setDuplicateWarning({
-          message: `${skippedDups.length} duplicate candidate(s) were skipped because their email or Superset ID is already assigned (${skippedDups.slice(0, 10).map((d: any) => d.email || d.rollNumber || d.name).join(', ')}${skippedDups.length > 10 ? ', ...' : ''}).`,
+          message: `${skippedDups.length} duplicate candidate(s) were skipped because their email or Unique ID is already assigned (${skippedDups.slice(0, 10).map((d: any) => d.email || d.rollNumber || d.name).join(', ')}${skippedDups.length > 10 ? ', ...' : ''}).`,
           ids: skippedDups.map((d: any) => String(d.id || d.participantId || '')).filter(Boolean),
           emails: skippedDups.map((d: any) => String(d.email || '').toLowerCase()).filter(Boolean),
           rolls: skippedDups.map((d: any) => String(d.rollNumber || '').toUpperCase()).filter(Boolean),
@@ -320,11 +320,11 @@ export function ContestAssignmentsTab({
       if (enrolledEmails.has(e)) {
         reasonById.set(pid, 'Duplicate email — already enrolled');
       } else if (enrolledRolls.has(r)) {
-        reasonById.set(pid, 'Duplicate Superset ID — already enrolled');
+        reasonById.set(pid, 'Duplicate Unique ID — already enrolled');
       } else if (e && (unassignedEmailCounts.get(e) || 0) > 1) {
         reasonById.set(pid, 'Duplicate email in available list');
       } else if (r && (unassignedRollCounts.get(r) || 0) > 1) {
-        reasonById.set(pid, 'Duplicate Superset ID in available list');
+        reasonById.set(pid, 'Duplicate Unique ID in available list');
       } else if (
         duplicateWarning &&
         (duplicateWarning.ids.includes(pid) ||
@@ -383,7 +383,7 @@ export function ContestAssignmentsTab({
 
     if (blocked.length > 0) {
       setDuplicateWarning({
-        message: `Duplicate candidate warning: ${blocked.map((b) => b.label).join(', ')} cannot be assigned twice (matching email or Superset ID).`,
+        message: `Duplicate candidate warning: ${blocked.map((b) => b.label).join(', ')} cannot be assigned twice (matching email or Unique ID).`,
         ids: blocked.map((b) => b.id),
         emails: blocked.map((b) => b.email).filter(Boolean),
         rolls: blocked.map((b) => b.roll).filter(Boolean),
@@ -605,7 +605,7 @@ export function ContestAssignmentsTab({
 
             <div className="mb-3">
               <Input
-                placeholder="Search candidates by name, Superset ID, or email..."
+                placeholder="Search candidates by name, Unique ID, or email..."
                 value={candidateSearch}
                 onChange={(e) => setCandidateSearch(e.target.value)}
               />

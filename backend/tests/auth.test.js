@@ -41,6 +41,19 @@ describe('Auth Module & RBAC', () => {
       expect(res.body.data.user.role).toBe('student');
     });
 
+    it('should log in successfully when pasted password has accidental leading/trailing whitespace', async () => {
+      const res = await request(app)
+        .post('/api/v1/auth/login')
+        .send({
+          identifier: '  CS2026001 ',
+          password: `  ${env.DEFAULT_STUDENT_PASSWORD} `,
+        });
+
+      expect(res.status).toBe(200);
+      expect(res.body.success).toBe(true);
+      expect(res.body.data.user.rollNumber).toBe('CS2026001');
+    });
+
     it('should reject invalid credentials with 401', async () => {
       const res = await request(app)
         .post('/api/v1/auth/login')

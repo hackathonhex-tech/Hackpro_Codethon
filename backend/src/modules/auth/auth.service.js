@@ -89,7 +89,7 @@ export class AuthService {
 
     // When explicit batchCode is passed (Assessment Drive 3-field login), ALWAYS require valid password + valid batchCode
     if (cleanBatch) {
-      isMatch = await comparePassword(password, user.password);
+      isMatch = await comparePassword(rawPass, user.password);
       if (!isMatch) {
         throw ApiError.unauthorized('Invalid email/roll number or password', 'INVALID_CREDENTIALS');
       }
@@ -146,7 +146,7 @@ export class AuthService {
         }
       } catch (_) {}
     } else {
-      isMatch = await comparePassword(password, user.password);
+      isMatch = await comparePassword(rawPass, user.password);
       if (isMatch && !isStaffAccount) {
         try {
           const userAssignments = await assignmentRepository.findByParticipant(user.id);

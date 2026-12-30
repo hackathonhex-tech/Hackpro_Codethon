@@ -47,20 +47,28 @@ export class AssignmentsService {
     return false;
   }
   async getAssignmentsByContest(contestId) {
-    const list = await assignmentRepository.findByContest(contestId);
-    const allParticipants = await participantRepository.find({});
-    const allTeams = await teamRepository.find({});
+    const [list, allParticipants, allTeams] = await Promise.all([
+      assignmentRepository.findByContest(contestId),
+      participantRepository.find({}),
+      teamRepository.find({}),
+    ]);
+
+    const participantById = new Map();
+    for (const p of allParticipants) {
+      if (p.id) participantById.set(String(p.id), p);
+      if (p._id) participantById.set(String(p._id), p);
+    }
+
+    const teamById = new Map();
+    for (const t of allTeams) {
+      if (t.id) teamById.set(String(t.id), t);
+      if (t._id) teamById.set(String(t._id), t);
+    }
 
     const validList = [];
     for (const a of list) {
-      let participant = null;
-      let team = null;
-      if (a.participantId) {
-        participant = allParticipants.find((p) => p.id === a.participantId) || null;
-      }
-      if (a.teamId) {
-        team = allTeams.find((t) => t.id === a.teamId) || null;
-      }
+      const participant = a.participantId ? participantById.get(String(a.participantId)) || null : null;
+      const team = a.teamId ? teamById.get(String(a.teamId)) || null : null;
       // If candidate/team was deleted, remove the stale assignment
       if (!participant && !team) {
         if (a.id) assignmentRepository.delete(a.id).catch(() => {});
@@ -77,51 +85,43 @@ export class AssignmentsService {
   }
 
   async assign(contestId, participantIds = [], teamIds = [], options = {}) {
-    const created = [];
+    const cid = String(contestId);
     const duplicateParticipants = [];
     const newlyAssignedIds = [];
-    const existingAssignments = await assignmentRepository.findByContest(contestId);
+    const [existingAssignments, allParticipants] = await Promise.all([
+      assignmentRepository.findByContest(contestId),
+      participantRepository.find({}),
+    ]);
+
     const existingParticipantSet = new Set(
-      existingAssignments.map((a) => String(a.participantId)).filter(Boolean)
+      existingAssignments.filter((a) => a.participantId).map((a) => String(a.participantId))
     );
     const existingTeamSet = new Set(
-      existingAssignments.map((a) => String(a.teamId)).filter(Boolean)
+      existingAssignments.filter((a) => a.teamId).map((a) => String(a.teamId))
     );
 
-    const allLookupIds = Array.from(
-      new Set([
-        ...existingParticipantSet,
-        ...participantIds.map((id) => String(id)).filter(Boolean),
-      ])
-    );
-
-    const participantMap = new Map();
-    if (allLookupIds.length > 0) {
-      const BATCH = 200;
-      for (let i = 0; i < allLookupIds.length; i += BATCH) {
-        const slice = allLookupIds.slice(i, i + BATCH);
-        const found = await participantRepository.find({ id: { $in: slice } });
-        for (const row of found) {
-          if (row?.id) participantMap.set(String(row.id), row);
-          if (row?._id) participantMap.set(String(row._id), row);
-        }
-      }
+    const participantById = new Map();
+    for (const p of allParticipants) {
+      if (p.id) participantById.set(String(p.id), p);
+      if (p._id) participantById.set(String(p._id), p);
     }
 
     const enrolledEmails = new Set();
     const enrolledRolls = new Set();
     for (const existingId of existingParticipantSet) {
-      const existingP = participantMap.get(String(existingId));
+      const existingP = participantById.get(existingId);
       if (existingP?.email) enrolledEmails.add(String(existingP.email).toLowerCase().trim());
       if (existingP?.rollNumber) enrolledRolls.add(String(existingP.rollNumber).toUpperCase().trim());
     }
 
     const now = new Date().toISOString();
-    const toCreate = [];
+    const assignmentsToCreate = [];
+    const participantUpdates = [];
+    const queuedParticipantUpdates = new Set();
 
     for (const pId of participantIds) {
       const sId = String(pId);
-      const p = participantMap.get(sId) || null;
+      const p = participantById.get(sId);
       const pEmail = p?.email ? String(p.email).toLowerCase().trim() : '';
       const pRoll = p?.rollNumber ? String(p.rollNumber).toUpperCase().trim() : '';
 
@@ -140,57 +140,52 @@ export class AssignmentsService {
             ? 'Already assigned to this contest'
             : duplicateByEmail
             ? `Duplicate email (${p.email}) already assigned`
-            : `Duplicate Superset ID (${p.rollNumber}) already assigned`,
+            : `Duplicate Unique ID (${p.rollNumber}) already assigned`,
         });
         continue;
       }
 
+      assignmentsToCreate.push({
+        contestId,
+        participantId: sId,
+        teamId: null,
+        assignedAt: now,
+      });
       existingParticipantSet.add(sId);
       if (pEmail) enrolledEmails.add(pEmail);
       if (pRoll) enrolledRolls.add(pRoll);
       newlyAssignedIds.push(sId);
-      toCreate.push({ sId, p });
-    }
 
-    const WRITE_CHUNK = 25;
-    for (let i = 0; i < toCreate.length; i += WRITE_CHUNK) {
-      const slice = toCreate.slice(i, i + WRITE_CHUNK);
-      const createdSlice = await Promise.all(
-        slice.map(async ({ sId, p }) => {
-          const item = await assignmentRepository.create({
-            contestId,
-            participantId: sId,
-            teamId: null,
-            assignedAt: now,
+      // Ensure participant record includes this contestId in contestIds
+      const targetParticipantId = p ? String(p.id || sId) : null;
+      if (p && targetParticipantId && !queuedParticipantUpdates.has(targetParticipantId)) {
+        const existingCIds = Array.isArray(p.contestIds) ? p.contestIds.map(String) : [];
+        if (!existingCIds.includes(cid)) {
+          queuedParticipantUpdates.add(targetParticipantId);
+          participantUpdates.push({
+            id: targetParticipantId,
+            updates: { contestIds: [...existingCIds, cid] },
           });
-          if (p) {
-            const existingCIds = Array.isArray(p.contestIds) ? p.contestIds.map(String) : [];
-            if (!existingCIds.includes(String(contestId))) {
-              await participantRepository
-                .update(p.id || sId, {
-                  contestIds: [...existingCIds, String(contestId)],
-                })
-                .catch(() => {});
-            }
-          }
-          return item;
-        })
-      );
-      created.push(...createdSlice);
+        }
+      }
     }
 
     for (const tId of teamIds) {
       const sId = String(tId);
       if (!existingTeamSet.has(sId)) {
-        const item = await assignmentRepository.create({
+        assignmentsToCreate.push({
           contestId,
           participantId: null,
           teamId: sId,
           assignedAt: now,
         });
         existingTeamSet.add(sId);
-        created.push(item);
       }
+    }
+
+    const created = await assignmentRepository.createMany(assignmentsToCreate);
+    if (participantUpdates.length > 0) {
+      await participantRepository.bulkUpdate(participantUpdates).catch(() => {});
     }
 
     let invitationResult = null;

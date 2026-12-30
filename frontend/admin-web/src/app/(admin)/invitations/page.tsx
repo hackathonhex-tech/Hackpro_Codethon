@@ -641,7 +641,7 @@ function InvitationsContent() {
             <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
             <input
               type="text"
-              placeholder="Search candidate name, email, superset ID..."
+              placeholder="Search candidate name, email, unique ID..."
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               className="w-full pl-9 pr-3.5 py-2 rounded-[8px] text-xs bg-[#F7F8FC] border border-slate-200 text-slate-900 focus:outline-none focus:ring-2 focus:ring-[#3760F8]"
@@ -760,7 +760,7 @@ function InvitationsContent() {
                     )}
                   </button>
                 </th>
-                <th className="py-3 px-4">Candidate Name & Superset ID</th>
+                <th className="py-3 px-4">Candidate Name & Unique ID</th>
                 <th className="py-3 px-4">Registered Email</th>
                 <th className="py-3 px-4">Batch Code</th>
                 <th className="py-3 px-4">Delivery Status</th>

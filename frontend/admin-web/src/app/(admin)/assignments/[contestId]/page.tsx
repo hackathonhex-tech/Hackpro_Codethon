@@ -174,7 +174,7 @@ export default function AssignmentsPage() {
       const e = String(p.email || '').toLowerCase().trim();
       const r = String(p.rollNumber || '').toUpperCase().trim();
       if (enrolledEmails.has(e)) map.set(pid, 'Duplicate email');
-      else if (enrolledRolls.has(r)) map.set(pid, 'Duplicate Superset ID');
+      else if (enrolledRolls.has(r)) map.set(pid, 'Duplicate Unique ID');
       else if (
         duplicateWarning &&
         (duplicateWarning.ids.includes(pid) ||

@@ -169,7 +169,7 @@ describe('Participants Scoping, Question Bank Assignment & Team Allocations', ()
     expect(getAfter.body.data.some((a) => a.participantId === pId)).toBe(false);
   });
 
-  it('rejects duplicate candidates by email/Superset ID, skips CSV duplicates, and reports duplicate assignment metadata', async () => {
+  it('rejects duplicate candidates by email/Unique ID, skips CSV duplicates, and reports duplicate assignment metadata', async () => {
     // Same email + same contest must be rejected with 409
     const dupEmailRes = await request(app)
       .post('/api/v1/participants')
@@ -182,7 +182,7 @@ describe('Participants Scoping, Question Bank Assignment & Team Allocations', ()
       });
     expect(dupEmailRes.status).toBe(409);
 
-    // Same Superset ID with different email must be rejected with 409
+    // Same Unique ID with different email must be rejected with 409
     const dupRollRes = await request(app)
       .post('/api/v1/participants')
       .set('Authorization', `Bearer ${adminToken}`)
@@ -231,5 +231,54 @@ describe('Participants Scoping, Question Bank Assignment & Team Allocations', ()
     expect(secondAssign.status).toBe(201);
     expect(secondAssign.body.data.skippedDuplicates).toBe(1);
     expect(secondAssign.body.data.duplicateParticipants).toHaveLength(1);
+  });
+
+  it('bulk-assigns multiple candidates idempotently and updates participant contestIds', async () => {
+    const bulkRes = await request(app)
+      .post('/api/v1/participants/import')
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({
+        contestId: contestAId,
+        csv: [
+          'Name,Mail ID,Unique ID',
+          'Batch One,batch1@test.com,UIDB001',
+          'Batch Two,batch2@test.com,UIDB002',
+          'Batch Three,batch3@test.com,UIDB003',
+        ].join('\n'),
+      });
+    expect(bulkRes.status).toBe(200);
+
+    const pList = await request(app)
+      .get('/api/v1/participants')
+      .query({ contestId: contestAId })
+      .set('Authorization', `Bearer ${adminToken}`);
+    const batchIds = pList.body.data
+      .filter((p) => ['batch1@test.com', 'batch2@test.com', 'batch3@test.com'].includes(p.email))
+      .map((p) => p.id);
+    expect(batchIds).toHaveLength(3);
+
+    const assign1 = await request(app)
+      .post('/api/v1/assignments/assign')
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({ contestId: contestBId, participantIds: [...batchIds, batchIds[0]], teamIds: [] });
+    expect(assign1.status).toBe(201);
+    expect(assign1.body.data).toHaveLength(3);
+
+    // Repeating same assignment should create 0 duplicates
+    const assign2 = await request(app)
+      .post('/api/v1/assignments/assign')
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({ contestId: contestBId, participantIds: batchIds, teamIds: [] });
+    expect(assign2.status).toBe(201);
+    expect(assign2.body.data).toHaveLength(0);
+
+    const listRes = await request(app)
+      .get(`/api/v1/assignments/${contestBId}`)
+      .set('Authorization', `Bearer ${adminToken}`);
+    expect(listRes.status).toBe(200);
+    const assignedIds = listRes.body.data.map((a) => a.participantId);
+    for (const id of batchIds) {
+      expect(assignedIds.filter((x) => x === id)).toHaveLength(1);
+    }
   });
 });

@@ -411,6 +411,104 @@ export class BaseRepository {
     return { ...updated };
   }
 
+  async createMany(records = []) {
+    if (!Array.isArray(records) || records.length === 0) return [];
+    const now = new Date().toISOString();
+    const items = records.map((data) => {
+      const id = String(data.id || data._id || uuidv4());
+      return {
+        ...data,
+        id,
+        _id: id,
+        createdAt: data.createdAt || now,
+        updatedAt: now,
+      };
+    });
+
+    if (isMongoReady()) {
+      try {
+        const col = mongoose.connection.collection(this.name);
+        const CHUNK_SIZE = 500;
+        for (let i = 0; i < items.length; i += CHUNK_SIZE) {
+          const ops = items.slice(i, i + CHUNK_SIZE).map((item) => ({
+            updateOne: {
+              filter: buildIdFilter(item.id),
+              update: { $set: item },
+              upsert: true,
+            },
+          }));
+          await col.bulkWrite(ops, { ordered: false });
+        }
+        await this._invalidateRedisCache();
+        return items.map((item) => ({ ...item }));
+      } catch (err) {
+        logger.error(`Failed to bulk persist created ${this.name} to MongoDB: ${err.message}`);
+        throw new Error(`Database bulk write failed (${this.name}): ${err.message}`);
+      }
+    }
+
+    for (const item of items) {
+      this.items.set(item.id, item);
+    }
+    this.saveToFile();
+
+    return items.map((item) => ({ ...item }));
+  }
+
+  async bulkUpdate(updatesList = []) {
+    if (!Array.isArray(updatesList) || updatesList.length === 0) return [];
+    const now = new Date().toISOString();
+    const validEntries = updatesList.filter((entry) => entry?.id && entry?.updates);
+    if (validEntries.length === 0) return [];
+
+    if (isMongoReady()) {
+      try {
+        const col = mongoose.connection.collection(this.name);
+        const CHUNK_SIZE = 500;
+        for (let i = 0; i < validEntries.length; i += CHUNK_SIZE) {
+          const ops = validEntries.slice(i, i + CHUNK_SIZE).map((entry) => ({
+            updateOne: {
+              filter: buildIdFilter(String(entry.id)),
+              update: { $set: { ...entry.updates, updatedAt: now } },
+              upsert: false,
+            },
+          }));
+          await col.bulkWrite(ops, { ordered: false });
+        }
+        await this._invalidateRedisCache();
+        return validEntries.map((entry) => ({
+          id: String(entry.id),
+          ...entry.updates,
+          updatedAt: now,
+        }));
+      } catch (err) {
+        logger.error(`Failed to bulk update ${this.name} in MongoDB: ${err.message}`);
+        throw new Error(`Database bulk update failed (${this.name}): ${err.message}`);
+      }
+    }
+
+    const updatedItems = [];
+    for (const entry of validEntries) {
+      const existing = await this.findById(entry.id);
+      if (!existing) continue;
+      const strId = String(existing.id || entry.id);
+      const updated = {
+        ...existing,
+        ...entry.updates,
+        id: strId,
+        _id: strId,
+        updatedAt: now,
+      };
+      this.items.set(updated.id, updated);
+      updatedItems.push(updated);
+    }
+
+    if (updatedItems.length === 0) return [];
+    this.saveToFile();
+
+    return updatedItems.map((item) => ({ ...item }));
+  }
+
   async delete(id) {
     if (!id) return false;
     const strId = String(id);
