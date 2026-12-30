@@ -477,7 +477,7 @@ export default function DashboardPage() {
           <button
             type="button"
             onClick={() => void runQuickProctorCheck()}
-            className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-[#EEF2FF] border border-[#C7D4FC] text-[#385DF5] hover:bg-[#DCE8FF] text-xs font-semibold transition-all cursor-pointer shrink-0 whitespace-nowrap"
+            className="inline-flex items-center gap-2 px-5 py-2.5 rounded-full bg-[#D0FF4A] text-[#161F00] hover:brightness-95 active:scale-[0.98] text-[13px] font-semibold transition-all cursor-pointer shrink-0 whitespace-nowrap shadow-[0_6px_16px_-4px_rgba(208,255,74,0.55)]"
           >
             <ShieldCheck className="w-4 h-4 shrink-0" />
             <span>Proctoring Check</span>
