@@ -6,7 +6,9 @@ export const metadata: Metadata = {
   title: 'HACKPRO — Assessment Portal',
   description: 'Online assessment and coding evaluation platform',
   icons: {
-    icon: '/logo.png',
+    icon: '/favicon.png',
+    shortcut: '/favicon.png',
+    apple: '/favicon.png',
   },
 };
 

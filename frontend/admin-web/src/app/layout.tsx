@@ -14,7 +14,9 @@ export const metadata: Metadata = {
   title: 'HACKPRO Admin Console',
   description: 'HACKPRO Assessment Management and Proctoring Platform',
   icons: {
-    icon: '/logo.png',
+    icon: '/favicon.png',
+    shortcut: '/favicon.png',
+    apple: '/favicon.png',
   },
 };
 
