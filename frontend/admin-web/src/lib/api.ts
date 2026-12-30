@@ -50,6 +50,18 @@ export const contestsApi = {
     const base = String(apiClient.defaults.baseURL || 'http://localhost:5000/api/v1').replace(/\/+$/, '');
     return `${base}/seb/config/${id}`;
   },
+  getFeedback: async (id: string) => {
+    const res = await apiClient.get(`/contests/${id}/feedback`);
+    return res.data.data as {
+      contestId: string;
+      contestTitle: string;
+      mode: string;
+      feedbackEnabled: boolean;
+      totalResponses: number;
+      summary: Record<string, Record<string, number>>;
+      feedbacks: any[];
+    };
+  },
 };
 
 export const participantsApi = {

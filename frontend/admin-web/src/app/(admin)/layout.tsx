@@ -29,6 +29,7 @@ import {
   FileQuestion,
   UploadCloud,
   Settings,
+  MessageSquareText,
 } from 'lucide-react';
 
 interface NavItem {
@@ -43,7 +44,7 @@ interface NavItem {
 const NAV_ITEMS: NavItem[] = [
   { href: '/dashboard', label: 'Dashboard', icon: LayoutDashboard, permission: 'dashboard.view' },
   { href: '/contests', label: 'Contests', icon: Trophy, permission: 'contests.view' },
-  { href: '/assessment-drives', label: 'Assessment Drive', icon: Code2, permission: 'contests.view' },
+  { href: '/assessment-drives', label: 'Assessment Drive', icon: Code2, permission: 'assessment_drives.view' },
   { href: '/questions', label: 'Question Bank', icon: FileQuestion, permission: 'sections_questions.view' },
   { href: '/attendance', label: 'Attendance', icon: UserCheck, permission: 'attendance.view' },
   { href: '/invitations', label: 'Invitations', icon: Mail, permission: 'contests.view' },
@@ -52,6 +53,7 @@ const NAV_ITEMS: NavItem[] = [
   { href: '/submissions', label: 'Submissions', icon: SendHorizontal, permission: 'submissions.view' },
   { href: '/rubrics', label: 'Rubrics', icon: ClipboardCheck, permission: 'rubrics.view' },
   { href: '/reports', label: 'Reports & Analytics', icon: BarChart3, permission: 'reports.view' },
+  { href: '/feedback', label: 'Feedback', icon: MessageSquareText, permission: 'contests.view' },
   { href: '/users', label: 'Staff Users', icon: UserCog, superAdminOnly: true },
   { href: '/roles', label: 'Access Roles', icon: ShieldCheck, superAdminOnly: true },
   { href: '/temp-uploads', label: 'Temp File Hub', icon: UploadCloud, permission: 'temp_uploads.view', requiresTempUploadFeature: true },
@@ -64,7 +66,7 @@ const ROUTE_RULES: { prefix: string; permission?: string; superAdminOnly?: boole
   { prefix: '/temp-uploads', permission: 'temp_uploads.view' },
   { prefix: '/settings', permission: 'settings.view' },
   { prefix: '/contests', permission: 'contests.view' },
-  { prefix: '/assessment-drives', permission: 'contests.view' },
+  { prefix: '/assessment-drives', permission: 'assessment_drives.view' },
   { prefix: '/questions', permission: 'sections_questions.view' },
   { prefix: '/assignments', permission: 'team_access.view' },
   { prefix: '/attendance', permission: 'attendance.view' },
@@ -74,6 +76,7 @@ const ROUTE_RULES: { prefix: string; permission?: string; superAdminOnly?: boole
   { prefix: '/submissions', permission: 'submissions.view' },
   { prefix: '/rubrics', permission: 'rubrics.view' },
   { prefix: '/reports', permission: 'reports.view' },
+  { prefix: '/feedback', permission: 'contests.view' },
   { prefix: '/dashboard', permission: 'dashboard.view' },
 ];
 

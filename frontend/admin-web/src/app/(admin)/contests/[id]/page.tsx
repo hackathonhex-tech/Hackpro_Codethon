@@ -40,6 +40,7 @@ import {
   CheckCircle2,
   Image as ImageIcon,
   FileBarChart2,
+  FileText,
 } from 'lucide-react';
 
 interface Section {
@@ -861,6 +862,13 @@ export default function ContestDetailPage() {
               Analytics Report
             </Button>
           </Link>
+          {(contest as any)?.mode !== 'assessment_drive' && (
+            <Link href={`/contests/${contestId}/feedback`}>
+              <Button variant="outline" size="sm" leftIcon={<FileText className="w-3.5 h-3.5 text-[#3760F8]" />}>
+                Feedback
+              </Button>
+            </Link>
+          )}
         </div>
       </div>
 
