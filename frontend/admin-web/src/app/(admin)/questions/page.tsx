@@ -2580,7 +2580,6 @@ function QuestionBankContent() {
                   type="number"
                   min={0}
                   max={300}
-                  disabled={(qCodingCfg.runCooldownSeconds || 0) === 0}
                   value={String(qCodingCfg.runCooldownSeconds ?? 0)}
                   onChange={(e) =>
                     setQCodingCfg((p) => ({
@@ -2589,7 +2588,7 @@ function QuestionBankContent() {
                         e.target.value === '' ? 0 : Math.min(300, Math.max(0, Number(e.target.value) || 0)),
                     }))
                   }
-                  className="w-24 px-3 py-1.5 rounded-[8px] border border-slate-200 text-xs font-poppins tabular-nums text-slate-800 bg-white disabled:bg-slate-100 disabled:text-slate-400 focus:outline-none focus:ring-2 focus:ring-[#3760F8]/30 shrink-0"
+                  className="w-24 px-3 py-1.5 rounded-[8px] border border-slate-200 text-xs font-poppins tabular-nums text-slate-800 bg-white focus:outline-none focus:ring-2 focus:ring-[#3760F8]/30 shrink-0"
                 />
               </div>
               <div className="space-y-2">

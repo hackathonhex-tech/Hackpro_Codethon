@@ -951,7 +951,6 @@ function ContestFormInputs({
               type="number"
               min="0"
               max="300"
-              disabled={(form.codeRunCooldownSeconds ?? 0) === 0}
               value={String(form.codeRunCooldownSeconds ?? 0)}
               onChange={(e) => {
                 const raw = e.target.value;
