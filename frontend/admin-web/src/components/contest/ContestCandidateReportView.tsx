@@ -697,6 +697,139 @@ export function ContestCandidateReportView({
         </div>
       </section>
 
+      {/* SECTION 1B: Spoken Self-Explanation (Viva) Recordings, Transcripts & Keyword Scoring */}
+      {Array.isArray((report as any)?.vivaEvaluations) && (report as any).vivaEvaluations.length > 0 && (
+        <section
+          id="report-viva"
+          className="scroll-mt-24 bg-white rounded-[10px] border border-[#E0E1F5] shadow-[0_4px_16px_-2px_rgba(15,23,42,0.06),0_1px_4px_0_rgba(15,23,42,0.04)] p-6 print:p-4 space-y-4 print:shadow-none print:rounded-[8px] print-avoid-break"
+        >
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-3">
+            <div>
+              <h2 className="text-base print:text-sm font-extrabold text-slate-900">
+                Code Self-Explanation (Viva) Evaluation
+              </h2>
+              <p className="text-xs text-slate-500 mt-0.5">
+                Recorded single-take video, speech-to-text transcript, matched keywords, and assigned explanation marks.
+              </p>
+            </div>
+            <span className="px-2.5 py-1 rounded-[6px] bg-[#EEF2FF] border border-[#D7E0FF] text-[#3760F8] text-xs font-semibold tabular-nums">
+              {(report as any).vivaEvaluations.length} Recording{(report as any).vivaEvaluations.length > 1 ? 's' : ''}
+            </span>
+          </div>
+
+          <div className="space-y-4">
+            {(report as any).vivaEvaluations.map((v: any) => (
+              <div
+                key={v.questionId}
+                className="rounded-[10px] border border-[#E0E1F5] bg-[#F7F8FC]/60 p-4 grid grid-cols-1 lg:grid-cols-12 gap-4 items-start"
+              >
+                {/* Left: Video Recording */}
+                <div className="lg:col-span-5 space-y-2">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-xs font-bold text-slate-900 truncate">{v.questionTitle}</span>
+                    <span className="px-2 py-0.5 rounded-[6px] bg-emerald-50 border border-emerald-200 text-emerald-700 text-[11px] font-bold tabular-nums shrink-0">
+                      {v.vivaMarksEarned} / {v.maxVivaMarks} marks ({v.vivaWeightPercent}%)
+                    </span>
+                  </div>
+                  {v.videoUrl ? (
+                    <video
+                      src={resolveMediaUrl(v.videoUrl)}
+                      controls
+                      preload="metadata"
+                      className="w-full aspect-video rounded-[8px] bg-slate-900 border border-slate-200"
+                    />
+                  ) : (
+                    <div className="w-full aspect-video rounded-[8px] bg-slate-100 border border-dashed border-slate-300 flex items-center justify-center text-xs text-slate-500 p-4 text-center">
+                      Video clip unavailable (R2 storage not configured or upload skipped).
+                    </div>
+                  )}
+                  <div className="text-[10.5px] text-slate-500 flex items-center justify-between gap-2">
+                    <span>Mode: <strong className="text-slate-700">{v.evaluationMode}</strong></span>
+                    {v.evaluatedAt && (
+                      <span>{new Date(v.evaluatedAt).toLocaleString()}</span>
+                    )}
+                  </div>
+                </div>
+
+                {/* Right: Transcript + Matched/Missing Keywords + Score Breakdown */}
+                <div className="lg:col-span-7 space-y-3">
+                  {v.prompt && (
+                    <div className="text-[11px] text-slate-600 bg-white border border-slate-200 rounded-[8px] px-3 py-2">
+                      <strong className="text-slate-800">Prompt:</strong> {v.prompt}
+                    </div>
+                  )}
+
+                  <div className="space-y-1">
+                    <span className="text-[11px] font-bold text-slate-700 uppercase tracking-wide block">
+                      Spoken Transcript
+                    </span>
+                    <p className="text-xs text-slate-800 bg-white border border-slate-200 rounded-[8px] p-3 leading-relaxed whitespace-pre-wrap min-h-[56px]">
+                      {v.transcript ? v.transcript : 'No speech transcript captured.'}
+                    </p>
+                  </div>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div className="space-y-1.5">
+                      <span className="text-[11px] font-bold text-emerald-700 block">
+                        Matched Keywords ({v.matchedKeywords?.length || 0})
+                      </span>
+                      <div className="flex flex-wrap gap-1.5">
+                        {v.matchedKeywords?.length > 0 ? (
+                          v.matchedKeywords.map((kw: string) => (
+                            <span
+                              key={kw}
+                              className="px-2 py-0.5 rounded-full bg-emerald-50 border border-emerald-200 text-emerald-700 text-[11px] font-semibold"
+                            >
+                              {kw}
+                            </span>
+                          ))
+                        ) : (
+                          <span className="text-[11px] text-slate-400">None matched</span>
+                        )}
+                      </div>
+                    </div>
+
+                    <div className="space-y-1.5">
+                      <span className="text-[11px] font-bold text-rose-700 block">
+                        Missing Keywords ({v.missingKeywords?.length || 0})
+                      </span>
+                      <div className="flex flex-wrap gap-1.5">
+                        {v.missingKeywords?.length > 0 ? (
+                          v.missingKeywords.map((kw: string) => (
+                            <span
+                              key={kw}
+                              className="px-2 py-0.5 rounded-full bg-rose-50 border border-rose-200 text-rose-700 text-[11px] font-semibold"
+                            >
+                              {kw}
+                            </span>
+                          ))
+                        ) : (
+                          <span className="text-[11px] text-emerald-600 font-medium">All concepts covered</span>
+                        )}
+                      </div>
+                    </div>
+                  </div>
+
+                  <div className="flex flex-wrap items-center gap-3 text-[11px] text-slate-600 bg-white border border-slate-200 rounded-[8px] px-3 py-2">
+                    <span>Keyword Match: <strong className="text-slate-900">{Math.round((v.keywordRatio || 0) * 100)}%</strong></span>
+                    {v.aiSemanticScore !== null && v.aiSemanticScore !== undefined && (
+                      <span>AI Semantic Check: <strong className="text-slate-900">{Math.round(Number(v.aiSemanticScore) * 100)}%</strong></span>
+                    )}
+                    <span>Final Viva Score: <strong className="text-[#3760F8]">{v.vivaMarksEarned} / {v.maxVivaMarks}</strong></span>
+                  </div>
+
+                  {v.reviewerNote && (
+                    <p className="text-[11px] text-slate-600 italic">
+                      Note: {v.reviewerNote}
+                    </p>
+                  )}
+                </div>
+              </div>
+            ))}
+          </div>
+        </section>
+      )}
+
       {/* SECTION 2: AI Proctor Eye Telemetry */}
       <section
         id="report-proctoring"

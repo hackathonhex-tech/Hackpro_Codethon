@@ -664,6 +664,47 @@ export class ProctoringService {
       };
     });
 
+    // Build Viva / Spoken Self-Explanation evaluations with playable R2 signed video URLs
+    const rawVivaMap = attempt.vivaResponses && typeof attempt.vivaResponses === 'object' ? attempt.vivaResponses : {};
+    const vivaEntries = Object.entries(rawVivaMap);
+    const vivaEvaluations = await Promise.all(
+      vivaEntries.map(async ([qId, rec]) => {
+        const entry = rec || {};
+        let signedVideoUrl = entry.videoUrl || null;
+        if (entry.mediaKey && typeof entry.mediaKey === 'string' && isR2Configured()) {
+          try {
+            signedVideoUrl = await createPresignedReadUrl({ key: entry.mediaKey, expiresIn: 900 });
+          } catch {}
+        }
+        let qTitle = `Question ${String(qId).slice(-6)}`;
+        let qPrompt = '';
+        try {
+          const q = await questionRepository.findById(qId);
+          if (q?.title) qTitle = q.title;
+          if (q?.vivaConfig?.prompt) qPrompt = q.vivaConfig.prompt;
+        } catch {}
+        return {
+          questionId: String(qId),
+          questionTitle: qTitle,
+          prompt: qPrompt,
+          mediaKey: entry.mediaKey || null,
+          videoUrl: signedVideoUrl,
+          transcript: String(entry.transcript || ''),
+          matchedKeywords: Array.isArray(entry.matchedKeywords) ? entry.matchedKeywords : [],
+          missingKeywords: Array.isArray(entry.missingKeywords) ? entry.missingKeywords : [],
+          keywordRatio: Number(entry.keywordRatio ?? 0),
+          aiSemanticScore: entry.aiSemanticScore ?? null,
+          vivaRatio: Number(entry.vivaRatio ?? 0),
+          vivaMarksEarned: Number(entry.vivaMarksEarned ?? 0),
+          maxVivaMarks: Number(entry.maxVivaMarks ?? 0),
+          vivaWeightPercent: Number(entry.vivaWeightPercent ?? 30),
+          reviewerNote: String(entry.reviewerNote || ''),
+          evaluationMode: String(entry.evaluationMode || 'keyword_only'),
+          evaluatedAt: entry.evaluatedAt || null,
+        };
+      })
+    );
+
     return {
       contest: {
         id: contest.id || contest._id,
@@ -717,6 +758,7 @@ export class ProctoringService {
                 : `${identity.name} scored ${overallPct}% (${totalScore}/${maxScore}) (${overallBand} proficiency band).`,
       },
       competencies,
+      vivaEvaluations,
       proctoring: {
         ...proctorSummary,
         timeline,
