@@ -11,6 +11,7 @@ import { Spinner } from '@/components/ui/Spinner';
 import { Badge } from '@/components/ui/Badge';
 import { PillTabs } from '@/components/ui/PillTabs';
 import { Modal } from '@/components/ui/Modal';
+import { TablePagination } from '@/components/ui/TablePagination';
 import {
   Users,
   CheckCircle2,
@@ -55,6 +56,10 @@ export function ContestAssignmentsTab({
   // Mode: 'individual' or 'email_draft' (Assessment Drives)
   const [mode, setMode] = useState<'individual' | 'email_draft'>('individual');
   const [candidateSearch, setCandidateSearch] = useState('');
+  const [unassignedPage, setUnassignedPage] = useState(1);
+  const [unassignedPageSize, setUnassignedPageSize] = useState(20);
+  const [assignedPage, setAssignedPage] = useState(1);
+  const [assignedPageSize, setAssignedPageSize] = useState(20);
   const [selectedCandidates, setSelectedCandidates] = useState<string[]>([]);
   const [selectedTemplateId, setSelectedTemplateId] = useState<string>('');
   const [assignPopupTargets, setAssignPopupTargets] = useState<string[] | null>(null);
@@ -293,6 +298,20 @@ export function ContestAssignmentsTab({
       );
     });
   }, [participants, assignedParticipantIds, candidateSearch]);
+
+  const unassignedTotalPages = Math.max(1, Math.ceil(unassignedCandidates.length / unassignedPageSize));
+  const safeUnassignedPage = Math.min(Math.max(1, unassignedPage), unassignedTotalPages);
+  const pagedUnassignedCandidates = useMemo(() => {
+    const start = (safeUnassignedPage - 1) * unassignedPageSize;
+    return unassignedCandidates.slice(start, start + unassignedPageSize);
+  }, [unassignedCandidates, safeUnassignedPage, unassignedPageSize]);
+
+  const assignedTotalPages = Math.max(1, Math.ceil(assignedCandidates.length / assignedPageSize));
+  const safeAssignedPage = Math.min(Math.max(1, assignedPage), assignedTotalPages);
+  const pagedAssignedCandidates = useMemo(() => {
+    const start = (safeAssignedPage - 1) * assignedPageSize;
+    return assignedCandidates.slice(start, start + assignedPageSize);
+  }, [assignedCandidates, safeAssignedPage, assignedPageSize]);
 
   const duplicateAnalysis = useMemo(() => {
     const enrolledEmails = new Set(
@@ -620,7 +639,11 @@ export function ContestAssignmentsTab({
               <Input
                 placeholder="Search candidates by name, Unique ID, or email..."
                 value={candidateSearch}
-                onChange={(e) => setCandidateSearch(e.target.value)}
+                onChange={(e) => {
+                  setCandidateSearch(e.target.value);
+                  setUnassignedPage(1);
+                  setAssignedPage(1);
+                }}
               />
             </div>
 
@@ -643,7 +666,7 @@ export function ContestAssignmentsTab({
                   )}
                 </div>
               ) : (
-                unassignedCandidates.map((p) => {
+                pagedUnassignedCandidates.map((p) => {
                   const pid = getPId(p);
                   const isSelected = selectedCandidates.includes(pid);
                   const dupReason = duplicateAnalysis.reasonById.get(pid);
@@ -707,6 +730,17 @@ export function ContestAssignmentsTab({
                 })
               )}
             </div>
+            <TablePagination
+              compact
+              page={safeUnassignedPage}
+              pageSize={unassignedPageSize}
+              totalItems={unassignedCandidates.length}
+              onPageChange={setUnassignedPage}
+              onPageSizeChange={(size) => {
+                setUnassignedPageSize(size);
+                setUnassignedPage(1);
+              }}
+            />
           </div>
 
           {/* Right: Enrolled Individuals */}
@@ -727,7 +761,11 @@ export function ContestAssignmentsTab({
               <Input
                 placeholder="Search enrolled candidates..."
                 value={candidateSearch}
-                onChange={(e) => setCandidateSearch(e.target.value)}
+                onChange={(e) => {
+                  setCandidateSearch(e.target.value);
+                  setUnassignedPage(1);
+                  setAssignedPage(1);
+                }}
               />
             </div>
 
@@ -737,7 +775,7 @@ export function ContestAssignmentsTab({
                   No individual candidates assigned to this contest yet.
                 </div>
               ) : (
-                assignedCandidates.map((p) => {
+                pagedAssignedCandidates.map((p) => {
                   const pid = getPId(p);
                   return (
                     <div
@@ -769,6 +807,17 @@ export function ContestAssignmentsTab({
                 })
               )}
             </div>
+            <TablePagination
+              compact
+              page={safeAssignedPage}
+              pageSize={assignedPageSize}
+              totalItems={assignedCandidates.length}
+              onPageChange={setAssignedPage}
+              onPageSizeChange={(size) => {
+                setAssignedPageSize(size);
+                setAssignedPage(1);
+              }}
+            />
           </div>
         </div>
       )}

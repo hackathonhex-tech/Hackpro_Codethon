@@ -10,6 +10,7 @@ import { Input } from '@/components/ui/Input';
 import { Badge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
+import { TablePagination } from '@/components/ui/TablePagination';
 import {
   FileBarChart2,
   RefreshCw,
@@ -35,6 +36,8 @@ export function ContestReportsTab({
 
   const [search, setSearch] = useState('');
   const [riskFilter, setRiskFilter] = useState<'all' | 'High' | 'Medium' | 'Low'>('all');
+  const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(20);
   const [deleteTarget, setDeleteTarget] = useState<any | null>(null);
 
   const deleteMutation = useMutation({
@@ -85,6 +88,13 @@ export function ContestReportsTab({
     });
   }, [reports, riskFilter, search]);
 
+  const totalPages = Math.max(1, Math.ceil(filtered.length / pageSize));
+  const safePage = Math.min(Math.max(1, page), totalPages);
+  const pagedReports = useMemo(() => {
+    const start = (safePage - 1) * pageSize;
+    return filtered.slice(start, start + pageSize);
+  }, [filtered, safePage, pageSize]);
+
   return (
     <div className="space-y-5">
       {/* Header Toolbar */}
@@ -105,7 +115,10 @@ export function ContestReportsTab({
               <button
                 key={tier}
                 type="button"
-                onClick={() => setRiskFilter(tier)}
+                onClick={() => {
+                  setRiskFilter(tier);
+                  setPage(1);
+                }}
                 className={`px-3 py-1 rounded-lg transition-all cursor-pointer ${
                   riskFilter === tier
                     ? 'bg-white text-[#3760F8] shadow-2xs'
@@ -164,7 +177,10 @@ export function ContestReportsTab({
         <Input
           placeholder="Search candidate name, ID, or email..."
           value={search}
-          onChange={(e) => setSearch(e.target.value)}
+          onChange={(e) => {
+            setSearch(e.target.value);
+            setPage(1);
+          }}
         />
       </div>
 
@@ -202,10 +218,10 @@ export function ContestReportsTab({
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100 bg-white">
-                {filtered.map((row, idx) => (
+                {pagedReports.map((row, idx) => (
                   <tr key={row.attemptId} className="hover:bg-[#F7F8FC]/70 transition-colors">
                     <td className="px-4 py-3.5 text-xs font-extrabold font-poppins tabular-nums text-slate-700">
-                      #{idx + 1}
+                      #{(safePage - 1) * pageSize + idx + 1}
                     </td>
                     <td className="px-5 py-3.5">
                       <div className="flex items-center gap-3">
@@ -339,6 +355,16 @@ export function ContestReportsTab({
               </tbody>
             </table>
           </div>
+          <TablePagination
+            page={safePage}
+            pageSize={pageSize}
+            totalItems={filtered.length}
+            onPageChange={setPage}
+            onPageSizeChange={(size) => {
+              setPageSize(size);
+              setPage(1);
+            }}
+          />
         </div>
       )}
 

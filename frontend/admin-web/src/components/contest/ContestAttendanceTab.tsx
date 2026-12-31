@@ -8,6 +8,7 @@ import { Input } from '@/components/ui/Input';
 import { Button } from '@/components/ui/Button';
 import { Spinner } from '@/components/ui/Spinner';
 import { PillTabs } from '@/components/ui/PillTabs';
+import { TablePagination } from '@/components/ui/TablePagination';
 import { Download, UserCheck, Users, CheckCircle2, UserX, Clock, RefreshCw, FileText, FileSpreadsheet } from 'lucide-react';
 import { exportAttendancePdf } from '@/lib/exportPdf';
 import { exportAttendanceExcel } from '@/lib/exportExcel';
@@ -42,6 +43,8 @@ export function ContestAttendanceTab({ contestId }: { contestId: string }) {
   const qc = useQueryClient();
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState('');
+  const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(20);
 
   const { data, isLoading, refetch, isFetching } = useQuery({
     queryKey: ['attendance', contestId, statusFilter],
@@ -88,6 +91,10 @@ export function ContestAttendanceTab({ contestId }: { contestId: string }) {
       (r.teamName || '').toLowerCase().includes(q)
     );
   });
+
+  const totalPages = Math.max(1, Math.ceil(filtered.length / pageSize));
+  const safePage = Math.min(Math.max(1, page), totalPages);
+  const pagedRecords = filtered.slice((safePage - 1) * pageSize, safePage * pageSize);
 
   const stats = {
     total: (data as any)?.totalAssigned ?? records.length,
@@ -322,7 +329,10 @@ export function ContestAttendanceTab({ contestId }: { contestId: string }) {
               { id: 'absent', label: 'Absent / Not Started', count: stats.absent },
             ]}
             activeId={statusFilter}
-            onChange={(val) => setStatusFilter(val)}
+            onChange={(val) => {
+              setStatusFilter(val);
+              setPage(1);
+            }}
           />
         </div>
 
@@ -330,7 +340,10 @@ export function ContestAttendanceTab({ contestId }: { contestId: string }) {
           <Input
             placeholder="Search candidate, Unique ID, or team..."
             value={search}
-            onChange={(e) => setSearch(e.target.value)}
+            onChange={(e) => {
+              setSearch(e.target.value);
+              setPage(1);
+            }}
           />
         </div>
       </div>
@@ -340,12 +353,24 @@ export function ContestAttendanceTab({ contestId }: { contestId: string }) {
           <Spinner size="lg" />
         </div>
       ) : (
-        <Table
-          columns={columns}
-          data={filtered}
-          rowKey={(r) => r.id}
-          emptyMessage="No attendance records found for this contest."
-        />
+        <div className="bg-white rounded-[10px] border border-[#E0E1F5] overflow-hidden shadow-[0_4px_16px_-2px_rgba(15,23,42,0.06),0_1px_4px_0_rgba(15,23,42,0.04)]">
+          <Table
+            columns={columns}
+            data={pagedRecords}
+            rowKey={(r) => r.id}
+            emptyMessage="No attendance records found for this contest."
+          />
+          <TablePagination
+            page={safePage}
+            pageSize={pageSize}
+            totalItems={filtered.length}
+            onPageChange={setPage}
+            onPageSizeChange={(size) => {
+              setPageSize(size);
+              setPage(1);
+            }}
+          />
+        </div>
       )}
     </div>
   );
