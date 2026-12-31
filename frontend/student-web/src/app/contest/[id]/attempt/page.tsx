@@ -2383,7 +2383,7 @@ export default function AttemptPage() {
   // Code Submitter
   const handleSubmitCode = async () => {
     if (!qId || !currentAnswer?.code) return;
-    if (isSubmissionLimitReached) return;
+    if (isSubmissionLimitReached || cooldownRemaining > 0) return;
     setSubmittingCode(true);
     setSubmitCodeResult(null);
     setRunResult(null);
@@ -4090,24 +4090,32 @@ export default function AttemptPage() {
                       setIsConsoleCollapsed(false);
                       handleSubmitCode();
                     }}
-                    disabled={runningCode || submittingCode || isSubmissionLimitReached}
+                    disabled={runningCode || submittingCode || isSubmissionLimitReached || cooldownRemaining > 0}
                     className={`inline-flex items-center justify-center gap-1.5 px-3.5 sm:px-5 py-1.5 sm:py-2 font-bold text-xs rounded-xl shadow-xs transition-all ${
-                      isSubmissionLimitReached
+                      isSubmissionLimitReached || cooldownRemaining > 0
                         ? 'bg-slate-800 text-slate-500 border border-slate-700 cursor-not-allowed opacity-75'
                         : 'bg-[#2563EB] hover:bg-[#1D4ED8] text-white active:scale-95 disabled:opacity-50 cursor-pointer'
                     }`}
-                    title={isSubmissionLimitReached ? `Maximum submission quota reached (${maxSubmissions}/${maxSubmissions})` : `Submit code for evaluation (${submissionsRemaining} submission(s) remaining)`}
+                    title={
+                      isSubmissionLimitReached
+                        ? `Maximum submission quota reached (${maxSubmissions}/${maxSubmissions})`
+                        : cooldownRemaining > 0
+                        ? `Code cooldown active. Please wait ${cooldownRemaining}s`
+                        : `Submit code for evaluation (${submissionsRemaining} submission(s) remaining)`
+                    }
                   >
                     {submittingCode ? (
                       <Spinner size="sm" />
                     ) : (
-                      <SendHorizontal className={`w-3.5 h-3.5 ${isSubmissionLimitReached ? 'text-slate-500' : 'text-white'}`} />
+                      <SendHorizontal className={`w-3.5 h-3.5 ${isSubmissionLimitReached || cooldownRemaining > 0 ? 'text-slate-500' : 'text-white'}`} />
                     )}
                     <span>
                       {submittingCode ? (
                         'Submitting...'
                       ) : isSubmissionLimitReached ? (
                         `Submitted (${maxSubmissions}/${maxSubmissions})`
+                      ) : cooldownRemaining > 0 ? (
+                        `Submit (${cooldownRemaining}s)`
                       ) : (
                         <>
                           <span className="inline sm:hidden">Submit ({submissionsRemaining})</span>
@@ -5019,6 +5027,9 @@ export default function AttemptPage() {
           maxDurationSeconds={activeVivaModal.maxDurationSeconds}
           codeWeightPercent={activeVivaModal.codeWeightPercent}
           vivaWeightPercent={activeVivaModal.vivaWeightPercent}
+          proctorEnabled={Boolean(attempt?.contest?.proctorConfig?.enabled)}
+          violationCount={violationCount}
+          maxViolations={attempt?.contest?.proctorConfig?.maxViolations || 5}
           hasNextQuestion={Boolean(
             activeQuestionIdx < (activeSection?.questions?.length || 0) - 1 ||
               activeSectionIdx < sections.length - 1
@@ -5088,8 +5099,8 @@ export default function AttemptPage() {
       )}
 
       {/* ===================== LIVE WEBCAM PROCTOR FLOATING CARD ===================== */}
-      {!activeVivaModal &&
-        attempt?.contest?.proctorConfig?.enabled &&
+      {/* Keep mounted (only hide visually during Viva) so previewVideoRef never loses its live MediaStream */}
+      {attempt?.contest?.proctorConfig?.enabled &&
         attempt?.contest?.proctorConfig?.enableWebcam !== false && (
         <div
           ref={pipCardRef}
@@ -5108,6 +5119,8 @@ export default function AttemptPage() {
           style={pipPos ? { left: pipPos.x, top: pipPos.y } : undefined}
           title="Drag to move camera anywhere on screen"
           className={`fixed z-40 select-none touch-none cursor-grab active:cursor-grabbing ${
+            activeVivaModal ? 'opacity-0 pointer-events-none -left-[9999px] top-0' : ''
+          } ${
             pipPos ? '' : 'bottom-[68px] left-4'
           } ${
             pipMinimized
