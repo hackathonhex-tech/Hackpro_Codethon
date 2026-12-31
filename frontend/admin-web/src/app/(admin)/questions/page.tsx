@@ -69,6 +69,7 @@ interface BankQuestion {
     inputFormat?: string;
     outputFormat?: string;
     constraints?: string;
+    runCooldownSeconds?: number;
     testCases?: Array<{
       id?: string;
       input: string;
@@ -158,6 +159,7 @@ function QuestionBankContent() {
     inputFormat: '',
     outputFormat: '',
     constraints: '',
+    runCooldownSeconds: 0,
     testCases: [
       { input: '2\n3', output: '5', isHidden: false },
       { input: '10\n20', output: '30', isHidden: true },
@@ -210,6 +212,7 @@ function QuestionBankContent() {
       inputFormat: '',
       outputFormat: '',
       constraints: '',
+      runCooldownSeconds: 0,
       testCases: [
         { input: '2\n3', output: '5', isHidden: false },
         { input: '10\n20', output: '30', isHidden: true },
@@ -323,6 +326,7 @@ function QuestionBankContent() {
           inputFormat: qCodingCfg.inputFormat,
           outputFormat: qCodingCfg.outputFormat,
           constraints: qCodingCfg.constraints,
+          runCooldownSeconds: Math.min(300, Math.max(0, Number(qCodingCfg.runCooldownSeconds) || 0)),
           testCases,
         },
         ...(qType === 'vibe_coding'
@@ -2541,6 +2545,51 @@ function QuestionBankContent() {
                   placeholder="e.g. Single integer"
                   value={qCodingCfg.outputFormat}
                   onChange={(e) => setQCodingCfg((p) => ({ ...p, outputFormat: e.target.value }))}
+                />
+              </div>
+
+              {/* Per-Question Compiler Run Cooldown (supports 0s = OFF) */}
+              <div className="p-3 rounded-[8px] bg-white border border-slate-200 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <div className="min-w-0">
+                  <div className="flex items-center gap-2">
+                    <span className="text-xs font-bold text-slate-800">Compiler Run Cooldown (seconds)</span>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setQCodingCfg((p) => ({
+                          ...p,
+                          runCooldownSeconds: (p.runCooldownSeconds || 0) > 0 ? 0 : 15,
+                        }))
+                      }
+                      className={`px-2 py-0.5 rounded-full text-[10px] font-bold border transition-colors cursor-pointer ${
+                        (qCodingCfg.runCooldownSeconds || 0) > 0
+                          ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                          : 'bg-slate-100 text-slate-500 border-slate-200'
+                      }`}
+                    >
+                      {(qCodingCfg.runCooldownSeconds || 0) > 0 ? 'Enabled' : 'Disabled (0s)'}
+                    </button>
+                  </div>
+                  <p className="text-[10.5px] text-slate-500 mt-0.5">
+                    {(qCodingCfg.runCooldownSeconds || 0) > 0
+                      ? `Wait ${qCodingCfg.runCooldownSeconds}s after each Run before Run/Submit re-enables.`
+                      : 'Cooldown is OFF — candidates can Run and Submit immediately without waiting.'}
+                  </p>
+                </div>
+                <input
+                  type="number"
+                  min={0}
+                  max={300}
+                  disabled={(qCodingCfg.runCooldownSeconds || 0) === 0}
+                  value={String(qCodingCfg.runCooldownSeconds ?? 0)}
+                  onChange={(e) =>
+                    setQCodingCfg((p) => ({
+                      ...p,
+                      runCooldownSeconds:
+                        e.target.value === '' ? 0 : Math.min(300, Math.max(0, Number(e.target.value) || 0)),
+                    }))
+                  }
+                  className="w-24 px-3 py-1.5 rounded-[8px] border border-slate-200 text-xs font-poppins tabular-nums text-slate-800 bg-white disabled:bg-slate-100 disabled:text-slate-400 focus:outline-none focus:ring-2 focus:ring-[#3760F8]/30 shrink-0"
                 />
               </div>
               <div className="space-y-2">

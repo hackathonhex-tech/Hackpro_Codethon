@@ -94,6 +94,7 @@ export declare const codingConfigSchema: z.ZodObject<{
     constraints: z.ZodDefault<z.ZodOptional<z.ZodString>>;
     timeLimitMs: z.ZodDefault<z.ZodNumber>;
     memoryLimitMb: z.ZodDefault<z.ZodNumber>;
+    runCooldownSeconds: z.ZodOptional<z.ZodNumber>;
     displayToggles: z.ZodDefault<z.ZodObject<{
         showStatement: z.ZodDefault<z.ZodBoolean>;
         showInputFormat: z.ZodDefault<z.ZodBoolean>;
@@ -177,6 +178,7 @@ export declare const codingConfigSchema: z.ZodObject<{
         explanation: string;
         id?: string | undefined;
     }[];
+    runCooldownSeconds?: number | undefined;
 }, {
     inputFormat?: string | undefined;
     outputFormat?: string | undefined;
@@ -184,6 +186,7 @@ export declare const codingConfigSchema: z.ZodObject<{
     constraints?: string | undefined;
     timeLimitMs?: number | undefined;
     memoryLimitMb?: number | undefined;
+    runCooldownSeconds?: number | undefined;
     displayToggles?: {
         showStatement?: boolean | undefined;
         showInputFormat?: boolean | undefined;
@@ -303,6 +306,7 @@ export declare const createQuestionSchema: z.ZodObject<{
         constraints: z.ZodDefault<z.ZodOptional<z.ZodString>>;
         timeLimitMs: z.ZodDefault<z.ZodNumber>;
         memoryLimitMb: z.ZodDefault<z.ZodNumber>;
+        runCooldownSeconds: z.ZodOptional<z.ZodNumber>;
         displayToggles: z.ZodDefault<z.ZodObject<{
             showStatement: z.ZodDefault<z.ZodBoolean>;
             showInputFormat: z.ZodDefault<z.ZodBoolean>;
@@ -386,6 +390,7 @@ export declare const createQuestionSchema: z.ZodObject<{
             explanation: string;
             id?: string | undefined;
         }[];
+        runCooldownSeconds?: number | undefined;
     }, {
         inputFormat?: string | undefined;
         outputFormat?: string | undefined;
@@ -393,6 +398,7 @@ export declare const createQuestionSchema: z.ZodObject<{
         constraints?: string | undefined;
         timeLimitMs?: number | undefined;
         memoryLimitMb?: number | undefined;
+        runCooldownSeconds?: number | undefined;
         displayToggles?: {
             showStatement?: boolean | undefined;
             showInputFormat?: boolean | undefined;
@@ -494,6 +500,7 @@ export declare const createQuestionSchema: z.ZodObject<{
             explanation: string;
             id?: string | undefined;
         }[];
+        runCooldownSeconds?: number | undefined;
     } | undefined;
     vivaConfig?: {
         enabled: boolean;
@@ -537,6 +544,7 @@ export declare const createQuestionSchema: z.ZodObject<{
         constraints?: string | undefined;
         timeLimitMs?: number | undefined;
         memoryLimitMb?: number | undefined;
+        runCooldownSeconds?: number | undefined;
         displayToggles?: {
             showStatement?: boolean | undefined;
             showInputFormat?: boolean | undefined;
@@ -622,6 +630,7 @@ export declare const updateQuestionSchema: z.ZodObject<{
         constraints: z.ZodDefault<z.ZodOptional<z.ZodString>>;
         timeLimitMs: z.ZodDefault<z.ZodNumber>;
         memoryLimitMb: z.ZodDefault<z.ZodNumber>;
+        runCooldownSeconds: z.ZodOptional<z.ZodNumber>;
         displayToggles: z.ZodDefault<z.ZodObject<{
             showStatement: z.ZodDefault<z.ZodBoolean>;
             showInputFormat: z.ZodDefault<z.ZodBoolean>;
@@ -705,6 +714,7 @@ export declare const updateQuestionSchema: z.ZodObject<{
             explanation: string;
             id?: string | undefined;
         }[];
+        runCooldownSeconds?: number | undefined;
     }, {
         inputFormat?: string | undefined;
         outputFormat?: string | undefined;
@@ -712,6 +722,7 @@ export declare const updateQuestionSchema: z.ZodObject<{
         constraints?: string | undefined;
         timeLimitMs?: number | undefined;
         memoryLimitMb?: number | undefined;
+        runCooldownSeconds?: number | undefined;
         displayToggles?: {
             showStatement?: boolean | undefined;
             showInputFormat?: boolean | undefined;
@@ -813,6 +824,7 @@ export declare const updateQuestionSchema: z.ZodObject<{
             explanation: string;
             id?: string | undefined;
         }[];
+        runCooldownSeconds?: number | undefined;
     } | undefined;
     vivaConfig?: {
         enabled: boolean;
@@ -856,6 +868,7 @@ export declare const updateQuestionSchema: z.ZodObject<{
         constraints?: string | undefined;
         timeLimitMs?: number | undefined;
         memoryLimitMb?: number | undefined;
+        runCooldownSeconds?: number | undefined;
         displayToggles?: {
             showStatement?: boolean | undefined;
             showInputFormat?: boolean | undefined;
@@ -944,6 +957,7 @@ export declare const bulkImportQuestionsSchema: z.ZodObject<{
             constraints: z.ZodDefault<z.ZodOptional<z.ZodString>>;
             timeLimitMs: z.ZodDefault<z.ZodNumber>;
             memoryLimitMb: z.ZodDefault<z.ZodNumber>;
+            runCooldownSeconds: z.ZodOptional<z.ZodNumber>;
             displayToggles: z.ZodDefault<z.ZodObject<{
                 showStatement: z.ZodDefault<z.ZodBoolean>;
                 showInputFormat: z.ZodDefault<z.ZodBoolean>;
@@ -1027,6 +1041,7 @@ export declare const bulkImportQuestionsSchema: z.ZodObject<{
                 explanation: string;
                 id?: string | undefined;
             }[];
+            runCooldownSeconds?: number | undefined;
         }, {
             inputFormat?: string | undefined;
             outputFormat?: string | undefined;
@@ -1034,6 +1049,7 @@ export declare const bulkImportQuestionsSchema: z.ZodObject<{
             constraints?: string | undefined;
             timeLimitMs?: number | undefined;
             memoryLimitMb?: number | undefined;
+            runCooldownSeconds?: number | undefined;
             displayToggles?: {
                 showStatement?: boolean | undefined;
                 showInputFormat?: boolean | undefined;
@@ -1133,6 +1149,7 @@ export declare const bulkImportQuestionsSchema: z.ZodObject<{
                 explanation: string;
                 id?: string | undefined;
             }[];
+            runCooldownSeconds?: number | undefined;
         } | undefined;
         vivaConfig?: {
             enabled: boolean;
@@ -1174,6 +1191,7 @@ export declare const bulkImportQuestionsSchema: z.ZodObject<{
             constraints?: string | undefined;
             timeLimitMs?: number | undefined;
             memoryLimitMb?: number | undefined;
+            runCooldownSeconds?: number | undefined;
             displayToggles?: {
                 showStatement?: boolean | undefined;
                 showInputFormat?: boolean | undefined;
@@ -1261,6 +1279,7 @@ export declare const bulkImportQuestionsSchema: z.ZodObject<{
                 explanation: string;
                 id?: string | undefined;
             }[];
+            runCooldownSeconds?: number | undefined;
         } | undefined;
         vivaConfig?: {
             enabled: boolean;
@@ -1306,6 +1325,7 @@ export declare const bulkImportQuestionsSchema: z.ZodObject<{
             constraints?: string | undefined;
             timeLimitMs?: number | undefined;
             memoryLimitMb?: number | undefined;
+            runCooldownSeconds?: number | undefined;
             displayToggles?: {
                 showStatement?: boolean | undefined;
                 showInputFormat?: boolean | undefined;

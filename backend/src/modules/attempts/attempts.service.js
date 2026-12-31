@@ -1383,12 +1383,22 @@ export class AttemptsService {
     if (contest.isTurnedOff) {
       throw ApiError.badRequest('This assessment has been turned off by the administrator.', 'CONTEST_OFF');
     }
-    const cooldownSeconds = contest.codeRunCooldownSeconds ?? 30;
-
     const attempt = await attemptRepository.findByContestAndUser(contestId, user.userId);
     if (attempt) {
       this.assertQuestionAllowedForAttempt(attempt, contest, questionId);
     }
+
+    const question = await questionRepository.findById(questionId);
+    if (!question || question.type !== 'coding') {
+      throw ApiError.badRequest('Question not found or not a coding challenge');
+    }
+
+    const qCooldown = question?.codingConfig?.runCooldownSeconds;
+    const cooldownSeconds =
+      typeof qCooldown === 'number' && !Number.isNaN(qCooldown)
+        ? Math.max(0, qCooldown)
+        : contest.codeRunCooldownSeconds ?? 30;
+
     if (attempt && cooldownSeconds > 0) {
       const lastRunTimestamps = attempt.lastRunTimestamps || {};
       const lastRun = lastRunTimestamps[questionId] || 0;
@@ -1399,11 +1409,6 @@ export class AttemptsService {
       }
       lastRunTimestamps[questionId] = Date.now();
       await attemptRepository.update(attempt.id, { lastRunTimestamps });
-    }
-
-    const question = await questionRepository.findById(questionId);
-    if (!question || question.type !== 'coding') {
-      throw ApiError.badRequest('Question not found or not a coding challenge');
     }
 
     const cfg = question.codingConfig || {};

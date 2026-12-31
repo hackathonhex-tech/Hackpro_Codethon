@@ -43,6 +43,7 @@ export const codingConfigSchema = z.object({
   constraints: z.string().optional().default(''),
   timeLimitMs: z.number().int().min(100).max(10000).default(2000),
   memoryLimitMb: z.number().int().min(16).max(1024).default(256),
+  runCooldownSeconds: z.number().int().min(0).max(300).optional(),
   displayToggles: codingDisplayTogglesSchema.default({}),
   allowedLanguages: z.array(z.string()).min(1, 'At least one language must be enabled').default(['python', 'javascript', 'cpp', 'java']),
   starterCode: z.record(z.string()).default({}), // key: languageId -> code
