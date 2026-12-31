@@ -51,13 +51,33 @@ export function VibeVivaRecorderModal({
   const recognitionRef = useRef<any>(null);
   const transcriptRef = useRef<string>('');
   const submittedRef = useRef<boolean>(false);
+  const audioCtxRef = useRef<AudioContext | null>(null);
+  const analyserRef = useRef<AnalyserNode | null>(null);
+  const waveCanvasRef = useRef<HTMLCanvasElement | null>(null);
+  const waveRafRef = useRef<number | null>(null);
+  const waveBarsRef = useRef<number[]>([]);
 
   const [phase, setPhase] = useState<'ready' | 'recording' | 'uploading' | 'done' | 'error'>('ready');
   const [remaining, setRemaining] = useState<number>(maxDurationSeconds);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [cameraReady, setCameraReady] = useState<boolean>(false);
 
+  const stopWaveform = () => {
+    if (waveRafRef.current !== null) {
+      cancelAnimationFrame(waveRafRef.current);
+      waveRafRef.current = null;
+    }
+    analyserRef.current = null;
+    if (audioCtxRef.current) {
+      try {
+        audioCtxRef.current.close();
+      } catch {}
+      audioCtxRef.current = null;
+    }
+  };
+
   const stopTracks = () => {
+    stopWaveform();
     if (recognitionRef.current) {
       try {
         recognitionRef.current.stop();
@@ -69,6 +89,113 @@ export function VibeVivaRecorderModal({
       streamRef.current = null;
     }
   };
+
+  // Live Web Audio scrolling voice waveform timeline
+  useEffect(() => {
+    const canvas = waveCanvasRef.current;
+    if (!canvas) return;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return;
+
+    const BAR_COUNT = 68;
+    if (waveBarsRef.current.length !== BAR_COUNT) {
+      waveBarsRef.current = new Array(BAR_COUNT).fill(0.06);
+    }
+
+    const drawBars = (active: boolean) => {
+      const dpr = window.devicePixelRatio || 1;
+      const rect = canvas.getBoundingClientRect();
+      if (rect.width === 0 || rect.height === 0) return;
+      if (canvas.width !== Math.round(rect.width * dpr) || canvas.height !== Math.round(rect.height * dpr)) {
+        canvas.width = Math.round(rect.width * dpr);
+        canvas.height = Math.round(rect.height * dpr);
+      }
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      ctx.clearRect(0, 0, rect.width, rect.height);
+
+      const gap = 3;
+      const barW = Math.max(2, (rect.width - gap * (BAR_COUNT - 1)) / BAR_COUNT);
+      const midY = rect.height / 2;
+      const maxH = rect.height * 0.82;
+
+      for (let i = 0; i < BAR_COUNT; i++) {
+        const amp = waveBarsRef.current[i] ?? 0.06;
+        const h = Math.max(4, amp * maxH);
+        const x = i * (barW + gap);
+        const y = midY - h / 2;
+        if (!active) {
+          ctx.fillStyle = '#D7DCF2';
+        } else if (amp > 0.55) {
+          ctx.fillStyle = '#10B981';
+        } else if (amp > 0.14) {
+          ctx.fillStyle = '#385DF5';
+        } else {
+          ctx.fillStyle = '#B8C4F5';
+        }
+        ctx.beginPath();
+        if (typeof (ctx as any).roundRect === 'function') {
+          (ctx as any).roundRect(x, y, barW, h, barW / 2);
+        } else {
+          ctx.rect(x, y, barW, h);
+        }
+        ctx.fill();
+      }
+    };
+
+    if (phase !== 'recording' || !streamRef.current) {
+      drawBars(false);
+      return;
+    }
+
+    const AudioCtx =
+      typeof window !== 'undefined'
+        ? window.AudioContext || (window as any).webkitAudioContext
+        : null;
+    if (!AudioCtx) {
+      drawBars(false);
+      return;
+    }
+
+    let dataArray = new Uint8Array(256);
+    try {
+      const audioCtx = new AudioCtx();
+      const source = audioCtx.createMediaStreamSource(streamRef.current);
+      const analyser = audioCtx.createAnalyser();
+      analyser.fftSize = 256;
+      analyser.smoothingTimeConstant = 0.65;
+      source.connect(analyser);
+      audioCtxRef.current = audioCtx;
+      analyserRef.current = analyser;
+      dataArray = new Uint8Array(analyser.frequencyBinCount);
+    } catch {
+      drawBars(false);
+      return;
+    }
+
+    let lastPush = 0;
+    const tick = (now: number) => {
+      if (analyserRef.current && now - lastPush >= 55) {
+        lastPush = now;
+        analyserRef.current.getByteTimeDomainData(dataArray);
+        let sumSq = 0;
+        for (let i = 0; i < dataArray.length; i++) {
+          const norm = (dataArray[i] - 128) / 128;
+          sumSq += norm * norm;
+        }
+        const rms = Math.sqrt(sumSq / dataArray.length);
+        const scaled = Math.min(1, Math.max(0.06, rms * 3.8));
+        waveBarsRef.current.shift();
+        waveBarsRef.current.push(scaled);
+      }
+      drawBars(true);
+      waveRafRef.current = requestAnimationFrame(tick);
+    };
+    waveRafRef.current = requestAnimationFrame(tick);
+
+    return () => {
+      stopWaveform();
+    };
+  }, [phase]);
 
   useEffect(() => {
     if (!open) return;
@@ -193,6 +320,11 @@ export function VibeVivaRecorderModal({
 
   if (!open) return null;
 
+  const elapsed = Math.max(0, maxDurationSeconds - remaining);
+  const elMins = String(Math.floor(elapsed / 60)).padStart(2, '0');
+  const elSecs = String(elapsed % 60).padStart(2, '0');
+  const maxMins = String(Math.floor(maxDurationSeconds / 60)).padStart(2, '0');
+  const maxSecs = String(maxDurationSeconds % 60).padStart(2, '0');
   const mins = String(Math.floor(remaining / 60)).padStart(2, '0');
   const secs = String(remaining % 60).padStart(2, '0');
   const isCompleted = phase === 'done';
@@ -200,7 +332,7 @@ export function VibeVivaRecorderModal({
   return (
     <div className="fixed inset-0 z-[80] bg-[#F4F6FB] flex flex-col font-poppins overflow-y-auto animate-[fadeIn_220ms_ease-out]">
       {/* Sticky Top Header matching HACKPRO UI everywhere */}
-      <header className="h-14 sm:h-16 bg-white border-b border-[#E0E1F5] px-4 sm:px-8 flex items-center justify-between gap-4 shrink-0 sticky top-0 z-10">
+      <header className="h-14 sm:h-16 bg-white border-b border-[#E0E1F5] px-4 sm:px-6 lg:px-8 flex items-center justify-between gap-4 shrink-0 sticky top-0 z-10">
         <div className="flex items-center gap-3 min-w-0">
           <img src="/logo.png" alt="HACKPRO" className="h-7 sm:h-8 w-auto object-contain shrink-0" />
           <span className="h-5 w-px bg-[#E0E1F5] hidden sm:block" />
@@ -213,11 +345,11 @@ export function VibeVivaRecorderModal({
         </span>
       </header>
 
-      {/* Main Full-Screen Content */}
-      <main className="flex-1 flex items-start lg:items-center justify-center p-4 sm:p-6 lg:p-8">
-        <div className="w-full max-w-6xl grid grid-cols-1 lg:grid-cols-12 gap-5 items-stretch">
+      {/* Main Full-Page Content */}
+      <main className="flex-1 flex flex-col p-4 sm:p-5 lg:p-6 min-h-0">
+        <div className="w-full max-w-[1440px] mx-auto flex-1 grid grid-cols-1 lg:grid-cols-12 gap-5 items-stretch min-h-0">
           {/* Left Column: Status, Prompt & Post-Completion Actions */}
-          <section className="lg:col-span-5 bg-white rounded-[10px] border border-[#E0E1F5] shadow-[0_6px_24px_rgba(15,23,42,0.05)] p-6 flex flex-col justify-between gap-6 transition-all">
+          <section className="lg:col-span-4 bg-white rounded-[10px] border border-[#E0E1F5] shadow-[0_6px_24px_rgba(15,23,42,0.05)] p-6 flex flex-col justify-between gap-6 transition-all">
             <div className="space-y-5">
               <div>
                 <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">
@@ -324,9 +456,9 @@ export function VibeVivaRecorderModal({
             </div>
           </section>
 
-          {/* Right Column: Webcam Recording Panel */}
-          <section className="lg:col-span-7 bg-white rounded-[10px] border border-[#E0E1F5] shadow-[0_6px_24px_rgba(15,23,42,0.05)] p-5 sm:p-6 flex flex-col gap-4 justify-between">
-            <div className="relative aspect-video w-full rounded-[8px] bg-slate-900 overflow-hidden border border-[#E0E1F5] flex items-center justify-center">
+          {/* Right Column: Webcam Recording Panel + Voice Waveform Timeline */}
+          <section className="lg:col-span-8 bg-white rounded-[10px] border border-[#E0E1F5] shadow-[0_6px_24px_rgba(15,23,42,0.05)] p-5 sm:p-6 flex flex-col gap-4 justify-between min-h-0">
+            <div className="relative flex-1 min-h-[340px] lg:min-h-[420px] w-full rounded-[8px] bg-slate-900 overflow-hidden border border-[#E0E1F5] flex items-center justify-center">
               {!isCompleted && (
                 <video ref={videoRef} autoPlay muted playsInline className="w-full h-full object-cover" />
               )}
@@ -357,10 +489,33 @@ export function VibeVivaRecorderModal({
               )}
             </div>
 
+            {/* Live Voice Waveform Timeline */}
+            {!isCompleted && (
+              <div className="w-full rounded-[8px] bg-[#F7F8FC] border border-[#E0E1F5] px-3.5 py-2.5 flex items-center gap-3">
+                <span className="text-[11px] font-semibold tabular-nums text-[#385DF5] whitespace-nowrap shrink-0">
+                  {elMins}:{elSecs} / {maxMins}:{maxSecs}
+                </span>
+                <canvas
+                  ref={waveCanvasRef}
+                  className="flex-1 h-10 block min-w-0"
+                  aria-label="Live voice waveform timeline"
+                />
+                <span
+                  className={`text-[10px] font-semibold uppercase tracking-wide whitespace-nowrap shrink-0 px-2 py-0.5 rounded-[6px] border ${
+                    phase === 'recording'
+                      ? 'bg-emerald-50 border-emerald-200 text-emerald-700'
+                      : 'bg-white border-[#E0E1F5] text-slate-500'
+                  }`}
+                >
+                  {phase === 'recording' ? 'Listening' : phase === 'uploading' ? 'Saving' : 'Mic Ready'}
+                </span>
+              </div>
+            )}
+
             <div className="flex flex-wrap items-center justify-between gap-3">
               <span className="text-xs text-slate-500 tabular-nums">
                 {phase === 'ready'
-                  ? `Max duration: ${mins}:${secs}`
+                  ? `Max duration: ${maxMins}:${maxSecs}`
                   : phase === 'recording'
                   ? `Time remaining: ${mins}:${secs}`
                   : phase === 'uploading'
