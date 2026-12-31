@@ -2982,6 +2982,46 @@ export default function AttemptPage() {
           })}
         </div>
 
+        {/* Top-Right Orange Self-Explanation (Viva) Button — Appears directly under Submit Stage once all test cases pass */}
+        {(() => {
+          const qViva = (activeQuestion as any)?.vivaConfig;
+          const allPassed =
+            isVibeCompleted ||
+            Boolean(
+              submitCodeResult &&
+                Number(submitCodeResult.totalCases) > 0 &&
+                Number(submitCodeResult.passedCases) >= Number(submitCodeResult.totalCases)
+            );
+          const alreadyDone = Boolean(
+            qId &&
+              (completedVivaIds[qId] ||
+                (attempt as any)?.vivaResponses?.[qId] ||
+                (attempt as any)?.attempt?.vivaResponses?.[qId])
+          );
+          if (!qViva?.enabled || !allPassed || alreadyDone || !qId) return null;
+          return (
+            <button
+              type="button"
+              onClick={() =>
+                setActiveVivaModal({
+                  questionId: qId,
+                  questionTitle: activeQuestion?.title || 'Coding Challenge',
+                  prompt:
+                    qViva.prompt ||
+                    'Explain your approach, logic, time complexity, and edge cases handled.',
+                  maxDurationSeconds: Number(qViva.maxDurationSeconds) || 90,
+                  codeWeightPercent: qViva.codeWeightPercent ?? 70,
+                  vivaWeightPercent: qViva.vivaWeightPercent ?? 30,
+                })
+              }
+              className="inline-flex items-center gap-1.5 px-3.5 py-1.5 bg-orange-500 hover:bg-orange-600 text-white font-semibold text-xs rounded-[8px] shadow-[0_3px_10px_rgba(249,115,22,0.3)] transition-all cursor-pointer shrink-0 whitespace-nowrap"
+            >
+              <Mic className="w-3.5 h-3.5 shrink-0" />
+              <span>Start Self-Explanation</span>
+            </button>
+          );
+        })()}
+
         {/* Mobile View Toggle (Only shown for Coding Problems on Mobile) */}
         {activeQuestion?.type === 'coding' && (
           <div className="flex md:hidden items-center bg-white p-0.5 rounded-[8px] border border-[#E0E1F5] shadow-[0_2px_6px_rgba(15,23,42,0.05)] shrink-0">
@@ -4545,16 +4585,8 @@ export default function AttemptPage() {
 
       {/* ===================== BOTTOM NAVIGATION ACTION BAR ===================== */}
       <footer className="sticky bottom-0 z-30 bg-white border-t border-[#E0E1F5] px-4 sm:px-6 py-2.5 flex items-center justify-between gap-2 sm:gap-3 shrink-0 shadow-[0_-2px_10px_rgba(15,23,42,0.04)] font-poppins">
-        {/* Left: Finish & Review Actions */}
+        {/* Left: Review Action */}
         <div className="flex items-center gap-2">
-          <button
-            type="button"
-            onClick={() => setShowSubmitConfirm(true)}
-            className="px-4 py-1.5 rounded-[6px] bg-[#385DF5] hover:bg-[#254EDB] text-white text-xs font-semibold shadow-2xs transition-all cursor-pointer"
-          >
-            {isChained && !isFinalChainedStage ? `Submit Stage ${currentStageOrder}` : 'Finish'}
-          </button>
-
           <button
             type="button"
             onClick={handleToggleReview}
