@@ -3,7 +3,7 @@ import { attemptsController } from './attempts.controller.js';
 import { uploadAndEvaluateViva } from './vibeViva.controller.js';
 import { authMiddleware } from '../../middleware/auth.middleware.js';
 import { attemptGuard } from '../../middleware/attemptGuard.middleware.js';
-import { codeRunRateLimiter } from '../../middleware/rateLimit.middleware.js';
+import { codeRunRateLimiter, codeSubmitRateLimiter } from '../../middleware/rateLimit.middleware.js';
 import { validateBody } from '../../middleware/validate.middleware.js';
 import {
   saveAnswerSchema,
@@ -80,7 +80,7 @@ router.post(
 router.post(
   '/:id/submit-code',
   attemptGuard,
-  codeRunRateLimiter,
+  codeSubmitRateLimiter,
   validateBody(submitCodeSchema),
   asyncHandler((req, res) => attemptsController.submitCode(req, res))
 );

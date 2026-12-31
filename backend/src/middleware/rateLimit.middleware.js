@@ -120,18 +120,37 @@ export const authRateLimiter = rateLimit({
   },
 });
 
+// Light anti-double-click guard only — the actual per-contest cooldown (including 0 = OFF)
+// is enforced dynamically by attemptsService.runCode() using contest.codeRunCooldownSeconds.
 export const codeRunRateLimiter = rateLimit({
-  windowMs: 15 * 1000, // 15 seconds cooldown window
-  max: 1, // 1 run per 15 seconds per student
+  windowMs: 2 * 1000, // 2 seconds anti-double-click window
+  max: 1,
   keyGenerator: (req) => req.user?.userId || req.ip || 'unknown',
-  store: new RedisRateLimitStore('rl:coderun:', 15 * 1000),
+  store: new RedisRateLimitStore('rl:coderun:', 2 * 1000),
   standardHeaders: true,
   legacyHeaders: false,
   message: {
     success: false,
     error: {
       code: 'EXECUTION_RATE_LIMIT',
-      message: 'Code run cooldown active. Please wait 15 seconds between code runs to protect test stability.',
+      message: 'Please wait a moment before running code again.',
+    },
+  },
+});
+
+// Separate limiter for Submit Code so candidates can submit immediately after clicking Run
+export const codeSubmitRateLimiter = rateLimit({
+  windowMs: 3 * 1000, // 3 seconds anti-double-click window
+  max: 1,
+  keyGenerator: (req) => req.user?.userId || req.ip || 'unknown',
+  store: new RedisRateLimitStore('rl:codesubmit:', 3 * 1000),
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: {
+    success: false,
+    error: {
+      code: 'SUBMISSION_RATE_LIMIT',
+      message: 'Submission is already being processed. Please wait a moment and try again.',
     },
   },
 });

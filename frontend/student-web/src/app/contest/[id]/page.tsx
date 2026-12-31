@@ -1050,8 +1050,8 @@ export default function ContestEntryPage() {
         </div>
 
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-stretch">
-          {/* Left Column: Assessment Specifications & Instructions */}
-          <div className="lg:col-span-7 flex flex-col gap-5 h-full">
+          {/* Left Column: Assessment Specifications & First Half of Instructions */}
+          <div className="lg:col-span-6 flex flex-col gap-5">
             {/* Assessment Specifications Card */}
             <div
               className="rounded-lg bg-gradient-to-br from-[#385DF5] via-[#2B52EB] to-[#1E40C8] text-white p-5 sm:p-6 shadow-[0_10px_24px_-6px_rgba(35,76,230,0.38)] space-y-5 animate-stagger-item"
@@ -1136,7 +1136,7 @@ export default function ContestEntryPage() {
               )}
             </div>
 
-            {/* HACKPRO – Assessment Instructions Card */}
+            {/* HACKPRO – Assessment Instructions Card (Part 1) */}
             <div
               className="flex-1 flex flex-col justify-between bg-white rounded-lg border border-[#E0E1F5] p-5 sm:p-6 shadow-[0_3px_14px_-4px_rgba(15,23,42,0.06)] gap-4 animate-stagger-item"
               style={{ animationDelay: '90ms' }}
@@ -1163,7 +1163,7 @@ export default function ContestEntryPage() {
                 )}
 
                 <ul className="divide-y divide-[#E0E1F5]/65">
-                  {conductRules.map((item, idx) => (
+                  {conductRules.slice(0, Math.ceil(conductRules.length / 2)).map((item, idx) => (
                     <li
                       key={idx}
                       className="flex items-start gap-3 py-2.5 first:pt-1 last:pb-1 text-xs text-[#444655] leading-relaxed animate-stagger-item"
@@ -1185,21 +1185,59 @@ export default function ContestEntryPage() {
                   ))}
                 </ul>
               </div>
+            </div>
+          </div>
+
+          {/* Right Column: Remaining Instructions + Assessment Privacy & Proctoring */}
+          <div className="lg:col-span-6 flex flex-col gap-5">
+            {/* Assessment Instructions Continued (Part 2 + Important Reminder) */}
+            <div
+              className="flex flex-col bg-white rounded-lg border border-[#E0E1F5] p-5 sm:p-6 shadow-[0_3px_14px_-4px_rgba(15,23,42,0.06)] gap-3 animate-stagger-item"
+              style={{ animationDelay: '110ms' }}
+            >
+              <div className="flex items-center justify-between gap-2 pb-2.5 border-b border-[#E0E1F5]/70">
+                <h3 className="text-sm font-bold text-[#1A1B24] tracking-tight">
+                  Assessment Instructions (Continued)
+                </h3>
+                <span className="text-[11px] font-semibold text-[#5D6073] bg-[#F4F6FF] border border-[#E0E1F5] rounded-md px-2.5 py-0.5 shrink-0">
+                  {Math.ceil(conductRules.length / 2) + 1}&ndash;{conductRules.length} of {conductRules.length}
+                </span>
+              </div>
+
+              <ul className="divide-y divide-[#E0E1F5]/65">
+                {conductRules.slice(Math.ceil(conductRules.length / 2)).map((item, idx) => (
+                  <li
+                    key={idx}
+                    className="flex items-start gap-3 py-2.5 first:pt-1 last:pb-1 text-xs text-[#444655] leading-relaxed animate-stagger-item"
+                    style={{ animationDelay: `${150 + idx * 50}ms` }}
+                  >
+                    <span
+                      className="w-6 h-6 rounded-full bg-[#E5FAEB] border border-emerald-200 text-[#006E2D] flex items-center justify-center shrink-0 mt-0.5 animate-tick-pop"
+                      style={{ animationDelay: `${175 + idx * 50}ms` }}
+                    >
+                      <CheckCircle className="w-3.5 h-3.5" />
+                    </span>
+                    <span className="pt-0.5">
+                      <strong className="text-[#1A1B24] font-semibold">
+                        {item.title.replace(/^\d+\.\s*/, '')}
+                      </strong>{' '}
+                      {item.body}
+                    </span>
+                  </li>
+                ))}
+              </ul>
 
               {/* Important Reminder */}
-              <div className="rounded-md bg-[#F4F6FF] border border-[#E0E1F5] px-4 py-2.5">
+              <div className="rounded-md bg-[#F4F6FF] border border-[#E0E1F5] px-4 py-2.5 mt-1">
                 <p className="text-[11.5px] text-[#444655] leading-relaxed">
                   <strong className="text-[#1A1B24]">Important Reminder:</strong> Any violation of assessment instructions may be flagged for review by the assessment administrator and may result in further action under the assessment rules.
                 </p>
               </div>
             </div>
-          </div>
 
-          {/* Right Column: Assessment Privacy & Proctoring — Reference Layout in HACKPRO Blue */}
-          <div className="lg:col-span-5 flex flex-col self-start">
             <div
               className="flex flex-col bg-white rounded-lg border border-[#E0E1F5] p-5 sm:p-6 shadow-[0_3px_14px_-4px_rgba(15,23,42,0.06)] gap-5 animate-stagger-item"
-              style={{ animationDelay: '120ms' }}
+              style={{ animationDelay: '130ms' }}
             >
               <div className="space-y-4">
                 {/* Card Title + Status Pill */}

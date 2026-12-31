@@ -925,19 +925,48 @@ function ContestFormInputs({
         </div>
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
           <div>
-            <label htmlFor={`${idPrefix}-codeRunCooldown`} className="text-[11px] font-bold text-slate-700 block mb-1">
-              Code Run Cooling Time (seconds)
-            </label>
+            <div className="flex items-center justify-between gap-2 mb-1">
+              <label htmlFor={`${idPrefix}-codeRunCooldown`} className="text-[11px] font-bold text-slate-700">
+                Code Run Cooling Time (seconds)
+              </label>
+              <button
+                type="button"
+                onClick={() =>
+                  setForm((f) => ({
+                    ...f,
+                    codeRunCooldownSeconds: (f.codeRunCooldownSeconds ?? 0) > 0 ? 0 : 15,
+                  }))
+                }
+                className={`px-2 py-0.5 rounded-full text-[10px] font-bold border transition-colors cursor-pointer ${
+                  (form.codeRunCooldownSeconds ?? 0) > 0
+                    ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                    : 'bg-slate-100 text-slate-500 border-slate-200'
+                }`}
+              >
+                {(form.codeRunCooldownSeconds ?? 0) > 0 ? 'Enabled' : 'Disabled (0s)'}
+              </button>
+            </div>
             <Input
               id={`${idPrefix}-codeRunCooldown`}
               type="number"
               min="0"
               max="300"
-              value={String(form.codeRunCooldownSeconds ?? 30)}
-              onChange={(e) => setForm((f) => ({ ...f, codeRunCooldownSeconds: Math.max(0, Number(e.target.value)) }))}
-              placeholder="30"
+              disabled={(form.codeRunCooldownSeconds ?? 0) === 0}
+              value={String(form.codeRunCooldownSeconds ?? 0)}
+              onChange={(e) => {
+                const raw = e.target.value;
+                setForm((f) => ({
+                  ...f,
+                  codeRunCooldownSeconds: raw === '' ? 0 : Math.min(300, Math.max(0, Number(raw) || 0)),
+                }));
+              }}
+              placeholder="0"
             />
-            <p className="text-[10px] text-slate-500 mt-1">Enforces cooldown between &quot;Run Code&quot; attempts (prevents API spamming).</p>
+            <p className="text-[10px] text-slate-500 mt-1">
+              {(form.codeRunCooldownSeconds ?? 0) > 0
+                ? `Disables Run & Submit for ${form.codeRunCooldownSeconds}s after each Run.`
+                : 'Cooldown is turned OFF — candidates can run and submit immediately.'}
+            </p>
           </div>
           <div>
             <label htmlFor={`${idPrefix}-maxCodeSubmissions`} className="text-[11px] font-bold text-slate-700 block mb-1">

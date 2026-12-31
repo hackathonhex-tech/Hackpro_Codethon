@@ -16,6 +16,9 @@ interface VibeVivaRecorderModalProps {
   codeWeightPercent?: number;
   hasNextQuestion?: boolean;
   submitLabel?: string;
+  proctorEnabled?: boolean;
+  violationCount?: number;
+  maxViolations?: number;
   onSubmitClip: (payload: {
     contestId: string;
     questionId: string;
@@ -39,6 +42,9 @@ export function VibeVivaRecorderModal({
   codeWeightPercent = 70,
   hasNextQuestion = false,
   submitLabel = 'Submit Assessment',
+  proctorEnabled = false,
+  violationCount = 0,
+  maxViolations = 20,
   onSubmitClip,
   onComplete,
   onNextQuestion,
@@ -90,6 +96,39 @@ export function VibeVivaRecorderModal({
     }
   };
 
+  // Ensure AudioContext is created/resumed directly inside a user gesture
+  const ensureAudioAnalyser = (stream: MediaStream) => {
+    const AudioCtx =
+      typeof window !== 'undefined'
+        ? window.AudioContext || (window as any).webkitAudioContext
+        : null;
+    if (!AudioCtx) return;
+    try {
+      if (!audioCtxRef.current || audioCtxRef.current.state === 'closed') {
+        const audioCtx = new AudioCtx();
+        audioCtxRef.current = audioCtx;
+        const audioTracks = stream.getAudioTracks();
+        if (audioTracks.length > 0) {
+          const audioOnlyStream = new MediaStream(audioTracks);
+          const source = audioCtx.createMediaStreamSource(audioOnlyStream);
+          const gainNode = audioCtx.createGain();
+          gainNode.gain.value = 6.0; // Strong visual sensitivity boost only (does not alter recorded audio)
+          const analyser = audioCtx.createAnalyser();
+          analyser.fftSize = 256;
+          analyser.minDecibels = -95;
+          analyser.maxDecibels = -20;
+          analyser.smoothingTimeConstant = 0.45;
+          source.connect(gainNode);
+          gainNode.connect(analyser);
+          analyserRef.current = analyser;
+        }
+      }
+      if (audioCtxRef.current.state === 'suspended') {
+        audioCtxRef.current.resume().catch(() => {});
+      }
+    } catch {}
+  };
+
   // Live Web Audio scrolling voice waveform timeline
   useEffect(() => {
     const canvas = waveCanvasRef.current;
@@ -99,7 +138,7 @@ export function VibeVivaRecorderModal({
 
     const BAR_COUNT = 68;
     if (waveBarsRef.current.length !== BAR_COUNT) {
-      waveBarsRef.current = new Array(BAR_COUNT).fill(0.06);
+      waveBarsRef.current = new Array(BAR_COUNT).fill(0.08);
     }
 
     const drawBars = (active: boolean) => {
@@ -116,18 +155,18 @@ export function VibeVivaRecorderModal({
       const gap = 3;
       const barW = Math.max(2, (rect.width - gap * (BAR_COUNT - 1)) / BAR_COUNT);
       const midY = rect.height / 2;
-      const maxH = rect.height * 0.82;
+      const maxH = rect.height * 0.88;
 
       for (let i = 0; i < BAR_COUNT; i++) {
-        const amp = waveBarsRef.current[i] ?? 0.06;
+        const amp = waveBarsRef.current[i] ?? 0.08;
         const h = Math.max(4, amp * maxH);
         const x = i * (barW + gap);
         const y = midY - h / 2;
         if (!active) {
           ctx.fillStyle = '#D7DCF2';
-        } else if (amp > 0.55) {
+        } else if (amp > 0.62) {
           ctx.fillStyle = '#10B981';
-        } else if (amp > 0.14) {
+        } else if (amp > 0.16) {
           ctx.fillStyle = '#385DF5';
         } else {
           ctx.fillStyle = '#B8C4F5';
@@ -147,43 +186,49 @@ export function VibeVivaRecorderModal({
       return;
     }
 
-    const AudioCtx =
-      typeof window !== 'undefined'
-        ? window.AudioContext || (window as any).webkitAudioContext
-        : null;
-    if (!AudioCtx) {
-      drawBars(false);
-      return;
-    }
-
-    let dataArray = new Uint8Array(256);
-    try {
-      const audioCtx = new AudioCtx();
-      const source = audioCtx.createMediaStreamSource(streamRef.current);
-      const analyser = audioCtx.createAnalyser();
-      analyser.fftSize = 256;
-      analyser.smoothingTimeConstant = 0.65;
-      source.connect(analyser);
-      audioCtxRef.current = audioCtx;
-      analyserRef.current = analyser;
-      dataArray = new Uint8Array(analyser.frequencyBinCount);
-    } catch {
-      drawBars(false);
-      return;
-    }
+    ensureAudioAnalyser(streamRef.current);
 
     let lastPush = 0;
+    const freqData = new Uint8Array(128);
+    const timeData = new Uint8Array(256);
+
     const tick = (now: number) => {
-      if (analyserRef.current && now - lastPush >= 55) {
+      const analyser = analyserRef.current;
+      if (analyser && audioCtxRef.current?.state === 'suspended') {
+        audioCtxRef.current.resume().catch(() => {});
+      }
+      if (analyser && now - lastPush >= 50) {
         lastPush = now;
-        analyserRef.current.getByteTimeDomainData(dataArray);
+        const binCount = Math.min(freqData.length, analyser.frequencyBinCount);
+        analyser.getByteFrequencyData(freqData);
+        // Focus on human speech frequency band (roughly 100 Hz – 4 kHz)
+        let freqSum = 0;
+        let peakFreq = 0;
+        const endBin = Math.min(binCount, 48);
+        for (let i = 1; i < endBin; i++) {
+          const val = freqData[i] / 255;
+          freqSum += val;
+          if (val > peakFreq) peakFreq = val;
+        }
+        const avgFreq = endBin > 1 ? freqSum / (endBin - 1) : 0;
+        const freqLevel = avgFreq * 0.45 + peakFreq * 0.55;
+
+        analyser.getByteTimeDomainData(timeData);
         let sumSq = 0;
-        for (let i = 0; i < dataArray.length; i++) {
-          const norm = (dataArray[i] - 128) / 128;
+        for (let i = 0; i < timeData.length && i < analyser.fftSize; i++) {
+          const norm = (timeData[i] - 128) / 128;
           sumSq += norm * norm;
         }
-        const rms = Math.sqrt(sumSq / dataArray.length);
-        const scaled = Math.min(1, Math.max(0.06, rms * 3.8));
+        const rms = Math.sqrt(sumSq / Math.min(timeData.length, analyser.fftSize));
+
+        // High-sensitivity speech curve with gentle room-noise gate
+        const raw = Math.max(freqLevel * 2.4, rms * 24.0);
+        const gated = raw < 0.015 ? 0 : (raw - 0.015) / 0.985;
+        const prevAmp = waveBarsRef.current[waveBarsRef.current.length - 1] ?? 0.08;
+        const targetAmp = gated <= 0 ? 0.08 : Math.min(1, Math.max(0.22, Math.pow(Math.min(1, gated), 0.45)));
+        // Smooth organic falloff between spoken syllables
+        const scaled = targetAmp >= prevAmp ? targetAmp : Math.max(0.08, prevAmp * 0.74 + targetAmp * 0.26);
+
         waveBarsRef.current.shift();
         waveBarsRef.current.push(scaled);
       }
@@ -250,6 +295,8 @@ export function VibeVivaRecorderModal({
     setErrorMsg(null);
     chunksRef.current = [];
     transcriptRef.current = '';
+    // Unlock AudioContext immediately inside the click gesture so Chrome/Edge never suspends it
+    ensureAudioAnalyser(streamRef.current);
 
     const SpeechRec =
       typeof window !== 'undefined'
@@ -340,9 +387,17 @@ export function VibeVivaRecorderModal({
             {contestTitle}
           </span>
         </div>
-        <span className="px-3 py-1 rounded-[8px] bg-[#EEF2FF] border border-[#D7E0FF] text-[#385DF5] text-[11px] font-semibold shrink-0">
-          Self-Explanation &middot; {codeWeightPercent}% Code + {vivaWeightPercent}% Viva
-        </span>
+        <div className="flex items-center gap-2.5 shrink-0">
+          {proctorEnabled && (
+            <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-[8px] bg-emerald-50 border border-emerald-200 text-emerald-700 text-[11px] font-semibold shrink-0">
+              <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
+              <span>Proctor Live{violationCount > 0 ? ` · ${violationCount}/${maxViolations}` : ''}</span>
+            </span>
+          )}
+          <span className="px-3 py-1 rounded-[8px] bg-[#EEF2FF] border border-[#D7E0FF] text-[#385DF5] text-[11px] font-semibold shrink-0">
+            Self-Explanation &middot; {codeWeightPercent}% Code + {vivaWeightPercent}% Viva
+          </span>
+        </div>
       </header>
 
       {/* Main Full-Page Content */}
@@ -497,7 +552,7 @@ export function VibeVivaRecorderModal({
                 </span>
                 <canvas
                   ref={waveCanvasRef}
-                  className="flex-1 h-10 block min-w-0"
+                  className="flex-1 h-12 block min-w-0"
                   aria-label="Live voice waveform timeline"
                 />
                 <span

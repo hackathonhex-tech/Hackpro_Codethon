@@ -1078,7 +1078,21 @@ export function useProctorMonitor({
       visionTimer = setInterval(async () => {
         if (cancelled || inferenceBusy) return;
         const video = previewVideoRef.current;
-        if (!video || video.readyState < 2 || !video.videoWidth || !video.videoHeight) return;
+        if (!video) return;
+
+        // Self-heal: if React remounted <video> (e.g. after StageTransitionGate or Viva),
+        // immediately re-attach the live MediaStream so the preview & face checks never stay black.
+        if (webcamEnabled && streamRef.current) {
+          const liveVideoTracks = streamRef.current.getVideoTracks().filter((t) => t.readyState === 'live');
+          if (liveVideoTracks.length > 0 && video.srcObject !== streamRef.current) {
+            video.srcObject = streamRef.current;
+            video.play().catch(() => {});
+          } else if (video.paused && video.srcObject) {
+            video.play().catch(() => {});
+          }
+        }
+
+        if (video.readyState < 2 || !video.videoWidth || !video.videoHeight) return;
 
         inferenceBusy = true;
         try {
