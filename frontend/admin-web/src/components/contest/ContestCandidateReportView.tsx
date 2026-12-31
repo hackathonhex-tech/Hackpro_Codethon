@@ -249,6 +249,7 @@ function TimelineTypeIcon({ type }: { type: string }) {
 const SECTION_LINKS = [
   { id: 'report-overview', label: 'Candidate Overview' },
   { id: 'report-snapshot', label: 'Competency Snapshot' },
+  { id: 'report-viva', label: 'Viva Explanation' },
   { id: 'report-proctoring', label: 'AI Proctor Eye' },
   { id: 'report-timeline', label: 'Snapshots & Video' },
   { id: 'report-competency', label: 'Section Result' },
@@ -698,25 +699,34 @@ export function ContestCandidateReportView({
       </section>
 
       {/* SECTION 1B: Spoken Self-Explanation (Viva) Recordings, Transcripts & Keyword Scoring */}
-      {Array.isArray((report as any)?.vivaEvaluations) && (report as any).vivaEvaluations.length > 0 && (
-        <section
-          id="report-viva"
-          className="scroll-mt-24 bg-white rounded-[10px] border border-[#E0E1F5] shadow-[0_4px_16px_-2px_rgba(15,23,42,0.06),0_1px_4px_0_rgba(15,23,42,0.04)] p-6 print:p-4 space-y-4 print:shadow-none print:rounded-[8px] print-avoid-break"
-        >
-          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-3">
-            <div>
-              <h2 className="text-base print:text-sm font-extrabold text-slate-900">
-                Code Self-Explanation (Viva) Evaluation
-              </h2>
-              <p className="text-xs text-slate-500 mt-0.5">
-                Recorded single-take video, speech-to-text transcript, matched keywords, and assigned explanation marks.
-              </p>
-            </div>
-            <span className="px-2.5 py-1 rounded-[6px] bg-[#EEF2FF] border border-[#D7E0FF] text-[#3760F8] text-xs font-semibold tabular-nums">
-              {(report as any).vivaEvaluations.length} Recording{(report as any).vivaEvaluations.length > 1 ? 's' : ''}
-            </span>
+      <section
+        id="report-viva"
+        className="scroll-mt-24 bg-white rounded-[10px] border border-[#E0E1F5] shadow-[0_4px_16px_-2px_rgba(15,23,42,0.06),0_1px_4px_0_rgba(15,23,42,0.04)] p-6 print:p-4 space-y-4 print:shadow-none print:rounded-[8px] print-avoid-break"
+      >
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-3">
+          <div>
+            <h2 className="text-base print:text-sm font-extrabold text-slate-900">
+              Code Self-Explanation (Viva) Evaluation
+            </h2>
+            <p className="text-xs text-slate-500 mt-0.5">
+              Recorded single-take video, speech-to-text transcript, matched keywords, and assigned explanation marks.
+            </p>
           </div>
+          <span className="px-2.5 py-1 rounded-[6px] bg-[#EEF2FF] border border-[#D7E0FF] text-[#3760F8] text-xs font-semibold tabular-nums">
+            {(Array.isArray((report as any)?.vivaEvaluations) ? (report as any).vivaEvaluations.length : 0)} Recording{(Array.isArray((report as any)?.vivaEvaluations) && (report as any).vivaEvaluations.length === 1) ? '' : 's'}
+          </span>
+        </div>
 
+        {!Array.isArray((report as any)?.vivaEvaluations) || (report as any).vivaEvaluations.length === 0 ? (
+          <div className="rounded-[8px] border border-dashed border-slate-200 bg-[#F7F8FC]/60 p-6 text-center space-y-1">
+            <p className="text-xs font-semibold text-slate-700">
+              No Viva self-explanation recording saved for this attempt.
+            </p>
+            <p className="text-[11px] text-slate-500">
+              Recordings appear here automatically after a candidate completes and saves a Vibe Coding Viva explanation.
+            </p>
+          </div>
+        ) : (
           <div className="space-y-4">
             {(report as any).vivaEvaluations.map((v: any) => (
               <div
@@ -827,8 +837,8 @@ export function ContestCandidateReportView({
               </div>
             ))}
           </div>
-        </section>
-      )}
+        )}
+      </section>
 
       {/* SECTION 2: AI Proctor Eye Telemetry */}
       <section

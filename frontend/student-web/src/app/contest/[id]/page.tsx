@@ -1051,83 +1051,85 @@ export default function ContestEntryPage() {
 
         {/* Row 1: Full-width Assessment Specifications Banner */}
         <div
-          className="mb-5 rounded-lg bg-gradient-to-br from-[#385DF5] via-[#2B52EB] to-[#1E40C8] text-white p-5 sm:p-6 shadow-[0_10px_24px_-6px_rgba(35,76,230,0.38)] space-y-4 animate-stagger-item"
+          className="mb-5 rounded-lg bg-gradient-to-br from-[#385DF5] via-[#2B52EB] to-[#1E40C8] text-white px-5 py-4 sm:px-6 sm:py-5 shadow-[0_10px_24px_-6px_rgba(35,76,230,0.38)] space-y-3 animate-stagger-item"
           style={{ animationDelay: '40ms' }}
         >
-              <div className="flex flex-wrap items-start justify-between gap-4">
-                <div>
+              <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+                {/* Left: Title */}
+                <div className="min-w-0">
                   <span className="text-[11px] font-semibold text-white/75 uppercase tracking-wider block">
                     Assessment Specifications
                   </span>
-                  <h2 className="text-2xl font-extrabold text-white mt-0.5 tracking-tight">
+                  <h2 className="text-xl sm:text-2xl font-extrabold text-white mt-0.5 tracking-tight truncate">
                     {contest?.title || 'Assessment'}
                   </h2>
                 </div>
 
-                {(contest as any).assessmentMode === 'chained' &&
-                Array.isArray((contest as any).stageSummaries) &&
-                (contest as any).stageSummaries.length > 0 ? (
-                  <div className="space-y-1.5">
-                    <span className="text-[11.5px] font-semibold text-white/85 block">
-                      Chained Multi-Stage Progression (Per-Stage Timer)
-                    </span>
-                    <div className="flex items-center gap-2 flex-wrap text-xs font-semibold font-poppins tabular-nums">
-                      {(contest as any).stageSummaries.map((st: any) => (
-                        <span
-                          key={st.stageOrder}
-                          className="px-3 py-1 rounded-full bg-white/15 border border-white/25 text-white"
-                        >
-                          {st.stageOrder}. {st.title} ({st.durationMinutes}m &bull; Pass &ge;{' '}
-                          {st.passingCriteria?.minPassValue ?? 0}
-                          {st.passingCriteria?.metric === 'correct_count'
-                            ? ' correct'
-                            : st.passingCriteria?.metric === 'percentage'
-                            ? '%'
-                            : ' pts'}
-                          )
-                        </span>
-                      ))}
-                    </div>
-                  </div>
-                ) : (
-                  (contest.enableMcq || contest.enableFillBlank || contest.enableCoding !== false) && (
-                    <div className="space-y-1.5">
-                      <span className="text-[11.5px] font-semibold text-white/85 block">
-                        Assessment Sections Progression
+                {/* Right: Stages + Duration aligned cleanly on one horizontal baseline */}
+                <div className="flex flex-wrap items-center gap-4 lg:gap-6 shrink-0">
+                  {(contest as any).assessmentMode === 'chained' &&
+                  Array.isArray((contest as any).stageSummaries) &&
+                  (contest as any).stageSummaries.length > 0 ? (
+                    <div className="space-y-1 lg:text-right">
+                      <span className="text-[11px] font-semibold text-white/80 block">
+                        Chained Multi-Stage Progression (Per-Stage Timer)
                       </span>
-                      <div className="flex items-center gap-2 flex-wrap text-xs font-semibold">
-                        {contest.enableMcq && (
-                          <span className="px-3 py-1 rounded-full bg-white/15 border border-white/25 text-white">
-                            1. MCQ ({contest.mcqQuestionsPerParticipant || 'Pool'})
+                      <div className="flex items-center lg:justify-end gap-2 flex-wrap text-xs font-semibold font-poppins tabular-nums">
+                        {(contest as any).stageSummaries.map((st: any) => (
+                          <span
+                            key={st.stageOrder}
+                            className="px-3 py-1 rounded-full bg-white/15 border border-white/25 text-white whitespace-nowrap"
+                          >
+                            {st.stageOrder}. {st.title} ({st.durationMinutes}m &bull; Pass &ge;{' '}
+                            {st.passingCriteria?.minPassValue ?? 0}
+                            {st.passingCriteria?.metric === 'correct_count'
+                              ? ' correct'
+                              : st.passingCriteria?.metric === 'percentage'
+                              ? '%'
+                              : ' pts'}
+                            )
                           </span>
-                        )}
-                        {contest.enableFillBlank && (
-                          <span className="px-3 py-1 rounded-full bg-white/15 border border-white/25 text-white">
-                            {contest.enableMcq ? '2' : '1'}. Fill in the Blanks ({contest.fillBlankQuestionsPerParticipant || 'Pool'})
-                          </span>
-                        )}
-                        {contest.enableCoding !== false && (
-                          <span className="px-3 py-1 rounded-full bg-white/15 border border-white/25 text-white">
-                            {[contest.enableMcq, contest.enableFillBlank].filter(Boolean).length + 1}. Coding ({contest.questionsPerParticipant ?? 2})
-                          </span>
-                        )}
+                        ))}
                       </div>
                     </div>
-                  )
-                )}
-              </div>
+                  ) : (
+                    (contest.enableMcq || contest.enableFillBlank || contest.enableCoding !== false) && (
+                      <div className="space-y-1 lg:text-right">
+                        <span className="text-[11px] font-semibold text-white/80 block">
+                          Assessment Sections Progression
+                        </span>
+                        <div className="flex items-center lg:justify-end gap-2 flex-wrap text-xs font-semibold">
+                          {contest.enableMcq && (
+                            <span className="px-3 py-1 rounded-full bg-white/15 border border-white/25 text-white whitespace-nowrap">
+                              1. MCQ ({contest.mcqQuestionsPerParticipant || 'Pool'})
+                            </span>
+                          )}
+                          {contest.enableFillBlank && (
+                            <span className="px-3 py-1 rounded-full bg-white/15 border border-white/25 text-white whitespace-nowrap">
+                              {contest.enableMcq ? '2' : '1'}. Fill in the Blanks ({contest.fillBlankQuestionsPerParticipant || 'Pool'})
+                            </span>
+                          )}
+                          {contest.enableCoding !== false && (
+                            <span className="px-3 py-1 rounded-full bg-white/15 border border-white/25 text-white whitespace-nowrap">
+                              {[contest.enableMcq, contest.enableFillBlank].filter(Boolean).length + 1}. Coding ({contest.questionsPerParticipant ?? 2})
+                            </span>
+                          )}
+                        </div>
+                      </div>
+                    )
+                  )}
 
-              <div className="flex items-center justify-between gap-4 pt-3.5 border-t border-white/20">
-                <div>
-                  <span className="text-[11px] font-medium text-white/75 block mb-0.5">Duration</span>
-                  <div className="text-sm font-bold text-white">
-                    {contest?.durationMinutes ? formatDuration(contest.durationMinutes) : '—'}
+                  <div className="pl-4 border-l border-white/25 shrink-0">
+                    <span className="text-[11px] font-medium text-white/75 block leading-tight">Duration</span>
+                    <div className="text-base font-extrabold text-white tabular-nums leading-tight mt-0.5 whitespace-nowrap">
+                      {contest?.durationMinutes ? formatDuration(contest.durationMinutes) : '—'}
+                    </div>
                   </div>
                 </div>
               </div>
 
               {contest?.description && (
-                <p className="text-white/90 text-xs border-t border-white/20 pt-3 leading-relaxed">
+                <p className="text-white/90 text-xs border-t border-white/20 pt-2.5 leading-relaxed">
                   {contest.description}
                 </p>
               )}

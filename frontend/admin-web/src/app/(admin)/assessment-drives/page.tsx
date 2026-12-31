@@ -23,9 +23,7 @@ import {
   Copy,
   Clock,
   Trash2,
-  Power,
-  PowerOff,
-  Layers,
+  MoreVertical,
 } from 'lucide-react';
 
 interface AssessmentDrive {
@@ -304,49 +302,74 @@ export default function AssessmentDrivesPage() {
     });
   };
 
+  const [openMenuId, setOpenMenuId] = useState<string | null>(null);
+
+  const formatDatePart = (iso?: string) => {
+    if (!iso) return '—';
+    const dt = new Date(iso);
+    if (isNaN(dt.getTime())) return '—';
+    return dt.toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: '2-digit' });
+  };
+
+  const formatTimePart = (iso?: string) => {
+    if (!iso) return '';
+    const dt = new Date(iso);
+    if (isNaN(dt.getTime())) return '';
+    return dt.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+  };
+
   const columns = [
     {
+      key: 'sno',
+      header: 'S.No.',
+      render: (c: AssessmentDrive) => {
+        const idx = drives.findIndex((d) => d._id === c._id);
+        return (
+          <span className="text-xs font-semibold text-slate-500 font-poppins tabular-nums">
+            {(page - 1) * 10 + (idx >= 0 ? idx + 1 : 1)}
+          </span>
+        );
+      },
+    },
+    {
       key: 'title',
-      header: 'Assessment Title',
-      render: (c: AssessmentDrive) => (
-        <div>
-          <Link
-            href={`/assessment-drives/${c._id}?tab=assignments`}
-            className="font-semibold text-slate-900 hover:text-[#3760F8] transition-colors block tracking-tight"
-          >
-            {c.title}
-          </Link>
-          <div className="flex items-center gap-2 mt-0.5 flex-wrap">
-            <span className="text-[11px] text-slate-400 font-poppins tabular-nums">ID: {String(c._id || c.id).slice(-6)}</span>
-            {c.batchCode && (
-              <span className="text-[10px] font-bold font-poppins tabular-nums px-2 py-0.5 rounded-md bg-[#EEF2FF] text-[#3760F8] border border-[#C7D2FE]">
-                Batch: {c.batchCode}
-              </span>
-            )}
-            {c.questionBankCode && (
-              <span className="text-[10px] font-bold font-poppins tabular-nums px-2 py-0.5 rounded-md bg-emerald-50 text-emerald-700 border border-emerald-200 inline-flex items-center gap-1">
-                <Layers className="w-3 h-3" />
-                QB: {c.questionBankCode}
-              </span>
-            )}
-            {c.enableCoding !== false && (
-              <span className="text-[10px] font-semibold text-slate-500 bg-slate-100 px-1.5 py-0.5 rounded">
-                Coding: {c.questionsPerParticipant || 2}/user
-              </span>
-            )}
-            {c.enableMcq && (
-              <span className="text-[10px] font-semibold text-purple-700 bg-purple-50 border border-purple-200 px-1.5 py-0.5 rounded">
-                +{c.mcqQuestionsPerParticipant || c.expectedMcqCount || 0} MCQ
-              </span>
-            )}
-            {c.enableFillBlank && (
-              <span className="text-[10px] font-semibold text-amber-700 bg-amber-50 border border-amber-200 px-1.5 py-0.5 rounded">
-                +{c.fillBlankQuestionsPerParticipant || c.expectedFillBlankCount || 0} Fill-in
-              </span>
-            )}
+      header: 'Name',
+      render: (c: AssessmentDrive) => {
+        const parts: string[] = [];
+        if (c.enableCoding !== false) parts.push(`Coding: ${c.questionsPerParticipant || 2}/user`);
+        if (c.enableMcq) parts.push(`${c.mcqQuestionsPerParticipant || c.expectedMcqCount || 0} MCQ`);
+        if (c.enableFillBlank) parts.push(`${c.fillBlankQuestionsPerParticipant || c.expectedFillBlankCount || 0} Fill-in`);
+        return (
+          <div className="space-y-1 max-w-[300px]">
+            <Link
+              href={`/assessment-drives/${c._id}?tab=assignments`}
+              className="text-sm font-semibold text-slate-900 hover:text-[#3760F8] transition-colors block tracking-tight truncate"
+            >
+              {c.title}
+            </Link>
+            <div className="flex items-center gap-1.5 flex-wrap">
+              {c.batchCode && (
+                <span className="text-[10.5px] font-medium px-2 py-0.5 rounded-[5px] bg-[#F4F6FF] text-[#3760F8] border border-[#D7E0FF] font-poppins tabular-nums">
+                  {c.batchCode}
+                </span>
+              )}
+              {c.questionBankCode && (
+                <span className="text-[10.5px] font-medium px-2 py-0.5 rounded-[5px] bg-slate-100 text-slate-700 border border-slate-200 font-poppins tabular-nums">
+                  QB: {c.questionBankCode}
+                </span>
+              )}
+              {c.proctorConfig?.enabled && (
+                <span className="text-[10.5px] font-medium text-slate-500">
+                  &middot; Proctored
+                </span>
+              )}
+            </div>
+            <p className="text-[11px] text-slate-400 font-poppins tabular-nums">
+              {parts.join(' · ')} &middot; ID: {String(c._id || c.id).slice(-6)}
+            </p>
           </div>
-        </div>
-      ),
+        );
+      },
     },
     {
       key: 'status',
@@ -355,104 +378,153 @@ export default function AssessmentDrivesPage() {
         const isManual = c.activationMode === 'manual';
         const computed = c.computedStatus || c.status;
         const isCurrentlyOff = Boolean(c.isTurnedOff) || (isManual && computed !== 'live');
+        const label = isCurrentlyOff ? 'Offline' : computed === 'live' ? 'Live' : computed.charAt(0).toUpperCase() + computed.slice(1);
         return (
-          <div className="flex items-center gap-1.5 flex-wrap">
-            <Badge color={isManual ? 'purple' : 'blue'}>
-              {isManual ? 'MANUAL' : 'SCHEDULED'}
-            </Badge>
+          <div className="space-y-1">
             <Badge color={isCurrentlyOff ? 'red' : statusColor[computed] || 'gray'}>
-              {isCurrentlyOff ? 'OFFLINE (OFF)' : computed === 'live' ? 'LIVE (ON)' : computed.toUpperCase()}
+              {label}
             </Badge>
+            <p className="text-[10.5px] text-slate-400 font-medium">
+              {isManual ? 'Manual' : 'Scheduled'} &middot; {c.durationMinutes}m
+            </p>
           </div>
         );
       },
     },
     {
-      key: 'duration',
-      header: 'Duration',
-      render: (c: AssessmentDrive) => (
-        <span className="text-xs font-poppins tabular-nums font-medium text-slate-700">{c.durationMinutes} mins</span>
-      ),
+      key: 'startDate',
+      header: 'Start Date',
+      render: (c: AssessmentDrive) =>
+        c.activationMode === 'manual' ? (
+          <span className="text-xs text-slate-500 font-medium">Manual</span>
+        ) : (
+          <div className="space-y-0.5 font-poppins tabular-nums">
+            <p className="text-xs font-medium text-slate-800 whitespace-nowrap">{formatDatePart(c.startTime)}</p>
+            <p className="text-[11px] text-slate-400 whitespace-nowrap">{formatTimePart(c.startTime)}</p>
+          </div>
+        ),
     },
     {
-      key: 'timing',
-      header: 'Timing & Schedule',
-      render: (c: AssessmentDrive) => (
-        <div className="text-xs text-slate-600 space-y-0.5">
-          {c.activationMode === 'manual' ? (
-            <p className="font-medium flex items-center gap-1 text-slate-700">
-              <Power className={`w-3 h-3 ${!c.isTurnedOff && (c.computedStatus || c.status) === 'live' ? 'text-emerald-600' : 'text-slate-400'}`} />
-              <span>{!c.isTurnedOff && (c.computedStatus || c.status) === 'live' ? 'Manually Turned ON' : 'Manual Switch (OFF)'}</span>
-            </p>
-          ) : (
-            <>
-              <p>Start: {new Date(c.startTime).toLocaleString([], { dateStyle: 'short', timeStyle: 'short' })}</p>
-              <p>End: {new Date(c.endTime).toLocaleString([], { dateStyle: 'short', timeStyle: 'short' })}</p>
-            </>
-          )}
-        </div>
-      ),
+      key: 'endDate',
+      header: 'End Date',
+      render: (c: AssessmentDrive) =>
+        c.activationMode === 'manual' ? (
+          <span className="text-xs text-slate-500 font-medium tabular-nums">{c.durationMinutes} mins</span>
+        ) : (
+          <div className="space-y-0.5 font-poppins tabular-nums">
+            <p className="text-xs font-medium text-slate-800 whitespace-nowrap">{formatDatePart(c.endTime)}</p>
+            <p className="text-[11px] text-slate-400 whitespace-nowrap">{formatTimePart(c.endTime)}</p>
+          </div>
+        ),
     },
     {
-      key: 'security',
-      header: 'Proctoring',
-      render: (c: AssessmentDrive) => (
-        <div className="flex flex-wrap gap-1">
-          <Badge color={c.proctorConfig?.enabled ? 'neon' : 'gray'}>
-            {c.proctorConfig?.enabled ? 'Strict Lock' : 'Standard'}
-          </Badge>
-          {c.sebConfig?.enabled && <Badge color="blue">SEB Locked</Badge>}
-        </div>
-      ),
-    },
-    {
-      key: 'actions',
-      header: 'Actions',
+      key: 'session',
+      header: 'Session',
       render: (c: AssessmentDrive) => {
         const isOff = Boolean(c.isTurnedOff) || (c.activationMode === 'manual' && (c.computedStatus || c.status) !== 'live');
         return (
-          <div className="flex items-center gap-1.5 flex-wrap">
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              role="switch"
+              aria-checked={!isOff}
+              aria-label={`Toggle ${c.title} ${isOff ? 'ON' : 'OFF'}`}
+              onClick={() => toggleMutation.mutate({ id: c._id, isTurnedOff: !isOff })}
+              className={`relative inline-flex h-5 w-9 shrink-0 rounded-full border-2 border-transparent transition-colors cursor-pointer ${
+                !isOff ? 'bg-emerald-500' : 'bg-slate-300'
+              }`}
+            >
+              <span
+                className={`pointer-events-none inline-block h-4 w-4 rounded-full bg-white shadow transform transition-transform ${
+                  !isOff ? 'translate-x-4' : 'translate-x-0'
+                }`}
+              />
+            </button>
+            <span
+              className={`text-[11px] font-semibold px-2 py-0.5 rounded-[5px] ${
+                !isOff
+                  ? 'bg-emerald-50 text-emerald-700'
+                  : 'bg-rose-50 text-rose-600'
+              }`}
+            >
+              {!isOff ? 'Live' : 'Closed'}
+            </span>
+          </div>
+        );
+      },
+    },
+    {
+      key: 'actions',
+      header: 'Action',
+      render: (c: AssessmentDrive) => {
+        const isOpen = openMenuId === c._id;
+        return (
+          <div className="flex items-center gap-1.5 relative">
             <Link href={`/assessment-drives/${c._id}?tab=assignments`}>
-              <Button variant="ghost" size="sm">
+              <Button variant="outline" size="sm" className="h-8 px-3 text-xs font-semibold rounded-[8px]">
                 Manage
               </Button>
             </Link>
-            <Button
-              variant={isOff ? 'primary' : 'outline'}
-              size="sm"
-              className={
-                isOff
-                  ? 'bg-emerald-600 hover:bg-emerald-700 text-white font-semibold'
-                  : 'text-rose-700 hover:bg-rose-50 border-rose-300 font-semibold'
-              }
-              onClick={() => toggleMutation.mutate({ id: c._id, isTurnedOff: !isOff })}
-              leftIcon={isOff ? <Power className="w-3.5 h-3.5" /> : <PowerOff className="w-3.5 h-3.5" />}
+            <button
+              type="button"
+              title="Duplicate assessment"
+              onClick={() => duplicateMutation.mutate(c._id)}
+              className="w-8 h-8 rounded-full border border-slate-200 bg-white hover:bg-slate-50 text-slate-600 flex items-center justify-center transition-colors cursor-pointer shrink-0"
             >
-              {isOff ? 'Turn ON' : 'Turn OFF'}
-            </Button>
-            <Button variant="ghost" size="sm" onClick={() => openEdit(c)} leftIcon={<Edit2 className="w-3.5 h-3.5" />}>
-              Edit
-            </Button>
-            <Button variant="ghost" size="sm" onClick={() => duplicateMutation.mutate(c._id)} leftIcon={<Copy className="w-3.5 h-3.5" />}>
-              Clone
-            </Button>
-            <Button
-              variant="ghost"
-              size="sm"
-              onClick={() => setTimingModal({ id: c._id, title: c.title })}
-              leftIcon={<Clock className="w-3.5 h-3.5" />}
+              <Copy className="w-3.5 h-3.5" />
+            </button>
+            <button
+              type="button"
+              title="More actions"
+              onClick={() => setOpenMenuId(isOpen ? null : c._id)}
+              className="w-8 h-8 rounded-full border border-slate-200 bg-white hover:bg-slate-50 text-slate-600 flex items-center justify-center transition-colors cursor-pointer shrink-0"
             >
-              Extend
-            </Button>
-            <Button
-              variant="ghost"
-              size="sm"
-              className="text-rose-600 hover:text-rose-700 hover:bg-rose-50"
-              onClick={() => setDeleteId(c._id)}
-              leftIcon={<Trash2 className="w-3.5 h-3.5" />}
-            >
-              Delete
-            </Button>
+              <MoreVertical className="w-3.5 h-3.5" />
+            </button>
+            {isOpen && (
+              <>
+                <div
+                  className="fixed inset-0 z-20"
+                  onClick={() => setOpenMenuId(null)}
+                />
+                <div className="absolute right-0 top-9 z-30 w-36 bg-white rounded-[8px] border border-slate-200 shadow-lg py-1 text-xs font-medium">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setOpenMenuId(null);
+                      openEdit(c);
+                    }}
+                    className="w-full px-3 py-2 text-left text-slate-700 hover:bg-slate-50 flex items-center gap-2 cursor-pointer"
+                  >
+                    <Edit2 className="w-3.5 h-3.5 text-slate-500" />
+                    Edit
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setOpenMenuId(null);
+                      setTimingModal({ id: c._id, title: c.title });
+                    }}
+                    className="w-full px-3 py-2 text-left text-slate-700 hover:bg-slate-50 flex items-center gap-2 cursor-pointer"
+                  >
+                    <Clock className="w-3.5 h-3.5 text-slate-500" />
+                    Extend Time
+                  </button>
+                  <div className="my-1 border-t border-slate-100" />
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setOpenMenuId(null);
+                      setDeleteId(c._id);
+                    }}
+                    className="w-full px-3 py-2 text-left text-rose-600 hover:bg-rose-50 flex items-center gap-2 cursor-pointer"
+                  >
+                    <Trash2 className="w-3.5 h-3.5" />
+                    Delete
+                  </button>
+                </div>
+              </>
+            )}
           </div>
         );
       },
