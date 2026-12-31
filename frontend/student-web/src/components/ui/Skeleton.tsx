@@ -13,37 +13,30 @@ export function Skeleton({ className = '', style }: { className?: string; style?
 
 export function DashboardSkeleton() {
   return (
-    <div className="min-h-screen bg-[#F7F8FC] flex font-poppins">
-      {/* Sidebar Skeleton */}
-      <aside className="hidden lg:flex w-60 xl:w-64 shrink-0 bg-white border-r border-[#E0E1F5] p-4 flex-col justify-between">
-        <div className="space-y-6">
-          <div className="flex items-center gap-2.5 px-2 pt-1">
-            <Skeleton className="w-9 h-9 rounded-lg" />
-            <div className="space-y-1.5">
-              <Skeleton className="w-24 h-4" />
-              <Skeleton className="w-28 h-3" />
-            </div>
+    <div className="min-h-screen bg-[#F7F8FC] flex flex-col font-poppins">
+      {/* Top Navigation Bar Skeleton (Matches live Dashboard — no left sidebar) */}
+      <nav className="w-full bg-white/95 border-b border-[#E0E1F5] sticky top-0 z-30">
+        <div className="max-w-[1360px] mx-auto px-4 sm:px-6 lg:px-8 h-[72px] flex items-center justify-between gap-4">
+          <div className="flex items-center gap-3">
+            <Skeleton className="w-32 h-9 rounded-lg" />
+            <Skeleton className="hidden sm:block w-28 h-4 rounded-md" />
           </div>
-          <div className="space-y-2">
-            {[1, 2, 3].map((i) => (
-              <Skeleton key={i} className="w-full h-10 rounded-full" />
-            ))}
-          </div>
-        </div>
-        <Skeleton className="w-full h-36 rounded-[10px]" />
-      </aside>
-
-      {/* Main Content Skeleton */}
-      <div className="flex-1 min-w-0 p-5 sm:p-7 space-y-5">
-        <div className="flex items-center justify-between gap-4">
-          <div className="space-y-2">
-            <Skeleton className="w-60 h-7" />
-            <Skeleton className="w-72 h-4" />
-          </div>
-          <div className="flex items-center gap-2">
-            <Skeleton className="w-36 h-9 rounded-full" />
+          <div className="flex items-center gap-3">
+            <Skeleton className="w-24 h-9 rounded-full" />
             <Skeleton className="w-10 h-10 rounded-full" />
           </div>
+        </div>
+      </nav>
+
+      {/* Main Centered Content Skeleton */}
+      <main className="flex-1 w-full max-w-[1360px] mx-auto px-4 sm:px-6 lg:px-8 py-5 sm:py-6 space-y-5">
+        {/* Welcome Header Card Skeleton */}
+        <div className="rounded-[12px] bg-white border border-[#E0E1F5] px-5 sm:px-7 py-4 sm:py-5 flex items-center justify-between gap-4">
+          <div className="space-y-2">
+            <Skeleton className="w-56 h-7" />
+            <Skeleton className="w-72 h-4" />
+          </div>
+          <Skeleton className="w-40 h-10 rounded-full shrink-0" />
         </div>
 
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
@@ -65,7 +58,7 @@ export function DashboardSkeleton() {
             <Skeleton key={i} className="w-full h-24 rounded-lg" />
           ))}
         </div>
-      </div>
+      </main>
     </div>
   );
 }
