@@ -269,16 +269,21 @@ export const contestApi = {
     blob: Blob;
     transcriptFallback?: string;
   }) => {
+    const safeTranscript = (transcriptFallback || '')
+      .replace(/[^\x20-\x7E]/g, ' ')
+      .replace(/\s+/g, ' ')
+      .trim()
+      .slice(0, 1200);
     const res = await apiClient.post(
       `/student/contests/${contestId}/viva/evaluate?questionId=${encodeURIComponent(questionId)}`,
       blob,
       {
         headers: {
-          'Content-Type': blob.type || 'video/webm',
-          'x-question-id': questionId,
-          ...(transcriptFallback ? { 'x-viva-transcript': transcriptFallback.slice(0, 1500) } : {}),
+          'Content-Type': 'video/webm',
+          'X-Question-Id': questionId,
+          ...(safeTranscript ? { 'X-Viva-Transcript': safeTranscript } : {}),
         },
-        timeout: 45000,
+        timeout: 60000,
       }
     );
     return res.data.data;

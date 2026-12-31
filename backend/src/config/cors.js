@@ -61,6 +61,8 @@ export const corsOptions = {
     'X-SafeExamBrowser-ConfigKeyHash',
     'X-SafeExamBrowser-RequestHash',
     'X-SafeExamBrowser-PageUrl',
+    'X-Question-Id',
+    'X-Viva-Transcript',
   ],
   exposedHeaders: ['X-HACKPRO-SEB-ConfigKey'],
 };

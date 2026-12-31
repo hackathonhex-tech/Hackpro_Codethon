@@ -1,18 +1,21 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
-import { Mic, Video, Square, CheckCircle2, AlertTriangle, Loader2, Lock } from 'lucide-react';
+import { Mic, Square, CheckCircle2, AlertTriangle, Loader2, ArrowRight, SendHorizontal, Lock } from 'lucide-react';
 import { Button } from '@/components/ui/Button';
 
 interface VibeVivaRecorderModalProps {
   open: boolean;
   contestId: string;
+  contestTitle?: string;
   questionId: string;
   questionTitle: string;
   prompt: string;
   maxDurationSeconds?: number;
   vivaWeightPercent?: number;
   codeWeightPercent?: number;
+  hasNextQuestion?: boolean;
+  submitLabel?: string;
   onSubmitClip: (payload: {
     contestId: string;
     questionId: string;
@@ -20,20 +23,26 @@ interface VibeVivaRecorderModalProps {
     transcriptFallback: string;
   }) => Promise<any>;
   onComplete: (result: any) => void;
-  onClose?: () => void;
+  onNextQuestion?: () => void;
+  onFinalSubmit?: () => void;
 }
 
 export function VibeVivaRecorderModal({
   open,
   contestId,
+  contestTitle = 'Assessment Portal',
   questionId,
   questionTitle,
   prompt,
   maxDurationSeconds = 90,
   vivaWeightPercent = 30,
   codeWeightPercent = 70,
+  hasNextQuestion = false,
+  submitLabel = 'Submit Assessment',
   onSubmitClip,
   onComplete,
+  onNextQuestion,
+  onFinalSubmit,
 }: VibeVivaRecorderModalProps) {
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const streamRef = useRef<MediaStream | null>(null);
@@ -115,7 +124,6 @@ export function VibeVivaRecorderModal({
     chunksRef.current = [];
     transcriptRef.current = '';
 
-    // Optional browser Web Speech API fallback transcript (free, zero backend cost)
     const SpeechRec =
       typeof window !== 'undefined'
         ? (window as any).SpeechRecognition || (window as any).webkitSpeechRecognition
@@ -161,13 +169,13 @@ export function VibeVivaRecorderModal({
           transcriptFallback: fallback,
         });
         setPhase('done');
-        setTimeout(() => onComplete(res), 800);
+        onComplete(res);
       } catch (err: any) {
         setPhase('error');
         setErrorMsg(
           err?.response?.data?.error?.message ||
             err?.message ||
-            'Could not upload explanation. Please notify your coordinator.'
+            'Could not upload your explanation. Please check your connection and contact your coordinator.'
         );
       }
     };
@@ -187,86 +195,204 @@ export function VibeVivaRecorderModal({
 
   const mins = String(Math.floor(remaining / 60)).padStart(2, '0');
   const secs = String(remaining % 60).padStart(2, '0');
+  const isCompleted = phase === 'done';
 
   return (
-    <div className="fixed inset-0 z-[80] bg-slate-950/80 backdrop-blur-sm flex items-center justify-center p-4 font-poppins">
-      <div className="w-full max-w-2xl bg-white rounded-2xl border border-[#E0E1F5] shadow-2xl overflow-hidden">
-        <div className="px-6 py-4 bg-gradient-to-r from-[#385DF5] to-[#254EDB] text-white flex items-center justify-between gap-3">
-          <div>
-            <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-white/80">
-              <Video className="w-3.5 h-3.5" />
-              Single-Take Self-Explanation
-            </span>
-            <h2 className="text-base font-bold mt-0.5">{questionTitle}</h2>
-          </div>
-          <span className="px-3 py-1 rounded-full bg-white/15 border border-white/25 text-[11px] font-semibold shrink-0">
-            {codeWeightPercent}% Code + {vivaWeightPercent}% Explanation
+    <div className="fixed inset-0 z-[80] bg-[#F4F6FB] flex flex-col font-poppins overflow-y-auto animate-[fadeIn_220ms_ease-out]">
+      {/* Sticky Top Header matching HACKPRO UI everywhere */}
+      <header className="h-14 sm:h-16 bg-white border-b border-[#E0E1F5] px-4 sm:px-8 flex items-center justify-between gap-4 shrink-0 sticky top-0 z-10">
+        <div className="flex items-center gap-3 min-w-0">
+          <img src="/logo.png" alt="HACKPRO" className="h-7 sm:h-8 w-auto object-contain shrink-0" />
+          <span className="h-5 w-px bg-[#E0E1F5] hidden sm:block" />
+          <span className="text-xs sm:text-sm font-semibold text-[#1A1B24] truncate hidden sm:block">
+            {contestTitle}
           </span>
         </div>
+        <span className="px-3 py-1 rounded-[8px] bg-[#EEF2FF] border border-[#D7E0FF] text-[#385DF5] text-[11px] font-semibold shrink-0">
+          Self-Explanation &middot; {codeWeightPercent}% Code + {vivaWeightPercent}% Viva
+        </span>
+      </header>
 
-        <div className="p-6 space-y-4">
-          <div className="p-3.5 rounded-xl bg-[#EEF2FF] border border-[#C7D4FC] text-xs text-[#1A1B24] leading-relaxed">
-            <strong className="text-[#385DF5] block mb-0.5">Prompt to Explain:</strong>
-            {prompt}
-          </div>
+      {/* Main Full-Screen Content */}
+      <main className="flex-1 flex items-start lg:items-center justify-center p-4 sm:p-6 lg:p-8">
+        <div className="w-full max-w-6xl grid grid-cols-1 lg:grid-cols-12 gap-5 items-stretch">
+          {/* Left Column: Status, Prompt & Post-Completion Actions */}
+          <section className="lg:col-span-5 bg-white rounded-[10px] border border-[#E0E1F5] shadow-[0_6px_24px_rgba(15,23,42,0.05)] p-6 flex flex-col justify-between gap-6 transition-all">
+            <div className="space-y-5">
+              <div>
+                <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">
+                  Vibe Coding Evaluation
+                </span>
+                <h1 className="text-lg sm:text-xl font-semibold text-[#1A1B24] tracking-tight mt-1">
+                  {questionTitle}
+                </h1>
+              </div>
 
-          <div className="relative aspect-video rounded-xl bg-slate-900 overflow-hidden border border-slate-200 flex items-center justify-center">
-            <video ref={videoRef} autoPlay muted playsInline className="w-full h-full object-cover" />
-            {phase === 'recording' && (
-              <div className="absolute top-3 left-3 inline-flex items-center gap-2 px-3 py-1 rounded-full bg-rose-600 text-white text-xs font-bold shadow">
-                <span className="w-2 h-2 rounded-full bg-white animate-pulse" />
-                <span>REC &bull; {mins}:{secs}</span>
-              </div>
-            )}
-            {phase === 'uploading' && (
-              <div className="absolute inset-0 bg-slate-950/70 flex flex-col items-center justify-center gap-2 text-white">
-                <Loader2 className="w-7 h-7 animate-spin" />
-                <span className="text-xs font-semibold">Uploading &amp; saving your explanation...</span>
-              </div>
-            )}
-            {phase === 'done' && (
-              <div className="absolute inset-0 bg-emerald-950/80 flex flex-col items-center justify-center gap-2 text-white">
-                <CheckCircle2 className="w-9 h-9 text-emerald-400" />
-                <span className="text-sm font-bold">Explanation Submitted!</span>
-              </div>
-            )}
-          </div>
+              {/* Clean Progress Checklist */}
+              <div className="space-y-2">
+                <div className="flex items-center justify-between px-3.5 py-2.5 rounded-[8px] bg-emerald-50/70 border border-emerald-200/80 transition-all">
+                  <span className="text-xs font-medium text-[#1A1B24]">Vibe Coding</span>
+                  <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-emerald-700">
+                    <CheckCircle2 className="w-3.5 h-3.5" />
+                    Completed
+                  </span>
+                </div>
 
-          {errorMsg && (
-            <div className="flex items-start gap-2 p-3 rounded-xl bg-rose-50 border border-rose-200 text-xs text-rose-700 font-medium">
-              <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" />
-              <span>{errorMsg}</span>
+                <div
+                  className={`flex items-center justify-between px-3.5 py-2.5 rounded-[8px] border transition-all duration-300 ${
+                    isCompleted
+                      ? 'bg-emerald-50/70 border-emerald-200/80'
+                      : phase === 'recording'
+                      ? 'bg-rose-50/70 border-rose-200/80'
+                      : 'bg-[#F7F8FC] border-[#E0E1F5]'
+                  }`}
+                >
+                  <span className="text-xs font-medium text-[#1A1B24]">Self-Explanation Recording</span>
+                  <span
+                    className={`inline-flex items-center gap-1 text-[11px] font-semibold ${
+                      isCompleted
+                        ? 'text-emerald-700'
+                        : phase === 'recording'
+                        ? 'text-rose-600'
+                        : 'text-slate-500'
+                    }`}
+                  >
+                    {isCompleted ? (
+                      <>
+                        <CheckCircle2 className="w-3.5 h-3.5" />
+                        Completed
+                      </>
+                    ) : phase === 'recording' ? (
+                      'Recording...'
+                    ) : phase === 'uploading' ? (
+                      'Saving...'
+                    ) : (
+                      'Pending'
+                    )}
+                  </span>
+                </div>
+              </div>
+
+              {/* Prompt Card */}
+              <div className="p-4 rounded-[8px] bg-[#F7F8FC] border border-[#E0E1F5] space-y-1.5">
+                <span className="text-[11px] font-semibold uppercase tracking-wider text-[#385DF5] block">
+                  Question to Explain
+                </span>
+                <p className="text-xs sm:text-sm text-[#1A1B24] leading-relaxed">{prompt}</p>
+              </div>
+
+              {errorMsg && (
+                <div className="flex items-start gap-2 p-3 rounded-[8px] bg-rose-50 border border-rose-200 text-xs text-rose-700 font-medium">
+                  <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" />
+                  <span>{errorMsg}</span>
+                </div>
+              )}
             </div>
-          )}
 
-          <div className="flex items-center justify-between gap-3 pt-1">
-            <span className="inline-flex items-center gap-1.5 text-[11px] text-slate-500">
-              <Lock className="w-3.5 h-3.5 text-slate-400" />
-              Start when ready &mdash; <strong className="text-slate-700">only one recording take</strong> is allowed.
-            </span>
+            {/* Bottom Actions: Always crisp on the left */}
+            <div className="pt-4 border-t border-[#EEF0FA] space-y-3">
+              {isCompleted ? (
+                <div className="flex flex-col sm:flex-row gap-2.5">
+                  {hasNextQuestion && onNextQuestion && (
+                    <Button
+                      onClick={onNextQuestion}
+                      className="flex-1 bg-[#385DF5] hover:bg-[#2B4CE0] rounded-[8px] gap-1.5"
+                    >
+                      <span>Next Question</span>
+                      <ArrowRight className="w-4 h-4" />
+                    </Button>
+                  )}
+                  {onFinalSubmit && (
+                    <Button
+                      variant={hasNextQuestion ? 'outline' : 'primary'}
+                      onClick={onFinalSubmit}
+                      className={`flex-1 rounded-[8px] gap-1.5 ${
+                        !hasNextQuestion ? 'bg-emerald-600 hover:bg-emerald-700' : ''
+                      }`}
+                    >
+                      <SendHorizontal className="w-4 h-4" />
+                      <span>{submitLabel}</span>
+                    </Button>
+                  )}
+                </div>
+              ) : (
+                <p className="inline-flex items-center gap-1.5 text-[11px] text-slate-500">
+                  <Lock className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+                  <span>Start when ready &mdash; only one recording take is allowed.</span>
+                </p>
+              )}
+            </div>
+          </section>
 
-            {phase === 'ready' && (
-              <Button
-                onClick={startRecording}
-                disabled={!cameraReady}
-                className="bg-[#385DF5] hover:bg-[#2B4CE0] gap-1.5"
-              >
-                <Mic className="w-4 h-4" />
-                <span>Start Recording ({mins}:{secs})</span>
-              </Button>
-            )}
-            {phase === 'recording' && (
-              <Button
-                onClick={stopAndUpload}
-                className="bg-rose-600 hover:bg-rose-700 gap-1.5"
-              >
-                <Square className="w-4 h-4 fill-white" />
-                <span>Stop &amp; Submit</span>
-              </Button>
-            )}
-          </div>
+          {/* Right Column: Webcam Recording Panel */}
+          <section className="lg:col-span-7 bg-white rounded-[10px] border border-[#E0E1F5] shadow-[0_6px_24px_rgba(15,23,42,0.05)] p-5 sm:p-6 flex flex-col gap-4 justify-between">
+            <div className="relative aspect-video w-full rounded-[8px] bg-slate-900 overflow-hidden border border-[#E0E1F5] flex items-center justify-center">
+              {!isCompleted && (
+                <video ref={videoRef} autoPlay muted playsInline className="w-full h-full object-cover" />
+              )}
+              {phase === 'recording' && (
+                <div className="absolute top-3 left-3 inline-flex items-center gap-2 px-3 py-1 rounded-[6px] bg-rose-600 text-white text-xs font-semibold shadow">
+                  <span className="w-2 h-2 rounded-full bg-white animate-pulse" />
+                  <span className="tabular-nums">REC &middot; {mins}:{secs}</span>
+                </div>
+              )}
+              {phase === 'uploading' && (
+                <div className="absolute inset-0 bg-slate-950/75 flex flex-col items-center justify-center gap-2.5 text-white">
+                  <Loader2 className="w-7 h-7 animate-spin" />
+                  <span className="text-xs font-medium">Saving &amp; analyzing your explanation...</span>
+                </div>
+              )}
+              {isCompleted && (
+                <div className="absolute inset-0 bg-[#F7F8FC] flex flex-col items-center justify-center gap-2.5 text-center p-6">
+                  <div className="w-12 h-12 rounded-full bg-emerald-50 border border-emerald-200 text-emerald-600 flex items-center justify-center">
+                    <CheckCircle2 className="w-6 h-6" />
+                  </div>
+                  <h2 className="text-base font-semibold text-[#1A1B24]">
+                    Recording Saved Successfully
+                  </h2>
+                  <p className="text-xs text-[#5A5E72] max-w-sm leading-relaxed">
+                    Your Vibe Coding solution and self-explanation have both been recorded. Use the buttons on the left to continue.
+                  </p>
+                </div>
+              )}
+            </div>
+
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <span className="text-xs text-slate-500 tabular-nums">
+                {phase === 'ready'
+                  ? `Max duration: ${mins}:${secs}`
+                  : phase === 'recording'
+                  ? `Time remaining: ${mins}:${secs}`
+                  : phase === 'uploading'
+                  ? 'Please stay on this page...'
+                  : phase === 'done'
+                  ? 'Recording completed.'
+                  : 'Please check your connection.'}
+              </span>
+
+              {phase === 'ready' && (
+                <Button
+                  onClick={startRecording}
+                  disabled={!cameraReady}
+                  className="bg-[#385DF5] hover:bg-[#2B4CE0] rounded-[8px] gap-1.5"
+                >
+                  <Mic className="w-4 h-4" />
+                  <span>Start Recording</span>
+                </Button>
+              )}
+              {phase === 'recording' && (
+                <Button
+                  onClick={stopAndUpload}
+                  className="bg-rose-600 hover:bg-rose-700 rounded-[8px] gap-1.5"
+                >
+                  <Square className="w-3.5 h-3.5 fill-white" />
+                  <span>Stop &amp; Save Recording</span>
+                </Button>
+              )}
+            </div>
+          </section>
         </div>
-      </div>
+      </main>
     </div>
   );
 }

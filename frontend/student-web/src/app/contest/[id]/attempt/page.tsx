@@ -450,6 +450,7 @@ export default function AttemptPage() {
     codeWeightPercent: number;
     vivaWeightPercent: number;
   } | null>(null);
+  const [completedVivaIds, setCompletedVivaIds] = useState<Record<string, boolean>>({});
 
   useEffect(() => {
     if (!postSubmitCountdown) return;
@@ -2046,10 +2047,14 @@ export default function AttemptPage() {
   const handleSaveAndNext = () => {
     const qViva = (activeQuestion as any)?.vivaConfig;
     const alreadyDidViva = Boolean(
-      qId && ((attempt as any)?.vivaResponses?.[qId] || (attempt as any)?.attempt?.vivaResponses?.[qId])
+      qId &&
+        (completedVivaIds[qId] ||
+          (attempt as any)?.vivaResponses?.[qId] ||
+          (attempt as any)?.attempt?.vivaResponses?.[qId])
     );
     const hasSubmittedThisQ = Boolean(qId && (submissionCounts[qId] || 0) > 0);
-    if (qViva?.enabled && hasSubmittedThisQ && !alreadyDidViva && !activeVivaModal && !postSubmitCountdown) {
+    const debugDoneForSave = !isVibeStage || isVibeCompleted;
+    if (qViva?.enabled && hasSubmittedThisQ && debugDoneForSave && !alreadyDidViva && !activeVivaModal && !postSubmitCountdown) {
       setPostSubmitCountdown({
         secondsLeft: 10,
         title: 'Next: Spoken Self-Explanation',
@@ -2402,24 +2407,35 @@ export default function AttemptPage() {
       setActiveConsoleTab('result');
 
       // Single-site post-submit 10s instruction popup (auto-advances without requiring permission click)
+      const resVibeState = (res as any)?.vibeState;
+      const nowVibeCompleted =
+        resVibeState?.phase === 'completed' ||
+        Boolean(resVibeState?.debugPassed) ||
+        isVibeCompleted;
       const passedAll =
         Number((res as any)?.totalCases) > 0 &&
         Number((res as any)?.passedCases) >= Number((res as any)?.totalCases);
       const qViva = (activeQuestion as any)?.vivaConfig;
-      const alreadyDidViva = Boolean((attempt as any)?.vivaResponses?.[qId] || (attempt as any)?.attempt?.vivaResponses?.[qId]);
-      const shouldOpenViva = Boolean(qViva?.enabled && qId && !alreadyDidViva && !activeVivaModal);
+      const alreadyDidViva = Boolean(
+        completedVivaIds[qId] ||
+          (attempt as any)?.vivaResponses?.[qId] ||
+          (attempt as any)?.attempt?.vivaResponses?.[qId]
+      );
+      // Only launch Viva after debugging is completed (or on non-debug vibe_coding questions)
+      const readyForViva = (!isVibeStage || nowVibeCompleted) && !alreadyDidViva && !activeVivaModal;
+      const shouldOpenViva = Boolean(qViva?.enabled && qId && readyForViva);
       if (passedAll || shouldOpenViva) {
         setPostSubmitCountdown({
           secondsLeft: 10,
           title: shouldOpenViva
-            ? 'Code Submitted — Next: Self-Explanation'
-            : isVibeStage && !isVibeCompleted
-            ? 'Test Cases Passed — Preparing Next Phase'
-            : 'Test Cases Passed',
+            ? 'Next: Spoken Self-Explanation'
+            : isVibeStage && !nowVibeCompleted
+            ? 'Solution Passed — Debug Phase Next'
+            : 'All Test Cases Passed',
           message: shouldOpenViva
-            ? 'Your code is saved. In 10 seconds, the single-take Self-Explanation screen will open automatically. Get ready to explain your logic, complexity, and edge cases.'
-            : isVibeStage && !isVibeCompleted
-            ? 'Your generated solution passed! Please wait 10 seconds while instructions for the next phase load automatically.'
+            ? 'Your code is saved. Please get ready to explain your logic, complexity, and edge cases in one short recording.'
+            : isVibeStage && !nowVibeCompleted
+            ? 'Your generated solution passed! Complete the debugging challenge to finish this problem.'
             : 'Your solution passed all test cases and is safely saved.',
           nextAction: shouldOpenViva ? 'viva' : 'none',
           questionId: qId,
@@ -4906,56 +4922,79 @@ export default function AttemptPage() {
         />
       )}
 
-      {/* ===================== 10-SECOND AUTO-TRANSITION INSTRUCTION POPUP ===================== */}
+      {/* ===================== COMPACT 10-SECOND AUTO-TRANSITION INSTRUCTION POPUP ===================== */}
       {postSubmitCountdown && (
-        <div className="fixed inset-0 z-[75] bg-slate-950/60 backdrop-blur-xs flex items-center justify-center p-4 font-poppins">
-          <div className="w-full max-w-md bg-white rounded-2xl border border-[#E6E8F6] shadow-2xl p-7 space-y-5 text-center">
-            <span className="inline-block px-3 py-1 rounded-full bg-emerald-50 border border-emerald-200/80 text-emerald-700 text-[11px] font-semibold">
-              Submission Saved
-            </span>
-            <div className="space-y-2">
-              <h3 className="text-lg font-semibold text-[#1A1B24] tracking-tight">
+        <div className="fixed inset-0 z-[75] bg-slate-950/50 backdrop-blur-[2px] flex items-center justify-center p-4 font-poppins">
+          <div className="w-full max-w-sm bg-white rounded-[10px] border border-[#E0E1F5] shadow-[0_10px_28px_rgba(15,23,42,0.12)] p-5 space-y-3.5">
+            <div className="flex items-center justify-between gap-3">
+              <span className="inline-block px-2.5 py-0.5 rounded-[6px] bg-emerald-50 border border-emerald-200/80 text-emerald-700 text-[11px] font-semibold">
+                Submission Saved
+              </span>
+              <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-[6px] bg-[#F1F3FA] border border-[#DDE1F0] text-[#1A1B24] text-[11px] font-semibold tabular-nums">
+                <Clock className="w-3 h-3 text-[#385DF5]" />
+                00:{String(postSubmitCountdown.secondsLeft).padStart(2, '0')}
+              </span>
+            </div>
+            <div className="space-y-1">
+              <h3 className="text-sm font-semibold text-[#1A1B24] tracking-tight">
                 {postSubmitCountdown.title}
               </h3>
               <p className="text-xs text-[#5A5E72] leading-relaxed">
                 {postSubmitCountdown.message}
               </p>
             </div>
-            <div className="space-y-2 pt-1">
-              <div className="text-3xl font-semibold text-[#385DF5] tabular-nums">
-                {postSubmitCountdown.secondsLeft}s
-              </div>
-              <div className="w-full h-1.5 rounded-full bg-[#EEF0FA] overflow-hidden">
-                <div
-                  className="h-full bg-[#385DF5] rounded-full transition-all duration-700 ease-linear"
-                  style={{ width: `${Math.round(((10 - postSubmitCountdown.secondsLeft) / 10) * 100)}%` }}
-                />
-              </div>
-              <p className="text-[11px] text-slate-500">
-                {postSubmitCountdown.nextAction === 'viva'
-                  ? 'Transitioning to Self-Explanation automatically...'
-                  : 'Continuing automatically...'}
-              </p>
+            <div className="w-full h-1 rounded-full bg-[#EEF0FA] overflow-hidden">
+              <div
+                className="h-full bg-[#385DF5] rounded-full transition-all duration-700 ease-linear"
+                style={{ width: `${Math.round(((10 - postSubmitCountdown.secondsLeft) / 10) * 100)}%` }}
+              />
             </div>
           </div>
         </div>
       )}
 
-      {/* ===================== SINGLE-TAKE VIBE VIVA RECORDING MODAL ===================== */}
+      {/* ===================== FULL-SCREEN SINGLE-TAKE VIBE VIVA PAGE ===================== */}
       {activeVivaModal && (
         <VibeVivaRecorderModal
           open={Boolean(activeVivaModal)}
           contestId={contestId}
+          contestTitle={attempt?.contest?.title || 'Assessment Portal'}
           questionId={activeVivaModal.questionId}
           questionTitle={activeVivaModal.questionTitle}
           prompt={activeVivaModal.prompt}
           maxDurationSeconds={activeVivaModal.maxDurationSeconds}
           codeWeightPercent={activeVivaModal.codeWeightPercent}
           vivaWeightPercent={activeVivaModal.vivaWeightPercent}
+          hasNextQuestion={Boolean(
+            activeQuestionIdx < (activeSection?.questions?.length || 0) - 1 ||
+              activeSectionIdx < sections.length - 1
+          )}
+          submitLabel={
+            isChained && !isFinalChainedStage ? `Submit Stage ${currentStageOrder}` : 'Submit'
+          }
           onSubmitClip={(payload) => contestApi.submitVivaExplanation(payload)}
           onComplete={() => {
-            setActiveVivaModal(null);
+            setCompletedVivaIds((prev) => ({
+              ...prev,
+              [activeVivaModal.questionId]: true,
+            }));
             queryClient.invalidateQueries({ queryKey: ['attempt-state', contestId] });
+          }}
+          onNextQuestion={() => {
+            const finishedId = activeVivaModal.questionId;
+            setCompletedVivaIds((prev) => ({ ...prev, [finishedId]: true }));
+            setActiveVivaModal(null);
+            // Advance directly to next question without re-triggering Viva popup
+            if (activeQuestionIdx < (activeSection?.questions?.length || 0) - 1) {
+              setActiveQuestionIdx(activeQuestionIdx + 1);
+            } else if (activeSectionIdx < sections.length - 1) {
+              setActiveSectionIdx(activeSectionIdx + 1);
+              setActiveQuestionIdx(0);
+            }
+          }}
+          onFinalSubmit={() => {
+            setActiveVivaModal(null);
+            setShowSubmitConfirm(true);
           }}
         />
       )}
@@ -4995,7 +5034,8 @@ export default function AttemptPage() {
       )}
 
       {/* ===================== LIVE WEBCAM PROCTOR FLOATING CARD ===================== */}
-      {attempt?.contest?.proctorConfig?.enabled &&
+      {!activeVivaModal &&
+        attempt?.contest?.proctorConfig?.enabled &&
         attempt?.contest?.proctorConfig?.enableWebcam !== false && (
         <div
           ref={pipCardRef}
