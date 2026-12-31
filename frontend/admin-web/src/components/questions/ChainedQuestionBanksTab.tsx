@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useMemo } from 'react';
+import { useState, useMemo, useEffect } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { questionBanksApi, questionStagesApi } from '@/lib/api';
 import { Button } from '@/components/ui/Button';
@@ -10,12 +10,14 @@ import { Plus, Pencil, Trash2, Search, Database, ArrowRight } from 'lucide-react
 interface BankRoundDraft {
   stageId: string;
   stageCode: string;
+  stageName: string;
+  durationMinutes: number;
   metric: 'score_points' | 'correct_count' | 'percentage';
   minPassValue: number;
   nextStageWaitSeconds: number;
 }
 
-export function ChainedQuestionBanksTab() {
+export function ChainedQuestionBanksTab({ openCreateSignal = 0 }: { openCreateSignal?: number }) {
   const qc = useQueryClient();
   const [search, setSearch] = useState('');
   const [modalOpen, setModalOpen] = useState(false);
@@ -25,8 +27,7 @@ export function ChainedQuestionBanksTab() {
   const [name, setName] = useState('');
   const [description, setDescription] = useState('');
   const [rounds, setRounds] = useState<BankRoundDraft[]>([
-    { stageId: '', stageCode: '', metric: 'score_points', minPassValue: 10, nextStageWaitSeconds: 30 },
-    { stageId: '', stageCode: '', metric: 'score_points', minPassValue: 10, nextStageWaitSeconds: 30 },
+    { stageId: '', stageCode: '', stageName: '', durationMinutes: 30, metric: 'correct_count', minPassValue: 1, nextStageWaitSeconds: 30 },
   ]);
 
   const { data: banks = [], isLoading } = useQuery<any[]>({
@@ -48,25 +49,29 @@ export function ChainedQuestionBanksTab() {
   const saveMutation = useMutation({
     mutationFn: async () => {
       const validRounds = rounds.filter((r) => r.stageId || r.stageCode);
-      if (validRounds.length < 2) {
-        throw new Error('Add at least 2 Question Stages to create a chained Question Bank.');
+      if (validRounds.length < 1) {
+        throw new Error('Add at least 1 Question Stage to create a Question Bank.');
       }
       const payload = {
         code: code.trim().toUpperCase(),
         name: name.trim(),
         description: description.trim(),
         assessmentMode: 'chained',
-        stages: validRounds.map((r, idx) => ({
-          stageOrder: idx + 1,
-          stageId: r.stageId || undefined,
-          stageCode: r.stageCode || undefined,
-          title: stageById.get(r.stageId)?.name || `Round ${idx + 1}`,
-          nextStageWaitSeconds: Math.min(3600, Math.max(0, Number(r.nextStageWaitSeconds) || 0)),
-          passingCriteria: {
-            metric: r.metric,
-            minPassValue: Math.max(0, Number(r.minPassValue) || 0),
-          },
-        })),
+        stages: validRounds.map((r, idx) => {
+          const picked = stageById.get(r.stageId);
+          return {
+            stageOrder: idx + 1,
+            stageId: r.stageId || undefined,
+            stageCode: r.stageCode || picked?.stageCode || undefined,
+            title: picked?.name || r.stageName || `Round ${idx + 1}`,
+            durationMinutes: Math.max(1, Number(r.durationMinutes || picked?.durationMinutes) || 30),
+            nextStageWaitSeconds: Math.min(3600, Math.max(0, Number(r.nextStageWaitSeconds) || 0)),
+            passingCriteria: {
+              metric: r.metric,
+              minPassValue: Math.max(0, Number(r.minPassValue) || 0),
+            },
+          };
+        }),
       };
       if (editingId) return questionBanksApi.update(editingId, payload);
       return questionBanksApi.create(payload);
@@ -99,11 +104,16 @@ export function ChainedQuestionBanksTab() {
     setName('');
     setDescription('');
     setRounds([
-      { stageId: '', stageCode: '', metric: 'score_points', minPassValue: 10, nextStageWaitSeconds: 30 },
-      { stageId: '', stageCode: '', metric: 'score_points', minPassValue: 10, nextStageWaitSeconds: 30 },
+      { stageId: '', stageCode: '', stageName: '', durationMinutes: 30, metric: 'correct_count', minPassValue: 1, nextStageWaitSeconds: 30 },
     ]);
     setModalOpen(true);
   };
+
+  useEffect(() => {
+    if (openCreateSignal > 0) {
+      openCreate();
+    }
+  }, [openCreateSignal]);
 
   const openEdit = (bank: any) => {
     setEditingId(String(bank.id || bank._id));
@@ -114,13 +124,14 @@ export function ChainedQuestionBanksTab() {
       ? bank.stages.map((st: any) => ({
           stageId: st.stageId ? String(st.stageId) : '',
           stageCode: st.stageCode || '',
-          metric: st.passingCriteria?.metric || 'score_points',
+          stageName: st.title || '',
+          durationMinutes: Number(st.durationMinutes) || 30,
+          metric: st.passingCriteria?.metric || 'correct_count',
           minPassValue: Number(st.passingCriteria?.minPassValue) || 0,
           nextStageWaitSeconds: st.nextStageWaitSeconds !== undefined ? Number(st.nextStageWaitSeconds) : 30,
         }))
       : [
-          { stageId: '', stageCode: '', metric: 'score_points', minPassValue: 10, nextStageWaitSeconds: 30 },
-          { stageId: '', stageCode: '', metric: 'score_points', minPassValue: 10, nextStageWaitSeconds: 30 },
+          { stageId: '', stageCode: '', stageName: '', durationMinutes: 30, metric: 'correct_count', minPassValue: 1, nextStageWaitSeconds: 30 },
         ];
     setRounds(mapped);
     setModalOpen(true);
@@ -226,9 +237,15 @@ export function ChainedQuestionBanksTab() {
                   {(bank.stages || []).map((st: any, idx: number) => (
                     <div key={idx} className="inline-flex items-center gap-1.5">
                       <span className="px-2.5 py-1 rounded-lg bg-[#F7F8FC] border border-slate-200 text-[11px] font-semibold text-slate-700">
-                        R{st.stageOrder}: {st.stageCode || st.title}{' '}
+                        R{st.stageOrder}: {st.title || st.stageCode}{' '}
+                        <span className="text-slate-400">({st.durationMinutes || 30}m)</span>{' '}
                         <span className="text-[#385DF5]">
-                          (Pass ≥ {st.passingCriteria?.minPassValue ?? 0})
+                          &bull; Min {st.passingCriteria?.minPassValue ?? 0}{' '}
+                          {st.passingCriteria?.metric === 'correct_count'
+                            ? 'correct'
+                            : st.passingCriteria?.metric === 'percentage'
+                            ? '%'
+                            : 'pts'}
                         </span>
                       </span>
                       {idx < (bank.stages || []).length - 1 && (
@@ -306,7 +323,7 @@ export function ChainedQuestionBanksTab() {
                 onClick={() =>
                   setRounds((p) => [
                     ...p,
-                    { stageId: '', stageCode: '', metric: 'score_points', minPassValue: 10, nextStageWaitSeconds: 30 },
+                    { stageId: '', stageCode: '', stageName: '', durationMinutes: 30, metric: 'correct_count', minPassValue: 1, nextStageWaitSeconds: 30 },
                   ])
                 }
               >
@@ -316,7 +333,7 @@ export function ChainedQuestionBanksTab() {
 
             {stages.length === 0 ? (
               <div className="p-4 rounded-xl bg-amber-50 border border-amber-200 text-xs text-amber-800">
-                Create at least 2 stages in the <strong>Question Stages</strong> tab first so you can link them here by Stage Code.
+                Create at least 1 stage in the <strong>Question Stages</strong> tab first so you can link it here by Stage Code.
               </div>
             ) : (
               <div className="space-y-3">
@@ -327,11 +344,11 @@ export function ChainedQuestionBanksTab() {
                   >
                     <div className="flex items-center justify-between gap-2">
                       <span className="inline-flex items-center px-2.5 py-0.5 rounded-full bg-[#EEF2FF] border border-[#C7D4FC] text-[#385DF5] text-[11px] font-bold">
-                        Round {idx + 1}
+                        Round {idx + 1}{r.stageName ? ` — ${r.stageName}` : ''}
                       </span>
                       <button
                         type="button"
-                        disabled={rounds.length <= 2}
+                        disabled={rounds.length <= 1}
                         onClick={() => setRounds((prev) => prev.filter((_, i) => i !== idx))}
                         className="inline-flex items-center gap-1 px-2 py-1 rounded-lg text-[11px] font-medium text-slate-400 hover:text-rose-600 hover:bg-rose-50 disabled:opacity-30 disabled:hover:bg-transparent disabled:hover:text-slate-400 cursor-pointer transition-colors"
                         title="Remove round"
@@ -356,6 +373,8 @@ export function ChainedQuestionBanksTab() {
                                     ...item,
                                     stageId: e.target.value,
                                     stageCode: picked?.stageCode || '',
+                                    stageName: picked?.name || '',
+                                    durationMinutes: Number(picked?.durationMinutes) || item.durationMinutes || 30,
                                     nextStageWaitSeconds: picked?.nextStageWaitSeconds ?? item.nextStageWaitSeconds,
                                   }
                                 : item
@@ -373,7 +392,23 @@ export function ChainedQuestionBanksTab() {
                       </select>
                     </div>
 
-                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+                      <div>
+                        <label className="block text-[11px] font-semibold text-slate-600 mb-1">Duration (mins)</label>
+                        <input
+                          type="number"
+                          min={1}
+                          value={r.durationMinutes}
+                          onChange={(e) =>
+                            setRounds((prev) =>
+                              prev.map((item, i) =>
+                                i === idx ? { ...item, durationMinutes: Math.max(1, Number(e.target.value) || 1) } : item
+                              )
+                            )
+                          }
+                          className="w-full px-3 py-2 text-xs rounded-lg border border-slate-300 bg-white focus:border-[#385DF5] focus:outline-none"
+                        />
+                      </div>
                       <div>
                         <label className="block text-[11px] font-semibold text-slate-600 mb-1">Pass Metric</label>
                         <select
@@ -387,13 +422,19 @@ export function ChainedQuestionBanksTab() {
                           }
                           className="w-full px-3 py-2 text-xs rounded-lg border border-slate-300 bg-white focus:border-[#385DF5] focus:outline-none"
                         >
-                          <option value="score_points">Score Points</option>
                           <option value="correct_count">Correct Count</option>
+                          <option value="score_points">Score Points</option>
                           <option value="percentage">Percentage %</option>
                         </select>
                       </div>
                       <div>
-                        <label className="block text-[11px] font-semibold text-slate-600 mb-1">Pass Mark</label>
+                        <label className="block text-[11px] font-semibold text-slate-600 mb-1">
+                          {r.metric === 'correct_count'
+                            ? 'Min Correct Answers'
+                            : r.metric === 'percentage'
+                            ? 'Min Percentage (%)'
+                            : 'Min Pass Marks'}
+                        </label>
                         <input
                           type="number"
                           min={0}
@@ -409,7 +450,7 @@ export function ChainedQuestionBanksTab() {
                         />
                       </div>
                       <div>
-                        <label className="block text-[11px] font-semibold text-slate-600 mb-1">Wait Timer (seconds)</label>
+                        <label className="block text-[11px] font-semibold text-slate-600 mb-1">Wait Timer (s)</label>
                         <input
                           type="number"
                           min={0}

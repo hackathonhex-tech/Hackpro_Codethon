@@ -87,6 +87,7 @@ function QuestionBankContent() {
 
   const dropdownRef = useRef<HTMLDivElement>(null);
   const [mainSection, setMainSection] = useState<'questions' | 'stages' | 'banks'>('questions');
+  const [createBankSignal, setCreateBankSignal] = useState(0);
   const [sourceContestFilter, setSourceContestFilter] = useState<string>(initialSourceContest);
   const [isDropdownOpen, setIsDropdownOpen] = useState(false);
   const [typeFilter, setTypeFilter] = useState<'all' | 'coding' | 'mcq' | 'fill_blank' | 'vibe_coding'>('all');
@@ -751,7 +752,10 @@ function QuestionBankContent() {
           </Button>
           <Button
             size="sm"
-            onClick={openCreateBankModal}
+            onClick={() => {
+              setMainSection('banks');
+              setCreateBankSignal((n) => n + 1);
+            }}
             leftIcon={<Plus className="w-4 h-4" />}
           >
             Create Question Bank
@@ -946,7 +950,7 @@ function QuestionBankContent() {
       </div>
 
       {mainSection === 'stages' && <QuestionStagesTab />}
-      {mainSection === 'banks' && <ChainedQuestionBanksTab />}
+      {mainSection === 'banks' && <ChainedQuestionBanksTab openCreateSignal={createBankSignal} />}
 
       {mainSection === 'questions' && (
         <>

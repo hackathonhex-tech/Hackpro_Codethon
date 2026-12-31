@@ -236,6 +236,32 @@ export function QuestionStagesTab() {
       ? form.codingQuestionIds
       : form.vibeCodingQuestionIds;
 
+  const totalSelectedQuestions = useMemo(() => {
+    const ids = new Set<string>([
+      ...(form.enableMcq ? form.mcqQuestionIds : []),
+      ...(form.enableFillBlank ? form.fillBlankQuestionIds : []),
+      ...(form.enableCoding ? form.codingQuestionIds : []),
+      ...(form.enableVibeCoding ? form.vibeCodingQuestionIds : []),
+    ]);
+    return ids.size;
+  }, [form]);
+
+  const totalSelectedMarks = useMemo(() => {
+    const ids = new Set<string>([
+      ...(form.enableMcq ? form.mcqQuestionIds : []),
+      ...(form.enableFillBlank ? form.fillBlankQuestionIds : []),
+      ...(form.enableCoding ? form.codingQuestionIds : []),
+      ...(form.enableVibeCoding ? form.vibeCodingQuestionIds : []),
+    ]);
+    let sum = 0;
+    for (const q of allQuestions) {
+      if (ids.has(String(q.id || q._id))) {
+        sum += Number(q.marks) || 0;
+      }
+    }
+    return sum;
+  }, [allQuestions, form]);
+
   return (
     <div className="space-y-4">
       {notice && (
@@ -433,9 +459,16 @@ export function QuestionStagesTab() {
 
           {/* Question Type Composition */}
           <div className="space-y-2">
-            <label className="block text-xs font-semibold text-slate-700">
-              Select Question Types Included in This Stage (Single or Combined)
-            </label>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <label className="block text-xs font-semibold text-slate-700">
+                Select Question Types Included in This Stage (Single or Combined)
+              </label>
+              <span className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-[#EEF2FF] border border-[#C7D4FC] text-[#385DF5] text-[11px] font-bold">
+                <span>Total Selected: {totalSelectedQuestions} Q{totalSelectedQuestions === 1 ? '' : 's'}</span>
+                <span className="text-[#94A3B8]">&bull;</span>
+                <span>{totalSelectedMarks} Marks</span>
+              </span>
+            </div>
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
               {[
                 { key: 'enableMcq' as const, type: 'mcq' as QType, label: 'MCQ', icon: CheckSquare, count: form.mcqQuestionIds.length },

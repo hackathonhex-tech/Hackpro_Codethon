@@ -56,7 +56,7 @@ async function normalizeStagesPayload(rawStages = []) {
       ...(linkedStage ? { stageId: String(linkedStage.id || linkedStage._id), stageCode: linkedStage.stageCode } : {}),
       title: String(linkedStage?.name || st?.title || `Stage ${idx + 1}`).trim(),
       stageType: rawStageType,
-      durationMinutes: Math.max(1, Number(linkedStage?.durationMinutes ?? st?.durationMinutes) || 30),
+      durationMinutes: Math.max(1, Number(st?.durationMinutes ?? linkedStage?.durationMinutes) || 30),
       nextStageWaitSeconds:
         st?.nextStageWaitSeconds !== undefined
           ? Math.min(3600, Math.max(0, Number(st.nextStageWaitSeconds) || 0))
@@ -203,8 +203,8 @@ export class QuestionBanksService {
 
     if (isChained) {
       const stages = await normalizeStagesPayload(data.stages);
-      if (stages.length < 2) {
-        throw ApiError.badRequest('A Chained Assessment Question Bank requires at least 2 stages.');
+      if (stages.length < 1) {
+        throw ApiError.badRequest('A Question Bank requires at least 1 stage.');
       }
       for (const st of stages) {
         const count = st.mcqQuestionIds.length + st.fillBlankQuestionIds.length + st.codingQuestionIds.length;
@@ -287,8 +287,8 @@ export class QuestionBanksService {
     const nextMode = data.assessmentMode || existing.assessmentMode || 'standard';
     if (nextMode === 'chained' && (data.stages || data.assessmentMode === 'chained')) {
       const stages = await normalizeStagesPayload(data.stages || existing.stages || []);
-      if (stages.length < 2) {
-        throw ApiError.badRequest('A Chained Assessment Question Bank requires at least 2 stages.');
+      if (stages.length < 1) {
+        throw ApiError.badRequest('A Question Bank requires at least 1 stage.');
       }
       for (const st of stages) {
         const count = st.mcqQuestionIds.length + st.fillBlankQuestionIds.length + st.codingQuestionIds.length;

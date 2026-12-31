@@ -60,11 +60,11 @@ export const baseQuestionBankSchema = z.object({
 
 export const createQuestionBankSchema = baseQuestionBankSchema.superRefine((val, ctx) => {
   if (val.assessmentMode === 'chained') {
-    if (!val.stages || val.stages.length < 2) {
+    if (!val.stages || val.stages.length < 1) {
       ctx.addIssue({
         code: z.ZodIssueCode.custom,
         path: ['stages'],
-        message: 'A Chained Assessment Question Bank must define at least 2 stages.',
+        message: 'A Question Bank must include at least 1 stage.',
       });
       return;
     }
