@@ -112,12 +112,12 @@ export function VibeVivaRecorderModal({
           const audioOnlyStream = new MediaStream(audioTracks);
           const source = audioCtx.createMediaStreamSource(audioOnlyStream);
           const gainNode = audioCtx.createGain();
-          gainNode.gain.value = 6.0; // Strong visual sensitivity boost only (does not alter recorded audio)
+          gainNode.gain.value = 1.5; // Balanced visual sensitivity (~25% of peak boost, does not alter recorded audio)
           const analyser = audioCtx.createAnalyser();
           analyser.fftSize = 256;
-          analyser.minDecibels = -95;
-          analyser.maxDecibels = -20;
-          analyser.smoothingTimeConstant = 0.45;
+          analyser.minDecibels = -85;
+          analyser.maxDecibels = -15;
+          analyser.smoothingTimeConstant = 0.55;
           source.connect(gainNode);
           gainNode.connect(analyser);
           analyserRef.current = analyser;
@@ -221,11 +221,11 @@ export function VibeVivaRecorderModal({
         }
         const rms = Math.sqrt(sumSq / Math.min(timeData.length, analyser.fftSize));
 
-        // High-sensitivity speech curve with gentle room-noise gate
-        const raw = Math.max(freqLevel * 2.4, rms * 24.0);
-        const gated = raw < 0.015 ? 0 : (raw - 0.015) / 0.985;
+        // Balanced speech curve with clean room-noise gate (~25% of previous high gain)
+        const raw = Math.max(freqLevel * 0.6, rms * 6.0);
+        const gated = raw < 0.05 ? 0 : (raw - 0.05) / 0.95;
         const prevAmp = waveBarsRef.current[waveBarsRef.current.length - 1] ?? 0.08;
-        const targetAmp = gated <= 0 ? 0.08 : Math.min(1, Math.max(0.22, Math.pow(Math.min(1, gated), 0.45)));
+        const targetAmp = gated <= 0 ? 0.08 : Math.min(1, Math.max(0.14, Math.pow(Math.min(1, gated), 0.72)));
         // Smooth organic falloff between spoken syllables
         const scaled = targetAmp >= prevAmp ? targetAmp : Math.max(0.08, prevAmp * 0.74 + targetAmp * 0.26);
 

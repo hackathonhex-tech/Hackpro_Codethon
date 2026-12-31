@@ -1049,14 +1049,11 @@ export default function ContestEntryPage() {
           <span className="font-bold text-[#385DF5] truncate">{contest?.title || 'Assessment'}</span>
         </div>
 
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-stretch">
-          {/* Left Column: Assessment Specifications & First Half of Instructions */}
-          <div className="lg:col-span-6 flex flex-col gap-5">
-            {/* Assessment Specifications Card */}
-            <div
-              className="rounded-lg bg-gradient-to-br from-[#385DF5] via-[#2B52EB] to-[#1E40C8] text-white p-5 sm:p-6 shadow-[0_10px_24px_-6px_rgba(35,76,230,0.38)] space-y-5 animate-stagger-item"
-              style={{ animationDelay: '40ms' }}
-            >
+        {/* Row 1: Full-width Assessment Specifications Banner */}
+        <div
+          className="mb-5 rounded-lg bg-gradient-to-br from-[#385DF5] via-[#2B52EB] to-[#1E40C8] text-white p-5 sm:p-6 shadow-[0_10px_24px_-6px_rgba(35,76,230,0.38)] space-y-4 animate-stagger-item"
+          style={{ animationDelay: '40ms' }}
+        >
               <div className="flex flex-wrap items-start justify-between gap-4">
                 <div>
                   <span className="text-[11px] font-semibold text-white/75 uppercase tracking-wider block">
@@ -1134,13 +1131,15 @@ export default function ContestEntryPage() {
                   {contest.description}
                 </p>
               )}
-            </div>
+        </div>
 
-            {/* HACKPRO – Assessment Instructions Card (Part 1) */}
-            <div
-              className="flex-1 flex flex-col justify-between bg-white rounded-lg border border-[#E0E1F5] p-5 sm:p-6 shadow-[0_3px_14px_-4px_rgba(15,23,42,0.06)] gap-4 animate-stagger-item"
-              style={{ animationDelay: '90ms' }}
-            >
+        {/* Row 2: Equal-Height Split Assessment Instructions (Zero Gap!) */}
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-5 items-stretch">
+          {/* Left Card: Assessment Instructions (Part 1) */}
+          <div
+            className="flex flex-col bg-white rounded-lg border border-[#E0E1F5] p-5 sm:p-6 shadow-[0_3px_14px_-4px_rgba(15,23,42,0.06)] gap-3 animate-stagger-item"
+            style={{ animationDelay: '90ms' }}
+          >
               <div className="space-y-3">
                 <div className="flex items-start justify-between gap-3 pb-3 border-b border-[#E0E1F5]/70">
                   <div>
@@ -1185,16 +1184,14 @@ export default function ContestEntryPage() {
                   ))}
                 </ul>
               </div>
-            </div>
           </div>
 
-          {/* Right Column: Remaining Instructions + Assessment Privacy & Proctoring */}
-          <div className="lg:col-span-6 flex flex-col gap-5">
-            {/* Assessment Instructions Continued (Part 2 + Important Reminder) */}
-            <div
-              className="flex flex-col bg-white rounded-lg border border-[#E0E1F5] p-5 sm:p-6 shadow-[0_3px_14px_-4px_rgba(15,23,42,0.06)] gap-3 animate-stagger-item"
-              style={{ animationDelay: '110ms' }}
-            >
+          {/* Right Card: Assessment Instructions Continued (Part 2 + Important Reminder) */}
+          <div
+            className="flex flex-col justify-between bg-white rounded-lg border border-[#E0E1F5] p-5 sm:p-6 shadow-[0_3px_14px_-4px_rgba(15,23,42,0.06)] gap-3 animate-stagger-item"
+            style={{ animationDelay: '110ms' }}
+          >
+              <div className="space-y-3">
               <div className="flex items-center justify-between gap-2 pb-2.5 border-b border-[#E0E1F5]/70">
                 <h3 className="text-sm font-bold text-[#1A1B24] tracking-tight">
                   Assessment Instructions (Continued)
@@ -1226,6 +1223,7 @@ export default function ContestEntryPage() {
                   </li>
                 ))}
               </ul>
+              </div>
 
               {/* Important Reminder */}
               <div className="rounded-md bg-[#F4F6FF] border border-[#E0E1F5] px-4 py-2.5 mt-1">
@@ -1233,8 +1231,11 @@ export default function ContestEntryPage() {
                   <strong className="text-[#1A1B24]">Important Reminder:</strong> Any violation of assessment instructions may be flagged for review by the assessment administrator and may result in further action under the assessment rules.
                 </p>
               </div>
-            </div>
+          </div>
+        </div>
 
+        {/* Row 3: Full-Width Assessment Privacy & Proctoring Card (Zero Gap When Expanding Accordions) */}
+        <div className="mt-5">
             <div
               className="flex flex-col bg-white rounded-lg border border-[#E0E1F5] p-5 sm:p-6 shadow-[0_3px_14px_-4px_rgba(15,23,42,0.06)] gap-5 animate-stagger-item"
               style={{ animationDelay: '130ms' }}
@@ -1735,7 +1736,6 @@ export default function ContestEntryPage() {
                 </button>
               </div>
             </div>
-          </div>
         </div>
       </main>
 
