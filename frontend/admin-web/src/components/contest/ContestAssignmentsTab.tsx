@@ -59,6 +59,12 @@ export function ContestAssignmentsTab({
   const [selectedTemplateId, setSelectedTemplateId] = useState<string>('');
   const [assignPopupTargets, setAssignPopupTargets] = useState<string[] | null>(null);
   const [statusBanner, setStatusBanner] = useState<string | null>(null);
+  const [importModalOpen, setImportModalOpen] = useState(false);
+  const [importTab, setImportTab] = useState<'csv' | 'single'>('csv');
+  const [csvText, setCsvText] = useState('');
+  const [singleForm, setSingleForm] = useState({ name: '', email: '', rollNumber: '', department: '' });
+  const [importBusy, setImportBusy] = useState(false);
+  const [importError, setImportError] = useState<string | null>(null);
   const [duplicateWarning, setDuplicateWarning] = useState<{
     message: string;
     ids: string[];
@@ -553,11 +559,18 @@ export function ContestAssignmentsTab({
               </div>
 
               <div className="flex items-center gap-2">
-                <Link href={addImportHref}>
-                  <Button size="sm" variant="outline" className="text-xs h-7 px-2.5" leftIcon={<UploadCloud className="w-3 h-3" />}>
-                    Add / Import
-                  </Button>
-                </Link>
+                <Button
+                  size="sm"
+                  variant="outline"
+                  className="text-xs h-7 px-2.5"
+                  leftIcon={<UploadCloud className="w-3 h-3" />}
+                  onClick={() => {
+                    setImportError(null);
+                    setImportModalOpen(true);
+                  }}
+                >
+                  Add / Import
+                </Button>
                 {unassignedCandidates.length > 0 && (
                   <>
                     <Button
@@ -820,6 +833,165 @@ export function ContestAssignmentsTab({
               Assign &amp; Send Email
             </Button>
           </div>
+        </div>
+      </Modal>
+
+      {/* Inline Add Candidate / Bulk CSV Import Modal (Zero redirect away from assessment) */}
+      <Modal
+        open={importModalOpen}
+        onClose={() => !importBusy && setImportModalOpen(false)}
+        title="Add or Import Candidates"
+        size="lg"
+      >
+        <div className="space-y-4">
+          <div className="flex items-center gap-2 border-b border-slate-200 pb-2">
+            <button
+              type="button"
+              onClick={() => setImportTab('csv')}
+              className={`px-3 py-1.5 rounded-lg text-xs font-semibold cursor-pointer ${
+                importTab === 'csv' ? 'bg-[#3760F8] text-white' : 'bg-slate-100 text-slate-600'
+              }`}
+            >
+              Bulk CSV Import
+            </button>
+            <button
+              type="button"
+              onClick={() => setImportTab('single')}
+              className={`px-3 py-1.5 rounded-lg text-xs font-semibold cursor-pointer ${
+                importTab === 'single' ? 'bg-[#3760F8] text-white' : 'bg-slate-100 text-slate-600'
+              }`}
+            >
+              Single Candidate
+            </button>
+          </div>
+
+          {importError && (
+            <div className="p-2.5 rounded-lg bg-rose-50 border border-rose-200 text-xs text-rose-700 font-semibold">
+              {importError}
+            </div>
+          )}
+
+          {importTab === 'csv' ? (
+            <div className="space-y-3">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-[11px] text-slate-500">
+                  Columns: <strong>name, email, rollNumber, department</strong>
+                </span>
+                <label className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 text-xs font-semibold text-slate-700 cursor-pointer">
+                  <UploadCloud className="w-3.5 h-3.5" />
+                  <span>Choose CSV File</span>
+                  <input
+                    type="file"
+                    accept=".csv,text/csv"
+                    className="sr-only"
+                    onChange={(e) => {
+                      const file = e.target.files?.[0];
+                      if (!file) return;
+                      const reader = new FileReader();
+                      reader.onload = () => setCsvText(String(reader.result || ''));
+                      reader.readAsText(file);
+                    }}
+                  />
+                </label>
+              </div>
+              <textarea
+                rows={7}
+                value={csvText}
+                onChange={(e) => setCsvText(e.target.value)}
+                placeholder={'name,email,rollNumber,department\nArun Kumar,arun@example.com,EMP101,CSE'}
+                className="w-full p-3 text-xs font-mono rounded-lg border border-slate-300 focus:border-[#3760F8] focus:outline-none"
+              />
+              <div className="flex justify-end gap-2">
+                <Button variant="outline" size="sm" disabled={importBusy} onClick={() => setImportModalOpen(false)}>
+                  Cancel
+                </Button>
+                <Button
+                  size="sm"
+                  loading={importBusy}
+                  disabled={!csvText.trim()}
+                  onClick={async () => {
+                    setImportBusy(true);
+                    setImportError(null);
+                    try {
+                      await participantsApi.importCsv(csvText, contestId);
+                      setCsvText('');
+                      setImportModalOpen(false);
+                      setStatusBanner('Candidates imported directly into this assessment.');
+                      qc.invalidateQueries({ queryKey: ['participants-contest', contestId] });
+                      qc.invalidateQueries({ queryKey: ['assignments', contestId] });
+                    } catch (err: any) {
+                      setImportError(getErrorMessage(err, 'CSV import failed.'));
+                    } finally {
+                      setImportBusy(false);
+                    }
+                  }}
+                >
+                  Import Candidates
+                </Button>
+              </div>
+            </div>
+          ) : (
+            <div className="space-y-3">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <Input
+                  label="Candidate Name *"
+                  value={singleForm.name}
+                  onChange={(e) => setSingleForm((p) => ({ ...p, name: e.target.value }))}
+                  placeholder="e.g. Arun Kumar"
+                />
+                <Input
+                  label="Email Address *"
+                  type="email"
+                  value={singleForm.email}
+                  onChange={(e) => setSingleForm((p) => ({ ...p, email: e.target.value }))}
+                  placeholder="arun@example.com"
+                />
+                <Input
+                  label="Unique ID / Roll Number"
+                  value={singleForm.rollNumber}
+                  onChange={(e) => setSingleForm((p) => ({ ...p, rollNumber: e.target.value.toUpperCase() }))}
+                  placeholder="EMP101"
+                />
+                <Input
+                  label="Department"
+                  value={singleForm.department}
+                  onChange={(e) => setSingleForm((p) => ({ ...p, department: e.target.value }))}
+                  placeholder="CSE"
+                />
+              </div>
+              <div className="flex justify-end gap-2">
+                <Button variant="outline" size="sm" disabled={importBusy} onClick={() => setImportModalOpen(false)}>
+                  Cancel
+                </Button>
+                <Button
+                  size="sm"
+                  loading={importBusy}
+                  disabled={!singleForm.name.trim() || !singleForm.email.trim()}
+                  onClick={async () => {
+                    setImportBusy(true);
+                    setImportError(null);
+                    try {
+                      await participantsApi.create({
+                        ...singleForm,
+                        contestIds: [contestId],
+                      });
+                      setSingleForm({ name: '', email: '', rollNumber: '', department: '' });
+                      setImportModalOpen(false);
+                      setStatusBanner('Candidate added directly to this assessment.');
+                      qc.invalidateQueries({ queryKey: ['participants-contest', contestId] });
+                      qc.invalidateQueries({ queryKey: ['assignments', contestId] });
+                    } catch (err: any) {
+                      setImportError(getErrorMessage(err, 'Failed to add candidate.'));
+                    } finally {
+                      setImportBusy(false);
+                    }
+                  }}
+                >
+                  Add Candidate
+                </Button>
+              </div>
+            </div>
+          )}
         </div>
       </Modal>
     </div>

@@ -8,6 +8,7 @@ import { getErrorMessage } from '@/lib/apiClient';
 import { Button } from '@/components/ui/Button';
 import { Badge } from '@/components/ui/Badge';
 import { ContestAssignmentsTab } from '@/components/contest/ContestAssignmentsTab';
+import { ContestInvitationsTab } from '@/components/contest/ContestInvitationsTab';
 import { ContestAttendanceTab } from '@/components/contest/ContestAttendanceTab';
 import { ContestReportsTab } from '@/components/contest/ContestReportsTab';
 import {
@@ -301,24 +302,7 @@ export default function AssessmentDriveHubPage() {
       {activeTab === 'assignments' ? (
         <ContestAssignmentsTab contestId={contestId} isAssessmentDrive />
       ) : activeTab === 'invitations' ? (
-        <div className="bg-white p-6 rounded-[10px] border border-[#E0E1F5] shadow-[0_4px_16px_-2px_rgba(15,23,42,0.06),0_1px_4px_0_rgba(15,23,42,0.04)] space-y-4">
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-            <div>
-              <h3 className="text-base font-bold text-slate-900 tracking-tight flex items-center gap-2">
-                <Mail className="w-4 h-4 text-[#3760F8]" />
-                <span>Candidate Email Invitations</span>
-              </h3>
-              <p className="text-xs text-slate-500 mt-1">
-                Send invitation emails containing each candidate&apos;s unique portal password and login URL (Batch Code is intentionally withheld until the assessment begins).
-              </p>
-            </div>
-            <Link href={`/invitations?contestId=${contestId}`}>
-              <Button size="sm" leftIcon={<Mail className="w-3.5 h-3.5" />}>
-                Open Full Invitations Hub &rarr;
-              </Button>
-            </Link>
-          </div>
-        </div>
+        <ContestInvitationsTab contestId={contestId} batchCode={drive?.batchCode} />
       ) : activeTab === 'attendance' ? (
         <ContestAttendanceTab contestId={contestId} />
       ) : (

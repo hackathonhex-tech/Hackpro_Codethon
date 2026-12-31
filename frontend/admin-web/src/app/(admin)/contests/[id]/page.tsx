@@ -14,6 +14,7 @@ import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
 import { Spinner } from '@/components/ui/Spinner';
 import { ContestAttendanceTab } from '@/components/contest/ContestAttendanceTab';
 import { ContestAssignmentsTab } from '@/components/contest/ContestAssignmentsTab';
+import { ContestInvitationsTab } from '@/components/contest/ContestInvitationsTab';
 import { ContestLeaderboardTab } from '@/components/contest/ContestLeaderboardTab';
 import { ContestReportsTab } from '@/components/contest/ContestReportsTab';
 import { ContestQuestionAssignModal } from '@/components/contest/ContestQuestionAssignModal';
@@ -906,24 +907,7 @@ export default function ContestDetailPage() {
       {activeTab === 'assignments' ? (
         <ContestAssignmentsTab contestId={contestId} />
       ) : activeTab === 'invitations' ? (
-        <div className="bg-white p-6 rounded-[10px] border border-[#E0E1F5] shadow-[0_4px_16px_-2px_rgba(15,23,42,0.06),0_1px_4px_0_rgba(15,23,42,0.04)] space-y-4">
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-            <div>
-              <h3 className="text-base font-bold text-slate-900 tracking-tight flex items-center gap-2">
-                <Mail className="w-4 h-4 text-[#3760F8]" />
-                <span>Candidate Email Invitations</span>
-              </h3>
-              <p className="text-xs text-slate-500 mt-1">
-                Dispatch official test invitation emails with credentials, batch code, portal URL, and login instructions.
-              </p>
-            </div>
-            <Link href={`/invitations?contestId=${contestId}`}>
-              <Button size="sm" leftIcon={<Mail className="w-3.5 h-3.5" />}>
-                Open Full Invitations Hub &rarr;
-              </Button>
-            </Link>
-          </div>
-        </div>
+        <ContestInvitationsTab contestId={contestId} batchCode={contest?.batchCode} />
       ) : activeTab === 'attendance' ? (
         <ContestAttendanceTab contestId={contestId} />
       ) : activeTab === 'leaderboard' ? (
