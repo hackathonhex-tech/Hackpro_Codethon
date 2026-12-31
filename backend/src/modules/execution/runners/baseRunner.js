@@ -91,8 +91,8 @@ export class BaseRunner {
         '--nproc=64',
         '--fsize=2097152', // 2 MB max file write
       ];
-      if (enforceAddressSpace && memoryLimitMb > 0) {
-        const bytes = Math.max(64, Number(memoryLimitMb)) * 1024 * 1024;
+      if (enforceAddressSpace && memoryLimitMb >= 512) {
+        const bytes = Math.max(512, Number(memoryLimitMb)) * 1024 * 1024;
         prlimitArgs.push(`--as=${bytes}`);
       }
       prlimitArgs.push('--', command, ...args);
@@ -146,6 +146,9 @@ export class BaseRunner {
           exitCode: -1,
         });
       }, timeLimitMs);
+
+      // Ignore async EPIPE errors if candidate process exits before stdin finishes draining
+      child.stdin.on('error', () => {});
 
       // Write stdin if provided
       if (input !== undefined && input !== null) {

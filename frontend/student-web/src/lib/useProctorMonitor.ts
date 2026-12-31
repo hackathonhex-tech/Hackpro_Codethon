@@ -1256,23 +1256,23 @@ export function useProctorMonitor({
                     if (!match.matched) {
                       streaksRef.current.faceMismatch += 1;
                       frameHasWarning = true;
-                      if (streaksRef.current.faceMismatch >= 3) {
+                      if (streaksRef.current.faceMismatch >= 5) {
                         streaksRef.current.faceMismatch = 0;
                         setStatus((s) => ({
                           ...s,
                           visionWarning:
-                            'CRITICAL: Face mismatch detected! The person writing this exam does not match your initial verification photo.',
+                            'You have moved away from the center of the camera. Please sit straight, center your face in the frame, and keep good lighting.',
                         }));
                         await emitEvidenceEvent(
                           'face_mismatch',
                           'high',
-                          'Candidate face does not match the verified baseline image captured at exam start.',
+                          'You have moved away from the center of the camera. Please sit straight, face the webcam directly, and ensure good lighting.',
                           {
                             similarity: match.similarity,
                             patchCosine: match.patchCosine,
                             geomDistance: match.geomDistance,
                           },
-                          { captureSnapshot: true, captureClip: true, cooldownMs: 12000 }
+                          { captureSnapshot: true, captureClip: true, cooldownMs: 20000 }
                         );
                       }
                     } else {

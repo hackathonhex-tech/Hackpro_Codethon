@@ -1196,9 +1196,9 @@ export default function ContestEntryPage() {
           </div>
 
           {/* Right Column: Assessment Privacy & Proctoring — Reference Layout in HACKPRO Blue */}
-          <div className="lg:col-span-5 flex flex-col h-full">
+          <div className="lg:col-span-5 flex flex-col self-start">
             <div
-              className="flex-1 flex flex-col justify-between bg-white rounded-lg border border-[#E0E1F5] p-5 sm:p-6 shadow-[0_3px_14px_-4px_rgba(15,23,42,0.06)] gap-4 animate-stagger-item"
+              className="flex flex-col bg-white rounded-lg border border-[#E0E1F5] p-5 sm:p-6 shadow-[0_3px_14px_-4px_rgba(15,23,42,0.06)] gap-5 animate-stagger-item"
               style={{ animationDelay: '120ms' }}
             >
               <div className="space-y-4">

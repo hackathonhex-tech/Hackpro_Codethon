@@ -1438,8 +1438,20 @@ export class AttemptsService {
       };
     }
 
-    // Otherwise run against sample test cases (compiled once per run)
-    const sampleCases = (cfg.testCases || []).filter((tc) => tc.isSample);
+    // Otherwise run strictly against public/sample test cases (compiled once per run)
+    const sampleCases = (cfg.testCases || []).filter((tc) => !tc.isHidden && tc.isSample !== false);
+    if (sampleCases.length === 0) {
+      return {
+        isCustomInput: false,
+        verdict: SUBMISSION_VERDICT.FAILED,
+        overallVerdict: SUBMISSION_VERDICT.FAILED,
+        passedCases: 0,
+        totalCases: 0,
+        cases: [],
+        error: 'No public sample test cases configured for this question.',
+        cooldownSeconds,
+      };
+    }
     const execResults = await executionService.executeBatch({
       code,
       language,
@@ -1488,127 +1500,21 @@ export class AttemptsService {
     }
 
     let updatedVibeState = null;
-    let vibeAllTestsPassed = null;
+    const vibeAllTestsPassed = null;
     const activeVibeCtx = attempt ? this.getActiveVibeStageContext(contest, attempt) : null;
     if (attempt && activeVibeCtx) {
+      // Run Code only executes public/sample test cases.
+      // Vibe phase transitions (unlocking Debug, completing Debug, unlocking Viva)
+      // happen strictly in submitCode() after evaluating all public + hidden test cases.
       const qKey = String(questionId);
       const currentVibes = { ...(attempt.vibeStates || {}) };
       const prevVibe = currentVibes[qKey] || {};
-
-      if (overallVerdict === SUBMISSION_VERDICT.PASSED) {
-        if (!prevVibe.debugTriggered) {
-          const nextVibe = {
-            ...prevVibe,
-            phase: 'ready_for_debug',
-            preDebugPassed: true,
-            lastPassingCode: code,
-            lastPassingLanguage: language,
-            maxPrompts: activeVibeCtx.vibeConfig.maxPromptsPerQuestion,
-          };
-          currentVibes[qKey] = nextVibe;
-          await attemptRepository.update(attempt.id, { vibeStates: currentVibes });
-          updatedVibeState = sanitizeVibeStatesForStudent({ [qKey]: nextVibe })[qKey];
-        } else {
-          // In Manual Debug mode: verify all hidden + sample test cases when sample tests pass
-          const allCases = cfg.testCases || [];
-          let fullPassed = allPassed;
-          let fullPassCount = caseResults.filter((c) => c.passed).length;
-          let fullTotalCount = allCases.length || caseResults.length;
-          let fullCaseResults = caseResults.map((c) => ({ ...c, isSample: true, isHidden: false }));
-
-          if (allCases.length > sampleCases.length) {
-            const hiddenAndAll = await executionService.executeBatch({
-              code,
-              language,
-              testCases: allCases,
-              timeLimitMs,
-              memoryLimitMb,
-              attemptId: attempt.id,
-              contestId,
-              userId: user.userId,
-              questionId,
-            });
-            fullCaseResults = [];
-            fullPassCount = 0;
-            for (let j = 0; j < allCases.length; j++) {
-              const htc = allCases[j];
-              const hExec = hiddenAndAll[j] || {
-                stdout: '',
-                stderr: 'Execution result missing',
-                verdict: SUBMISSION_VERDICT.RUNTIME_ERROR,
-                timeMs: 0,
-              };
-              const hMatch = executionService.compareOutput(hExec.stdout, htc.expectedOutput);
-              const hVerdict =
-                hExec.verdict !== SUBMISSION_VERDICT.PASSED
-                  ? hExec.verdict
-                  : hMatch
-                    ? SUBMISSION_VERDICT.PASSED
-                    : SUBMISSION_VERDICT.FAILED;
-              const hPassed = hVerdict === SUBMISSION_VERDICT.PASSED;
-              if (hPassed) fullPassCount++;
-              fullCaseResults.push({
-                id: htc.id,
-                isSample: !!htc.isSample,
-                isHidden: !!htc.isHidden,
-                verdict: hVerdict,
-                passed: hPassed,
-                timeMs: hExec.timeMs,
-              });
-            }
-            fullPassed = fullTotalCount > 0 && fullPassCount === fullTotalCount;
-          }
-
-          vibeAllTestsPassed = fullPassed;
-          if (fullPassed) {
-            const qMarks = Number(question.marks) || 50;
-            await submissionRepository.create({
-              attemptId: attempt.id,
-              contestId,
-              userId: user.userId,
-              questionId,
-              code,
-              language,
-              verdict: SUBMISSION_VERDICT.PASSED,
-              caseResults: fullCaseResults,
-              score: qMarks,
-              maxScore: qMarks,
-              passedCases: fullPassCount,
-              totalCases: fullTotalCount,
-              percentage: 100,
-              vibePhase: 'completed',
-              createdAt: new Date().toISOString(),
-            });
-            await answerRepository.upsertAnswer(attempt.id, questionId, {
-              draftCode: code,
-              language,
-            });
-            const nextVibe = {
-              ...prevVibe,
-              phase: 'completed',
-              debugPassed: true,
-              promptLocked: true,
-              debugTriggered: true,
-              completedAt: new Date().toISOString(),
-            };
-            currentVibes[qKey] = nextVibe;
-            await attemptRepository.update(attempt.id, { vibeStates: currentVibes });
-            updatedVibeState = sanitizeVibeStatesForStudent({ [qKey]: nextVibe })[qKey];
-          } else {
-            updatedVibeState = sanitizeVibeStatesForStudent({ [qKey]: prevVibe })[qKey];
-          }
-        }
-      } else {
-        if (prevVibe.debugTriggered) {
-          vibeAllTestsPassed = false;
-        }
-        updatedVibeState = sanitizeVibeStatesForStudent({
-          [qKey]: {
-            maxPrompts: activeVibeCtx.vibeConfig.maxPromptsPerQuestion,
-            ...prevVibe,
-          },
-        })[qKey];
-      }
+      updatedVibeState = sanitizeVibeStatesForStudent({
+        [qKey]: {
+          maxPrompts: activeVibeCtx.vibeConfig.maxPromptsPerQuestion,
+          ...prevVibe,
+        },
+      })[qKey];
     }
 
     return {
@@ -1653,6 +1559,9 @@ export class AttemptsService {
 
     const cfg = question.codingConfig || {};
     const testCases = cfg.testCases || [];
+    if (testCases.length === 0) {
+      throw ApiError.badRequest('No test cases are configured for this coding question.');
+    }
     const timeLimitMs = cfg.timeLimitMs || 2000;
     const memoryLimitMb = cfg.memoryLimitMb || 256;
 
@@ -1689,18 +1598,19 @@ export class AttemptsService {
 
       if (passed) earnedScore += weight;
 
+      const isPublicCase = !tc.isHidden && tc.isSample !== false;
       caseResults.push({
         id: tc.id,
-        isSample: !!tc.isSample,
-        isHidden: !!tc.isHidden,
+        isSample: isPublicCase,
+        isHidden: !isPublicCase,
         verdict,
         passed,
         timeMs: execResult.timeMs,
-        // Only include actual output/expected output for sample test cases!
-        input: tc.isSample ? tc.input : undefined,
-        expectedOutput: tc.isSample ? tc.expectedOutput : undefined,
-        actualOutput: tc.isSample ? execResult.stdout : undefined,
-        stderr: tc.isSample ? execResult.stderr : undefined,
+        // Only include actual output/expected output for public sample test cases!
+        input: isPublicCase ? tc.input : undefined,
+        expectedOutput: isPublicCase ? tc.expectedOutput : undefined,
+        actualOutput: isPublicCase ? execResult.stdout : undefined,
+        stderr: isPublicCase ? execResult.stderr : undefined,
       });
     }
 

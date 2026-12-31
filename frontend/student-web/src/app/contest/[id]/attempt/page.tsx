@@ -2054,16 +2054,16 @@ export default function AttemptPage() {
     );
     const hasSubmittedThisQ = Boolean(qId && (submissionCounts[qId] || 0) > 0);
     const debugDoneForSave = !isVibeStage || isVibeCompleted;
-    if (qViva?.enabled && hasSubmittedThisQ && debugDoneForSave && !alreadyDidViva && !activeVivaModal && !postSubmitCountdown) {
-      setPostSubmitCountdown({
-        secondsLeft: 10,
-        title: 'Next: Spoken Self-Explanation',
-        message:
-          'Before moving to the next question, get ready to record your single-take spoken explanation. The recording screen will open automatically in 10 seconds.',
-        nextAction: 'viva',
+    if (qViva?.enabled && hasSubmittedThisQ && debugDoneForSave && !alreadyDidViva && !activeVivaModal) {
+      setActiveVivaModal({
         questionId: qId,
         questionTitle: activeQuestion?.title || 'Coding Challenge',
-        vivaConfig: qViva,
+        prompt:
+          qViva.prompt ||
+          'Explain your approach, logic, time complexity, and edge cases handled.',
+        maxDurationSeconds: Number(qViva.maxDurationSeconds) || 90,
+        codeWeightPercent: qViva.codeWeightPercent ?? 70,
+        vivaWeightPercent: qViva.vivaWeightPercent ?? 30,
       });
       return;
     }
@@ -2406,43 +2406,8 @@ export default function AttemptPage() {
       }));
       setActiveConsoleTab('result');
 
-      // Single-site post-submit 10s instruction popup (auto-advances without requiring permission click)
-      const resVibeState = (res as any)?.vibeState;
-      const nowVibeCompleted =
-        resVibeState?.phase === 'completed' ||
-        Boolean(resVibeState?.debugPassed) ||
-        isVibeCompleted;
-      const passedAll =
-        Number((res as any)?.totalCases) > 0 &&
-        Number((res as any)?.passedCases) >= Number((res as any)?.totalCases);
-      const qViva = (activeQuestion as any)?.vivaConfig;
-      const alreadyDidViva = Boolean(
-        completedVivaIds[qId] ||
-          (attempt as any)?.vivaResponses?.[qId] ||
-          (attempt as any)?.attempt?.vivaResponses?.[qId]
-      );
-      // Only launch Viva after debugging is completed (or on non-debug vibe_coding questions)
-      const readyForViva = (!isVibeStage || nowVibeCompleted) && !alreadyDidViva && !activeVivaModal;
-      const shouldOpenViva = Boolean(qViva?.enabled && qId && readyForViva);
-      if (passedAll || shouldOpenViva) {
-        setPostSubmitCountdown({
-          secondsLeft: 10,
-          title: shouldOpenViva
-            ? 'Next: Spoken Self-Explanation'
-            : isVibeStage && !nowVibeCompleted
-            ? 'Solution Passed — Debug Phase Next'
-            : 'All Test Cases Passed',
-          message: shouldOpenViva
-            ? 'Your code is saved. Please get ready to explain your logic, complexity, and edge cases in one short recording.'
-            : isVibeStage && !nowVibeCompleted
-            ? 'Your generated solution passed! Complete the debugging challenge to finish this problem.'
-            : 'Your solution passed all test cases and is safely saved.',
-          nextAction: shouldOpenViva ? 'viva' : 'none',
-          questionId: qId,
-          questionTitle: activeQuestion?.title || 'Coding Challenge',
-          vivaConfig: qViva,
-        });
-      }
+      // No 10-second popup needed: Submit Code updates the Vibe state directly,
+      // unlocking Debug after Phase 1 submit and enabling Self-Evaluation (Viva) after Debug submit.
     } catch (err: any) {
       setSubmitCodeResult({
         verdict: err.response?.data?.error?.message || err.message || 'Submission Error',
@@ -2982,16 +2947,16 @@ export default function AttemptPage() {
           })}
         </div>
 
-        {/* Top-Right Orange Self-Explanation (Viva) Button — Appears directly under Submit Stage once all test cases pass */}
+        {/* Top-Right Orange Self-Explanation (Viva) Button — Appears ONLY after Debug completes (or all tests pass on non-debug Viva) */}
         {(() => {
           const qViva = (activeQuestion as any)?.vivaConfig;
-          const allPassed =
-            isVibeCompleted ||
-            Boolean(
-              submitCodeResult &&
-                Number(submitCodeResult.totalCases) > 0 &&
-                Number(submitCodeResult.passedCases) >= Number(submitCodeResult.totalCases)
-            );
+          const allPassed = isVibeStage
+            ? isVibeCompleted
+            : Boolean(
+                submitCodeResult &&
+                  Number(submitCodeResult.totalCases) > 0 &&
+                  Number(submitCodeResult.passedCases) >= Number(submitCodeResult.totalCases)
+              );
           const alreadyDone = Boolean(
             qId &&
               (completedVivaIds[qId] ||
@@ -3223,7 +3188,7 @@ export default function AttemptPage() {
                               ? 'All test cases passed.'
                               : isVibePromptLocked
                               ? 'Prompt locked. Fix logical errors directly in the compiler.'
-                              : 'Pass sample tests to unlock Debug.'}
+                              : 'Submit code & pass all tests to unlock Debug.'}
                           </span>
                         </div>
 
@@ -3236,14 +3201,27 @@ export default function AttemptPage() {
                           </div>
                         )}
 
-                        {isVibeCompleted && (
-                          <div className="flex items-start gap-2 p-2.5 rounded-[8px] bg-emerald-50 border border-emerald-200 text-xs text-emerald-900">
-                            <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" />
-                            <span>
-                              All public and hidden test cases passed after debugging. Proceed when ready.
-                            </span>
-                          </div>
-                        )}
+                        {isVibeCompleted && (() => {
+                          const qViva = (activeQuestion as any)?.vivaConfig;
+                          const vivaDone = Boolean(
+                            qId &&
+                              (completedVivaIds[qId] ||
+                                (attempt as any)?.vivaResponses?.[qId] ||
+                                (attempt as any)?.attempt?.vivaResponses?.[qId])
+                          );
+                          return (
+                            <div className="flex items-start gap-2 p-2.5 rounded-[8px] bg-emerald-50 border border-emerald-200 text-xs text-emerald-900">
+                              <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" />
+                              <span>
+                                {qViva?.enabled && !vivaDone
+                                  ? 'All public and hidden test cases passed after debugging. Please attend your Self-Evaluation round next to complete this problem.'
+                                  : qViva?.enabled && vivaDone
+                                  ? 'All test cases passed and Self-Evaluation is completed cleanly. You may proceed to the next question or submit.'
+                                  : 'All public and hidden test cases passed after debugging. Proceed when ready.'}
+                              </span>
+                            </div>
+                          );
+                        })()}
 
                         <div>
                           <div className="flex items-center justify-between gap-2 mb-1">
@@ -3330,7 +3308,7 @@ export default function AttemptPage() {
                                 ? 'Debug mode is active in the compiler'
                                 : isVibeReadyForDebug
                                 ? 'Inject logical bugs and solve manually'
-                                : 'Run your generated code and pass sample test cases to unlock Debug'
+                                : 'Submit your generated code and pass all test cases to unlock Debug'
                             }
                             className={`inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-[8px] text-xs font-semibold transition-all font-poppins ${
                               isVibeCompleted
@@ -3351,6 +3329,48 @@ export default function AttemptPage() {
                               <span>Debug</span>
                             )}
                           </button>
+
+                          {isVibeCompleted &&
+                            Boolean((activeQuestion as any)?.vivaConfig?.enabled) &&
+                            (() => {
+                              const qViva = (activeQuestion as any)?.vivaConfig;
+                              const vivaDone = Boolean(
+                                qId &&
+                                  (completedVivaIds[qId] ||
+                                    (attempt as any)?.vivaResponses?.[qId] ||
+                                    (attempt as any)?.attempt?.vivaResponses?.[qId])
+                              );
+                              if (vivaDone) {
+                                return (
+                                  <span className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-[8px] bg-emerald-50 text-emerald-700 border border-emerald-200 text-xs font-semibold font-poppins">
+                                    <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
+                                    <span>Self-Evaluation Completed</span>
+                                  </span>
+                                );
+                              }
+                              return (
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    if (!qId) return;
+                                    setActiveVivaModal({
+                                      questionId: qId,
+                                      questionTitle: activeQuestion?.title || 'Coding Challenge',
+                                      prompt:
+                                        qViva.prompt ||
+                                        'Explain your approach, logic, time complexity, and edge cases handled.',
+                                      maxDurationSeconds: Number(qViva.maxDurationSeconds) || 90,
+                                      codeWeightPercent: qViva.codeWeightPercent ?? 70,
+                                      vivaWeightPercent: qViva.vivaWeightPercent ?? 30,
+                                    });
+                                  }}
+                                  className="inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-[8px] bg-orange-500 hover:bg-orange-600 text-white text-xs font-semibold shadow-xs active:scale-95 transition-all cursor-pointer font-poppins"
+                                >
+                                  <Mic className="w-3.5 h-3.5 shrink-0" />
+                                  <span>Start Self-Evaluation</span>
+                                </button>
+                              );
+                            })()}
                         </div>
                       </div>
                     )}
@@ -4472,6 +4492,8 @@ export default function AttemptPage() {
                                         ? 'Runtime Error (NZEC)'
                                         : submitCodeResult.verdict === 'COMPILE_ERROR'
                                         ? 'Compilation Error'
+                                        : Number(submitCodeResult.totalCases) === 0 && submitCodeResult.verdict && submitCodeResult.verdict !== 'FAILED'
+                                        ? submitCodeResult.verdict
                                         : 'Wrong Answer / Failed'}
                                     </span>
                                     <span className="text-[11px] text-slate-300 whitespace-nowrap">
