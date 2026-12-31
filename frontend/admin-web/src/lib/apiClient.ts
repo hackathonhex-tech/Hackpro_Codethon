@@ -108,7 +108,13 @@ export function getErrorMessage(err: any, fallback = 'An unexpected error occurr
     if (typeof errorObj.details === 'object' && errorObj.details.requiredPermission) {
       return `Access denied: Missing '${errorObj.details.requiredPermission}' privilege.`;
     }
-    if (typeof errorObj.details === 'object') return Object.values(errorObj.details).join(', ');
+    if (errorObj.message) return errorObj.message;
+    if (typeof errorObj.details === 'object') {
+      const primitiveValues = Object.values(errorObj.details).filter(
+        (v) => typeof v === 'string' || typeof v === 'number' || typeof v === 'boolean'
+      );
+      if (primitiveValues.length > 0) return primitiveValues.join(', ');
+    }
   }
   if (errorObj?.message) return errorObj.message;
   if (err.response?.data?.message) return err.response.data.message;

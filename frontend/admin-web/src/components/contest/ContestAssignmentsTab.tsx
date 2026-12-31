@@ -917,6 +917,7 @@ export function ContestAssignmentsTab({
                       setCsvText('');
                       setImportModalOpen(false);
                       setStatusBanner('Candidates imported directly into this assessment.');
+                      qc.invalidateQueries({ queryKey: ['participants'] });
                       qc.invalidateQueries({ queryKey: ['participants-contest', contestId] });
                       qc.invalidateQueries({ queryKey: ['assignments', contestId] });
                     } catch (err: any) {
@@ -971,13 +972,19 @@ export function ContestAssignmentsTab({
                     setImportBusy(true);
                     setImportError(null);
                     try {
-                      await participantsApi.create({
+                      const created: any = await participantsApi.create({
                         ...singleForm,
+                        contestId,
                         contestIds: [contestId],
                       });
                       setSingleForm({ name: '', email: '', rollNumber: '', department: '' });
                       setImportModalOpen(false);
-                      setStatusBanner('Candidate added directly to this assessment.');
+                      setStatusBanner(
+                        created?.alreadyExistedGlobally
+                          ? 'Existing candidate linked directly to this assessment (visible in Participants).'
+                          : 'Candidate added directly to this assessment and Participants roster.'
+                      );
+                      qc.invalidateQueries({ queryKey: ['participants'] });
                       qc.invalidateQueries({ queryKey: ['participants-contest', contestId] });
                       qc.invalidateQueries({ queryKey: ['assignments', contestId] });
                     } catch (err: any) {
