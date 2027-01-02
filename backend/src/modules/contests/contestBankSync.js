@@ -108,6 +108,13 @@ export async function syncContestWithQuestionBank(contestOrId, { pruneRemoved = 
       const mcqIds = st.enableMcq ? (st.mcqQuestionIds || []).map(String) : [];
       const fillIds = st.enableFillBlank ? (st.fillBlankQuestionIds || []).map(String) : [];
       const codingIds = st.enableCoding ? (st.codingQuestionIds || []).map(String) : [];
+      const vibeIdSet = new Set(
+        st.enableVibeCoding && Array.isArray(st.vibeCodingQuestionIds)
+          ? st.vibeCodingQuestionIds.map(String)
+          : []
+      );
+      const normalCodingIds = codingIds.filter((qid) => !vibeIdSet.has(qid));
+      const vibeCodingIds = codingIds.filter((qid) => vibeIdSet.has(qid));
 
       if (st.enableMcq && mcqIds.length > 0) {
         const secId = await ensureStageSection(st, 'mcq', 'MCQ Assessment', `${st.title} — Multiple choice`);
@@ -117,14 +124,23 @@ export async function syncContestWithQuestionBank(contestOrId, { pruneRemoved = 
         const secId = await ensureStageSection(st, 'fill_blank', 'Fill in the Blanks', `${st.title} — Output / Fill in`);
         await questionsService.assignQuestionsToContest(cid, secId, fillIds, { stageOrder: sOrder });
       }
-      if (st.enableCoding && codingIds.length > 0) {
+      if (normalCodingIds.length > 0) {
         const secId = await ensureStageSection(
           st,
           'coding',
-          st.stageType === 'vibe_debug' ? 'Vibe Coding & Debug' : 'Coding Assessment',
+          'Coding Assessment',
           `${st.title} — Programming challenges`
         );
-        await questionsService.assignQuestionsToContest(cid, secId, codingIds, { stageOrder: sOrder });
+        await questionsService.assignQuestionsToContest(cid, secId, normalCodingIds, { stageOrder: sOrder });
+      }
+      if (vibeCodingIds.length > 0) {
+        const secId = await ensureStageSection(
+          st,
+          'vibe_coding',
+          'Vibe Coding & Debug',
+          `${st.title} — AI Vibe Coding & Debug`
+        );
+        await questionsService.assignQuestionsToContest(cid, secId, vibeCodingIds, { stageOrder: sOrder });
       }
     }
 
@@ -326,12 +342,21 @@ export async function syncContestWithQuestionStage(contestOrId, { pruneRemoved =
     await questionsService.assignQuestionsToContest(cid, secId, fillIds);
   }
   if (enableCoding && codingIds.length > 0) {
-    const secId = await ensureSection(
-      'coding',
-      stage.enableVibeCoding && !stage.enableCoding ? 'Vibe Coding & Debug' : 'Coding Assessment',
-      `${stage.name} — Programming challenges`
+    const vibeIdSet = new Set(
+      stage.enableVibeCoding && Array.isArray(stage.vibeCodingQuestionIds)
+        ? stage.vibeCodingQuestionIds.map(String)
+        : []
     );
-    await questionsService.assignQuestionsToContest(cid, secId, codingIds);
+    const normalCodingIds = codingIds.filter((qid) => !vibeIdSet.has(qid));
+    const vibeCodingIds = codingIds.filter((qid) => vibeIdSet.has(qid));
+    if (normalCodingIds.length > 0) {
+      const secId = await ensureSection('coding', 'Coding Assessment', `${stage.name} — Programming challenges`);
+      await questionsService.assignQuestionsToContest(cid, secId, normalCodingIds);
+    }
+    if (vibeCodingIds.length > 0) {
+      const secId = await ensureSection('vibe_coding', 'Vibe Coding & Debug', `${stage.name} — AI Vibe Coding & Debug`);
+      await questionsService.assignQuestionsToContest(cid, secId, vibeCodingIds);
+    }
   }
 
   return updatedContest || contest;
