@@ -19,8 +19,9 @@ import {
   ShieldCheck,
   Clock,
   Trash2,
-  Download,
-  FileSpreadsheet,
+  CheckCircle2,
+  AlertTriangle,
+  ShieldAlert,
 } from 'lucide-react';
 
 export function ContestReportsTab({
@@ -184,161 +185,219 @@ export function ContestReportsTab({
           </p>
         </div>
       ) : (
-        <div className="overflow-hidden rounded-[10px] border border-[#E0E1F5] bg-white shadow-[0_4px_16px_-2px_rgba(15,23,42,0.06),0_1px_4px_0_rgba(15,23,42,0.04)]">
+        <div className="overflow-hidden rounded-[12px] border border-[#E0E1F5] bg-white shadow-[0_4px_16px_-2px_rgba(15,23,42,0.06),0_1px_4px_0_rgba(15,23,42,0.04)]">
           <div className="overflow-x-auto">
             <table className="min-w-full divide-y divide-slate-200/80">
-              <thead className="bg-[#F7F8FC]/80">
-                <tr>
-                  {[
-                    'Rank',
-                    'Candidate',
-                    'Scores & Sections',
-                    'Plagiarism / Risk',
-                    'Violation Breakdown',
-                    'Captured Snapshots',
-                    'Action',
-                  ].map((h) => (
-                    <th key={h} className="px-5 py-3.5 text-left text-[11px] font-semibold text-slate-500 uppercase tracking-wider">
-                      {h}
-                    </th>
-                  ))}
+              <thead className="bg-[#F7F8FC]">
+                <tr className="divide-x divide-slate-200/60">
+                  <th className="px-4 py-3.5 text-center text-[11px] font-semibold text-slate-500 uppercase tracking-wider w-14">
+                    #
+                  </th>
+                  <th className="px-5 py-3.5 text-left text-[11px] font-semibold text-slate-500 uppercase tracking-wider">
+                    {totalFiltered} Candidates
+                  </th>
+                  <th className="px-4 py-3.5 text-center text-[11px] font-semibold text-slate-500 uppercase tracking-wider w-32">
+                    Status
+                  </th>
+                  <th className="px-5 py-3.5 text-center text-[11px] font-semibold text-slate-500 uppercase tracking-wider w-36">
+                    Score
+                  </th>
+                  <th className="px-5 py-3.5 text-center text-[11px] font-semibold text-slate-500 uppercase tracking-wider w-44">
+                    Proctoring
+                  </th>
+                  <th className="px-5 py-3.5 text-center text-[11px] font-semibold text-slate-500 uppercase tracking-wider w-44">
+                    Snapshots
+                  </th>
+                  <th className="px-5 py-3.5 text-center text-[11px] font-semibold text-slate-500 uppercase tracking-wider w-28">
+                    Action
+                  </th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100 bg-white">
-                {pagedReports.map((row, idx) => (
-                  <tr key={row.attemptId} className="hover:bg-[#F7F8FC]/70 transition-colors">
-                    <td className="px-4 py-3.5 text-xs font-extrabold font-poppins tabular-nums text-slate-700">
-                      #{row.rank || (safePage - 1) * pageSize + idx + 1}
-                    </td>
-                    <td className="px-5 py-3.5">
-                      <div className="flex items-center gap-3">
-                        {row.baselineFaceUrl ? (
-                          <img
-                            src={resolveMediaUrl(row.baselineFaceUrl)}
-                            alt={row.name}
-                            className="w-10 h-10 rounded-[8px] object-cover border border-slate-200 shrink-0"
-                          />
-                        ) : (
-                          <div className="w-10 h-10 rounded-[8px] bg-[#EEF2FF] text-[#3760F8] font-bold text-xs flex items-center justify-center shrink-0">
-                            {String(row.name || 'C')[0]?.toUpperCase()}
+                {pagedReports.map((row, idx) => {
+                  const isSubmitted = row.status === 'submitted' || row.status === 'graded';
+                  const isHigh = row.violationRating === 'High';
+                  const isMedium = row.violationRating === 'Medium';
+                  const rankNum = row.rank || (safePage - 1) * pageSize + idx + 1;
+
+                  return (
+                    <tr
+                      key={row.attemptId}
+                      className="divide-x divide-slate-100 hover:bg-[#F7F8FC]/70 transition-colors"
+                    >
+                      {/* # Rank */}
+                      <td className="px-4 py-4 text-center text-xs font-bold font-poppins tabular-nums text-slate-700">
+                        {rankNum}
+                      </td>
+
+                      {/* Candidate (Circular Avatar + Name + ID/Email) */}
+                      <td className="px-5 py-4">
+                        <div className="flex items-center gap-3.5 min-w-[200px]">
+                          {row.baselineFaceUrl ? (
+                            <img
+                              src={resolveMediaUrl(row.baselineFaceUrl)}
+                              alt={row.name}
+                              className={`w-11 h-11 rounded-full object-cover shrink-0 ring-2 ${
+                                isHigh
+                                  ? 'ring-rose-200'
+                                  : isMedium
+                                  ? 'ring-amber-200'
+                                  : 'ring-emerald-200'
+                              }`}
+                            />
+                          ) : (
+                            <div className="w-11 h-11 rounded-full bg-[#EEF2FF] text-[#3760F8] font-bold text-sm flex items-center justify-center shrink-0 ring-2 ring-[#E0E7FF]">
+                              {String(row.name || 'C')[0]?.toUpperCase()}
+                            </div>
+                          )}
+                          <div className="min-w-0 space-y-0.5">
+                            <p className="text-sm font-semibold text-slate-900 truncate leading-tight">
+                              {row.name}
+                            </p>
+                            <p className="text-[11px] text-slate-500 font-poppins tabular-nums truncate">
+                              ID: {row.rollNumber || '—'}
+                            </p>
+                            {row.email && row.email !== '—' && (
+                              <p className="text-[11px] text-slate-400 truncate max-w-[220px]">
+                                {row.email}
+                              </p>
+                            )}
                           </div>
-                        )}
-                        <div className="min-w-0">
-                          <p className="text-xs font-bold text-slate-900 truncate">{row.name}</p>
-                          <p className="text-[11px] text-slate-500 font-poppins tabular-nums">
-                            ID: {row.rollNumber || '—'}
+                        </div>
+                      </td>
+
+                      {/* Status */}
+                      <td className="px-4 py-4 text-center">
+                        <span
+                          className={`inline-flex items-center gap-1.5 text-xs font-medium whitespace-nowrap ${
+                            isSubmitted ? 'text-slate-700' : 'text-amber-700'
+                          }`}
+                        >
+                          {isSubmitted ? (
+                            <CheckCircle2 className="w-3.5 h-3.5 text-slate-500 shrink-0" />
+                          ) : (
+                            <Clock className="w-3.5 h-3.5 text-amber-500 shrink-0" />
+                          )}
+                          <span>{isSubmitted ? 'Submitted' : 'In Progress'}</span>
+                        </span>
+                      </td>
+
+                      {/* Score */}
+                      <td className="px-5 py-4 text-center">
+                        <div className="space-y-0.5">
+                          <p className="text-sm font-bold font-poppins tabular-nums text-slate-900">
+                            {row.totalScore}{' '}
+                            <span className="text-[11px] font-medium text-slate-400">
+                              / {row.maxScore}
+                            </span>
+                          </p>
+                          <p className="text-[11px] font-semibold text-[#3760F8] tabular-nums">
+                            {row.overallPct}%
+                          </p>
+                          <p className="text-[10px] text-slate-400 font-poppins tabular-nums whitespace-nowrap">
+                            M:{row.mcqScore ?? 0} &middot; F:{row.fillBlankScore ?? 0} &middot; C:{row.codingScore ?? 0}
                           </p>
                         </div>
-                      </div>
-                    </td>
+                      </td>
 
-                    <td className="px-5 py-3.5">
-                      <div className="space-y-1">
-                        <span className="text-xs font-extrabold font-poppins tabular-nums text-[#3760F8]">
-                          {row.totalScore} / {row.maxScore} ({row.overallPct}%)
-                        </span>
-                        <div className="text-[10px] font-semibold text-slate-500">
-                          {row.overallBand} &bull; MCQ:{row.mcqScore ?? 0} Fill:{row.fillBlankScore ?? 0} Code:{row.codingScore ?? 0}
-                        </div>
-                      </div>
-                    </td>
-
-                    <td className="px-5 py-3.5">
-                      <div className="space-y-1">
-                        <Badge
-                          color={
-                            row.violationRating === 'High'
-                              ? 'red'
-                              : row.violationRating === 'Medium'
-                                ? 'yellow'
-                                : 'green'
-                          }
-                          dot
-                        >
-                          {row.plagiarismStatus || row.violationRating} ({row.violationScale}/5)
-                        </Badge>
-                        <div className="text-[10px] text-slate-500 font-medium">
-                          Integrity: {row.integrityPercentage ?? 100}%
-                        </div>
-                      </div>
-                    </td>
-
-                    <td className="px-5 py-3.5">
-                      <div className="space-y-1">
-                        <div className="flex items-center gap-1.5 text-[10px] font-poppins tabular-nums font-bold">
-                          <span className="px-1.5 py-0.5 rounded bg-rose-50 text-rose-700 border border-rose-200">
-                            H:{row.severityCounts?.high ?? 0}
-                          </span>
-                          <span className="px-1.5 py-0.5 rounded bg-amber-50 text-amber-800 border border-amber-200">
-                            M:{row.severityCounts?.medium ?? 0}
-                          </span>
-                          <span className="px-1.5 py-0.5 rounded bg-slate-100 text-slate-600 border border-slate-200">
-                            L:{row.severityCounts?.low ?? 0}
-                          </span>
-                        </div>
-                        {row.violationCountsByType && (
-                          <div className="text-[10px] text-slate-500 font-poppins tabular-nums">
-                            Tab:{row.violationCountsByType.tab_switch ?? 0} Head:{row.violationCountsByType.looking_away ?? 0} Phone:{row.violationCountsByType.object_detected ?? 0} Multi:{row.violationCountsByType.multiple_faces ?? 0}
+                      {/* Proctoring (Clean Centered Status Icon + Compact Counts) */}
+                      <td className="px-5 py-4 text-center">
+                        <div className="flex flex-col items-center gap-1.5">
+                          <div
+                            title={`Integrity: ${row.integrityPercentage ?? 100}% • ${row.plagiarismStatus || row.violationRating} (${row.violationScale}/5)`}
+                            className={`w-7 h-7 rounded-full flex items-center justify-center ${
+                              isHigh
+                                ? 'bg-rose-50 text-rose-600'
+                                : isMedium
+                                ? 'bg-amber-50 text-amber-600'
+                                : 'bg-emerald-50 text-emerald-600'
+                            }`}
+                          >
+                            {isHigh ? (
+                              <ShieldAlert className="w-4 h-4" />
+                            ) : isMedium ? (
+                              <AlertTriangle className="w-3.5 h-3.5" />
+                            ) : (
+                              <CheckCircle2 className="w-4 h-4" />
+                            )}
                           </div>
-                        )}
-                      </div>
-                    </td>
-
-                    <td className="px-5 py-3.5">
-                      {row.latestSnapshots && row.latestSnapshots.length > 0 ? (
-                        <div className="flex items-center gap-1.5">
-                          {row.latestSnapshots.map((snap: any) => (
-                            <button
-                              key={snap.id}
-                              type="button"
-                              onClick={() => openReport(row.attemptId)}
-                              title={`${snap.label} — click to open full report`}
-                              className={`rounded-md overflow-hidden border-2 w-10 h-7 shrink-0 cursor-pointer ${
-                                snap.severity === 'clean'
-                                  ? 'border-emerald-500'
-                                  : snap.severity === 'high'
-                                    ? 'border-rose-500'
-                                    : 'border-amber-400'
-                              }`}
-                            >
-                              <img
-                                src={resolveMediaUrl(snap.url)}
-                                alt={snap.label}
-                                className="w-full h-full object-cover"
-                              />
-                            </button>
-                          ))}
+                          <div className="flex items-center gap-1 text-[10px] font-poppins tabular-nums font-semibold">
+                            <span className="text-slate-600">{row.integrityPercentage ?? 100}%</span>
+                            <span className="text-slate-300">&middot;</span>
+                            <span className={isHigh ? 'text-rose-600' : isMedium ? 'text-amber-600' : 'text-emerald-600'}>
+                              {row.plagiarismStatus || row.violationRating}
+                            </span>
+                          </div>
+                          {((row.severityCounts?.high ?? 0) > 0 || (row.severityCounts?.medium ?? 0) > 0) && (
+                            <div className="flex items-center gap-1 text-[10px] font-poppins tabular-nums">
+                              <span className="px-1.5 py-0.5 rounded bg-rose-50 text-rose-700 font-semibold">
+                                H:{row.severityCounts?.high ?? 0}
+                              </span>
+                              <span className="px-1.5 py-0.5 rounded bg-amber-50 text-amber-700 font-semibold">
+                                M:{row.severityCounts?.medium ?? 0}
+                              </span>
+                            </div>
+                          )}
                         </div>
-                      ) : (
-                        <span className="text-[11px] text-slate-400 inline-flex items-center gap-1">
-                          <Clock className="w-3 h-3" /> Clean
-                        </span>
-                      )}
-                    </td>
+                      </td>
 
-                    <td className="px-5 py-3.5">
-                      <div className="flex items-center gap-2">
-                        <Button
-                          size="sm"
-                          variant="outline"
-                          onClick={() => openReport(row.attemptId)}
-                          leftIcon={<Eye className="w-3.5 h-3.5 text-[#3760F8]" />}
-                        >
-                          View Report
-                        </Button>
-                        <Button
-                          size="sm"
-                          variant="ghost"
-                          className="text-rose-600 hover:bg-rose-50 hover:text-rose-700 border border-rose-200/70"
-                          onClick={() => setDeleteTarget(row)}
-                          leftIcon={<Trash2 className="w-3.5 h-3.5" />}
-                        >
-                          Delete
-                        </Button>
-                      </div>
-                    </td>
-                  </tr>
-                ))}
+                      {/* Snapshots */}
+                      <td className="px-4 py-4">
+                        {row.latestSnapshots && row.latestSnapshots.length > 0 ? (
+                          <div className="flex items-center justify-center gap-1.5">
+                            {row.latestSnapshots.slice(0, 3).map((snap: any) => (
+                              <button
+                                key={snap.id}
+                                type="button"
+                                onClick={() => openReport(row.attemptId)}
+                                title={`${snap.label} — click to open full report`}
+                                className={`rounded-[6px] overflow-hidden border-2 w-10 h-7 shrink-0 cursor-pointer transition-transform hover:scale-105 ${
+                                  snap.severity === 'clean'
+                                    ? 'border-emerald-400'
+                                    : snap.severity === 'high'
+                                    ? 'border-rose-400'
+                                    : 'border-amber-400'
+                                }`}
+                              >
+                                <img
+                                  src={resolveMediaUrl(snap.url)}
+                                  alt={snap.label}
+                                  className="w-full h-full object-cover"
+                                />
+                              </button>
+                            ))}
+                          </div>
+                        ) : (
+                          <span className="text-[11px] text-slate-400 block text-center">—</span>
+                        )}
+                      </td>
+
+                      {/* Action (Compact Square Icon Buttons matching reference) */}
+                      <td className="px-4 py-4">
+                        <div className="flex items-center justify-center gap-2">
+                          <button
+                            type="button"
+                            onClick={() => openReport(row.attemptId)}
+                            title="View Full Candidate Report"
+                            aria-label="View Full Candidate Report"
+                            className="w-8 h-8 rounded-[8px] border border-[#C7D2FE] bg-[#EEF2FF]/70 hover:bg-[#3760F8] text-[#3760F8] hover:text-white flex items-center justify-center transition-colors cursor-pointer"
+                          >
+                            <Eye className="w-4 h-4" />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setDeleteTarget(row)}
+                            title="Delete Candidate Report & Reset Attempt"
+                            aria-label="Delete Candidate Report"
+                            className="w-8 h-8 rounded-[8px] border border-rose-200 bg-rose-50/70 hover:bg-rose-600 text-rose-600 hover:text-white flex items-center justify-center transition-colors cursor-pointer"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </button>
+                        </div>
+                      </td>
+                    </tr>
+                  );
+                })}
               </tbody>
             </table>
           </div>
