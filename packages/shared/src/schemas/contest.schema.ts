@@ -46,6 +46,8 @@ const baseContestSchema = z.object({
   description: z.string().optional().default(''),
   instructions: z.string().optional().default(''),
   batchCode: z.string().optional().default(''),
+  companyId: z.string().nullable().optional(),
+  companyName: z.string().nullable().optional(),
   questionBankId: z.string().optional(),
   questionBankCode: z.string().optional(),
   questionStageId: z.string().optional(),

@@ -16,12 +16,12 @@ export declare const createEmailTemplateSchema: z.ZodObject<{
     supportUrl: z.ZodDefault<z.ZodOptional<z.ZodString>>;
     companyWebsite: z.ZodDefault<z.ZodOptional<z.ZodString>>;
 }, "strip", z.ZodTypeAny, {
+    companyName: string;
     startTime: string;
     endTime: string;
     templateId: string;
     subject: string;
     content: string;
-    companyName: string;
     assessmentDate: string;
     durationText: string;
     supportedOs: string;
@@ -35,9 +35,9 @@ export declare const createEmailTemplateSchema: z.ZodObject<{
     templateId: string;
     subject: string;
     content: string;
+    companyName?: string | undefined;
     startTime?: string | undefined;
     endTime?: string | undefined;
-    companyName?: string | undefined;
     assessmentDate?: string | undefined;
     durationText?: string | undefined;
     supportedOs?: string | undefined;
@@ -65,12 +65,12 @@ export declare const updateEmailTemplateSchema: z.ZodObject<{
     supportUrl: z.ZodOptional<z.ZodDefault<z.ZodOptional<z.ZodString>>>;
     companyWebsite: z.ZodOptional<z.ZodDefault<z.ZodOptional<z.ZodString>>>;
 }, "strip", z.ZodTypeAny, {
+    companyName?: string | undefined;
     startTime?: string | undefined;
     endTime?: string | undefined;
     templateId?: string | undefined;
     subject?: string | undefined;
     content?: string | undefined;
-    companyName?: string | undefined;
     assessmentDate?: string | undefined;
     durationText?: string | undefined;
     supportedOs?: string | undefined;
@@ -81,12 +81,12 @@ export declare const updateEmailTemplateSchema: z.ZodObject<{
     supportUrl?: string | undefined;
     companyWebsite?: string | undefined;
 }, {
+    companyName?: string | undefined;
     startTime?: string | undefined;
     endTime?: string | undefined;
     templateId?: string | undefined;
     subject?: string | undefined;
     content?: string | undefined;
-    companyName?: string | undefined;
     assessmentDate?: string | undefined;
     durationText?: string | undefined;
     supportedOs?: string | undefined;

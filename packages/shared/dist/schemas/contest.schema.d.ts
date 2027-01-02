@@ -206,6 +206,8 @@ export declare const createContestSchema: z.ZodEffects<z.ZodObject<{
     description: z.ZodDefault<z.ZodOptional<z.ZodString>>;
     instructions: z.ZodDefault<z.ZodOptional<z.ZodString>>;
     batchCode: z.ZodDefault<z.ZodOptional<z.ZodString>>;
+    companyId: z.ZodOptional<z.ZodNullable<z.ZodString>>;
+    companyName: z.ZodOptional<z.ZodNullable<z.ZodString>>;
     questionBankId: z.ZodOptional<z.ZodString>;
     questionBankCode: z.ZodOptional<z.ZodString>;
     questionStageId: z.ZodOptional<z.ZodString>;
@@ -414,6 +416,8 @@ export declare const createContestSchema: z.ZodEffects<z.ZodObject<{
         allowedUrls: string[];
         customConfigKey: string;
     };
+    companyId?: string | null | undefined;
+    companyName?: string | null | undefined;
     enableMcq?: boolean | undefined;
     mcqQuestionsPerParticipant?: number | undefined;
     enableFillBlank?: boolean | undefined;
@@ -437,6 +441,8 @@ export declare const createContestSchema: z.ZodEffects<z.ZodObject<{
     endTime: string;
     batchCode?: string | undefined;
     status?: "draft" | "scheduled" | "live" | "ended" | "archived" | undefined;
+    companyId?: string | null | undefined;
+    companyName?: string | null | undefined;
     description?: string | undefined;
     enableMcq?: boolean | undefined;
     mcqQuestionsPerParticipant?: number | undefined;
@@ -616,6 +622,8 @@ export declare const createContestSchema: z.ZodEffects<z.ZodObject<{
         allowedUrls: string[];
         customConfigKey: string;
     };
+    companyId?: string | null | undefined;
+    companyName?: string | null | undefined;
     enableMcq?: boolean | undefined;
     mcqQuestionsPerParticipant?: number | undefined;
     enableFillBlank?: boolean | undefined;
@@ -639,6 +647,8 @@ export declare const createContestSchema: z.ZodEffects<z.ZodObject<{
     endTime: string;
     batchCode?: string | undefined;
     status?: "draft" | "scheduled" | "live" | "ended" | "archived" | undefined;
+    companyId?: string | null | undefined;
+    companyName?: string | null | undefined;
     description?: string | undefined;
     enableMcq?: boolean | undefined;
     mcqQuestionsPerParticipant?: number | undefined;
@@ -848,6 +858,8 @@ export declare const updateContestSchema: z.ZodEffects<z.ZodObject<{
     description: z.ZodOptional<z.ZodDefault<z.ZodOptional<z.ZodString>>>;
     instructions: z.ZodOptional<z.ZodDefault<z.ZodOptional<z.ZodString>>>;
     batchCode: z.ZodOptional<z.ZodDefault<z.ZodOptional<z.ZodString>>>;
+    companyId: z.ZodOptional<z.ZodOptional<z.ZodNullable<z.ZodString>>>;
+    companyName: z.ZodOptional<z.ZodOptional<z.ZodNullable<z.ZodString>>>;
     questionBankId: z.ZodOptional<z.ZodOptional<z.ZodString>>;
     questionBankCode: z.ZodOptional<z.ZodOptional<z.ZodString>>;
     questionStageId: z.ZodOptional<z.ZodOptional<z.ZodString>>;
@@ -974,6 +986,8 @@ export declare const updateContestSchema: z.ZodEffects<z.ZodObject<{
 }, "strip", z.ZodTypeAny, {
     batchCode?: string | undefined;
     status?: "draft" | "scheduled" | "live" | "ended" | "archived" | undefined;
+    companyId?: string | null | undefined;
+    companyName?: string | null | undefined;
     description?: string | undefined;
     title?: string | undefined;
     durationMinutes?: number | undefined;
@@ -1075,6 +1089,8 @@ export declare const updateContestSchema: z.ZodEffects<z.ZodObject<{
 }, {
     batchCode?: string | undefined;
     status?: "draft" | "scheduled" | "live" | "ended" | "archived" | undefined;
+    companyId?: string | null | undefined;
+    companyName?: string | null | undefined;
     description?: string | undefined;
     title?: string | undefined;
     durationMinutes?: number | undefined;
@@ -1176,6 +1192,8 @@ export declare const updateContestSchema: z.ZodEffects<z.ZodObject<{
 }>, {
     batchCode?: string | undefined;
     status?: "draft" | "scheduled" | "live" | "ended" | "archived" | undefined;
+    companyId?: string | null | undefined;
+    companyName?: string | null | undefined;
     description?: string | undefined;
     title?: string | undefined;
     durationMinutes?: number | undefined;
@@ -1277,6 +1295,8 @@ export declare const updateContestSchema: z.ZodEffects<z.ZodObject<{
 }, {
     batchCode?: string | undefined;
     status?: "draft" | "scheduled" | "live" | "ended" | "archived" | undefined;
+    companyId?: string | null | undefined;
+    companyName?: string | null | undefined;
     description?: string | undefined;
     title?: string | undefined;
     durationMinutes?: number | undefined;

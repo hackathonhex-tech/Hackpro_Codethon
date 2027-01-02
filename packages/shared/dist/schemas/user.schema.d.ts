@@ -5,6 +5,8 @@ export declare const createUserSchema: z.ZodObject<{
     password: z.ZodString;
     role: z.ZodDefault<z.ZodOptional<z.ZodString>>;
     roleId: z.ZodOptional<z.ZodString>;
+    companyId: z.ZodOptional<z.ZodNullable<z.ZodString>>;
+    companyName: z.ZodOptional<z.ZodNullable<z.ZodString>>;
     contestScope: z.ZodDefault<z.ZodOptional<z.ZodArray<z.ZodString, "many">>>;
     isActive: z.ZodDefault<z.ZodOptional<z.ZodBoolean>>;
 }, "strip", z.ZodTypeAny, {
@@ -15,12 +17,16 @@ export declare const createUserSchema: z.ZodObject<{
     contestScope: string[];
     isActive: boolean;
     roleId?: string | undefined;
+    companyId?: string | null | undefined;
+    companyName?: string | null | undefined;
 }, {
     password: string;
     email: string;
     name: string;
     role?: string | undefined;
     roleId?: string | undefined;
+    companyId?: string | null | undefined;
+    companyName?: string | null | undefined;
     contestScope?: string[] | undefined;
     isActive?: boolean | undefined;
 }>;
@@ -30,6 +36,8 @@ export declare const updateUserSchema: z.ZodObject<Omit<{
     password: z.ZodOptional<z.ZodString>;
     role: z.ZodOptional<z.ZodDefault<z.ZodOptional<z.ZodString>>>;
     roleId: z.ZodOptional<z.ZodOptional<z.ZodString>>;
+    companyId: z.ZodOptional<z.ZodOptional<z.ZodNullable<z.ZodString>>>;
+    companyName: z.ZodOptional<z.ZodOptional<z.ZodNullable<z.ZodString>>>;
     contestScope: z.ZodOptional<z.ZodDefault<z.ZodOptional<z.ZodArray<z.ZodString, "many">>>>;
     isActive: z.ZodOptional<z.ZodDefault<z.ZodOptional<z.ZodBoolean>>>;
 }, "email">, "strip", z.ZodTypeAny, {
@@ -37,6 +45,8 @@ export declare const updateUserSchema: z.ZodObject<Omit<{
     name?: string | undefined;
     role?: string | undefined;
     roleId?: string | undefined;
+    companyId?: string | null | undefined;
+    companyName?: string | null | undefined;
     contestScope?: string[] | undefined;
     isActive?: boolean | undefined;
 }, {
@@ -44,6 +54,8 @@ export declare const updateUserSchema: z.ZodObject<Omit<{
     name?: string | undefined;
     role?: string | undefined;
     roleId?: string | undefined;
+    companyId?: string | null | undefined;
+    companyName?: string | null | undefined;
     contestScope?: string[] | undefined;
     isActive?: boolean | undefined;
 }>;

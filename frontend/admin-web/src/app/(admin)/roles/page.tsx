@@ -134,8 +134,12 @@ export default function RolesPage() {
   const updateMutation = useMutation({
     mutationFn: async ({ id }: { id: string }) => {
       setErrorMsg(null);
+      const targetCompanyId = form.companyId || '';
+      const matchedComp = companies.find((c) => String(c.id || c._id) === String(targetCompanyId));
       return rolesApi.update(id, {
         name: form.name.trim(),
+        companyId: targetCompanyId || null,
+        companyName: matchedComp?.name || null,
         permissions: form.permissions,
       });
     },
@@ -459,6 +463,30 @@ export default function RolesPage() {
             onChange={(e) => setForm((f) => ({ ...f, name: e.target.value }))}
             required
           />
+
+          {isSuperAdmin() && (
+            <div className="space-y-1">
+              <label className="text-xs font-semibold text-slate-700 block">
+                Assign to Company
+              </label>
+              <Select
+                aria-label="Edit role company"
+                selectSize="sm"
+                value={form.companyId}
+                onChange={(e) => setForm((f) => ({ ...f, companyId: e.target.value }))}
+              >
+                <option value="">Global (Shared / All Companies)</option>
+                {companies.map((c) => {
+                  const cid = String(c.id || c._id || '');
+                  return (
+                    <option key={cid} value={cid}>
+                      {c.name}
+                    </option>
+                  );
+                })}
+              </Select>
+            </div>
+          )}
 
           <div>
             <div className="flex items-center justify-between mb-2">
