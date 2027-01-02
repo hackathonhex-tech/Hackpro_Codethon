@@ -138,6 +138,8 @@ export default function AssessmentDrivesPage() {
       batchCode: form.batchCode?.trim() || undefined,
       questionBankId: form.questionBankId || undefined,
       questionBankCode: form.questionBankCode || undefined,
+      questionStageId: form.questionStageId || undefined,
+      questionStageCode: form.questionStageCode || undefined,
       description: form.description.trim() || undefined,
       instructions: form.instructions.trim() || undefined,
       activationMode: form.activationMode,
@@ -186,8 +188,13 @@ export default function AssessmentDrivesPage() {
       if (!form.batchCode.trim() || form.batchCode.trim().length < 6) {
         throw new Error('Batch code must have at least 6 characters.');
       }
-      if (!form.questionBankId.trim() && !form.questionBankCode.trim()) {
-        throw new Error('Please assign a Question Bank before creating this assessment.');
+      if (
+        !form.questionBankId.trim() &&
+        !form.questionBankCode.trim() &&
+        !form.questionStageId?.trim() &&
+        !form.questionStageCode?.trim()
+      ) {
+        throw new Error('Please assign a Question Bank or Stage Code before creating this assessment.');
       }
       const payload = buildPayload(asDraft);
       if (form.activationMode !== 'manual') {
@@ -231,8 +238,13 @@ export default function AssessmentDrivesPage() {
       if (!form.batchCode.trim() || form.batchCode.trim().length < 6) {
         throw new Error('Batch code must have at least 6 characters.');
       }
-      if (!form.questionBankId.trim() && !form.questionBankCode.trim()) {
-        throw new Error('Please assign a Question Bank before saving this assessment.');
+      if (
+        !form.questionBankId.trim() &&
+        !form.questionBankCode.trim() &&
+        !form.questionStageId?.trim() &&
+        !form.questionStageCode?.trim()
+      ) {
+        throw new Error('Please assign a Question Bank or Stage Code before saving this assessment.');
       }
       const payload = buildPayload(asDraft);
       if (form.activationMode !== 'manual') {

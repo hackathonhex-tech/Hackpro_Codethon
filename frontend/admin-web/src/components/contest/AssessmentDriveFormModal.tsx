@@ -1,6 +1,8 @@
 'use client';
 import React from 'react';
 import Link from 'next/link';
+import { useQuery } from '@tanstack/react-query';
+import { questionStagesApi } from '@/lib/api';
 import {
   Calendar,
   Power,
@@ -24,6 +26,8 @@ export interface AssessmentDriveFormState {
   batchCode: string;
   questionBankId: string;
   questionBankCode: string;
+  questionStageId?: string;
+  questionStageCode?: string;
   activationMode: 'scheduled' | 'manual';
   startTime: string;
   endTime: string;
@@ -60,6 +64,8 @@ export function getDefaultDriveForm(): AssessmentDriveFormState {
     batchCode: '',
     questionBankId: '',
     questionBankCode: '',
+    questionStageId: '',
+    questionStageCode: '',
     activationMode: 'scheduled',
     startTime: formatLocal(now),
     endTime: formatLocal(later),
@@ -120,6 +126,21 @@ export function AssessmentDriveFormModal({
 }: Props) {
   if (!open) return null;
   const minNowLocal = getLocalNowInputMin();
+
+  const { data: questionStagesRaw } = useQuery({
+    queryKey: ['question-stages'],
+    queryFn: () => questionStagesApi.list(),
+    enabled: open,
+  });
+  const questionStages: any[] = Array.isArray(questionStagesRaw) ? questionStagesRaw : [];
+
+  const selectedStage = form.questionStageId
+    ? questionStages.find(
+        (s: any) =>
+          String(s.id || s._id) === String(form.questionStageId) ||
+          (form.questionStageCode && String(s.stageCode || '').toUpperCase() === String(form.questionStageCode).toUpperCase())
+      )
+    : undefined;
 
   const selectedBank = questionBanks.find(
     (b: any) =>
@@ -274,13 +295,14 @@ export function AssessmentDriveFormModal({
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 {(() => {
                   const derivedBankMins =
-                    selectedBank &&
-                    ((Array.isArray(selectedBank.stages) && selectedBank.stages.length > 0
-                      ? selectedBank.stages.reduce((sum: number, s: any) => sum + Math.max(1, Number(s.durationMinutes) || 30), 0)
-                      : 0) ||
-                      Number(selectedBank.totalDurationMinutes) ||
-                      Number(selectedBank.durationMinutes) ||
-                      0);
+                    (selectedBank &&
+                      ((Array.isArray(selectedBank.stages) && selectedBank.stages.length > 0
+                        ? selectedBank.stages.reduce((sum: number, s: any) => sum + Math.max(1, Number(s.durationMinutes) || 30), 0)
+                        : 0) ||
+                        Number(selectedBank.totalDurationMinutes) ||
+                        Number(selectedBank.durationMinutes) ||
+                        0)) ||
+                    (selectedStage ? Number(selectedStage.durationMinutes) || 0 : 0);
                   const hasStageDuration = Boolean(derivedBankMins && derivedBankMins > 0);
                   return (
                     <Input
@@ -300,17 +322,39 @@ export function AssessmentDriveFormModal({
 
                 <div>
                   <div className="flex items-center justify-between mb-1">
-                    <label className="text-xs font-semibold text-slate-700">Question Bank Pool *</label>
+                    <label className="text-xs font-semibold text-slate-700">Question Bank or Stage *</label>
                     <Link href="/questions" className="text-[10px] font-bold text-[#3760F8] hover:underline">
                       Manage Pools
                     </Link>
                   </div>
                   <Select
                     leftIcon={<Layers className="w-3.5 h-3.5 text-[#3760F8]" />}
-                    placeholder="Select Question Bank Code..."
-                    value={form.questionBankId}
+                    placeholder="Select Question Bank or Stage Code..."
+                    value={
+                      form.questionStageId
+                        ? `stage:${form.questionStageId}`
+                        : form.questionBankId
+                        ? `bank:${form.questionBankId}`
+                        : ''
+                    }
                     onChange={(e) => {
-                      const picked = questionBanks.find((b: any) => String(b.id || b._id) === e.target.value);
+                      const val = e.target.value;
+                      if (val.startsWith('stage:')) {
+                        const sid = val.slice(6);
+                        const pickedStage = questionStages.find((s: any) => String(s.id || s._id) === sid);
+                        const stageMins = Number(pickedStage?.durationMinutes) || 0;
+                        setForm((f) => ({
+                          ...f,
+                          questionBankId: '',
+                          questionBankCode: '',
+                          questionStageId: sid,
+                          questionStageCode: pickedStage?.stageCode || '',
+                          ...(stageMins > 0 ? { durationMinutes: stageMins } : {}),
+                        }));
+                        return;
+                      }
+                      const bid = val.startsWith('bank:') ? val.slice(5) : val;
+                      const picked = questionBanks.find((b: any) => String(b.id || b._id) === bid);
                       const pickedMins = picked
                         ? (Array.isArray(picked.stages) && picked.stages.length > 0
                             ? picked.stages.reduce((sum: number, s: any) => sum + Math.max(1, Number(s.durationMinutes) || 30), 0)
@@ -321,33 +365,68 @@ export function AssessmentDriveFormModal({
                         : 0;
                       setForm((f) => ({
                         ...f,
-                        questionBankId: e.target.value,
+                        questionBankId: bid,
                         questionBankCode: picked?.code || '',
+                        questionStageId: '',
+                        questionStageCode: '',
                         ...(pickedMins > 0 ? { durationMinutes: pickedMins } : {}),
                       }));
                     }}
                     className={`min-h-[42px] ${
-                      form.questionBankId || form.questionBankCode
+                      form.questionBankId || form.questionBankCode || form.questionStageId || form.questionStageCode
                         ? ''
                         : 'border-amber-300 focus:ring-amber-400/30'
                     }`}
                   >
-                    <option value="">Select Question Bank Code...</option>
-                    {questionBanks.map((qb: any) => (
-                      <option key={qb.id || qb._id} value={String(qb.id || qb._id)}>
-                        {qb.code} — {qb.name} ({qb.totalQuestions ?? 0} Qs)
-                      </option>
-                    ))}
+                    <option value="">Select Question Bank or Stage Code...</option>
+                    {questionBanks.length > 0 && (
+                      <optgroup label="Question Banks (Chained / Multi-Round)">
+                        {questionBanks.map((qb: any) => (
+                          <option key={`bank-${qb.id || qb._id}`} value={`bank:${String(qb.id || qb._id)}`}>
+                            {qb.code} — {qb.name} ({qb.totalQuestions ?? 0} Qs)
+                          </option>
+                        ))}
+                      </optgroup>
+                    )}
+                    {questionStages.length > 0 && (
+                      <optgroup label="Question Stages (Single Round)">
+                        {questionStages.map((st: any) => {
+                          const totalQs =
+                            (Array.isArray(st.mcqQuestionIds) ? st.mcqQuestionIds.length : 0) +
+                            (Array.isArray(st.fillBlankQuestionIds) ? st.fillBlankQuestionIds.length : 0) +
+                            (Array.isArray(st.codingQuestionIds) ? st.codingQuestionIds.length : 0) +
+                            (Array.isArray(st.vibeCodingQuestionIds) ? st.vibeCodingQuestionIds.length : 0);
+                          return (
+                            <option key={`stage-${st.id || st._id}`} value={`stage:${String(st.id || st._id)}`}>
+                              [STAGE] {st.stageCode} — {st.name} ({st.durationMinutes || 30}m &bull; {totalQs} Qs)
+                            </option>
+                          );
+                        })}
+                      </optgroup>
+                    )}
                   </Select>
-                  {!form.questionBankId && !form.questionBankCode && (
+                  {!form.questionBankId && !form.questionBankCode && !form.questionStageId && !form.questionStageCode && (
                     <p className="text-[11px] font-medium text-amber-700 mt-1">
-                      {questionBanks.length === 0
-                        ? 'No Question Bank pools available yet. Create one in Manage Pools first.'
-                        : 'Assign a Question Bank pool before creating or saving this assessment.'}
+                      {questionBanks.length === 0 && questionStages.length === 0
+                        ? 'No Question Bank pools or Stages available yet. Create one in Manage Pools first.'
+                        : 'Assign a Question Bank (chained) or Stage Code (single round) before saving.'}
                     </p>
                   )}
                 </div>
               </div>
+
+              {selectedStage && !selectedBank && (
+                <div className="rounded-[8px] border border-slate-200/80 bg-[#F8FAFC] px-3.5 py-2.5 text-[11px] text-slate-700 flex items-center gap-2 flex-wrap">
+                  <Layers className="w-3.5 h-3.5 text-[#3760F8] shrink-0" />
+                  <span className="font-semibold text-slate-900">Stage: {selectedStage.stageCode}</span>
+                  <span className="text-slate-400">&bull;</span>
+                  <span>{selectedStage.durationMinutes || 30}m</span>
+                  {selectedStage.enableMcq && <span>&bull; MCQ {selectedStage.mcqQuestionIds?.length || 0}</span>}
+                  {selectedStage.enableFillBlank && <span>&bull; Fill-in {selectedStage.fillBlankQuestionIds?.length || 0}</span>}
+                  {selectedStage.enableCoding && <span>&bull; Coding {selectedStage.codingQuestionIds?.length || 0}</span>}
+                  {selectedStage.enableVibeCoding && <span>&bull; Vibe {selectedStage.vibeCodingQuestionIds?.length || 0}</span>}
+                </div>
+              )}
 
               {selectedBank && (
                 selectedBank.assessmentMode === 'chained' && Array.isArray(selectedBank.stages) ? (
