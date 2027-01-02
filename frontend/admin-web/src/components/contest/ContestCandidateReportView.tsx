@@ -473,17 +473,54 @@ export function ContestCandidateReportView({
         <div className="p-6 print:p-4 flex flex-col lg:flex-row print:flex-row items-start lg:items-center print:items-center justify-between gap-5 print:gap-3">
           {/* Left: Candidate Photo + Identity Metadata */}
           <div className="flex items-start gap-4 print:gap-3 min-w-0 flex-1">
-            {avatarUrl ? (
-              <img
-                src={avatarUrl}
-                alt={candidate?.name || 'Candidate'}
-                className="w-20 h-20 print:w-16 print:h-16 rounded-[8px] object-cover border-2 border-slate-200 shrink-0 shadow-xs"
-              />
-            ) : (
-              <div className="w-20 h-20 print:w-16 print:h-16 rounded-[8px] bg-slate-100 border border-slate-200 flex items-center justify-center text-slate-400 shrink-0">
-                <User className="w-8 h-8" />
-              </div>
-            )}
+            <div className="flex flex-col items-center gap-1.5 shrink-0">
+              {avatarUrl ? (
+                <img
+                  src={avatarUrl}
+                  alt={candidate?.name || 'Candidate'}
+                  className="w-24 h-24 print:w-16 print:h-16 rounded-[8px] object-cover border border-slate-200 shadow-xs"
+                />
+              ) : (
+                <div className="w-24 h-24 print:w-16 print:h-16 rounded-[8px] bg-slate-100 border border-slate-200 flex items-center justify-center text-slate-400">
+                  <User className="w-8 h-8" />
+                </div>
+              )}
+
+              {(candidate?.verificationPoses?.left || candidate?.verificationPoses?.right) && (
+                <div className="flex items-center gap-1">
+                  {[
+                    { label: 'Front', url: candidate?.verificationPoses?.front || avatarUrl },
+                    { label: 'Left', url: candidate?.verificationPoses?.left },
+                    { label: 'Right', url: candidate?.verificationPoses?.right },
+                  ]
+                    .filter((p) => Boolean(p.url))
+                    .map((p) => (
+                      <button
+                        key={p.label}
+                        type="button"
+                        title={`View ${p.label} verification pose`}
+                        onClick={() =>
+                          setSelectedEvidence({
+                            label: `Pre-Exam Face Verification (${p.label})`,
+                            severity: 'clean',
+                            timestamp: candidate?.startedAt,
+                            evidenceUrl: p.url,
+                            details: { reason: `Candidate ${p.label.toLowerCase()} face pose verified before starting assessment.` },
+                          })
+                        }
+                        className="group relative rounded overflow-hidden border border-slate-200 hover:border-[#3760F8] cursor-pointer transition-colors"
+                      >
+                        <img
+                          src={p.url}
+                          alt={p.label}
+                          className="w-7 h-7 object-cover block"
+                        />
+                        <span className="sr-only">{p.label}</span>
+                      </button>
+                    ))}
+                </div>
+              )}
+            </div>
 
             <div className="min-w-0 flex-1">
               <div className="flex flex-wrap items-center gap-2 mb-1 text-xs">
@@ -538,43 +575,6 @@ export function ContestCandidateReportView({
                   Flags: <strong className="text-slate-700">{severityCounts.total || 0}</strong>
                 </span>
               </div>
-
-              {(candidate?.verificationPoses?.left || candidate?.verificationPoses?.right) && (
-                <div className="mt-3 flex flex-wrap items-center gap-2">
-                  <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 mr-1">
-                    Verified Poses:
-                  </span>
-                  {[
-                    { label: 'Front', url: candidate?.verificationPoses?.front || avatarUrl },
-                    { label: 'Left', url: candidate?.verificationPoses?.left },
-                    { label: 'Right', url: candidate?.verificationPoses?.right },
-                  ]
-                    .filter((p) => Boolean(p.url))
-                    .map((p) => (
-                      <button
-                        key={p.label}
-                        type="button"
-                        onClick={() =>
-                          setSelectedEvidence({
-                            label: `Pre-Exam Face Verification (${p.label})`,
-                            severity: 'clean',
-                            timestamp: candidate?.startedAt,
-                            evidenceUrl: p.url,
-                            details: { reason: `Candidate ${p.label.toLowerCase()} face pose verified before starting assessment.` },
-                          })
-                        }
-                        className="inline-flex items-center gap-1.5 px-2 py-1 rounded-lg bg-[#F7F8FC] hover:bg-slate-100 border border-slate-200 text-[11px] font-semibold text-slate-700 cursor-pointer transition-colors"
-                      >
-                        <img
-                          src={p.url}
-                          alt={p.label}
-                          className="w-6 h-6 rounded object-cover border border-slate-200"
-                        />
-                        <span>{p.label}</span>
-                      </button>
-                    ))}
-                </div>
-              )}
             </div>
           </div>
 
@@ -615,7 +615,8 @@ export function ContestCandidateReportView({
           </div>
           <div className="flex items-center gap-2 shrink-0">
             <span
-              className={`px-3 py-1 rounded-lg text-xs font-extrabold border ${overallBandStyle.badge}`}
+              className="text-sm font-extrabold"
+              style={{ color: overallBandStyle.hex }}
             >
               {overallBand} ({overall?.percentage ?? 0}%)
             </span>
@@ -625,8 +626,7 @@ export function ContestCandidateReportView({
         <div>
           <div className="flex flex-wrap items-center justify-between gap-2 mb-3 print:mb-2">
             <div>
-              <h2 className="text-base print:text-sm font-extrabold text-slate-900 flex items-center gap-2">
-                <Award className="w-4 h-4 text-[#3760F8]" />
+              <h2 className="text-base print:text-sm font-extrabold text-slate-900">
                 Competency Snapshot
               </h2>
               <p className="text-xs text-slate-500">
@@ -656,6 +656,12 @@ export function ContestCandidateReportView({
                 const pct = Math.max(0, Math.min(100, Number(comp?.percentage) || 0));
                 const band = String(comp?.band || 'Low');
                 const style = BAND_STYLES[band] || BAND_STYLES.Low;
+                const totalCases = Number(comp?.totalCases) || 0;
+                const passedCases = Number(comp?.passedCases) || 0;
+                const hasTestCases = totalCases > 0;
+                const barPct = hasTestCases
+                  ? Math.max(0, Math.min(100, Math.round((passedCases / totalCases) * 100)))
+                  : pct;
                 return (
                   <div
                     key={comp.key || comp.label}
@@ -669,19 +675,20 @@ export function ContestCandidateReportView({
                     </div>
 
                     <div className="col-span-9 sm:col-span-6 print:col-span-6">
-                      <div className="relative h-3.5 w-full rounded-full bg-slate-100 border border-slate-200/70 overflow-hidden">
-                        <div className="absolute inset-y-0 left-[40%] w-px bg-slate-300/60 z-10" />
-                        <div className="absolute inset-y-0 left-[55%] w-px bg-slate-300/60 z-10" />
-                        <div className="absolute inset-y-0 left-[70%] w-px bg-slate-300/60 z-10" />
-                        <div className="absolute inset-y-0 left-[85%] w-px bg-slate-300/60 z-10" />
+                      <div className="relative h-3 w-full rounded-full bg-slate-100 border border-slate-200/70 overflow-hidden">
                         <div
                           className="h-full rounded-full transition-all duration-300"
                           style={{
-                            width: `${pct}%`,
-                            backgroundColor: style.hex,
+                            width: `${barPct}%`,
+                            backgroundColor: hasTestCases ? '#10b981' : style.hex,
                           }}
                         />
                       </div>
+                      {hasTestCases && (
+                        <div className="mt-1 text-[10px] font-medium text-slate-500 tabular-nums">
+                          {passedCases}/{totalCases} test cases passed
+                        </div>
+                      )}
                     </div>
 
                     <div className="col-span-3 sm:col-span-2 print:col-span-2 text-right">
@@ -717,7 +724,7 @@ export function ContestCandidateReportView({
               Recorded single-take video, speech-to-text transcript, matched keywords, and assigned explanation marks.
             </p>
           </div>
-          <span className="px-2.5 py-1 rounded-[6px] bg-[#EEF2FF] border border-[#D7E0FF] text-[#3760F8] text-xs font-semibold tabular-nums">
+          <span className="px-3 py-1 rounded-[8px] bg-[#EEF2FF]/90 text-[#3760F8] text-xs font-semibold tabular-nums">
             {(Array.isArray((report as any)?.vivaEvaluations) ? (report as any).vivaEvaluations.length : 0)} Recording{(Array.isArray((report as any)?.vivaEvaluations) && (report as any).vivaEvaluations.length === 1) ? '' : 's'}
           </span>
         </div>
@@ -742,7 +749,7 @@ export function ContestCandidateReportView({
                 <div className="lg:col-span-5 space-y-2">
                   <div className="flex items-center justify-between gap-2">
                     <span className="text-xs font-bold text-slate-900 truncate">{v.questionTitle}</span>
-                    <span className="px-2 py-0.5 rounded-[6px] bg-emerald-50 border border-emerald-200 text-emerald-700 text-[11px] font-bold tabular-nums shrink-0">
+                    <span className="px-2.5 py-1 rounded-[8px] bg-emerald-50/80 text-emerald-700 text-[11px] font-semibold tabular-nums shrink-0">
                       {v.vivaMarksEarned} / {v.maxVivaMarks} marks ({v.vivaWeightPercent}%)
                     </span>
                   </div>
@@ -793,7 +800,7 @@ export function ContestCandidateReportView({
                           v.matchedKeywords.map((kw: string) => (
                             <span
                               key={kw}
-                              className="px-2 py-0.5 rounded-full bg-emerald-50 border border-emerald-200 text-emerald-700 text-[11px] font-semibold"
+                              className="px-2.5 py-1 rounded-[8px] bg-emerald-50/80 text-emerald-700 text-[11px] font-semibold"
                             >
                               {kw}
                             </span>
@@ -813,7 +820,7 @@ export function ContestCandidateReportView({
                           v.missingKeywords.map((kw: string) => (
                             <span
                               key={kw}
-                              className="px-2 py-0.5 rounded-full bg-rose-50 border border-rose-200 text-rose-700 text-[11px] font-semibold"
+                              className="px-2.5 py-1 rounded-[8px] bg-rose-50/80 text-rose-600 text-[11px] font-semibold"
                             >
                               {kw}
                             </span>
