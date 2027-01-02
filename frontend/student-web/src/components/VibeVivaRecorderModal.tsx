@@ -253,7 +253,10 @@ export function VibeVivaRecorderModal({
 
     let cancelled = false;
     navigator.mediaDevices
-      ?.getUserMedia({ video: true, audio: true })
+      ?.getUserMedia({
+        video: { width: { ideal: 640 }, height: { ideal: 480 }, frameRate: { ideal: 24, max: 30 } },
+        audio: { echoCancellation: true, noiseSuppression: true },
+      })
       .then((stream) => {
         if (cancelled) {
           stream.getTracks().forEach((t) => t.stop());
@@ -324,7 +327,11 @@ export function VibeVivaRecorderModal({
       ? 'video/webm;codecs=vp8,opus'
       : 'video/webm';
 
-    const recorder = new MediaRecorder(streamRef.current, { mimeType });
+    const recorder = new MediaRecorder(streamRef.current, {
+      mimeType,
+      videoBitsPerSecond: 200_000,
+      audioBitsPerSecond: 32_000,
+    });
     recorder.ondataavailable = (e) => {
       if (e.data && e.data.size > 0) chunksRef.current.push(e.data);
     };
@@ -387,17 +394,6 @@ export function VibeVivaRecorderModal({
             {contestTitle}
           </span>
         </div>
-        <div className="flex items-center gap-2.5 shrink-0">
-          {proctorEnabled && (
-            <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-[8px] bg-emerald-50 border border-emerald-200 text-emerald-700 text-[11px] font-semibold shrink-0">
-              <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
-              <span>Proctor Live{violationCount > 0 ? ` · ${violationCount}/${maxViolations}` : ''}</span>
-            </span>
-          )}
-          <span className="px-3 py-1 rounded-[8px] bg-[#EEF2FF] border border-[#D7E0FF] text-[#385DF5] text-[11px] font-semibold shrink-0">
-            Self-Explanation &middot; {codeWeightPercent}% Code + {vivaWeightPercent}% Viva
-          </span>
-        </div>
       </header>
 
       {/* Main Full-Page Content */}
@@ -415,47 +411,70 @@ export function VibeVivaRecorderModal({
                 </h1>
               </div>
 
-              {/* Clean Progress Checklist */}
-              <div className="space-y-2">
-                <div className="flex items-center justify-between px-3.5 py-2.5 rounded-[8px] bg-emerald-50/70 border border-emerald-200/80 transition-all">
-                  <span className="text-xs font-medium text-[#1A1B24]">Vibe Coding</span>
-                  <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-emerald-700">
-                    <CheckCircle2 className="w-3.5 h-3.5" />
+              {/* Clean Vertical Stepper Timeline */}
+              <div className="rounded-[10px] border border-[#E0E1F5] bg-[#F8FAFF] p-4 space-y-1">
+                {/* Step 1: Vibe Coding */}
+                <div className="flex items-center justify-between gap-3">
+                  <div className="flex items-center gap-3 min-w-0">
+                    <span className="w-3 h-3 rounded-full bg-emerald-600 ring-4 ring-emerald-100 shrink-0" />
+                    <span className="text-xs sm:text-sm font-medium text-[#334155] truncate">
+                      1. Vibe Coding
+                    </span>
+                  </div>
+                  <span className="px-2.5 py-0.5 rounded-full bg-emerald-50 border border-emerald-200/80 text-emerald-700 text-[11px] font-semibold shrink-0">
                     Completed
                   </span>
                 </div>
 
-                <div
-                  className={`flex items-center justify-between px-3.5 py-2.5 rounded-[8px] border transition-all duration-300 ${
-                    isCompleted
-                      ? 'bg-emerald-50/70 border-emerald-200/80'
-                      : phase === 'recording'
-                      ? 'bg-rose-50/70 border-rose-200/80'
-                      : 'bg-[#F7F8FC] border-[#E0E1F5]'
-                  }`}
-                >
-                  <span className="text-xs font-medium text-[#1A1B24]">Self-Explanation Recording</span>
+                {/* Vertical connector line */}
+                <div className="pl-[5.5px] py-0.5">
+                  <div
+                    className={`w-px h-5 transition-colors duration-300 ${
+                      isCompleted ? 'bg-emerald-300' : 'bg-[#CBD5E1]'
+                    }`}
+                  />
+                </div>
+
+                {/* Step 2: Self-Explanation */}
+                <div className="flex items-center justify-between gap-3">
+                  <div className="flex items-center gap-3 min-w-0">
+                    <span
+                      className={`w-3 h-3 rounded-full shrink-0 transition-all duration-300 ${
+                        isCompleted
+                          ? 'bg-emerald-600 ring-4 ring-emerald-100'
+                          : phase === 'recording'
+                          ? 'bg-rose-500 ring-4 ring-rose-100 animate-pulse'
+                          : phase === 'error'
+                          ? 'bg-rose-500 ring-4 ring-rose-100'
+                          : 'bg-[#385DF5] ring-4 ring-[#EEF2FF]'
+                      }`}
+                    />
+                    <span className="text-xs sm:text-sm font-semibold text-[#0F172A] truncate">
+                      2. Self-Explanation
+                    </span>
+                  </div>
                   <span
-                    className={`inline-flex items-center gap-1 text-[11px] font-semibold ${
+                    className={`px-2.5 py-0.5 rounded-full text-[11px] font-semibold border shrink-0 transition-all duration-300 ${
                       isCompleted
-                        ? 'text-emerald-700'
+                        ? 'bg-emerald-50 border-emerald-200/80 text-emerald-700'
                         : phase === 'recording'
-                        ? 'text-rose-600'
-                        : 'text-slate-500'
+                        ? 'bg-rose-50 border-rose-200/80 text-rose-600'
+                        : phase === 'uploading'
+                        ? 'bg-amber-50 border-amber-200/80 text-amber-700'
+                        : phase === 'error'
+                        ? 'bg-rose-50 border-rose-200/80 text-rose-600'
+                        : 'bg-[#EEF2FF] border-[#D7E0FF] text-[#385DF5]'
                     }`}
                   >
-                    {isCompleted ? (
-                      <>
-                        <CheckCircle2 className="w-3.5 h-3.5" />
-                        Completed
-                      </>
-                    ) : phase === 'recording' ? (
-                      'Recording...'
-                    ) : phase === 'uploading' ? (
-                      'Saving...'
-                    ) : (
-                      'Pending'
-                    )}
+                    {isCompleted
+                      ? 'Completed'
+                      : phase === 'recording'
+                      ? 'Recording'
+                      : phase === 'uploading'
+                      ? 'Saving...'
+                      : phase === 'error'
+                      ? 'Error'
+                      : 'Active'}
                   </span>
                 </div>
               </div>

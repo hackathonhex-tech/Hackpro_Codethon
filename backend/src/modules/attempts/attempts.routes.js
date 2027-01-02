@@ -104,7 +104,7 @@ router.post(
 // Vibe Coding Spoken Self-Explanation (single-take upload + Groq Whisper STT + keyword/AI evaluation)
 router.post(
   '/:id/viva/evaluate',
-  express.raw({ type: ['video/webm', 'audio/webm', 'application/octet-stream'], limit: '20mb' }),
+  express.raw({ type: ['video/webm', 'audio/webm', 'application/octet-stream'], limit: '35mb' }),
   asyncHandler((req, res) => uploadAndEvaluateViva(req, res))
 );
 

@@ -65,8 +65,8 @@ export class ProctoringService {
     if (!Buffer.isBuffer(buffer) || buffer.length === 0) {
       throw ApiError.badRequest('Empty video clip payload.');
     }
-    if (buffer.length > 15 * 1024 * 1024) {
-      throw ApiError.badRequest('Video clip exceeds 15 MB limit.');
+    if (buffer.length > 35 * 1024 * 1024) {
+      throw ApiError.badRequest('Video clip exceeds 35 MB limit.');
     }
     const cleanMime = String(contentType || 'video/webm').split(';')[0].trim().toLowerCase();
     const ext = EXT_BY_MIME[cleanMime] || 'webm';

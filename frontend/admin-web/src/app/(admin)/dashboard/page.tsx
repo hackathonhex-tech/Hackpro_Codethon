@@ -1,5 +1,5 @@
 'use client';
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { analyticsApi, contestsApi } from '@/lib/api';
 import { Spinner } from '@/components/ui/Spinner';
@@ -60,6 +60,7 @@ function StatCard({
 
 export default function DashboardPage() {
   const [selectedContest, setSelectedContest] = useState('');
+  const hasAutoSelectedRef = useRef(false);
 
   const { data: contestsData } = useQuery({
     queryKey: ['contests-list'],
@@ -68,12 +69,14 @@ export default function DashboardPage() {
   });
   const contests: Contest[] = (contestsData as { data?: Contest[] })?.data || [];
 
-  // Automatically default to the active/live contest so metrics match the active contest
+  // Default once on initial load to the active/live contest without overriding manual "All Active Contests" selection
   useEffect(() => {
-    if (!selectedContest && contests.length > 0) {
+    if (!hasAutoSelectedRef.current && !selectedContest && contests.length > 0) {
       const active = (contests as any[]).find((c) => c.status === 'live') || contests[0];
-      if (active?._id) {
-        setSelectedContest(active._id);
+      const activeId = active?._id || active?.id;
+      if (activeId) {
+        hasAutoSelectedRef.current = true;
+        setSelectedContest(activeId);
       }
     }
   }, [contests, selectedContest]);
