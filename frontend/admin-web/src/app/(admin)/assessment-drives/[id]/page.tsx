@@ -196,19 +196,20 @@ export default function AssessmentDriveHubPage() {
 
   return (
     <div className="p-6 sm:p-8 space-y-6 max-w-7xl mx-auto">
-      {/* Header matching Contests Hub */}
-      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 print:hidden">
-        <div className="flex items-start sm:items-center gap-3">
-          <Link
-            href="/assessment-drives"
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-[8px] border border-slate-200 bg-white hover:bg-[#F7F8FC] text-xs font-semibold text-slate-700"
-          >
-            <ArrowLeft className="w-3.5 h-3.5" />
-            <span>Assessment Drives</span>
-          </Link>
-          <div>
+      {/* Unified Two-Row Header */}
+      <div className="space-y-2.5 print:hidden">
+        <Link
+          href="/assessment-drives"
+          className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-600 hover:text-[#3760F8] transition-colors"
+        >
+          <ArrowLeft className="w-3.5 h-3.5" />
+          <span>Back to Assessment Drives</span>
+        </Link>
+
+        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+          <div className="min-w-0">
             <div className="flex items-center gap-2.5 flex-wrap">
-              <h1 className="text-2xl font-bold text-slate-900 tracking-tight">
+              <h1 className="text-2xl font-bold text-slate-900 tracking-tight leading-tight">
                 {drive?.title || 'Assessment Management'}
               </h1>
               <Badge color={isOff ? 'red' : computedStatus === 'live' ? 'green' : 'blue'}>
@@ -232,47 +233,48 @@ export default function AssessmentDriveHubPage() {
                 </span>
               )}
             </div>
-            <p className="text-xs text-slate-500 mt-0.5">
+            <p className="text-xs text-slate-500 mt-1">
               Centralized Hub &bull; Assignments, Invitations, Attendance &amp; Unified Candidate Reports
             </p>
           </div>
-        </div>
 
-        <div className="flex items-center gap-2 flex-wrap">
-          <Button
-            variant={isOff ? 'primary' : 'outline'}
-            size="sm"
-            className={
-              isOff
-                ? 'bg-emerald-600 hover:bg-emerald-700 text-white font-semibold'
-                : 'text-rose-700 hover:bg-rose-50 border-rose-300 font-semibold'
-            }
-            onClick={() => toggleMutation.mutate(!isOff)}
-            loading={toggleMutation.isPending}
-            leftIcon={isOff ? <Power className="w-3.5 h-3.5" /> : <PowerOff className="w-3.5 h-3.5" />}
-          >
-            {isOff ? 'Turn Assessment ON' : 'Turn Assessment OFF'}
-          </Button>
-          <Button
-            variant="outline"
-            size="sm"
-            onClick={openEdit}
-            leftIcon={<Edit2 className="w-3.5 h-3.5 text-[#3760F8]" />}
-          >
-            Edit Assessment
-          </Button>
-          {drive?.sebConfig?.enabled && (
-            <a href={contestsApi.getSebConfigUrl(contestId)} download>
-              <Button variant="outline" size="sm" leftIcon={<Download className="w-3.5 h-3.5 text-[#3760F8]" />}>
-                Download .seb Config
-              </Button>
-            </a>
-          )}
-          <Link href={`/reports/${contestId}`}>
-            <Button variant="outline" size="sm" leftIcon={<BarChart3 className="w-3.5 h-3.5 text-slate-500" />}>
-              Analytics Report
+          <div className="flex items-center gap-2 shrink-0 flex-wrap">
+            <Button
+              variant={isOff ? 'primary' : 'outline'}
+              size="sm"
+              className={
+                isOff
+                  ? 'bg-emerald-600 hover:bg-emerald-700 text-white font-semibold whitespace-nowrap'
+                  : 'text-rose-700 hover:bg-rose-50 border-rose-300 font-semibold whitespace-nowrap'
+              }
+              onClick={() => toggleMutation.mutate(!isOff)}
+              loading={toggleMutation.isPending}
+              leftIcon={isOff ? <Power className="w-3.5 h-3.5" /> : <PowerOff className="w-3.5 h-3.5" />}
+            >
+              {isOff ? 'Turn Assessment ON' : 'Turn Assessment OFF'}
             </Button>
-          </Link>
+            <Button
+              variant="outline"
+              size="sm"
+              className="whitespace-nowrap"
+              onClick={openEdit}
+              leftIcon={<Edit2 className="w-3.5 h-3.5 text-[#3760F8]" />}
+            >
+              Edit Assessment
+            </Button>
+            {drive?.sebConfig?.enabled && (
+              <a href={contestsApi.getSebConfigUrl(contestId)} download>
+                <Button variant="outline" size="sm" className="whitespace-nowrap" leftIcon={<Download className="w-3.5 h-3.5 text-[#3760F8]" />}>
+                  Download .seb Config
+                </Button>
+              </a>
+            )}
+            <Link href={`/reports/${contestId}`}>
+              <Button variant="outline" size="sm" className="whitespace-nowrap" leftIcon={<BarChart3 className="w-3.5 h-3.5 text-slate-500" />}>
+                Analytics Report
+              </Button>
+            </Link>
+          </div>
         </div>
       </div>
 

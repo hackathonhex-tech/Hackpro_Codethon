@@ -819,19 +819,22 @@ export default function ContestDetailPage() {
 
   return (
     <div className="p-6 sm:p-8 space-y-6 max-w-7xl mx-auto print:p-0 print:max-w-none">
-      {/* Top Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 print:hidden">
-        <div className="flex items-center gap-3">
-          <Link
-            href="/contests"
-            className="flex items-center gap-1.5 text-xs font-semibold text-[#3760F8] hover:text-[#254EDB] px-3 py-1.5 rounded-lg bg-[#EEF2FF] hover:bg-[#E0E7FF] transition-colors"
-          >
-            <ArrowLeft className="w-3.5 h-3.5" />
-            <span>Contests</span>
-          </Link>
-          <div>
+      {/* Unified Two-Row Header */}
+      <div className="space-y-2.5 print:hidden">
+        <Link
+          href="/contests"
+          className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-600 hover:text-[#3760F8] transition-colors"
+        >
+          <ArrowLeft className="w-3.5 h-3.5" />
+          <span>Back to Contests</span>
+        </Link>
+
+        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+          <div className="min-w-0">
             <div className="flex items-center gap-2.5 flex-wrap">
-              <h1 className="text-2xl font-bold text-slate-900 tracking-tight">{contest?.title || 'Contest Management'}</h1>
+              <h1 className="text-2xl font-bold text-slate-900 tracking-tight leading-tight">
+                {contest?.title || 'Contest Management'}
+              </h1>
               {contest?.isTurnedOff ? (
                 <Badge color="red">TURNED OFF</Badge>
               ) : (
@@ -843,41 +846,46 @@ export default function ContestDetailPage() {
                 </span>
               )}
             </div>
-            <p className="text-xs text-slate-500 mt-0.5">Centralized Hub &bull; Sections, Assignments, Attendance &amp; Rankings</p>
+            <p className="text-xs text-slate-500 mt-1">Centralized Hub &bull; Sections, Assignments, Attendance &amp; Rankings</p>
           </div>
-        </div>
 
-        <div className="flex items-center gap-2 flex-wrap">
-          <Button
-            variant={contest?.isTurnedOff ? 'primary' : 'outline'}
-            size="sm"
-            className={contest?.isTurnedOff ? 'bg-emerald-600 hover:bg-emerald-700 text-white font-semibold' : 'text-amber-700 hover:bg-amber-50 border-amber-300'}
-            onClick={() => toggleContestMutation.mutate(!contest?.isTurnedOff)}
-            loading={toggleContestMutation.isPending}
-            leftIcon={contest?.isTurnedOff ? <Power className="w-3.5 h-3.5" /> : <PowerOff className="w-3.5 h-3.5" />}
-          >
-            {contest?.isTurnedOff ? 'Turn Contest ON' : 'Turn Contest OFF'}
-          </Button>
-          <Button
-            variant="outline"
-            size="sm"
-            onClick={openEditContest}
-            leftIcon={<Edit2 className="w-3.5 h-3.5 text-[#3760F8]" />}
-          >
-            Edit Contest
-          </Button>
-          <Link href={`/reports/${contestId}`}>
-            <Button variant="outline" size="sm" leftIcon={<BarChart3 className="w-3.5 h-3.5 text-slate-500" />}>
-              Analytics Report
+          <div className="flex items-center gap-2 shrink-0 flex-wrap">
+            <Button
+              variant={contest?.isTurnedOff ? 'primary' : 'outline'}
+              size="sm"
+              className={
+                contest?.isTurnedOff
+                  ? 'bg-emerald-600 hover:bg-emerald-700 text-white font-semibold whitespace-nowrap'
+                  : 'text-amber-700 hover:bg-amber-50 border-amber-300 font-semibold whitespace-nowrap'
+              }
+              onClick={() => toggleContestMutation.mutate(!contest?.isTurnedOff)}
+              loading={toggleContestMutation.isPending}
+              leftIcon={contest?.isTurnedOff ? <Power className="w-3.5 h-3.5" /> : <PowerOff className="w-3.5 h-3.5" />}
+            >
+              {contest?.isTurnedOff ? 'Turn Contest ON' : 'Turn Contest OFF'}
             </Button>
-          </Link>
-          {(contest as any)?.mode !== 'assessment_drive' && (
-            <Link href={`/contests/${contestId}/feedback`}>
-              <Button variant="outline" size="sm" leftIcon={<FileText className="w-3.5 h-3.5 text-[#3760F8]" />}>
-                Feedback
+            <Button
+              variant="outline"
+              size="sm"
+              className="whitespace-nowrap"
+              onClick={openEditContest}
+              leftIcon={<Edit2 className="w-3.5 h-3.5 text-[#3760F8]" />}
+            >
+              Edit Contest
+            </Button>
+            <Link href={`/reports/${contestId}`}>
+              <Button variant="outline" size="sm" className="whitespace-nowrap" leftIcon={<BarChart3 className="w-3.5 h-3.5 text-slate-500" />}>
+                Analytics Report
               </Button>
             </Link>
-          )}
+            {(contest as any)?.mode !== 'assessment_drive' && (
+              <Link href={`/contests/${contestId}/feedback`}>
+                <Button variant="outline" size="sm" className="whitespace-nowrap" leftIcon={<FileText className="w-3.5 h-3.5 text-[#3760F8]" />}>
+                  Feedback
+                </Button>
+              </Link>
+            )}
+          </div>
         </div>
       </div>
 
