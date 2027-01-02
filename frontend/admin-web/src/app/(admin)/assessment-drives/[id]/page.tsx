@@ -222,13 +222,13 @@ export default function AssessmentDriveHubPage() {
             <div className="flex items-center gap-2.5 flex-wrap text-xs text-slate-500">
               {drive?.batchCode && (
                 <span className="font-poppins tabular-nums">
-                  Batch: <strong className="font-semibold text-[#3760F8]">{drive.batchCode}</strong>
+                  Batch: <span className="font-medium text-slate-700">{drive.batchCode}</span>
                 </span>
               )}
               {drive?.batchCode && drive?.questionBankCode && <span className="text-slate-300">&bull;</span>}
               {drive?.questionBankCode && (
                 <span className="font-poppins tabular-nums">
-                  QB: <strong className="font-semibold text-emerald-700">{drive.questionBankCode}</strong>
+                  QB: <span className="font-medium text-slate-700">{drive.questionBankCode}</span>
                 </span>
               )}
               {(drive?.batchCode || drive?.questionBankCode) && <span className="text-slate-300">&bull;</span>}

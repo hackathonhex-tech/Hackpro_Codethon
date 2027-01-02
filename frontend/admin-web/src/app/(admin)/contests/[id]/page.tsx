@@ -837,7 +837,7 @@ export default function ContestDetailPage() {
             <div className="flex items-center gap-2.5 flex-wrap text-xs text-slate-500">
               {contest?.batchCode && (
                 <span className="font-poppins tabular-nums">
-                  Batch: <strong className="font-semibold text-[#3760F8]">{contest.batchCode}</strong>
+                  Batch: <span className="font-medium text-slate-700">{contest.batchCode}</span>
                 </span>
               )}
               {contest?.batchCode && <span className="text-slate-300">&bull;</span>}
