@@ -35,7 +35,7 @@ export default function AdminFeedbackIndexPage() {
   }, [contests, search]);
 
   return (
-    <div className="space-y-6 font-poppins pb-12">
+    <div className="p-6 sm:p-8 max-w-7xl mx-auto space-y-6 font-poppins pb-12">
       <div className="bg-white rounded-[12px] border border-[#E0E1F5] p-5 sm:p-6 shadow-[0_4px_16px_-2px_rgba(15,23,42,0.06)] flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div className="space-y-1">
           <div className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#3760F8]">
@@ -50,13 +50,13 @@ export default function AdminFeedbackIndexPage() {
           </p>
         </div>
 
-        <div className="relative w-full sm:w-72">
+        <div className="relative w-full sm:w-72 shrink-0">
           <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
           <Input
             placeholder="Search contests or batch code..."
             value={search}
             onChange={(e) => setSearch(e.target.value)}
-            className="pl-8"
+            className="pl-9"
           />
         </div>
       </div>
@@ -80,7 +80,7 @@ export default function AdminFeedbackIndexPage() {
           </p>
         </div>
       ) : (
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
           {filtered.map((contest: any) => {
             const cid = String(contest._id || contest.id || '');
             const enabled = Boolean(contest.feedbackEnabled);
