@@ -2,7 +2,8 @@
 import { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
-import { contestsApi, rubricsApi, questionStagesApi } from '@/lib/api';
+import { contestsApi, rubricsApi, questionStagesApi, companiesApi } from '@/lib/api';
+import { useAdminAuthStore } from '@/store/adminAuthStore';
 import { getErrorMessage } from '@/lib/apiClient';
 import { Table } from '@/components/ui/Table';
 import { Button } from '@/components/ui/Button';
@@ -28,6 +29,7 @@ import {
   AlertCircle,
   Power,
   PowerOff,
+  Building2,
   MoreVertical,
   Calendar,
   Code2,
@@ -992,11 +994,13 @@ function ContestFormInputs({
 export default function ContestsPage() {
   const router = useRouter();
   const qc = useQueryClient();
+  const isSuper = useAdminAuthStore((s) => s.isSuperAdmin());
   const [showCreate, setShowCreate] = useState(false);
   const [editContest, setEditContest] = useState<Contest | null>(null);
   const [deleteId, setDeleteId] = useState<string | null>(null);
   const [form, setForm] = useState(getDefaultForm());
   const [search, setSearch] = useState('');
+  const [selectedCompanyId, setSelectedCompanyId] = useState('');
   const [page, setPage] = useState(1);
   const [limit, setLimit] = useState(10);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
@@ -1004,9 +1008,27 @@ export default function ContestsPage() {
   const [extensionMin, setExtensionMin] = useState('');
   const [timingReason, setTimingReason] = useState('');
 
+  const { data: companiesRaw } = useQuery({
+    queryKey: ['companies'],
+    queryFn: () => companiesApi.list(),
+    enabled: isSuper,
+  });
+  const companies: any[] = Array.isArray(companiesRaw)
+    ? companiesRaw
+    : Array.isArray((companiesRaw as any)?.data)
+      ? (companiesRaw as any).data
+      : [];
+
   const { data, isLoading } = useQuery({
-    queryKey: ['contests', search, page, limit],
-    queryFn: () => contestsApi.list({ mode: 'contest', search: search || undefined, page, limit }),
+    queryKey: ['contests', search, selectedCompanyId, page, limit],
+    queryFn: () =>
+      contestsApi.list({
+        mode: 'contest',
+        search: search || undefined,
+        companyId: isSuper && selectedCompanyId ? selectedCompanyId : undefined,
+        page,
+        limit,
+      }),
   });
   const contests: Contest[] = (data as { data?: Contest[] })?.data || [];
   const pagination = (data as { pagination?: { page: number; totalPages: number; total: number; limit: number } })?.pagination;
@@ -1525,16 +1547,38 @@ export default function ContestsPage() {
         </Button>
       </div>
 
-      {/* Search Bar */}
-      <div className="max-w-md">
-        <Input
-          placeholder="Filter contests by title or ID..."
-          value={search}
-          onChange={(e) => {
-            setSearch(e.target.value);
-            setPage(1);
-          }}
-        />
+      {/* Search & Super Admin Company Filter */}
+      <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3">
+        <div className="flex-1 max-w-md">
+          <Input
+            placeholder="Filter contests by title or ID..."
+            value={search}
+            onChange={(e) => {
+              setSearch(e.target.value);
+              setPage(1);
+            }}
+          />
+        </div>
+        {isSuper && (
+          <div className="w-full sm:w-64">
+            <Select
+              leftIcon={<Building2 className="w-3.5 h-3.5 text-slate-400" />}
+              value={selectedCompanyId}
+              onChange={(e) => {
+                setSelectedCompanyId(e.target.value);
+                setPage(1);
+              }}
+              aria-label="Filter contests by company"
+            >
+              <option value="">All Companies</option>
+              {companies.map((comp: any) => (
+                <option key={comp._id || comp.id} value={String(comp._id || comp.id)}>
+                  {comp.name}
+                </option>
+              ))}
+            </Select>
+          </div>
+        )}
       </div>
 
       {/* Main Table */}

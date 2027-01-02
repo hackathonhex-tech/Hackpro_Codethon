@@ -3,13 +3,16 @@ import { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import Link from 'next/link';
-import { contestsApi, questionBanksApi } from '@/lib/api';
+import { contestsApi, questionBanksApi, companiesApi } from '@/lib/api';
+import { useAdminAuthStore } from '@/store/adminAuthStore';
+import { toast } from '@/store/toastStore';
 import { getErrorMessage } from '@/lib/apiClient';
 import { Table } from '@/components/ui/Table';
 import { Button } from '@/components/ui/Button';
 import { Badge } from '@/components/ui/Badge';
 import { Modal } from '@/components/ui/Modal';
 import { Input } from '@/components/ui/Input';
+import { Select } from '@/components/ui/Select';
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
 import { Pagination } from '@/components/ui/Pagination';
 import {
@@ -24,6 +27,7 @@ import {
   Clock,
   Trash2,
   MoreVertical,
+  Building2,
 } from 'lucide-react';
 
 interface AssessmentDrive {
@@ -74,7 +78,9 @@ const safeToIso = (val: string | undefined, fallback: Date): string => {
 export default function AssessmentDrivesPage() {
   const router = useRouter();
   const qc = useQueryClient();
+  const isSuper = useAdminAuthStore((s) => s.isSuperAdmin());
   const [search, setSearch] = useState('');
+  const [selectedCompanyId, setSelectedCompanyId] = useState('');
   const [page, setPage] = useState(1);
   const [limit, setLimit] = useState(10);
   const [showCreate, setShowCreate] = useState(false);
@@ -86,9 +92,27 @@ export default function AssessmentDrivesPage() {
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [form, setForm] = useState<AssessmentDriveFormState>(getDefaultDriveForm);
 
+  const { data: companiesRaw } = useQuery({
+    queryKey: ['companies'],
+    queryFn: () => companiesApi.list(),
+    enabled: isSuper,
+  });
+  const companies: any[] = Array.isArray(companiesRaw)
+    ? companiesRaw
+    : Array.isArray((companiesRaw as any)?.data)
+      ? (companiesRaw as any).data
+      : [];
+
   const { data: drivesData, isLoading } = useQuery({
-    queryKey: ['assessment-drives', search, page, limit],
-    queryFn: () => contestsApi.list({ mode: 'assessment_drive', search: search || undefined, page, limit }),
+    queryKey: ['assessment-drives', search, selectedCompanyId, page, limit],
+    queryFn: () =>
+      contestsApi.list({
+        mode: 'assessment_drive',
+        search: search || undefined,
+        companyId: isSuper && selectedCompanyId ? selectedCompanyId : undefined,
+        page,
+        limit,
+      }),
   });
   const drives: AssessmentDrive[] = (drivesData as { data?: AssessmentDrive[] })?.data || [];
   const pagination = (drivesData as { pagination?: { page: number; totalPages: number; total: number; limit: number } })?.pagination;
@@ -182,13 +206,16 @@ export default function AssessmentDrivesPage() {
       qc.invalidateQueries({ queryKey: ['assessment-drives'] });
       setShowCreate(false);
       setForm(getDefaultDriveForm());
+      toast.success(`Assessment "${created?.title || 'drive'}" created.`, 'Created');
       const newId = created?._id || created?.id;
       if (newId) {
         router.push(`/assessment-drives/${newId}?tab=assignments`);
       }
     },
     onError: (err: any) => {
-      setErrorMsg(getErrorMessage(err, 'Failed to create assessment drive'));
+      const msg = getErrorMessage(err, 'Failed to create assessment drive');
+      setErrorMsg(msg);
+      toast.error(msg);
     },
   });
 
@@ -224,21 +251,32 @@ export default function AssessmentDrivesPage() {
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ['assessment-drives'] });
       setEditDrive(null);
+      toast.success('Assessment changes saved.', 'Updated');
     },
     onError: (err: any) => {
-      setErrorMsg(getErrorMessage(err, 'Failed to update assessment drive'));
+      const msg = getErrorMessage(err, 'Failed to update assessment drive');
+      setErrorMsg(msg);
+      toast.error(msg);
     },
   });
 
   const toggleMutation = useMutation({
     mutationFn: ({ id, isTurnedOff }: { id: string; isTurnedOff: boolean }) =>
       contestsApi.toggleStatus(id, isTurnedOff),
-    onSuccess: () => qc.invalidateQueries({ queryKey: ['assessment-drives'] }),
+    onSuccess: (_data, vars) => {
+      qc.invalidateQueries({ queryKey: ['assessment-drives'] });
+      toast.success(vars.isTurnedOff ? 'Assessment closed.' : 'Assessment is now live.', 'Status Updated');
+    },
+    onError: (err: any) => toast.error(getErrorMessage(err, 'Failed to toggle status')),
   });
 
   const duplicateMutation = useMutation({
     mutationFn: (id: string) => contestsApi.duplicate(id),
-    onSuccess: () => qc.invalidateQueries({ queryKey: ['assessment-drives'] }),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ['assessment-drives'] });
+      toast.success('Assessment duplicated.', 'Duplicated');
+    },
+    onError: (err: any) => toast.error(getErrorMessage(err, 'Failed to duplicate assessment')),
   });
 
   const deleteMutation = useMutation({
@@ -246,7 +284,9 @@ export default function AssessmentDrivesPage() {
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ['assessment-drives'] });
       setDeleteId(null);
+      toast.success('Assessment deleted permanently.', 'Deleted');
     },
+    onError: (err: any) => toast.error(getErrorMessage(err, 'Failed to delete assessment')),
   });
 
   const timingMutation = useMutation({
@@ -257,7 +297,9 @@ export default function AssessmentDrivesPage() {
       setTimingModal(null);
       setExtensionMin('');
       setTimingReason('');
+      toast.success('Assessment timing extended.', 'Updated');
     },
+    onError: (err: any) => toast.error(getErrorMessage(err, 'Failed to extend timing')),
   });
 
   const openEdit = (d: AssessmentDrive) => {
@@ -303,6 +345,7 @@ export default function AssessmentDrivesPage() {
   };
 
   const [openMenuId, setOpenMenuId] = useState<string | null>(null);
+  const [menuPos, setMenuPos] = useState<{ top?: number; bottom?: number; right: number } | null>(null);
 
   const formatDatePart = (iso?: string) => {
     if (!iso) return '—';
@@ -481,22 +524,43 @@ export default function AssessmentDrivesPage() {
             <button
               type="button"
               title="More actions"
-              onClick={() => setOpenMenuId(isOpen ? null : c._id)}
+              onClick={(e) => {
+                if (isOpen) {
+                  setOpenMenuId(null);
+                  setMenuPos(null);
+                  return;
+                }
+                const rect = e.currentTarget.getBoundingClientRect();
+                const openUp = window.innerHeight - rect.bottom < 155;
+                setMenuPos(
+                  openUp
+                    ? { bottom: window.innerHeight - rect.top + 6, right: window.innerWidth - rect.right }
+                    : { top: rect.bottom + 6, right: window.innerWidth - rect.right }
+                );
+                setOpenMenuId(c._id);
+              }}
               className="w-8 h-8 rounded-full border border-slate-200 bg-white hover:bg-slate-50 text-slate-600 flex items-center justify-center transition-colors cursor-pointer shrink-0"
             >
               <MoreVertical className="w-3.5 h-3.5" />
             </button>
-            {isOpen && (
+            {isOpen && menuPos && (
               <>
                 <div
-                  className="fixed inset-0 z-20"
-                  onClick={() => setOpenMenuId(null)}
+                  className="fixed inset-0 z-40"
+                  onClick={() => {
+                    setOpenMenuId(null);
+                    setMenuPos(null);
+                  }}
                 />
-                <div className="absolute right-0 top-9 z-30 w-36 bg-white rounded-[8px] border border-slate-200 shadow-lg py-1 text-xs font-medium">
+                <div
+                  className="fixed z-50 w-36 bg-white rounded-[8px] border border-slate-200/90 shadow-xl py-1 text-xs font-medium"
+                  style={{ top: menuPos.top, bottom: menuPos.bottom, right: menuPos.right }}
+                >
                   <button
                     type="button"
                     onClick={() => {
                       setOpenMenuId(null);
+                      setMenuPos(null);
                       openEdit(c);
                     }}
                     className="w-full px-3 py-2 text-left text-slate-700 hover:bg-slate-50 flex items-center gap-2 cursor-pointer"
@@ -508,6 +572,7 @@ export default function AssessmentDrivesPage() {
                     type="button"
                     onClick={() => {
                       setOpenMenuId(null);
+                      setMenuPos(null);
                       setTimingModal({ id: c._id, title: c.title });
                     }}
                     className="w-full px-3 py-2 text-left text-slate-700 hover:bg-slate-50 flex items-center gap-2 cursor-pointer"
@@ -520,6 +585,7 @@ export default function AssessmentDrivesPage() {
                     type="button"
                     onClick={() => {
                       setOpenMenuId(null);
+                      setMenuPos(null);
                       setDeleteId(c._id);
                     }}
                     className="w-full px-3 py-2 text-left text-rose-600 hover:bg-rose-50 flex items-center gap-2 cursor-pointer"
@@ -559,16 +625,38 @@ export default function AssessmentDrivesPage() {
         </Button>
       </div>
 
-      {/* Search Bar */}
-      <div className="max-w-md">
-        <Input
-          placeholder="Filter assessments by title or ID..."
-          value={search}
-          onChange={(e) => {
-            setSearch(e.target.value);
-            setPage(1);
-          }}
-        />
+      {/* Search & Super Admin Company Filter */}
+      <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3">
+        <div className="flex-1 max-w-md">
+          <Input
+            placeholder="Filter assessments by title or ID..."
+            value={search}
+            onChange={(e) => {
+              setSearch(e.target.value);
+              setPage(1);
+            }}
+          />
+        </div>
+        {isSuper && (
+          <div className="w-full sm:w-64">
+            <Select
+              leftIcon={<Building2 className="w-3.5 h-3.5 text-slate-400" />}
+              value={selectedCompanyId}
+              onChange={(e) => {
+                setSelectedCompanyId(e.target.value);
+                setPage(1);
+              }}
+              aria-label="Filter assessments by company"
+            >
+              <option value="">All Companies</option>
+              {companies.map((comp: any) => (
+                <option key={comp._id || comp.id} value={String(comp._id || comp.id)}>
+                  {comp.name}
+                </option>
+              ))}
+            </Select>
+          </div>
+        )}
       </div>
 
       {/* Main Table */}

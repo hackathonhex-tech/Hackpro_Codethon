@@ -9,6 +9,7 @@ import { PromptImageInput } from '@/components/ui/PromptImageInput';
 import { QuestionStagesTab } from '@/components/questions/QuestionStagesTab';
 import { ChainedQuestionBanksTab } from '@/components/questions/ChainedQuestionBanksTab';
 import { getErrorMessage } from '@/lib/apiClient';
+import { toast } from '@/store/toastStore';
 import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
 import { Select } from '@/components/ui/Select';
@@ -105,9 +106,17 @@ function QuestionBankContent() {
   const [assignIds, setAssignIds] = useState<string[]>([]);
   const [targetContestId, setTargetContestId] = useState<string>('');
   const [targetSectionId, setTargetSectionId] = useState<string>('');
-  const [successMsg, setSuccessMsg] = useState<string | null>(null);
+  const [successMsg, _setSuccessMsg] = useState<string | null>(null);
+  const setSuccessMsg = (msg: string | null) => {
+    _setSuccessMsg(null);
+    if (msg) toast.success(msg);
+  };
   const [lastAssignedContestId, setLastAssignedContestId] = useState<string | null>(null);
-  const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [errorMsg, _setErrorMsg] = useState<string | null>(null);
+  const setErrorMsg = (msg: string | null) => {
+    _setErrorMsg(msg);
+    if (msg) toast.error(msg);
+  };
   const [deleteTarget, setDeleteTarget] = useState<{ ids: string[]; label: string } | null>(null);
 
   // Question Bank Pool Builder Modal
@@ -507,33 +516,66 @@ function QuestionBankContent() {
     mutationFn: (id: string) => questionBanksApi.delete(id),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ['question-banks'] });
+      toast.success('Question Bank pool deleted.', 'Deleted');
+    },
+    onError: (err: any) => {
+      toast.error(getErrorMessage(err, 'Failed to delete Question Bank pool'));
     },
   });
 
   const deleteQuestionsMutation = useMutation({
     mutationFn: async (ids: string[]) => {
-      await Promise.all(ids.map((id) => questionsApi.delete(id)));
-      return ids;
+      const results = await Promise.allSettled(ids.map((id) => questionsApi.delete(id)));
+      const deletedIds: string[] = [];
+      let failedCount = 0;
+      let lastError: any = null;
+      results.forEach((res, idx) => {
+        if (res.status === 'fulfilled') {
+          deletedIds.push(ids[idx]);
+        } else {
+          const status = res.reason?.response?.status;
+          // Treat 404 (already deleted) as resolved so stale rows clear immediately
+          if (status === 404) {
+            deletedIds.push(ids[idx]);
+          } else {
+            failedCount += 1;
+            lastError = res.reason;
+          }
+        }
+      });
+      if (deletedIds.length === 0 && lastError) {
+        throw lastError;
+      }
+      return { deletedIds, failedCount, lastError };
     },
-    onSuccess: (deletedIds) => {
+    onSuccess: ({ deletedIds, failedCount, lastError }) => {
       const deletedSet = new Set(deletedIds);
       setSelectedIds((prev) => prev.filter((id) => !deletedSet.has(id)));
       if (previewQuestion && deletedSet.has(getQId(previewQuestion))) {
         setPreviewQuestion(null);
       }
       setDeleteTarget(null);
-      setErrorMsg(null);
-      setSuccessMsg(
-        `Deleted ${deletedIds.length} question${deletedIds.length === 1 ? '' : 's'} from Question Bank.`
-      );
-      qc.invalidateQueries({ queryKey: ['question-bank'] });
-      qc.invalidateQueries({ queryKey: ['question-bank-library'] });
-      qc.invalidateQueries({ queryKey: ['question-banks'] });
-      qc.invalidateQueries({ queryKey: ['questions'] });
+      if (failedCount > 0) {
+        setErrorMsg(
+          `Deleted ${deletedIds.length}, but ${failedCount} failed: ${getErrorMessage(lastError, 'Unknown error')}`
+        );
+      } else {
+        setErrorMsg(null);
+        setSuccessMsg(
+          `Deleted ${deletedIds.length} question${deletedIds.length === 1 ? '' : 's'} from Question Bank.`
+        );
+      }
     },
     onError: (err: any) => {
       setDeleteTarget(null);
       setErrorMsg(getErrorMessage(err, 'Failed to delete question(s)'));
+    },
+    onSettled: () => {
+      qc.invalidateQueries({ queryKey: ['question-bank'] });
+      qc.invalidateQueries({ queryKey: ['question-bank-library'] });
+      qc.invalidateQueries({ queryKey: ['question-banks'] });
+      qc.invalidateQueries({ queryKey: ['question-stages'] });
+      qc.invalidateQueries({ queryKey: ['questions'] });
     },
   });
 
@@ -900,31 +942,7 @@ function QuestionBankContent() {
         )}
       </div>
 
-      {/* Success Toast Banner */}
-      {successMsg && (
-        <div className="p-4 rounded-[10px] bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs font-semibold flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-[0_4px_16px_-2px_rgba(15,23,42,0.06),0_1px_4px_0_rgba(15,23,42,0.04)]">
-          <div className="flex items-center gap-2">
-            <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
-            <span>{successMsg}</span>
-          </div>
-          <div className="flex items-center gap-2">
-            {lastAssignedContestId && (
-              <Link href={`/contests/${lastAssignedContestId}?tab=questions`}>
-                <Button size="sm" variant="outline" className="h-7 text-xs bg-white border-emerald-300 text-emerald-700 hover:bg-emerald-100">
-                  View in Contest &rarr;
-                </Button>
-              </Link>
-            )}
-            <button
-              type="button"
-              onClick={() => setSuccessMsg(null)}
-              className="text-emerald-600 hover:text-emerald-800 text-xs px-2 cursor-pointer"
-            >
-              Dismiss
-            </button>
-          </div>
-        </div>
-      )}
+      {/* Inline success banner replaced by global top-right 3s priority toast */}
 
       {/* 3-Section Question Bank Architecture Tabs */}
       <div className="flex flex-wrap items-center gap-2 border-b border-slate-200 pb-3">
@@ -1478,16 +1496,9 @@ function QuestionBankContent() {
                     </Badge>
                   </div>
                   {(previewQuestion.fillBlankConfig.acceptedAnswers || []).length > 0 ? (
-                    <div className="flex flex-wrap gap-1.5 p-2.5 rounded-[8px] bg-emerald-50/70 border border-emerald-200">
-                      {previewQuestion.fillBlankConfig.acceptedAnswers?.map((ans, idx) => (
-                        <span
-                          key={idx}
-                          className="px-2.5 py-1 rounded-lg bg-white border border-emerald-300 text-emerald-900 font-poppins tabular-nums text-[11px] font-semibold"
-                        >
-                          {ans}
-                        </span>
-                      ))}
-                    </div>
+                    <p className="text-xs text-slate-800 font-medium leading-relaxed whitespace-pre-wrap">
+                      {(previewQuestion.fillBlankConfig.acceptedAnswers || []).join(', ')}
+                    </p>
                   ) : (
                     <p className="text-slate-400 italic">No accepted answers configured.</p>
                   )}

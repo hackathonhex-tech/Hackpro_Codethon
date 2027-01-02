@@ -6,6 +6,7 @@ import { useMutation, useQuery } from '@tanstack/react-query';
 import { useAdminAuthStore } from '@/store/adminAuthStore';
 import { adminAuthApi, settingsApi } from '@/lib/api';
 import { Spinner } from '@/components/ui/Spinner';
+import { ToastContainer } from '@/components/ui/ToastContainer';
 import { useNavigation } from '@/components/ui/NavigationLoader';
 import {
   LayoutDashboard,
@@ -305,6 +306,7 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
           </div>
         )}
       </main>
+      <ToastContainer />
     </div>
   );
 }

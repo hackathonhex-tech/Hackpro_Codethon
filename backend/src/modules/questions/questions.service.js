@@ -423,61 +423,71 @@ export class QuestionsService {
 
   async deleteQuestion(id) {
     const q = await questionRepository.findById(id);
-    if (!q) throw ApiError.notFound('Question not found');
-    const deleted = await questionRepository.delete(id);
+    if (!q) {
+      throw ApiError.notFound('Question not found');
+    }
+    const targetId = String(q.id || q._id || id);
+    const deleted = await questionRepository.delete(targetId);
 
-    // Keep saved Question Bank pools clean by removing references to deleted questions
-    const targetId = String(id);
-    const banks = await questionBanksRepository.find({});
-    for (const bank of banks) {
-      const mcqIds = Array.isArray(bank.mcqQuestionIds) ? bank.mcqQuestionIds.map(String) : [];
-      const fillIds = Array.isArray(bank.fillBlankQuestionIds) ? bank.fillBlankQuestionIds.map(String) : [];
-      const codingIds = Array.isArray(bank.codingQuestionIds) ? bank.codingQuestionIds.map(String) : [];
+    // Keep saved Question Bank pools clean without blocking deletion if a stale bank fails
+    try {
+      const banks = await questionBanksRepository.find({});
+      for (const bank of banks || []) {
+        const mcqIds = Array.isArray(bank.mcqQuestionIds) ? bank.mcqQuestionIds.map(String) : [];
+        const fillIds = Array.isArray(bank.fillBlankQuestionIds) ? bank.fillBlankQuestionIds.map(String) : [];
+        const codingIds = Array.isArray(bank.codingQuestionIds) ? bank.codingQuestionIds.map(String) : [];
 
-      const nextMcq = mcqIds.filter((qid) => qid !== targetId);
-      const nextFill = fillIds.filter((qid) => qid !== targetId);
-      const nextCoding = codingIds.filter((qid) => qid !== targetId);
+        const nextMcq = mcqIds.filter((qid) => qid !== targetId);
+        const nextFill = fillIds.filter((qid) => qid !== targetId);
+        const nextCoding = codingIds.filter((qid) => qid !== targetId);
 
-      if (
-        nextMcq.length !== mcqIds.length ||
-        nextFill.length !== fillIds.length ||
-        nextCoding.length !== codingIds.length
-      ) {
-        const bankId = bank.id || bank._id;
-        await questionBanksRepository.update(bankId, {
-          mcqQuestionIds: nextMcq,
-          fillBlankQuestionIds: nextFill,
-          codingQuestionIds: nextCoding,
-        });
+        if (
+          nextMcq.length !== mcqIds.length ||
+          nextFill.length !== fillIds.length ||
+          nextCoding.length !== codingIds.length
+        ) {
+          const bankId = bank.id || bank._id;
+          await questionBanksRepository.update(bankId, {
+            mcqQuestionIds: nextMcq,
+            fillBlankQuestionIds: nextFill,
+            codingQuestionIds: nextCoding,
+          }).catch(() => {});
+        }
       }
+    } catch {
+      // Non-fatal cleanup error; primary question record is already deleted
     }
 
-    // Also clean deleted question references from reusable Question Stages
-    const allStages = await questionStagesRepository.find({});
-    for (const st of allStages) {
-      const sMcq = Array.isArray(st.mcqQuestionIds) ? st.mcqQuestionIds.map(String) : [];
-      const sFill = Array.isArray(st.fillBlankQuestionIds) ? st.fillBlankQuestionIds.map(String) : [];
-      const sCod = Array.isArray(st.codingQuestionIds) ? st.codingQuestionIds.map(String) : [];
-      const sVibe = Array.isArray(st.vibeCodingQuestionIds) ? st.vibeCodingQuestionIds.map(String) : [];
+    // Also clean deleted question references from reusable Question Stages (non-fatal)
+    try {
+      const allStages = await questionStagesRepository.find({});
+      for (const st of allStages || []) {
+        const sMcq = Array.isArray(st.mcqQuestionIds) ? st.mcqQuestionIds.map(String) : [];
+        const sFill = Array.isArray(st.fillBlankQuestionIds) ? st.fillBlankQuestionIds.map(String) : [];
+        const sCod = Array.isArray(st.codingQuestionIds) ? st.codingQuestionIds.map(String) : [];
+        const sVibe = Array.isArray(st.vibeCodingQuestionIds) ? st.vibeCodingQuestionIds.map(String) : [];
 
-      const nMcq = sMcq.filter((qid) => qid !== targetId);
-      const nFill = sFill.filter((qid) => qid !== targetId);
-      const nCod = sCod.filter((qid) => qid !== targetId);
-      const nVibe = sVibe.filter((qid) => qid !== targetId);
+        const nMcq = sMcq.filter((qid) => qid !== targetId);
+        const nFill = sFill.filter((qid) => qid !== targetId);
+        const nCod = sCod.filter((qid) => qid !== targetId);
+        const nVibe = sVibe.filter((qid) => qid !== targetId);
 
-      if (
-        nMcq.length !== sMcq.length ||
-        nFill.length !== sFill.length ||
-        nCod.length !== sCod.length ||
-        nVibe.length !== sVibe.length
-      ) {
-        await questionStagesRepository.update(st.id || st._id, {
-          mcqQuestionIds: nMcq,
-          fillBlankQuestionIds: nFill,
-          codingQuestionIds: nCod,
-          vibeCodingQuestionIds: nVibe,
-        });
+        if (
+          nMcq.length !== sMcq.length ||
+          nFill.length !== sFill.length ||
+          nCod.length !== sCod.length ||
+          nVibe.length !== sVibe.length
+        ) {
+          await questionStagesRepository.update(st.id || st._id, {
+            mcqQuestionIds: nMcq,
+            fillBlankQuestionIds: nFill,
+            codingQuestionIds: nCod,
+            vibeCodingQuestionIds: nVibe,
+          }).catch(() => {});
+        }
       }
+    } catch {
+      // Non-fatal cleanup error; primary question record is already deleted
     }
 
     return deleted;
