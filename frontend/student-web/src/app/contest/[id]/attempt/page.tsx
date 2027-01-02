@@ -600,27 +600,67 @@ export default function AttemptPage() {
     }
   }, [sebAccessBlocked, contestId, router]);
 
-  // Format sections and questions safely
+  // Format sections and questions safely — always keep normal Coding separate from Vibe Coding & Debug
   const sections: Section[] = useMemo(() => {
     if (!attempt) return [];
+    let rawSections: Section[] = [];
     if (attempt.sections && attempt.sections.length > 0) {
-      return attempt.sections;
-    }
-    if (attempt.questions && attempt.questions.length > 0) {
+      rawSections = attempt.sections;
+    } else if (attempt.questions && attempt.questions.length > 0) {
       const grouped: Record<string, Question[]> = {};
       attempt.questions.forEach((q) => {
         const secId = q.sectionId || 'default';
         if (!grouped[secId]) grouped[secId] = [];
         grouped[secId].push(q);
       });
-      return Object.entries(grouped).map(([secId, qList], idx) => ({
+      rawSections = Object.entries(grouped).map(([secId, qList], idx) => ({
         id: secId,
         _id: secId,
         title: `Section ${idx + 1}`,
         questions: qList,
       }));
     }
-    return [];
+
+    const splitResult: Section[] = [];
+    for (const sec of rawSections) {
+      const qs = Array.isArray(sec.questions) ? sec.questions : [];
+      const isVibeQ = (q: any) =>
+        Boolean(q?.isVibeCoding || q?.originalType === 'vibe_coding' || q?.type === 'vibe_coding');
+      const codingQs = qs.filter((q) => q.type === 'coding' || isVibeQ(q));
+      const hasOnlyCoding = qs.length > 0 && codingQs.length === qs.length;
+
+      if (hasOnlyCoding) {
+        const normalCoding = qs.filter((q) => !isVibeQ(q));
+        const vibeCoding = qs.filter((q) => isVibeQ(q));
+        const baseId = sec.id || sec._id || 'coding';
+        if (normalCoding.length > 0 && vibeCoding.length > 0) {
+          splitResult.push({
+            ...sec,
+            id: `${baseId}__coding`,
+            _id: `${baseId}__coding`,
+            title: 'Coding Assessment',
+            questions: normalCoding,
+          });
+          splitResult.push({
+            ...sec,
+            id: `${baseId}__vibe`,
+            _id: `${baseId}__vibe`,
+            title: 'Vibe Coding & Debug',
+            questions: vibeCoding,
+          });
+          continue;
+        }
+        if (normalCoding.length > 0 && /vibe/i.test(String(sec.title || ''))) {
+          splitResult.push({
+            ...sec,
+            title: 'Coding Assessment',
+          });
+          continue;
+        }
+      }
+      splitResult.push(sec);
+    }
+    return splitResult;
   }, [attempt]);
 
   // Timer Setup (Authoritative Server Wall-Clock Timing synced with serverTime)
