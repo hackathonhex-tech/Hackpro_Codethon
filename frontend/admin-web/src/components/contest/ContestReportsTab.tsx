@@ -147,10 +147,14 @@ export function ContestReportsTab({
           <Button
             variant="outline"
             size="sm"
-            onClick={() => refetch()}
-            leftIcon={<RefreshCw className={`w-3.5 h-3.5 text-slate-500 ${isFetching ? 'animate-spin' : ''}`} />}
+            disabled={isFetching}
+            onClick={() => {
+              qc.invalidateQueries({ queryKey: ['contest-candidate-reports', contestId] });
+              void refetch({ cancelRefetch: true });
+            }}
+            leftIcon={<RefreshCw className={`w-3.5 h-3.5 text-slate-500 ${isFetching ? 'animate-spin text-[#3760F8]' : ''}`} />}
           >
-            Refresh
+            {isFetching ? 'Refreshing...' : 'Refresh'}
           </Button>
         </div>
       </div>
