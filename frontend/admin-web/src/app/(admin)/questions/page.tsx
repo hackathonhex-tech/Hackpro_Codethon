@@ -2820,11 +2820,12 @@ function QuestionBankContent() {
                     <label className="block text-[11px] font-semibold text-purple-800 mb-1">
                       Viva Prompt Shown to Candidate
                     </label>
-                    <input
-                      type="text"
+                    <textarea
+                      rows={3}
+                      placeholder={'1. Explain your approach and data structures used.\n2. Why is your solution handling edge cases this way?'}
                       value={qVivaCfg.prompt}
                       onChange={(e) => setQVivaCfg((p) => ({ ...p, prompt: e.target.value }))}
-                      className="w-full px-3 py-1.5 text-xs rounded-lg border border-purple-200 bg-white"
+                      className="w-full px-3 py-2 text-xs rounded-lg border border-purple-200 bg-white leading-relaxed focus:outline-none focus:ring-2 focus:ring-purple-400/30 resize-y"
                     />
                   </div>
                   <div>

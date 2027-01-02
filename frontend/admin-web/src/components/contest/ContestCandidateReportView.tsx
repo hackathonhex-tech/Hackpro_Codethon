@@ -824,7 +824,7 @@ export function ContestCandidateReportView({
                 {/* Right: Transcript + Matched/Missing Keywords + Score Breakdown */}
                 <div className="lg:col-span-7 space-y-3">
                   {v.prompt && (
-                    <div className="text-[11px] text-slate-600 bg-white border border-slate-200 rounded-[8px] px-3 py-2">
+                    <div className="text-[11px] text-slate-600 bg-white border border-slate-200 rounded-[8px] px-3 py-2 whitespace-pre-wrap leading-relaxed">
                       <strong className="text-slate-800">Prompt:</strong> {v.prompt}
                     </div>
                   )}
