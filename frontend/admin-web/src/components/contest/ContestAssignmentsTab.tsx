@@ -433,9 +433,8 @@ export function ContestAssignmentsTab({
       {/* Top Controls Header */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 bg-white p-5 rounded-[10px] border border-[#E0E1F5] shadow-[0_4px_16px_-2px_rgba(15,23,42,0.06),0_1px_4px_0_rgba(15,23,42,0.04)]">
         <div>
-          <h2 className="text-lg font-bold text-slate-900 tracking-tight flex items-center gap-2">
-            <Users className="w-5 h-5 text-[#3760F8]" />
-            <span>{isAssessmentDrive ? 'Assessment Participant Assignment' : 'Contest Participant Assignment'}</span>
+          <h2 className="text-lg font-bold text-slate-900 tracking-tight">
+            {isAssessmentDrive ? 'Assessment Participant Assignment' : 'Contest Participant Assignment'}
           </h2>
           <p className="text-xs text-slate-500 mt-0.5">
             {isAssessmentDrive
@@ -450,8 +449,8 @@ export function ContestAssignmentsTab({
             <span className="text-xs font-bold text-slate-500 whitespace-nowrap">Allocation Target:</span>
             <PillTabs<'individual' | 'email_draft'>
               items={[
-                { id: 'individual', label: 'Individual Participants', icon: <User className="w-3.5 h-3.5" /> },
-                { id: 'email_draft', label: 'Email Draft', icon: <Mail className="w-3.5 h-3.5" /> },
+                { id: 'individual', label: 'Individual Participants' },
+                { id: 'email_draft', label: 'Email Draft' },
               ]}
               activeId={mode}
               onChange={(m) => {
@@ -507,28 +506,27 @@ export function ContestAssignmentsTab({
         <div className="bg-white rounded-[10px] border border-[#E0E1F5] p-6 shadow-[0_4px_16px_-2px_rgba(15,23,42,0.06),0_1px_4px_0_rgba(15,23,42,0.04)] space-y-4">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-slate-100 pb-4">
             <div>
-              <h3 className="text-sm font-bold text-slate-900 flex items-center gap-2">
-                <FileText className="w-4 h-4 text-[#3760F8]" />
-                <span>Saved Email Invitation Templates</span>
+              <h3 className="text-sm font-bold text-slate-900">
+                Saved Email Invitation Templates
               </h3>
-              <p className="text-xs text-slate-500 mt-0.5">
+              <p className="text-xs text-slate-500 mt-1">
                 Select a default template code here or pick one in the popup whenever assigning candidates. Candidates receive a unique password automatically (Batch Code is excluded).
               </p>
             </div>
-            <Link href={`/invitations?contestId=${contestId}`}>
-              <Button size="sm" variant="outline" leftIcon={<Mail className="w-3.5 h-3.5" />}>
+            <Link href={`/invitations?contestId=${contestId}`} className="shrink-0">
+              <Button size="sm" variant="outline" className="whitespace-nowrap">
                 Create / Manage Templates &rarr;
               </Button>
             </Link>
           </div>
 
           {emailTemplates.length === 0 ? (
-            <div className="text-center py-12 space-y-3 border border-dashed border-slate-200 rounded-[8px] bg-[#F7F8FC]/50">
-              <p className="text-xs text-slate-500">
+            <div className="text-center py-14 px-6 flex flex-col items-center gap-5 border border-dashed border-slate-200 rounded-[8px] bg-[#F7F8FC]/50">
+              <p className="text-xs text-slate-500 max-w-md leading-relaxed">
                 No custom email templates created yet. The system default invitation template will be used, or you can create custom templates in Invitations.
               </p>
-              <Link href={`/invitations?contestId=${contestId}`}>
-                <Button size="sm" leftIcon={<Plus className="w-3.5 h-3.5" />}>
+              <Link href={`/invitations?contestId=${contestId}`} className="inline-block">
+                <Button size="sm" className="whitespace-nowrap">
                   Create Email Template in Invitations
                 </Button>
               </Link>
