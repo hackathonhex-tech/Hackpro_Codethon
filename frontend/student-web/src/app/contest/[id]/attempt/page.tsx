@@ -575,6 +575,11 @@ export default function AttemptPage() {
     stageSummaries.find((s) => Number(s.stageOrder) === currentStageOrder) ||
     null;
   const isVibeStage = activeStageMeta?.stageType === 'vibe_debug';
+  const checkIsVibeQuestion = (q: any) =>
+    Boolean(
+      isVibeStage &&
+        (q?.isVibeCoding || q?.originalType === 'vibe_coding' || q?.type === 'vibe_coding')
+    );
   const isFinalChainedStage =
     !isChained ||
     stageSummaries.findIndex((s) => Number(s.stageOrder) === currentStageOrder) >= stageSummaries.length - 1;
@@ -2054,7 +2059,7 @@ export default function AttemptPage() {
           (attempt as any)?.attempt?.vivaResponses?.[qId])
     );
     const hasSubmittedThisQ = Boolean(qId && (submissionCounts[qId] || 0) > 0);
-    const debugDoneForSave = !isVibeStage || isVibeCompleted;
+    const debugDoneForSave = !checkIsVibeQuestion(activeQuestion) || isVibeCompleted;
     if (qViva?.enabled && hasSubmittedThisQ && debugDoneForSave && !alreadyDidViva && !activeVivaModal) {
       setActiveVivaModal({
         questionId: qId,
@@ -2290,7 +2295,7 @@ export default function AttemptPage() {
   const currentVibePrompt = qId ? vibePrompts[qId] ?? activeVibeState?.promptText ?? '' : '';
 
   const handleVibeGenerate = async () => {
-    if (!qId || !isVibeStage || isVibePromptLocked || isVibeCompleted) return;
+    if (!qId || !checkIsVibeQuestion(activeQuestion) || isVibePromptLocked || isVibeCompleted) return;
     const trimmedPrompt = currentVibePrompt.trim();
     if (trimmedPrompt.length < 3) {
       setVibeError('Enter at least 3 characters describing what the code should do.');
@@ -2340,7 +2345,7 @@ export default function AttemptPage() {
   };
 
   const handleVibeDebug = async () => {
-    if (!qId || !isVibeStage || !isVibeReadyForDebug) return;
+    if (!qId || !checkIsVibeQuestion(activeQuestion) || !isVibeReadyForDebug) return;
     setVibeDebugging(true);
     setVibeError(null);
     setRunResult(null);
@@ -2951,7 +2956,7 @@ export default function AttemptPage() {
         {/* Top-Right Orange Self-Explanation (Viva) Button — Appears ONLY after Debug completes (or all tests pass on non-debug Viva) */}
         {(() => {
           const qViva = (activeQuestion as any)?.vivaConfig;
-          const allPassed = isVibeStage
+          const allPassed = checkIsVibeQuestion(activeQuestion)
             ? isVibeCompleted
             : Boolean(
                 submitCodeResult &&
@@ -3124,7 +3129,7 @@ export default function AttemptPage() {
             ) : (
               <div className="space-y-4">
                 {/* Vibe Coding & Debug Workspace (Above Question Statement for Zero-Scroll Access) */}
-                {isVibeStage && activeQuestion.type === 'coding' && (
+                {checkIsVibeQuestion(activeQuestion) && activeQuestion.type === 'coding' && (
                   <div className="rounded-[10px] border border-[#C7D4FC] bg-[#F7F9FF] shadow-[0_4px_14px_rgba(56,93,245,0.08)] font-poppins overflow-hidden">
                     <div className="px-4 py-3 bg-white/95 border-b border-[#E0E1F5] flex flex-wrap items-center justify-between gap-2">
                       <div className="flex items-center gap-2">
@@ -3884,7 +3889,7 @@ export default function AttemptPage() {
                     <span className="hidden sm:inline">{isWordWrap ? 'Wrap On' : 'Wrap Off'}</span>
                   </button>
 
-                  {isVibeStage && (
+                  {checkIsVibeQuestion(activeQuestion) && (
                     <span
                       className={`hidden sm:inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border text-[11px] font-poppins font-semibold ${
                         isVibeCompleted
@@ -3914,7 +3919,7 @@ export default function AttemptPage() {
                   )}
 
                   {/* Reset Starter Code */}
-                  {!isVibeStage && (
+                  {!checkIsVibeQuestion(activeQuestion) && (
                     <button
                       type="button"
                       onClick={() => setShowResetConfirm(true)}
@@ -4037,7 +4042,7 @@ export default function AttemptPage() {
                 language={currentAnswer?.language || 'python'}
                 fontSize={editorFontSize}
                 isWordWrap={isWordWrap}
-                readOnly={Boolean(isVibeStage && !isVibePromptLocked)}
+                readOnly={Boolean(checkIsVibeQuestion(activeQuestion) && !isVibePromptLocked)}
                 blockExternalPaste={Boolean(proctorCfg?.enabled && proctorCfg?.blockCopyPaste)}
                 onBlockedPaste={(reason) => {
                   const now = Date.now();

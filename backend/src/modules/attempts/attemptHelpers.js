@@ -132,6 +132,7 @@ export function sanitizeQuestionForStudent(q) {
     id: q.id,
     sectionId: q.sectionId,
     type: 'coding',
+    isVibeCoding: q.type === 'vibe_coding' || q.originalType === 'vibe_coding',
     ...(q.originalType ? { originalType: q.originalType } : {}),
     title: q.title,
     statement: toggles.showStatement !== false ? q.statement : '',
