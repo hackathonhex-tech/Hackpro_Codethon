@@ -379,31 +379,23 @@ export function AssessmentDriveFormModal({
                     }`}
                   >
                     <option value="">Select Question Bank or Stage Code...</option>
-                    {questionBanks.length > 0 && (
-                      <optgroup label="Question Banks (Chained / Multi-Round)">
-                        {questionBanks.map((qb: any) => (
-                          <option key={`bank-${qb.id || qb._id}`} value={`bank:${String(qb.id || qb._id)}`}>
-                            {qb.code} — {qb.name} ({qb.totalQuestions ?? 0} Qs)
-                          </option>
-                        ))}
-                      </optgroup>
-                    )}
-                    {questionStages.length > 0 && (
-                      <optgroup label="Question Stages (Single Round)">
-                        {questionStages.map((st: any) => {
-                          const totalQs =
-                            (Array.isArray(st.mcqQuestionIds) ? st.mcqQuestionIds.length : 0) +
-                            (Array.isArray(st.fillBlankQuestionIds) ? st.fillBlankQuestionIds.length : 0) +
-                            (Array.isArray(st.codingQuestionIds) ? st.codingQuestionIds.length : 0) +
-                            (Array.isArray(st.vibeCodingQuestionIds) ? st.vibeCodingQuestionIds.length : 0);
-                          return (
-                            <option key={`stage-${st.id || st._id}`} value={`stage:${String(st.id || st._id)}`}>
-                              [STAGE] {st.stageCode} — {st.name} ({st.durationMinutes || 30}m &bull; {totalQs} Qs)
-                            </option>
-                          );
-                        })}
-                      </optgroup>
-                    )}
+                    {questionBanks.map((qb: any) => (
+                      <option key={`bank-${qb.id || qb._id}`} value={`bank:${String(qb.id || qb._id)}`}>
+                        [BANK] {qb.code} — {qb.name} ({qb.totalQuestions ?? 0} Qs)
+                      </option>
+                    ))}
+                    {questionStages.map((st: any) => {
+                      const totalQs =
+                        (Array.isArray(st.mcqQuestionIds) ? st.mcqQuestionIds.length : 0) +
+                        (Array.isArray(st.fillBlankQuestionIds) ? st.fillBlankQuestionIds.length : 0) +
+                        (Array.isArray(st.codingQuestionIds) ? st.codingQuestionIds.length : 0) +
+                        (Array.isArray(st.vibeCodingQuestionIds) ? st.vibeCodingQuestionIds.length : 0);
+                      return (
+                        <option key={`stage-${st.id || st._id}`} value={`stage:${String(st.id || st._id)}`}>
+                          [STAGE] {st.stageCode} — {st.name} ({st.durationMinutes || 30}m &bull; {totalQs} Qs)
+                        </option>
+                      );
+                    })}
                   </Select>
                   {!form.questionBankId && !form.questionBankCode && !form.questionStageId && !form.questionStageCode && (
                     <p className="text-[11px] font-medium text-amber-700 mt-1">
