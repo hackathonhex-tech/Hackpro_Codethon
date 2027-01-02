@@ -431,7 +431,7 @@ function InvitationsContent() {
   };
 
   return (
-    <div className="space-y-6">
+    <div className="p-6 sm:p-8 max-w-7xl mx-auto space-y-6">
       {/* Top Header Card */}
       <div className="bg-white p-6 rounded-[10px] border border-[#E0E1F5] shadow-[0_4px_16px_-2px_rgba(15,23,42,0.06),0_1px_4px_0_rgba(15,23,42,0.04)] flex flex-col lg:flex-row lg:items-center justify-between gap-5">
         <div className="min-w-0">
