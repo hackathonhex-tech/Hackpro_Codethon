@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useEffect, useMemo } from 'react';
+import { useState, useEffect, useMemo, useRef } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { proctoringApi, resolveMediaUrl } from '@/lib/api';
 import { Spinner } from '@/components/ui/Spinner';
@@ -199,17 +199,67 @@ function SemiGauge({
       </svg>
       <div className="flex items-center gap-1.5 mt-0.5 flex-wrap justify-center">
         <span
-          className="text-[11px] font-extrabold px-2 py-0.5 rounded-full border"
+          className="text-[11px] font-semibold px-2.5 py-0.5 rounded-[8px]"
           style={{
             color: hex,
-            borderColor: `${hex}44`,
-            backgroundColor: `${hex}14`,
+            backgroundColor: `${hex}16`,
           }}
         >
           {statusLabel}
         </span>
         <span className="text-[11px] font-bold text-slate-800">{subLabel}</span>
       </div>
+    </div>
+  );
+}
+
+function AnimatedBar({
+  pct,
+  color,
+  className = 'h-3',
+}: {
+  pct: number;
+  color: string;
+  className?: string;
+}) {
+  const ref = useRef<HTMLDivElement>(null);
+  const [visible, setVisible] = useState(false);
+
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    if (typeof IntersectionObserver === 'undefined') {
+      setVisible(true);
+      return;
+    }
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (entries.some((e) => e.isIntersecting)) {
+          setVisible(true);
+          observer.disconnect();
+        }
+      },
+      { threshold: 0.2 }
+    );
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, []);
+
+  const clamped = Math.max(0, Math.min(100, Number(pct) || 0));
+
+  return (
+    <div
+      ref={ref}
+      className={`relative w-full rounded-[4px] bg-slate-100 overflow-hidden ${className}`}
+    >
+      <div
+        className="h-full rounded-[4px] transition-all duration-700 ease-out print:!w-[var(--bar-w)]"
+        style={{
+          width: visible ? `${clamped}%` : '0%',
+          backgroundColor: color,
+          ['--bar-w' as any]: `${clamped}%`,
+        }}
+      />
     </div>
   );
 }
@@ -677,15 +727,11 @@ export function ContestCandidateReportView({
                     </div>
 
                     <div className="col-span-9 sm:col-span-6 print:col-span-6">
-                      <div className="relative h-3 w-full rounded-full bg-slate-100 border border-slate-200/70 overflow-hidden">
-                        <div
-                          className="h-full rounded-full transition-all duration-300"
-                          style={{
-                            width: `${barPct}%`,
-                            backgroundColor: hasTestCases ? '#10b981' : style.hex,
-                          }}
-                        />
-                      </div>
+                      <AnimatedBar
+                        pct={barPct}
+                        color={hasTestCases ? '#10b981' : style.hex}
+                        className="h-2.5"
+                      />
                       {hasTestCases && (
                         <div className="mt-1 text-[10px] font-medium text-slate-500 tabular-nums">
                           {passedCases}/{totalCases} test cases passed
@@ -861,8 +907,7 @@ export function ContestCandidateReportView({
       >
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div>
-            <h2 className="text-base print:text-sm font-extrabold text-slate-900 flex items-center gap-2">
-              <Eye className="w-4 h-4 text-[#3760F8]" />
+            <h2 className="text-base print:text-sm font-extrabold text-slate-900">
               AI Proctor Eye &amp; Integrity Telemetry
             </h2>
             <p className="text-xs text-slate-500">
@@ -870,16 +915,16 @@ export function ContestCandidateReportView({
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-2">
-            <span className="px-2.5 py-1 rounded-full text-[11px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">
+            <span className="px-3 py-1 rounded-[8px] text-[11px] font-semibold bg-emerald-50/80 text-emerald-700 tabular-nums">
               Clean: {cleanItems.length}
             </span>
-            <span className="px-2.5 py-1 rounded-full text-[11px] font-bold bg-rose-50 text-rose-700 border border-rose-200">
+            <span className="px-3 py-1 rounded-[8px] text-[11px] font-semibold bg-rose-50/80 text-rose-600 tabular-nums">
               High: {severityCounts.high || 0}
             </span>
-            <span className="px-2.5 py-1 rounded-full text-[11px] font-bold bg-amber-50 text-amber-700 border border-amber-200">
+            <span className="px-3 py-1 rounded-[8px] text-[11px] font-semibold bg-amber-50/80 text-amber-700 tabular-nums">
               Medium: {severityCounts.medium || 0}
             </span>
-            <span className="px-2.5 py-1 rounded-full text-[11px] font-bold bg-sky-50 text-sky-700 border border-sky-200">
+            <span className="px-3 py-1 rounded-[8px] text-[11px] font-semibold bg-sky-50/80 text-sky-700 tabular-nums">
               Low: {severityCounts.low || 0}
             </span>
           </div>
@@ -887,39 +932,44 @@ export function ContestCandidateReportView({
 
         {/* Violation Scale + Window Metrics */}
         <div className="grid grid-cols-1 sm:grid-cols-12 print:grid-cols-12 gap-4 print:gap-3 items-stretch">
-          <div className="sm:col-span-7 print:col-span-7 rounded-[8px] border border-slate-200/90 bg-[#F7F8FC]/70 p-4 print:p-3 flex flex-col justify-between">
-            <div className="flex items-center justify-between gap-2 mb-2">
+          <div className="sm:col-span-7 print:col-span-7 rounded-[8px] border border-slate-200/80 bg-[#F7F8FC]/60 p-4 print:p-3 flex flex-col justify-between gap-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
               <span className="text-xs font-extrabold text-slate-800 uppercase tracking-wide">
-                Violation Risk Scale (0.0 Clean → 5.0 Severe)
+                Violation Risk Index
               </span>
-              <span className={`px-2.5 py-0.5 rounded-full text-[11px] font-extrabold border ${riskStyle.badge}`}>
+              <span
+                className={`px-2.5 py-1 rounded-[8px] text-[11px] font-semibold tabular-nums ${
+                  riskRating === 'Low'
+                    ? 'bg-emerald-50/80 text-emerald-700'
+                    : riskRating === 'Medium'
+                    ? 'bg-amber-50/80 text-amber-700'
+                    : 'bg-rose-50/80 text-rose-600'
+                }`}
+              >
                 {violationScale.toFixed(1)} / 5.0 • {riskRating === 'Low' ? 'Low Risk (Clean)' : `${riskRating} Risk`}
               </span>
             </div>
 
-            <div className="pt-2 pb-1">
-              <div className="relative h-4 flex items-center">
-                <div
-                  className="h-3.5 w-full rounded-full border border-slate-200"
-                  style={{
-                    background: 'linear-gradient(90deg, #10b981 0%, #f59e0b 50%, #ef4444 100%)',
-                  }}
-                />
-                <div
-                  className="absolute top-1/2 -translate-y-1/2 -translate-x-1/2 pointer-events-none"
-                  style={{ left: `${Math.max(2, Math.min(98, violationScalePct))}%` }}
-                >
-                  <div className="w-4 h-4 rounded-full bg-slate-900 border-2 border-white shadow-sm" />
-                </div>
-              </div>
-              <div className="flex justify-between text-[10px] font-bold text-slate-500 mt-1.5">
-                <span className="text-emerald-700">0.0 Clean (Green)</span>
-                <span className="text-amber-700">2.5 Moderate (Amber)</span>
-                <span className="text-rose-700">5.0 Severe (Red)</span>
+            <div className="space-y-1.5">
+              <AnimatedBar
+                pct={violationScalePct}
+                color={
+                  riskRating === 'Low'
+                    ? '#10b981'
+                    : riskRating === 'Medium'
+                    ? '#f59e0b'
+                    : '#ef4444'
+                }
+                className="h-2.5 bg-slate-200/70"
+              />
+              <div className="flex items-center justify-between text-[10px] font-semibold text-slate-500 tabular-nums">
+                <span>0.0 Clean</span>
+                <span>2.5 Moderate</span>
+                <span>5.0 Severe</span>
               </div>
             </div>
 
-            <p className="text-xs text-slate-600 mt-2">
+            <p className="text-xs text-slate-600">
               {proctoring?.violationRatingDescription ||
                 'Composite proctoring integrity index calibrated across high, medium, and low severity telemetry events.'}
             </p>
@@ -967,7 +1017,7 @@ export function ContestCandidateReportView({
             </div>
           </div>
         ) : (
-          <div className="rounded-[8px] border border-emerald-200 bg-emerald-50/80 p-3.5 print:p-2.5 flex items-center gap-2.5 text-xs text-emerald-800 font-semibold">
+          <div className="rounded-[8px] bg-emerald-50/80 p-3.5 print:p-2.5 flex items-center gap-2.5 text-xs text-emerald-700 font-semibold">
             <ShieldCheck className="w-4 h-4 text-emerald-600 shrink-0" />
             Clean proctoring record — all AI webcam, audio, object, and browser integrity checks passed without violations.
           </div>
@@ -1004,12 +1054,7 @@ export function ContestCandidateReportView({
                       {param.label}
                     </div>
                     <div>
-                      <div className="h-1.5 w-full rounded-full bg-slate-200 overflow-hidden">
-                        <div
-                          className="h-full rounded-full"
-                          style={{ width: `${barPct}%`, backgroundColor: barColor }}
-                        />
-                      </div>
+                      <AnimatedBar pct={barPct} color={barColor} className="h-1.5 bg-slate-200/70" />
                       <div className="flex justify-between text-[9px] font-semibold text-slate-500 mt-1">
                         <span>H:{param.highCount ?? 0}</span>
                         <span>M:{param.mediumCount ?? 0}</span>
@@ -1229,12 +1274,7 @@ export function ContestCandidateReportView({
                   <span style={{ color: style.hex }}>{pct}%</span>
                 </div>
 
-                <div className="h-2.5 w-full rounded-full bg-slate-200/80 overflow-hidden">
-                  <div
-                    className="h-full rounded-full"
-                    style={{ width: `${pct}%`, backgroundColor: style.hex }}
-                  />
-                </div>
+                <AnimatedBar pct={pct} color={style.hex} className="h-2.5 bg-slate-200/70" />
 
                 <div className="pt-1 flex flex-wrap items-center gap-x-4 gap-y-1 text-[11px] text-slate-600">
                   {isCoding ? (
