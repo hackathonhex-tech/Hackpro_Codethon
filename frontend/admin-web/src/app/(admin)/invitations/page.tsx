@@ -6,6 +6,7 @@ import { useSearchParams } from 'next/navigation';
 import { contestsApi, invitationsApi, emailTemplatesApi } from '@/lib/api';
 import { Select } from '@/components/ui/Select';
 import { TableSkeleton } from '@/components/ui/Skeleton';
+import { Pagination } from '@/components/ui/Pagination';
 import {
   Mail,
   Send,
@@ -188,6 +189,8 @@ function InvitationsContent() {
   const [selectedParticipantIds, setSelectedParticipantIds] = useState<Set<string>>(new Set());
   const [searchQuery, setSearchQuery] = useState('');
   const [statusFilter, setStatusFilter] = useState<'all' | 'delivered' | 'pending' | 'failed'>('all');
+  const [page, setPage] = useState(1);
+  const [limit, setLimit] = useState(10);
   const [showPreviewModal, setShowPreviewModal] = useState(false);
   const [previewCandidate, setPreviewCandidate] = useState<any>(null);
   const [selectedTemplateId, setSelectedTemplateId] = useState<string>('');
@@ -261,15 +264,21 @@ function InvitationsContent() {
   // Set default contest if none selected
   const activeContestId = selectedContestId || (contests.length > 0 ? (contests[0].id || contests[0]._id) : '');
 
-  // Fetch invitations data for selected contest
+  // Fetch invitations data for selected contest (server-side paginated)
   const {
     data: invitationData,
     isLoading: isLoadingData,
     isFetching,
     refetch,
   } = useQuery({
-    queryKey: ['contest-invitations', activeContestId],
-    queryFn: () => invitationsApi.getStatus(activeContestId),
+    queryKey: ['contest-invitations', activeContestId, page, limit, statusFilter, searchQuery],
+    queryFn: () =>
+      invitationsApi.getStatus(activeContestId, {
+        page,
+        limit,
+        status: statusFilter !== 'all' ? statusFilter : undefined,
+        search: searchQuery.trim() || undefined,
+      }),
     enabled: Boolean(activeContestId),
     refetchInterval: 15000,
   });
@@ -317,9 +326,18 @@ function InvitationsContent() {
     if (idsToSend && idsToSend.length > 0) {
       targets = idsToSend;
     } else {
-      targets = participants
-        .filter((p) => p.invitationStatus !== 'delivered')
-        .map((p) => String(p.participantId));
+      const fullRes: any = await invitationsApi.getStatus(activeContestId, { status: 'pending' });
+      const allPending: any[] = fullRes?.participants || [];
+      const failedRes: any = await invitationsApi.getStatus(activeContestId, { status: 'failed' });
+      const allFailed: any[] = failedRes?.participants || [];
+      const seen = new Set<string>();
+      for (const p of [...allPending, ...allFailed]) {
+        const pid = String(p.participantId);
+        if (!seen.has(pid)) {
+          seen.add(pid);
+          targets.push(pid);
+        }
+      }
     }
 
     if (targets.length === 0) {
@@ -384,21 +402,10 @@ function InvitationsContent() {
   const contestMeta = invitationData?.contest;
   const stats = invitationData?.stats || { total: 0, delivered: 0, pending: 0, failed: 0 };
   const participants: any[] = invitationData?.participants || [];
+  const pagination = invitationData?.pagination;
 
-  // Filter participants
-  const filteredParticipants = useMemo(() => {
-    return participants.filter((p) => {
-      if (statusFilter !== 'all' && p.invitationStatus !== statusFilter) return false;
-      if (searchQuery.trim()) {
-        const q = searchQuery.toLowerCase();
-        const matchName = p.name?.toLowerCase().includes(q);
-        const matchEmail = p.email?.toLowerCase().includes(q);
-        const matchRoll = p.rollNumber?.toLowerCase().includes(q);
-        return matchName || matchEmail || matchRoll;
-      }
-      return true;
-    });
-  }, [participants, statusFilter, searchQuery]);
+  // Already filtered & paginated server-side
+  const filteredParticipants = participants;
 
   // Checkbox helpers
   const isAllSelected =
@@ -822,7 +829,7 @@ function InvitationsContent() {
                       <td className="py-3 px-4">
                         {p.invitationStatus === 'delivered' ? (
                           <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">
-                            <CheckCircle2 className="w-3 h-3 text-emerald-600" /> Delivered
+                            <CheckCircle2 className="w-3 h-3 text-emerald-600" /> Sent
                           </span>
                         ) : p.invitationStatus === 'failed' ? (
                           <span
@@ -863,6 +870,21 @@ function InvitationsContent() {
           </table>
         </div>
       </div>
+
+      {pagination && (
+        <Pagination
+          page={page}
+          totalPages={pagination.totalPages || 1}
+          total={pagination.total || 0}
+          limit={limit}
+          pageSizeOptions={[10, 20, 50, 100]}
+          onPageChange={(p) => setPage(p)}
+          onLimitChange={(l) => {
+            setLimit(l);
+            setPage(1);
+          }}
+        />
+      )}
 
       {/* Email Template Preview Modal */}
       {showPreviewModal && (

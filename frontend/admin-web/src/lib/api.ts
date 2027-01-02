@@ -309,8 +309,8 @@ export const emailTemplatesApi = {
 };
 
 export const invitationsApi = {
-  getStatus: async (contestId: string) => {
-    const res = await apiClient.get(`/contests/${contestId}/invitations`);
+  getStatus: async (contestId: string, params?: { page?: number; limit?: number; search?: string; status?: string }) => {
+    const res = await apiClient.get(`/contests/${contestId}/invitations`, { params });
     return res.data.data;
   },
   send: async (contestId: string, participantIds?: string[], templateId?: string) => {
@@ -350,8 +350,11 @@ export const proctoringApi = {
     const res = await apiClient.get(`/proctor/attempt/${attemptId}`);
     return res.data.data;
   },
-  getContestReports: async (contestId: string) => {
-    const res = await apiClient.get(`/proctor/reports/${contestId}`);
+  getContestReports: async (
+    contestId: string,
+    params?: { page?: number; limit?: number; search?: string; risk?: string; includeMedia?: boolean }
+  ) => {
+    const res = await apiClient.get(`/proctor/reports/${contestId}`, { params });
     return res.data.data;
   },
   getCandidateReport: async (contestId: string, attemptOrUserId: string) => {
@@ -365,8 +368,8 @@ export const proctoringApi = {
 };
 
 export const leaderboardApi = {
-  get: async (contestId: string) => {
-    const res = await apiClient.get(`/leaderboard/${contestId}`);
+  get: async (contestId: string, params?: { page?: number; limit?: number; search?: string }) => {
+    const res = await apiClient.get(`/leaderboard/${contestId}`, { params });
     return res.data.data;
   },
 };

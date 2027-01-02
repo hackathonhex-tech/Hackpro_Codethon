@@ -6,6 +6,7 @@ import { leaderboardApi, contestsApi } from '@/lib/api';
 import { Badge } from '@/components/ui/Badge';
 import { Spinner } from '@/components/ui/Spinner';
 import { Input } from '@/components/ui/Input';
+import { Pagination } from '@/components/ui/Pagination';
 import Link from 'next/link';
 import { ArrowLeft, Trophy, Lock, Clock, Award, ArrowUpDown, ChevronDown, Check, Users } from 'lucide-react';
 
@@ -35,6 +36,8 @@ export default function LeaderboardPage() {
   const { contestId } = useParams<{ contestId: string }>();
   const [sortFilter, setSortFilter] = useState<'score_desc_time_asc' | 'score_desc_time_desc' | 'time_asc_score_desc' | 'score_asc_time_asc' | 'time_desc_score_asc'>('score_desc_time_asc');
   const [search, setSearch] = useState('');
+  const [page, setPage] = useState(1);
+  const [limit, setLimit] = useState(10);
   const [isSortOpen, setIsSortOpen] = useState(false);
   const sortDropdownRef = useRef<HTMLDivElement>(null);
 
@@ -51,14 +54,16 @@ export default function LeaderboardPage() {
   const { data: contestData } = useQuery({ queryKey: ['contest', contestId], queryFn: () => contestsApi.get(contestId) });
   const contest = contestData as { title?: string } | null;
 
-  const { data: lbData, isLoading } = useQuery({
-    queryKey: ['leaderboard-admin', contestId],
-    queryFn: () => leaderboardApi.get(contestId),
+  const { data: lbData, isLoading, isFetching } = useQuery({
+    queryKey: ['leaderboard-admin', contestId, page, limit, search],
+    queryFn: () => leaderboardApi.get(contestId, { page, limit, search: search || undefined }),
     refetchInterval: 30000,
   });
 
   const rawData: any = (lbData as any)?.data || lbData;
   const rawEntries: any = rawData?.entries || (Array.isArray(rawData) ? rawData : []);
+  const pagination = rawData?.pagination;
+  const totalContestants = rawData?.totalContestants ?? pagination?.total ?? rawEntries.length;
   const entries: LeaderboardEntry[] = useMemo(() => {
     const list: LeaderboardEntry[] = rawEntries.map((e: any, idx: number) => {
       const secs = e.completionTimeSeconds || 0;
@@ -141,7 +146,7 @@ export default function LeaderboardPage() {
           <div>
             <div className="flex items-center gap-2">
               <h1 className="text-2xl font-bold text-slate-900 tracking-tight">Real-Time Leaderboard</h1>
-              <Badge color="primary">{entries.length} Contestants</Badge>
+              <Badge color="primary">{totalContestants} Contestants</Badge>
               {isFrozen && (
                 <Badge color="yellow" dot>
                   Score Freeze Active
@@ -172,7 +177,10 @@ export default function LeaderboardPage() {
             <Input
               placeholder="Search rank, name, ID..."
               value={search}
-              onChange={(e) => setSearch(e.target.value)}
+              onChange={(e) => {
+                setSearch(e.target.value);
+                setPage(1);
+              }}
             />
           </div>
 
@@ -234,7 +242,8 @@ export default function LeaderboardPage() {
       {isLoading ? (
         <div className="flex justify-center py-20"><Spinner size="lg" /></div>
       ) : (
-        <div className="overflow-hidden rounded-[10px] border border-[#E0E1F5] bg-white shadow-[0_4px_16px_-2px_rgba(15,23,42,0.06),0_1px_4px_0_rgba(15,23,42,0.04)]">
+        <div className="space-y-4">
+        <div className={`overflow-hidden rounded-[10px] border border-[#E0E1F5] bg-white shadow-[0_4px_16px_-2px_rgba(15,23,42,0.06),0_1px_4px_0_rgba(15,23,42,0.04)] transition-opacity ${isFetching ? 'opacity-70' : ''}`}>
           <div className="overflow-x-auto">
             {(() => {
               const hasMcq = Boolean((contest as any)?.enableMcq && (filteredEntries.some((e) => (e.mcqScore ?? 0) > 0) || (contest as any)?.expectedMcqCount > 0));
@@ -300,6 +309,21 @@ export default function LeaderboardPage() {
               );
             })()}
           </div>
+        </div>
+        {pagination && (
+          <Pagination
+            page={page}
+            totalPages={pagination.totalPages || 1}
+            total={pagination.total || 0}
+            limit={limit}
+            pageSizeOptions={[10, 20, 50, 100]}
+            onPageChange={(p) => setPage(p)}
+            onLimitChange={(l) => {
+              setLimit(l);
+              setPage(1);
+            }}
+          />
+        )}
         </div>
       )}
     </div>

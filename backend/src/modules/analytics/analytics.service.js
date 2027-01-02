@@ -6,6 +6,7 @@ import { submissionRepository } from '../submissions/submissions.repository.js';
 import { proctorEventRepository } from '../proctoring/proctoring.repository.js';
 import { participantRepository } from '../participants/participants.repository.js';
 import { teamRepository } from '../teams/teams.repository.js';
+import { attendanceService } from '../attendance/attendance.service.js';
 import { toCsv } from '../../utils/csv.js';
 
 export class AnalyticsService {
@@ -26,34 +27,83 @@ export class AnalyticsService {
     const allTeams = await teamRepository.find({});
     const teamIdSet = new Set(allTeams.map((t) => t.id));
 
-    // Only count assignments belonging to currently available, active candidates or teams
-    const validAssignments = assignments.filter((a) => {
-      if (a.participantId) return participantIdSet.has(a.participantId);
-      if (a.teamId) return teamIdSet.has(a.teamId);
-      return false;
-    });
+    // Deduplicate assignments by unique candidate (participantId) or team (teamId)
+    // so re-imports or duplicate assignment rows never inflate the Registered count.
+    const uniqueParticipantIds = new Set();
+    const uniqueTeamIds = new Set();
+    for (const a of assignments) {
+      if (a.participantId && participantIdSet.has(a.participantId)) {
+        uniqueParticipantIds.add(String(a.participantId));
+      } else if (a.teamId && teamIdSet.has(a.teamId)) {
+        uniqueTeamIds.add(String(a.teamId));
+      }
+    }
 
-    const totalRegistered = validAssignments.length;
-    const started = attempts.length;
-    const currentlyAttempting = attempts.filter((a) => a.status === 'in_progress').length;
-    const submitted = attempts.filter((a) => a.status === 'submitted').length;
+    // Deduplicate attempts per user (prefer submitted / highest score record)
+    const attemptsByUser = new Map();
+    for (const att of attempts) {
+      const uid = String(att.userId || att.participantId || att.id);
+      const prev = attemptsByUser.get(uid);
+      if (!prev) {
+        attemptsByUser.set(uid, att);
+      } else {
+        const prevDone = prev.status === 'submitted';
+        const curDone = att.status === 'submitted';
+        if (curDone && !prevDone) {
+          attemptsByUser.set(uid, att);
+        } else if (curDone === prevDone && Number(att.finalScore ?? 0) > Number(prev.finalScore ?? 0)) {
+          attemptsByUser.set(uid, att);
+        }
+      }
+    }
+    const uniqueAttempts = Array.from(attemptsByUser.values());
 
-    // Scores
-    const scores = attempts.filter((a) => a.finalScore !== undefined).map((a) => a.finalScore);
-    const avgScore = scores.length ? Math.round(scores.reduce((a, b) => a + b, 0) / scores.length) : 0;
+    // When scoped to a specific contest, use AttendanceService as the single source of truth
+    // so Registered / Started / In Progress / Submitted / Absent match Live Attendance 100%.
+    let totalRegistered;
+    let started;
+    let currentlyAttempting;
+    let submitted;
+    let absent;
+
+    if (contestId) {
+      const attendanceData = await attendanceService.getAttendanceByContest(contestId);
+      totalRegistered = attendanceData.totalAssigned;
+      started = attendanceData.totalPresent;
+      currentlyAttempting = attendanceData.totalStarted;
+      submitted = attendanceData.totalSubmitted;
+      absent = attendanceData.totalAbsent;
+    } else {
+      totalRegistered = uniqueParticipantIds.size + uniqueTeamIds.size;
+      started = uniqueAttempts.length;
+      currentlyAttempting = uniqueAttempts.filter((a) => a.status === 'in_progress').length;
+      submitted = uniqueAttempts.filter((a) => a.status === 'submitted').length;
+      absent = Math.max(0, totalRegistered - started);
+    }
+
+    // Scores (deduplicated per candidate)
+    const scoredAttempts = uniqueAttempts.filter((a) => a.finalScore !== undefined && a.finalScore !== null);
+    const scores = scoredAttempts.map((a) => Number(a.finalScore) || 0);
+    const avgScore = scores.length ? Math.round((scores.reduce((a, b) => a + b, 0) / scores.length) * 10) / 10 : 0;
     const highestScore = scores.length ? Math.max(...scores) : 0;
 
-    // Score distribution brackets [0-20, 21-40, 41-60, 61-80, 81-100]
+    // Score distribution normalized to percentage of maxScore (0-20%, 21-40%, 41-60%, 61-80%, 81-100%)
+    const fallbackMax = highestScore > 0 ? highestScore : 100;
+    const percentages = scoredAttempts.map((a) => {
+      const maxForAttempt = Number(a.maxScore ?? a.metrics?.totalMarksPossible) || fallbackMax;
+      const pct = maxForAttempt > 0 ? (Number(a.finalScore || 0) / maxForAttempt) * 100 : 0;
+      return Math.min(100, Math.max(0, pct));
+    });
     const scoreDistribution = {
-      '0-20': scores.filter((s) => s <= 20).length,
-      '21-40': scores.filter((s) => s > 20 && s <= 40).length,
-      '41-60': scores.filter((s) => s > 40 && s <= 60).length,
-      '61-80': scores.filter((s) => s > 60 && s <= 80).length,
-      '81-100': scores.filter((s) => s > 80).length,
+      '0-20%': percentages.filter((p) => p <= 20).length,
+      '21-40%': percentages.filter((p) => p > 20 && p <= 40).length,
+      '41-60%': percentages.filter((p) => p > 40 && p <= 60).length,
+      '61-80%': percentages.filter((p) => p > 60 && p <= 80).length,
+      '81-100%': percentages.filter((p) => p > 80).length,
     };
 
     // Average time in minutes
-    const times = attempts.filter((a) => a.completionTimeSeconds).map((a) => Math.round(a.completionTimeSeconds / 60));
+    const times = uniqueAttempts.filter((a) => a.completionTimeSeconds).map((a) => Math.round(a.completionTimeSeconds / 60));
     const avgTimeMinutes = times.length ? Math.round(times.reduce((a, b) => a + b, 0) / times.length) : 0;
 
     // Language usage
@@ -80,10 +130,9 @@ export class AnalyticsService {
       violationSummary.byType[v.type] = (violationSummary.byType[v.type] || 0) + 1;
     });
 
-    // Top performers
-    const sortedAttempts = [...attempts]
-      .filter((a) => a.finalScore !== undefined)
-      .sort((a, b) => b.finalScore - a.finalScore)
+    // Top performers (deduplicated per candidate)
+    const sortedAttempts = [...scoredAttempts]
+      .sort((a, b) => Number(b.finalScore || 0) - Number(a.finalScore || 0) || (a.completionTimeSeconds || 0) - (b.completionTimeSeconds || 0))
       .slice(0, 10);
 
     const topPerformers = sortedAttempts.map((a, idx) => ({
@@ -103,6 +152,7 @@ export class AnalyticsService {
         started,
         currentlyAttempting,
         submitted,
+        absent,
         averageScore: avgScore,
         highestScore,
         averageTimeMinutes: avgTimeMinutes,
@@ -123,6 +173,7 @@ export class AnalyticsService {
         Started: data.stats.started,
         CurrentlyAttempting: data.stats.currentlyAttempting,
         Submitted: data.stats.submitted,
+        NotStartedAbsent: data.stats.absent,
         AverageScore: data.stats.averageScore,
         HighestScore: data.stats.highestScore,
         AverageTimeMinutes: data.stats.averageTimeMinutes,

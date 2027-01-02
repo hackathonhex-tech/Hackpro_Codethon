@@ -45,7 +45,7 @@ export class ProctoringController {
   }
 
   async getContestReports(req, res) {
-    const reports = await proctoringService.getContestCandidateReports(req.params.contestId);
+    const reports = await proctoringService.getContestCandidateReports(req.params.contestId, req.query);
     return successResponse(res, reports);
   }
 

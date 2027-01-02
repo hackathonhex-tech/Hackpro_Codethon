@@ -1,4 +1,5 @@
 import { attemptRepository } from './attempts.repository.js';
+import { submissionRepository } from '../submissions/submissions.repository.js';
 import { questionRepository } from '../questions/questions.repository.js';
 import { proctoringService } from '../proctoring/proctoring.service.js';
 import { transcribeWithGroqWhisper, evaluateVivaAnswer } from './vibeViva.service.js';
@@ -73,11 +74,25 @@ export async function uploadAndEvaluateViva(req, res) {
     transcript = fallbackTranscript;
   }
 
-  // 3. Evaluate (flexible keyword match + ultra-low-token AI semantic check with safe failover)
+  // 3. Evaluate with <400 input token budget across Question + Code Signature + Keywords + Transcript
+  let generatedCode = attempt?.vibeStates?.[questionId]?.lastPassingCode || '';
+  try {
+    const subs = await submissionRepository.findByAttemptAndQuestion(
+      String(attempt.id || attempt._id),
+      questionId
+    );
+    if (Array.isArray(subs) && subs.length > 0) {
+      const latest = subs[subs.length - 1];
+      if (latest?.code) generatedCode = latest.code;
+    }
+  } catch {}
+
   const evaluation = await evaluateVivaAnswer({
     transcript,
     questionMarks: Number(question.marks) || 50,
     vivaConfig: question.vivaConfig || {},
+    question,
+    generatedCode,
   });
 
   const savedRecord = {

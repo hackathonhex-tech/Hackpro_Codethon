@@ -4495,7 +4495,7 @@ export default function AttemptPage() {
                                   <div className="flex flex-col sm:flex-row sm:items-center gap-0.5 sm:gap-2 min-w-0">
                                     <span className="font-bold text-xs uppercase tracking-wider leading-snug">
                                       {submitCodeResult.verdict === 'PASSED'
-                                        ? 'Accepted (Full Score)'
+                                        ? 'Accepted'
                                         : submitCodeResult.verdict === 'RUNTIME_ERROR'
                                         ? 'Runtime Error (NZEC)'
                                         : submitCodeResult.verdict === 'COMPILE_ERROR'
@@ -4508,14 +4508,6 @@ export default function AttemptPage() {
                                       • {submitCodeResult.passedCases ?? 0} of {submitCodeResult.totalCases ?? 0} test cases passed
                                     </span>
                                   </div>
-                                </div>
-                                <div className="flex items-center justify-between sm:justify-end border-t border-white/10 pt-2 sm:border-t-0 sm:pt-0 shrink-0">
-                                  <span className="text-[11px] font-medium text-slate-300/80 sm:hidden">
-                                    Evaluation Score
-                                  </span>
-                                  <span className="inline-flex items-center whitespace-nowrap font-poppins tabular-nums font-bold text-xs bg-black/50 px-3 py-1 rounded-lg text-[#D3FE4F] border border-slate-700/80">
-                                    Score: {submitCodeResult.score ?? submitCodeResult.earnedScore ?? 0} / {submitCodeResult.maxScore ?? activeQuestion?.marks ?? 20} pts
-                                  </span>
                                 </div>
                               </div>
 

@@ -249,7 +249,7 @@ export class InvitationsService {
   /**
    * Get all participants assigned to a contest with their live invitation status
    */
-  async getContestParticipantsWithInvitationStatus(contestId) {
+  async getContestParticipantsWithInvitationStatus(contestId, query = {}) {
     const contest = await contestRepository.findById(contestId);
     if (!contest) throw ApiError.notFound('Contest not found');
 
@@ -276,33 +276,57 @@ export class InvitationsService {
     }
 
     const logMap = new Map();
+    const logRank = { delivered: 3, failed: 2, pending: 1 };
     logs.forEach((log) => {
-      const pid = String(log.participantId);
-      logMap.set(pid, log);
-    });
-
-    // Identify assigned or contest-scoped participants
-    let targetParticipants = allParticipants.filter((p) => {
-      const pid = String(p.id || p.userId || p._id);
-      return assignedParticipantIds.has(pid);
-    });
-
-    if (targetParticipants.length === 0) {
-      const contestScoped = allParticipants.filter(
-        (p) => Array.isArray(p.contestIds) && p.contestIds.map(String).includes(String(contestId))
-      );
-      if (contestScoped.length > 0) {
-        targetParticipants = contestScoped;
-      } else if (contest.batchCode) {
-        targetParticipants = allParticipants.filter(
-          (p) => !Array.isArray(p.contestIds) || p.contestIds.length === 0
-        );
+      const pid = String(log.participantId || '');
+      if (!pid) return;
+      const prev = logMap.get(pid);
+      if (!prev || (logRank[log.status] || 0) >= (logRank[prev.status] || 0)) {
+        logMap.set(pid, log);
       }
+    });
+
+    // Strictly match the same contest roster scoping as Live Attendance:
+    // assigned participants OR contestIds includes contestId OR matching batchCode,
+    // deduplicated by normalized email / rollNumber / ID.
+    const cidStr = String(contestId);
+    const contestBatchLower = String(contest.batchCode || '').trim().toLowerCase();
+    const matchedParticipants = allParticipants.filter((p) => {
+      const pids = [p.id, p.userId, p._id].filter(Boolean).map(String);
+      const cIds = Array.isArray(p.contestIds) ? p.contestIds.map(String) : [];
+      const pBatch = String(p.batchCode || '').trim().toLowerCase();
+      return (
+        pids.some((id) => assignedParticipantIds.has(id)) ||
+        cIds.includes(cidStr) ||
+        (contestBatchLower && pBatch && pBatch === contestBatchLower)
+      );
+    });
+
+    const seenKeys = new Set();
+    const targetParticipants = [];
+    for (const p of matchedParticipants) {
+      const normEmail = String(p.email || '').trim().toLowerCase();
+      const normRoll = String(p.rollNumber || '').trim().replace(/^EMP/i, '').toLowerCase();
+      const pid = String(p.id || p.userId || p._id || '');
+      const key =
+        (normEmail && normEmail !== '—' && `email:${normEmail}`) ||
+        (normRoll && normRoll !== '—' && `roll:${normRoll}`) ||
+        `id:${pid}`;
+      if (seenKeys.has(key)) continue;
+      seenKeys.add(key);
+      targetParticipants.push(p);
     }
 
     const list = targetParticipants.map((p) => {
       const pid = String(p.id || p.userId || p._id);
-      const log = logMap.get(pid);
+      const candidateIds = [p.id, p.userId, p._id].filter(Boolean).map(String);
+      let log = null;
+      for (const id of candidateIds) {
+        const found = logMap.get(id);
+        if (found && (!log || (logRank[found.status] || 0) >= (logRank[log.status] || 0))) {
+          log = found;
+        }
+      }
 
       return {
         participantId: pid,
@@ -323,6 +347,43 @@ export class InvitationsService {
     const failed = list.filter((item) => item.invitationStatus === 'failed').length;
     const pending = total - delivered - failed;
 
+    // Optional server-side filtering & pagination
+    let filtered = list;
+    const statusFilter = String(query.status || '').trim().toLowerCase();
+    if (statusFilter && statusFilter !== 'all') {
+      filtered = filtered.filter((item) => item.invitationStatus === statusFilter);
+    }
+    const searchQ = String(query.search || '').trim().toLowerCase();
+    if (searchQ) {
+      filtered = filtered.filter((item) =>
+        (item.name && item.name.toLowerCase().includes(searchQ)) ||
+        (item.email && item.email.toLowerCase().includes(searchQ)) ||
+        (item.rollNumber && item.rollNumber.toLowerCase().includes(searchQ))
+      );
+    }
+
+    const totalFiltered = filtered.length;
+    let paginatedList = filtered;
+    let pagination = {
+      page: 1,
+      limit: totalFiltered || 10,
+      total: totalFiltered,
+      totalPages: 1,
+    };
+
+    if (query.page || query.limit) {
+      const page = Math.max(1, parseInt(query.page || '1', 10) || 1);
+      const limit = Math.min(200, Math.max(1, parseInt(query.limit || '10', 10) || 10));
+      const skip = (page - 1) * limit;
+      paginatedList = filtered.slice(skip, skip + limit);
+      pagination = {
+        page,
+        limit,
+        total: totalFiltered,
+        totalPages: Math.max(1, Math.ceil(totalFiltered / limit)),
+      };
+    }
+
     return {
       contest: {
         id: contest.id,
@@ -339,7 +400,8 @@ export class InvitationsService {
         pending,
         failed,
       },
-      participants: list,
+      participants: paginatedList,
+      pagination,
     };
   }
 

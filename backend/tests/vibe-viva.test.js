@@ -1,4 +1,10 @@
-import { matchKeywordsFlexible, evaluateVivaAnswer } from '../src/modules/attempts/vibeViva.service.js';
+import {
+  matchKeywordsFlexible,
+  extractCodeSignature,
+  extractQuestionSummary,
+  buildCompactVivaPrompt,
+  evaluateVivaAnswer,
+} from '../src/modules/attempts/vibeViva.service.js';
 import {
   vivaConfigSchema,
   createQuestionSchema,
@@ -47,6 +53,30 @@ describe('Vibe Coding Viva Evaluation Pipeline', () => {
   });
 
   describe('evaluateVivaAnswer (dynamic percentage scoring & safe fallback)', () => {
+    test('extracts zero-token code signature and enforces <400 input token budget', () => {
+      const sig = extractCodeSignature(
+        'def solve(nums):\n  seen = set()\n  for x in nums:\n    if x in seen:\n      return x\n  print(nums)\n'
+      );
+      expect(sig).toContain('loops:for');
+      expect(sig).toContain('cond:if/branch');
+      expect(sig).toContain('ds:set');
+      expect(sig).toContain('fn:solve');
+
+      const summary = extractQuestionSummary(
+        { title: 'Add Two Numbers', statement: 'Read two space separated integers and print their sum. '.repeat(20) },
+        {}
+      );
+      expect(summary.length).toBeLessThanOrEqual(120);
+
+      const { estimatedInputTokens } = buildCompactVivaPrompt({
+        questionSummary: 'X'.repeat(500),
+        codeSignature: 'Y'.repeat(500),
+        missingKeywords: ['binary search', 'time complexity', 'edge case', 'hash map'.repeat(30)],
+        transcript: 'I explained every single detail of my algorithm clearly. '.repeat(40),
+      });
+      expect(estimatedInputTokens).toBeLessThan(400);
+    });
+
     test('calculates dynamic 30% viva marks from 50 total marks accurately', async () => {
       const res = await evaluateVivaAnswer({
         transcript: 'I used binary search and handled the edge case.',

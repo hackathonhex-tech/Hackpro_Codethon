@@ -167,6 +167,7 @@ export default function SubmissionsPage() {
         'Contest Challenge',
         'Aggregate Score (pts)',
         'MCQ Points',
+        'Fill-in Points',
         'Coding Points',
         'Status',
         'Submission Timestamp',
@@ -174,30 +175,33 @@ export default function SubmissionsPage() {
     ];
 
     processedSubmissions.forEach((s, idx) => {
-      const score = s.finalScore ?? s.totalScore ?? 0;
+      const score = Number(s.finalScore ?? s.totalScore ?? 0);
       rows.push([
         idx + 1,
         s.rollNumber || '—',
         s.participantName || 'Candidate',
         s.contestTitle || 'Contest Challenge',
         score,
-        s.mcqScore ?? 0,
-        s.codingScore ?? 0,
-        s.status.toUpperCase(),
+        Number(s.mcqScore ?? 0),
+        Number((s as any).fillBlankScore ?? 0),
+        Number(s.codingScore ?? 0),
+        String(s.status || 'submitted').toUpperCase(),
         s.submittedAt ? new Date(s.submittedAt).toLocaleString() : '—',
       ]);
     });
 
-    const csvContent =
-      'data:text/csv;charset=utf-8,' +
-      rows.map((r) => r.map((c) => `"${String(c).replace(/"/g, '""')}"`).join(',')).join('\n');
-    const encodedUri = encodeURI(csvContent);
+    const csvText = rows
+      .map((r) => r.map((c) => `"${String(c).replace(/"/g, '""')}"`).join(','))
+      .join('\n');
+    const blob = new Blob([csvText], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
     const link = document.createElement('a');
-    link.setAttribute('href', encodedUri);
+    link.setAttribute('href', url);
     link.setAttribute('download', `HACKPRO_Submissions_${new Date().toISOString().slice(0, 10)}.csv`);
     document.body.appendChild(link);
     link.click();
     document.body.removeChild(link);
+    URL.revokeObjectURL(url);
   };
 
   const handlePrintPdf = () => {

@@ -6,6 +6,7 @@ import { invitationsApi, emailTemplatesApi } from '@/lib/api';
 import { getErrorMessage } from '@/lib/apiClient';
 import { Button } from '@/components/ui/Button';
 import { Spinner } from '@/components/ui/Spinner';
+import { Select } from '@/components/ui/Select';
 import {
   Mail,
   Send,
@@ -54,9 +55,16 @@ export function ContestInvitationsTab({
     return Array.isArray(raw) ? raw : [];
   }, [invData]);
 
+  const getRowStatus = (r: any): 'delivered' | 'failed' | 'pending' => {
+    const raw = String(r.invitationStatus || r.status || r.deliveryStatus || 'pending').toLowerCase();
+    if (raw === 'sent' || raw === 'delivered') return 'delivered';
+    if (raw === 'failed') return 'failed';
+    return 'pending';
+  };
+
   const stats = useMemo(() => {
-    const delivered = rows.filter((r) => String(r.status || r.deliveryStatus || '').toLowerCase() === 'sent' || String(r.status || r.deliveryStatus || '').toLowerCase() === 'delivered').length;
-    const failed = rows.filter((r) => String(r.status || r.deliveryStatus || '').toLowerCase() === 'failed').length;
+    const delivered = rows.filter((r) => getRowStatus(r) === 'delivered').length;
+    const failed = rows.filter((r) => getRowStatus(r) === 'failed').length;
     const pending = Math.max(0, rows.length - delivered - failed);
     return { total: rows.length, delivered, pending, failed };
   }, [rows]);
@@ -64,8 +72,7 @@ export function ContestInvitationsTab({
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
     return rows.filter((r) => {
-      const stRaw = String(r.status || r.deliveryStatus || 'pending').toLowerCase();
-      const norm = stRaw === 'sent' || stRaw === 'delivered' ? 'delivered' : stRaw === 'failed' ? 'failed' : 'pending';
+      const norm = getRowStatus(r);
       if (statusFilter !== 'all' && norm !== statusFilter) return false;
       if (!q) return true;
       return (
@@ -112,10 +119,7 @@ export function ContestInvitationsTab({
     setSelectedIds((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]));
 
   const pendingIds = rows
-    .filter((r) => {
-      const s = String(r.status || r.deliveryStatus || 'pending').toLowerCase();
-      return s !== 'sent' && s !== 'delivered';
-    })
+    .filter((r) => getRowStatus(r) !== 'delivered')
     .map(getRowId)
     .filter(Boolean);
 
@@ -165,7 +169,7 @@ export function ContestInvitationsTab({
         </div>
         <div className="bg-white rounded-[10px] border border-[#E0E1F5] p-4 space-y-1">
           <span className="text-[11px] font-semibold uppercase tracking-wider text-emerald-600 flex items-center justify-between">
-            Delivered <CheckCircle2 className="w-4 h-4" />
+            Sent <CheckCircle2 className="w-4 h-4" />
           </span>
           <div className="text-2xl font-bold text-emerald-600 tabular-nums">{stats.delivered}</div>
         </div>
@@ -198,10 +202,11 @@ export function ContestInvitationsTab({
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
-            <select
+            <Select
+              selectSize="sm"
+              wrapperClassName="w-auto min-w-[220px]"
               value={templateId}
               onChange={(e) => setTemplateId(e.target.value)}
-              className="px-3 py-2 text-xs rounded-[8px] border border-[#E0E1F5] bg-white focus:border-[#3760F8] focus:outline-none"
             >
               <option value="">Default System Invitation</option>
               {templates.map((tpl: any) => (
@@ -209,7 +214,7 @@ export function ContestInvitationsTab({
                   {tpl.templateId} — {tpl.subject}
                 </option>
               ))}
-            </select>
+            </Select>
 
             {stats.failed > 0 && (
               <Button
@@ -242,7 +247,7 @@ export function ContestInvitationsTab({
           {(
             [
               { id: 'all', label: `All (${stats.total})` },
-              { id: 'delivered', label: `Delivered (${stats.delivered})` },
+              { id: 'delivered', label: `Sent (${stats.delivered})` },
               { id: 'pending', label: `Pending (${stats.pending})` },
               { id: 'failed', label: `Failed (${stats.failed})` },
             ] as const
@@ -306,9 +311,9 @@ export function ContestInvitationsTab({
                 {filtered.map((r: any) => {
                   const rid = getRowId(r);
                   const checked = selectedIds.includes(rid);
-                  const stRaw = String(r.status || r.deliveryStatus || 'pending').toLowerCase();
-                  const isDelivered = stRaw === 'sent' || stRaw === 'delivered';
-                  const isFailed = stRaw === 'failed';
+                  const rowStatus = getRowStatus(r);
+                  const isDelivered = rowStatus === 'delivered';
+                  const isFailed = rowStatus === 'failed';
                   return (
                     <tr key={rid} className="hover:bg-[#FAFBFD]">
                       <td className="p-3">
@@ -340,7 +345,7 @@ export function ContestInvitationsTab({
                               : 'bg-amber-50 text-amber-700 border border-amber-200'
                           }`}
                         >
-                          {isDelivered ? 'Delivered' : isFailed ? 'Failed' : 'Pending'}
+                          {isDelivered ? 'Sent' : isFailed ? 'Failed' : 'Pending'}
                         </span>
                       </td>
                       <td className="p-3 text-right">

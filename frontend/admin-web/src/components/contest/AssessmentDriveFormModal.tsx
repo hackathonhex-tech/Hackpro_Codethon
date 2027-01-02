@@ -297,6 +297,8 @@ export function AssessmentDriveFormModal({
                     </Link>
                   </div>
                   <Select
+                    leftIcon={<Layers className="w-3.5 h-3.5 text-[#3760F8]" />}
+                    placeholder="Select Question Bank Code..."
                     value={form.questionBankId}
                     onChange={(e) => {
                       const picked = questionBanks.find((b: any) => String(b.id || b._id) === e.target.value);

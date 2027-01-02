@@ -193,7 +193,7 @@ export default function DashboardPage() {
           <div className="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-6 gap-4">
             <StatCard label="Registered" value={registered} icon={Users} accent="blue" />
             <StatCard label="Started" value={started} icon={Play} accent="amber" />
-            <StatCard label="Active Roster" value={attending} icon={UserCheck} accent="lime" />
+            <StatCard label="In Progress" value={attending} icon={UserCheck} accent="lime" />
             <StatCard label="Submitted" value={submitted} icon={CheckCircle2} accent="emerald" />
             <StatCard
               label="Avg Score"

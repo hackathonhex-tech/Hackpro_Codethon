@@ -338,7 +338,7 @@ export class ProctoringService {
     return this.resolveMediaKeyOrUrl(attempt?.baselineFaceKey, attempt?.baselineFaceUrl);
   }
 
-  async getContestCandidateReports(contestId) {
+  async getContestCandidateReports(contestId, query = {}) {
     const contest = await contestRepository.findById(contestId);
     if (!contest) throw ApiError.notFound('Contest not found');
 
@@ -377,33 +377,21 @@ export class ProctoringService {
       return true;
     });
 
-    const rows = await Promise.all(
-      activeReportAttempts.map(async (att) => {
-        const aid = String(att.id || att._id);
-        const rawAttemptEvents = eventsByAttempt.get(aid) || [];
-        const signedEvents = await this.attachSignedMediaUrls(rawAttemptEvents);
-        const proctorSummary = summarizeProctoringEvents(signedEvents);
-        const identity = resolveCandidateIdentity(att, usersMap, participantsMap);
+    // Phase 1: Lightweight metadata + proctor summary (ZERO R2 signing!)
+    const lightweightRows = activeReportAttempts.map((att) => {
+      const aid = String(att.id || att._id);
+      const rawAttemptEvents = eventsByAttempt.get(aid) || [];
+      const proctorSummary = summarizeProctoringEvents(rawAttemptEvents);
+      const identity = resolveCandidateIdentity(att, usersMap, participantsMap);
 
-        const totalScore = Number(att.totalScore ?? att.finalScore ?? 0);
-        const maxScore = Number(att.maxScore ?? att.metrics?.totalMarksPossible ?? fallbackMax) || 100;
-        const overallPct = maxScore > 0 ? Math.min(100, Math.round((totalScore / maxScore) * 100)) : 0;
-        const baselineFaceUrl = await this.resolveBaselineFaceUrl(att);
-        const latestSnapshots = [
-          ...signedEvents.filter((e) => e.evidenceUrl && !isCleanEvent(e)),
-          ...signedEvents.filter((e) => e.evidenceUrl && isCleanEvent(e)),
-        ]
-          .slice(0, 4)
-          .map((e) => ({
-            id: e.id || e._id,
-            type: e.type,
-            label: EVENT_FRIENDLY_LABELS[e.type] || e.type,
-            severity: isCleanEvent(e) ? 'clean' : e.severity,
-            url: e.evidenceUrl,
-            createdAt: e.createdAt,
-          }));
+      const totalScore = Number(att.totalScore ?? att.finalScore ?? 0);
+      const maxScore = Number(att.maxScore ?? att.metrics?.totalMarksPossible ?? fallbackMax) || 100;
+      const overallPct = maxScore > 0 ? Math.min(100, Math.round((totalScore / maxScore) * 100)) : 0;
 
-        return {
+      return {
+        att,
+        rawAttemptEvents,
+        row: {
           attemptId: aid,
           userId: att.userId,
           name: identity.name,
@@ -430,7 +418,7 @@ export class ProctoringService {
           mcqScore: Number(att.mcqScore || 0),
           fillBlankScore: Number(att.fillBlankScore || 0),
           codingScore: Number(att.codingScore || 0),
-          baselineFaceUrl,
+          baselineFaceUrl: null,
           violationScale: proctorSummary.violationScale,
           violationRating: proctorSummary.violationRating,
           integrityPercentage: proctorSummary.integrityPercentage,
@@ -444,17 +432,103 @@ export class ProctoringService {
           violationEventCount: proctorSummary.violationEventCount,
           violationCountsByType: proctorSummary.violationCountsByType,
           severityCounts: proctorSummary.severityCounts,
+          latestSnapshots: [],
+        },
+      };
+    });
+
+    lightweightRows.sort(
+      (a, b) =>
+        b.row.totalScore - a.row.totalScore ||
+        (a.row.completionTimeSeconds || 0) - (b.row.completionTimeSeconds || 0)
+    );
+    lightweightRows.forEach((entry, idx) => {
+      entry.row.rank = idx + 1;
+    });
+
+    const riskCounts = {
+      all: lightweightRows.length,
+      High: lightweightRows.filter((e) => e.row.violationRating === 'High').length,
+      Medium: lightweightRows.filter((e) => e.row.violationRating === 'Medium').length,
+      Low: lightweightRows.filter((e) => e.row.violationRating === 'Low').length,
+    };
+
+    // Phase 2: Server-side risk + search filtering
+    let filtered = lightweightRows;
+    const riskFilter = String(query.risk || '').trim();
+    if (riskFilter && riskFilter !== 'all') {
+      filtered = filtered.filter((e) => e.row.violationRating === riskFilter);
+    }
+    const searchQ = String(query.search || '').trim().toLowerCase();
+    if (searchQ) {
+      filtered = filtered.filter(
+        (e) =>
+          String(e.row.name || '').toLowerCase().includes(searchQ) ||
+          String(e.row.rollNumber || '').toLowerCase().includes(searchQ) ||
+          String(e.row.email || '').toLowerCase().includes(searchQ)
+      );
+    }
+
+    const totalFiltered = filtered.length;
+    const isPaginated = Boolean(query.page || query.limit);
+    let pageSlice = filtered;
+    let pagination = {
+      page: 1,
+      limit: totalFiltered || 10,
+      total: totalFiltered,
+      totalPages: 1,
+    };
+
+    if (isPaginated) {
+      const page = Math.max(1, parseInt(query.page || '1', 10) || 1);
+      const limit = Math.min(200, Math.max(1, parseInt(query.limit || '10', 10) || 10));
+      const skip = (page - 1) * limit;
+      pageSlice = filtered.slice(skip, skip + limit);
+      pagination = {
+        page,
+        limit,
+        total: totalFiltered,
+        totalPages: Math.max(1, Math.ceil(totalFiltered / limit)),
+      };
+    }
+
+    // Phase 3: Sign R2 URLs ONLY for the current page (massive speedup!)
+    const skipMedia = query.includeMedia === 'false';
+    const reports = await Promise.all(
+      pageSlice.map(async ({ att, rawAttemptEvents, row }) => {
+        if (skipMedia) return row;
+        const [baselineFaceUrl, signedEvents] = await Promise.all([
+          this.resolveBaselineFaceUrl(att),
+          this.attachSignedMediaUrls(
+            [
+              ...rawAttemptEvents.filter((e) => (e.evidenceKey || e.evidenceUrl) && !isCleanEvent(e)),
+              ...rawAttemptEvents.filter((e) => (e.evidenceKey || e.evidenceUrl) && isCleanEvent(e)),
+            ].slice(0, 4)
+          ),
+        ]);
+        const latestSnapshots = signedEvents.map((e) => ({
+          id: e.id || e._id,
+          type: e.type,
+          label: EVENT_FRIENDLY_LABELS[e.type] || e.type,
+          severity: isCleanEvent(e) ? 'clean' : e.severity,
+          url: e.evidenceUrl,
+          createdAt: e.createdAt,
+        }));
+        return {
+          ...row,
+          baselineFaceUrl,
           latestSnapshots,
         };
       })
     );
 
-    rows.sort((a, b) => b.totalScore - a.totalScore || (a.completionTimeSeconds || 0) - (b.completionTimeSeconds || 0));
     return {
       contestId,
       contestTitle: contest.title,
-      totalCandidates: rows.length,
-      reports: rows,
+      totalCandidates: lightweightRows.length,
+      riskCounts,
+      pagination,
+      reports,
     };
   }
 

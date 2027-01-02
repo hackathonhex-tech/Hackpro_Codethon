@@ -126,18 +126,66 @@ function formatSecondsDuration(seconds?: number): string {
   return `${rem}s`;
 }
 
+export const CANDIDATE_REPORT_EXPORT_COLUMNS: { key: string; label: string; group: string }[] = [
+  { key: 'Rank', label: 'Rank', group: 'Basic' },
+  { key: 'Candidate Name', label: 'Candidate Name', group: 'Basic' },
+  { key: 'Roll / Unique ID', label: 'Roll / Unique ID', group: 'Basic' },
+  { key: 'Email Address', label: 'Email Address', group: 'Basic' },
+  { key: 'Batch Code', label: 'Batch Code', group: 'Basic' },
+  { key: 'Attempt Status', label: 'Attempt Status', group: 'Basic' },
+  { key: 'Time Taken', label: 'Time Taken', group: 'Basic' },
+  { key: 'Submitted At', label: 'Submitted At', group: 'Basic' },
+  { key: 'MCQ Score', label: 'MCQ Score', group: 'Scores' },
+  { key: 'Fill-in Score', label: 'Fill-in Score', group: 'Scores' },
+  { key: 'Coding Score', label: 'Coding Score', group: 'Scores' },
+  { key: 'Total Score', label: 'Total Score', group: 'Scores' },
+  { key: 'Max Score', label: 'Max Score', group: 'Scores' },
+  { key: 'Overall %', label: 'Overall %', group: 'Scores' },
+  { key: 'Performance Band', label: 'Performance Band', group: 'Scores' },
+  { key: 'Plagiarism / Integrity Rating', label: 'Integrity Rating', group: 'Proctoring' },
+  { key: 'Integrity %', label: 'Integrity %', group: 'Proctoring' },
+  { key: 'Violation Risk (0-5)', label: 'Violation Risk (0-5)', group: 'Proctoring' },
+  { key: 'Total Violations', label: 'Total Violations', group: 'Proctoring' },
+  { key: 'Strike Violations', label: 'Strike Violations', group: 'Proctoring' },
+  { key: 'Tab Switch', label: 'Tab Switch', group: 'Proctoring' },
+  { key: 'Window Blur', label: 'Window Blur', group: 'Proctoring' },
+  { key: 'Fullscreen Exit', label: 'Fullscreen Exit', group: 'Proctoring' },
+  { key: 'Head Turn / Looking Away', label: 'Head Turn / Looking Away', group: 'Proctoring' },
+  { key: 'No Face Detected', label: 'No Face Detected', group: 'Proctoring' },
+  { key: 'Multiple Faces', label: 'Multiple Faces', group: 'Proctoring' },
+  { key: 'Face Mismatch', label: 'Face Mismatch', group: 'Proctoring' },
+  { key: 'Prohibited Device / Phone', label: 'Prohibited Device / Phone', group: 'Proctoring' },
+  { key: 'Camera Blocked', label: 'Camera Blocked', group: 'Proctoring' },
+  { key: 'Static Frame', label: 'Static Frame', group: 'Proctoring' },
+  { key: 'Low Light / Dark', label: 'Low Light / Dark', group: 'Proctoring' },
+  { key: 'Facial Glare', label: 'Facial Glare', group: 'Proctoring' },
+  { key: 'Background Noise', label: 'Background Noise', group: 'Proctoring' },
+  { key: 'Audio Mute', label: 'Audio Mute', group: 'Proctoring' },
+  { key: 'Copy Attempt', label: 'Copy Attempt', group: 'Security' },
+  { key: 'Paste Attempt', label: 'Paste Attempt', group: 'Security' },
+  { key: 'Cut Attempt', label: 'Cut Attempt', group: 'Security' },
+  { key: 'Right Click', label: 'Right Click', group: 'Security' },
+  { key: 'Print Screen', label: 'Print Screen', group: 'Security' },
+  { key: 'DevTools Opened', label: 'DevTools Opened', group: 'Security' },
+  { key: 'Side Panel / AI', label: 'Side Panel / AI', group: 'Security' },
+  { key: 'Browser Extension', label: 'Browser Extension', group: 'Security' },
+  { key: 'Multiple Login', label: 'Multiple Login', group: 'Security' },
+];
+
 export function exportCandidateReports({
   contestTitle = 'Assessment Report',
   batchCode = '—',
   reports = [],
   format = 'xlsx',
+  selectedColumns,
 }: {
   contestTitle?: string;
   batchCode?: string;
   reports: any[];
   format?: 'xlsx' | 'csv';
+  selectedColumns?: string[];
 }) {
-  const rows = reports.map((r, index) => {
+  const fullRows: Record<string, any>[] = reports.map((r, index) => {
     const v = r.violationCountsByType || {};
     return {
       'Rank': index + 1,
@@ -188,7 +236,20 @@ export function exportCandidateReports({
     };
   });
 
-  const worksheet = XLSX.utils.json_to_sheet(rows);
+  const activeKeys =
+    Array.isArray(selectedColumns) && selectedColumns.length > 0
+      ? selectedColumns
+      : CANDIDATE_REPORT_EXPORT_COLUMNS.map((c) => c.key);
+
+  const rows = fullRows.map((row) => {
+    const filteredRow: Record<string, any> = {};
+    for (const key of activeKeys) {
+      if (key in row) filteredRow[key] = row[key];
+    }
+    return filteredRow;
+  });
+
+  const worksheet = XLSX.utils.json_to_sheet(rows, { header: activeKeys });
   const workbook = XLSX.utils.book_new();
   XLSX.utils.book_append_sheet(workbook, worksheet, 'Candidate Reports');
 

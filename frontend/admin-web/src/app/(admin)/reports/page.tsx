@@ -3,11 +3,13 @@
 import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import Link from 'next/link';
+import { useRouter } from 'next/navigation';
 import { contestsApi } from '@/lib/api';
 import { Table } from '@/components/ui/Table';
 import { Badge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
+import { Select } from '@/components/ui/Select';
 import { BarChart3, Search, FileSpreadsheet } from 'lucide-react';
 
 interface Contest {
@@ -21,14 +23,23 @@ interface Contest {
 }
 
 export default function ReportsHubPage() {
+  const router = useRouter();
   const [search, setSearch] = useState('');
+  const [selectedEventId, setSelectedEventId] = useState('');
 
   const { data, isLoading } = useQuery({
     queryKey: ['reports-contests', search],
     queryFn: () => contestsApi.list({ search, limit: 50 }),
   });
 
+  const { data: allContestsData } = useQuery({
+    queryKey: ['reports-all-contests'],
+    queryFn: () => contestsApi.list({ limit: 100 }),
+  });
+
   const contests: Contest[] = (data as { data?: Contest[] })?.data || (Array.isArray(data) ? data : []);
+  const allContests: Contest[] =
+    (allContestsData as { data?: Contest[] })?.data || (Array.isArray(allContestsData) ? allContestsData : []);
 
   const columns = [
     {
@@ -87,13 +98,37 @@ export default function ReportsHubPage() {
         </div>
       </div>
 
-      {/* Search Input */}
-      <div className="max-w-md">
-        <Input
-          placeholder="Filter contests..."
-          value={search}
-          onChange={(e) => setSearch(e.target.value)}
-        />
+      {/* Event Selector Dropdown + Search */}
+      <div className="flex flex-col sm:flex-row sm:items-center gap-3">
+        <div className="w-full sm:w-80">
+          <Select
+            aria-label="Select event for report"
+            selectSize="sm"
+            value={selectedEventId}
+            onChange={(e) => {
+              const id = e.target.value;
+              setSelectedEventId(id);
+              if (id) router.push(`/reports/${id}`);
+            }}
+          >
+            <option value="">Select an event to open report...</option>
+            {allContests.map((c) => {
+              const id = c._id || c.id || '';
+              return (
+                <option key={id} value={id}>
+                  {c.title}
+                </option>
+              );
+            })}
+          </Select>
+        </div>
+        <div className="w-full sm:max-w-md flex-1">
+          <Input
+            placeholder="Filter contests..."
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+          />
+        </div>
       </div>
 
       {/* Main Table */}

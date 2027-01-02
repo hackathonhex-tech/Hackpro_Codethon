@@ -95,13 +95,14 @@ export class LeaderboardService {
       return dateA - dateB;
     });
 
-    // If student, cap to topN (e.g. 50). If admin, show ALL contestants (unless explicitly limited via query.limit)
-    let sliced = scoredAttempts;
+    // Assign global rank before optional search/pagination filtering
+    const rankedAttempts = scoredAttempts.map((att, idx) => ({ att, globalRank: idx + 1 }));
+
+    // If student, cap to topN (e.g. 50)
+    let working = rankedAttempts;
     if (isStudent) {
       const studentLimit = Number(query.limit) || config.topN || 50;
-      sliced = scoredAttempts.slice(0, studentLimit);
-    } else if (query.limit && Number(query.limit) > 0) {
-      sliced = scoredAttempts.slice(0, Number(query.limit));
+      working = rankedAttempts.slice(0, studentLimit);
     }
 
     const formatDuration = (secs) => {
@@ -115,8 +116,7 @@ export class LeaderboardService {
       return `${m}m ${s.toString().padStart(2, '0')}s`;
     };
 
-    const entries = sliced.map((att, index) => {
-      // Robust multi-key matching for participant and user details
+    const mapEntry = ({ att, globalRank }) => {
       const user = allUsers.find((u) =>
         String(u.id) === String(att.userId) ||
         String(u._id) === String(att.userId) ||
@@ -139,11 +139,11 @@ export class LeaderboardService {
       const timeSecs = att.completionTimeSeconds || 0;
 
       return {
-        rank: index + 1,
-        userId: isAnonymous ? `student_${index + 1}` : att.userId,
-        participantId: isAnonymous ? `student_${index + 1}` : (att.userId || `part_${index + 1}`),
-        name: isAnonymous ? `Participant #${index + 1}` : candidateName,
-        displayName: isAnonymous ? `Participant #${index + 1}` : candidateName,
+        rank: globalRank,
+        userId: isAnonymous ? `student_${globalRank}` : att.userId,
+        participantId: isAnonymous ? `student_${globalRank}` : (att.userId || `part_${globalRank}`),
+        name: isAnonymous ? `Participant #${globalRank}` : candidateName,
+        displayName: isAnonymous ? `Participant #${globalRank}` : candidateName,
         rollNumber: isAnonymous ? undefined : rollNumber,
         teamName: isAnonymous ? undefined : team?.name,
         score,
@@ -157,7 +157,43 @@ export class LeaderboardService {
         status: att.status,
         submittedAt: att.submittedAt,
       };
-    });
+    };
+
+    const searchQ = !isStudent ? String(query.search || '').trim().toLowerCase() : '';
+    let allEntries = null;
+    if (searchQ) {
+      allEntries = working.map(mapEntry).filter((e) =>
+        (e.name && e.name.toLowerCase().includes(searchQ)) ||
+        (e.rollNumber && e.rollNumber.toLowerCase().includes(searchQ)) ||
+        (e.teamName && e.teamName.toLowerCase().includes(searchQ))
+      );
+    }
+
+    const totalFiltered = allEntries ? allEntries.length : working.length;
+    let entries;
+    let pagination = {
+      page: 1,
+      limit: totalFiltered || 10,
+      total: totalFiltered,
+      totalPages: 1,
+    };
+
+    if (!isStudent && (query.page || query.limit)) {
+      const page = Math.max(1, parseInt(query.page || '1', 10) || 1);
+      const limit = Math.min(500, Math.max(1, parseInt(query.limit || '10', 10) || 10));
+      const skip = (page - 1) * limit;
+      entries = allEntries
+        ? allEntries.slice(skip, skip + limit)
+        : working.slice(skip, skip + limit).map(mapEntry);
+      pagination = {
+        page,
+        limit,
+        total: totalFiltered,
+        totalPages: Math.max(1, Math.ceil(totalFiltered / limit)),
+      };
+    } else {
+      entries = allEntries ? allEntries : working.map(mapEntry);
+    }
 
     return {
       enabled: true,
@@ -165,6 +201,7 @@ export class LeaderboardService {
       displayMode: config.displayMode,
       totalContestants: scoredAttempts.length,
       entries,
+      pagination,
     };
   }
 }

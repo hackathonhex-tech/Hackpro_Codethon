@@ -1,10 +1,11 @@
 'use client';
 
 import { useState, useMemo, useEffect } from 'react';
-import { useSearchParams, useRouter } from 'next/navigation';
+import { useSearchParams, useRouter, usePathname } from 'next/navigation';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { proctoringApi, resolveMediaUrl } from '@/lib/api';
-import { exportCandidateReports } from '@/lib/exportExcel';
+import { exportCandidateReports, CANDIDATE_REPORT_EXPORT_COLUMNS } from '@/lib/exportExcel';
+import { ExportColumnsDropdown } from '@/components/ui/ExportColumnsDropdown';
 import { Spinner } from '@/components/ui/Spinner';
 import { Input } from '@/components/ui/Input';
 import { Badge } from '@/components/ui/Badge';
@@ -30,14 +31,18 @@ export function ContestReportsTab({
   driveMeta?: any;
 }) {
   const router = useRouter();
+  const pathname = usePathname();
   const qc = useQueryClient();
   const searchParams = useSearchParams();
   const urlCandidate = searchParams.get('candidate') || '';
+  const reportBasePath = pathname?.startsWith('/assessment-drives')
+    ? `/assessment-drives/${contestId}/reports`
+    : `/contests/${contestId}/reports`;
 
   const [search, setSearch] = useState('');
   const [riskFilter, setRiskFilter] = useState<'all' | 'High' | 'Medium' | 'Low'>('all');
   const [page, setPage] = useState(1);
-  const [pageSize, setPageSize] = useState(20);
+  const [pageSize, setPageSize] = useState(10);
   const [deleteTarget, setDeleteTarget] = useState<any | null>(null);
 
   const deleteMutation = useMutation({
@@ -56,44 +61,34 @@ export function ContestReportsTab({
 
   useEffect(() => {
     if (urlCandidate) {
-      router.replace(`/contests/${contestId}/reports/${urlCandidate}`);
+      router.replace(`${reportBasePath}/${urlCandidate}`);
     }
-  }, [contestId, router, urlCandidate]);
+  }, [reportBasePath, router, urlCandidate]);
 
   const openReport = (candidateAttemptId: string) => {
-    router.push(`/contests/${contestId}/reports/${candidateAttemptId}`);
+    router.push(`${reportBasePath}/${candidateAttemptId}`);
   };
 
   const { data, isLoading, refetch, isFetching } = useQuery({
-    queryKey: ['contest-candidate-reports', contestId],
-    queryFn: () => proctoringApi.getContestReports(contestId),
+    queryKey: ['contest-candidate-reports', contestId, page, pageSize, riskFilter, search],
+    queryFn: () =>
+      proctoringApi.getContestReports(contestId, {
+        page,
+        limit: pageSize,
+        risk: riskFilter !== 'all' ? riskFilter : undefined,
+        search: search.trim() || undefined,
+      }),
   });
 
-  const reports: any[] = useMemo(() => {
+  const pagedReports: any[] = useMemo(() => {
     return Array.isArray((data as any)?.reports) ? (data as any).reports : [];
   }, [data]);
-
-  const filtered = useMemo(() => {
-    return reports.filter((r) => {
-      if (riskFilter !== 'all' && r.violationRating !== riskFilter) return false;
-      if (search.trim()) {
-        const s = search.trim().toLowerCase();
-        const match =
-          String(r.name || '').toLowerCase().includes(s) ||
-          String(r.rollNumber || '').toLowerCase().includes(s) ||
-          String(r.email || '').toLowerCase().includes(s);
-        if (!match) return false;
-      }
-      return true;
-    });
-  }, [reports, riskFilter, search]);
-
-  const totalPages = Math.max(1, Math.ceil(filtered.length / pageSize));
+  const pagination = (data as any)?.pagination;
+  const totalCandidates = (data as any)?.totalCandidates ?? pagination?.total ?? pagedReports.length;
+  const totalFiltered = pagination?.total ?? pagedReports.length;
+  const totalPages = pagination?.totalPages ?? Math.max(1, Math.ceil(totalFiltered / pageSize));
   const safePage = Math.min(Math.max(1, page), totalPages);
-  const pagedReports = useMemo(() => {
-    const start = (safePage - 1) * pageSize;
-    return filtered.slice(start, start + pageSize);
-  }, [filtered, safePage, pageSize]);
+  const filtered = pagedReports;
 
   return (
     <div className="space-y-5">
@@ -125,42 +120,30 @@ export function ContestReportsTab({
                     : 'text-slate-600 hover:text-slate-900'
                 }`}
               >
-                {tier === 'all' ? `All (${reports.length})` : `${tier} Risk`}
+                {tier === 'all' ? `All (${totalCandidates})` : `${tier} Risk`}
               </button>
             ))}
           </div>
 
-          <Button
-            variant="outline"
-            size="sm"
-            disabled={filtered.length === 0}
-            onClick={() =>
+          <ExportColumnsDropdown
+            columns={CANDIDATE_REPORT_EXPORT_COLUMNS}
+            disabled={totalFiltered === 0}
+            onExport={async (format, selectedKeys) => {
+              const fullRes: any = await proctoringApi.getContestReports(contestId, {
+                risk: riskFilter !== 'all' ? riskFilter : undefined,
+                search: search.trim() || undefined,
+                includeMedia: false,
+              });
+              const allMatching = Array.isArray(fullRes?.reports) ? fullRes.reports : filtered;
               exportCandidateReports({
                 contestTitle: (data as any)?.contestTitle || driveMeta?.title || 'Assessment Report',
                 batchCode: driveMeta?.batchCode || '—',
-                reports: filtered,
-                format: 'csv',
-              })
-            }
-            leftIcon={<Download className="w-3.5 h-3.5 text-slate-600" />}
-          >
-            Export CSV
-          </Button>
-          <Button
-            size="sm"
-            disabled={filtered.length === 0}
-            onClick={() =>
-              exportCandidateReports({
-                contestTitle: (data as any)?.contestTitle || driveMeta?.title || 'Assessment Report',
-                batchCode: driveMeta?.batchCode || '—',
-                reports: filtered,
-                format: 'xlsx',
-              })
-            }
-            leftIcon={<FileSpreadsheet className="w-3.5 h-3.5" />}
-          >
-            Export Excel
-          </Button>
+                reports: allMatching,
+                format,
+                selectedColumns: selectedKeys,
+              });
+            }}
+          />
           <Button
             variant="outline"
             size="sm"
@@ -221,7 +204,7 @@ export function ContestReportsTab({
                 {pagedReports.map((row, idx) => (
                   <tr key={row.attemptId} className="hover:bg-[#F7F8FC]/70 transition-colors">
                     <td className="px-4 py-3.5 text-xs font-extrabold font-poppins tabular-nums text-slate-700">
-                      #{(safePage - 1) * pageSize + idx + 1}
+                      #{row.rank || (safePage - 1) * pageSize + idx + 1}
                     </td>
                     <td className="px-5 py-3.5">
                       <div className="flex items-center gap-3">
@@ -358,7 +341,7 @@ export function ContestReportsTab({
           <TablePagination
             page={safePage}
             pageSize={pageSize}
-            totalItems={filtered.length}
+            totalItems={totalFiltered}
             onPageChange={setPage}
             onPageSizeChange={(size) => {
               setPageSize(size);

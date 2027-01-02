@@ -1,11 +1,12 @@
 'use client';
 
 import { useState } from 'react';
-import { useParams } from 'next/navigation';
+import { useParams, useRouter } from 'next/navigation';
 import { useQuery } from '@tanstack/react-query';
 import { analyticsApi, contestsApi } from '@/lib/api';
 import { Button } from '@/components/ui/Button';
 import { Badge } from '@/components/ui/Badge';
+import { Select } from '@/components/ui/Select';
 import { Spinner } from '@/components/ui/Spinner';
 import Link from 'next/link';
 import {
@@ -28,6 +29,15 @@ import { exportSubmissionsExcel } from '@/lib/exportExcel';
 
 export default function ContestAnalyticsReportPage() {
   const { contestId } = useParams<{ contestId: string }>();
+  const router = useRouter();
+
+  const { data: allContestsData } = useQuery({
+    queryKey: ['reports-all-contests'],
+    queryFn: () => contestsApi.list({ limit: 100 }),
+  });
+  const allContests: { _id?: string; id?: string; title: string }[] =
+    (allContestsData as { data?: { _id?: string; id?: string; title: string }[] })?.data ||
+    (Array.isArray(allContestsData) ? allContestsData : []);
 
   const { data: contestData } = useQuery({
     queryKey: ['contest', contestId],
@@ -94,16 +104,18 @@ export default function ContestAnalyticsReportPage() {
       ]);
     });
 
-    const csvContent =
-      'data:text/csv;charset=utf-8,' +
-      rows.map((r) => r.map((c) => `"${String(c).replace(/"/g, '""')}"`).join(',')).join('\n');
-    const encodedUri = encodeURI(csvContent);
+    const csvContent = rows
+      .map((r) => r.map((c) => `"${String(c).replace(/"/g, '""')}"`).join(','))
+      .join('\n');
+    const blob = new Blob([`\uFEFF${csvContent}`], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
     const link = document.createElement('a');
-    link.setAttribute('href', encodedUri);
+    link.setAttribute('href', url);
     link.setAttribute('download', `HACKPRO_Assessment_Report_${contestId}.csv`);
     document.body.appendChild(link);
     link.click();
     document.body.removeChild(link);
+    URL.revokeObjectURL(url);
   };
 
   const handlePrintPdf = () => {
@@ -141,6 +153,26 @@ export default function ContestAnalyticsReportPage() {
         </div>
 
         <div className="flex items-center gap-2.5 flex-wrap print:hidden">
+          <div className="w-60">
+            <Select
+              aria-label="Switch event report"
+              selectSize="sm"
+              value={contestId}
+              onChange={(e) => {
+                const nextId = e.target.value;
+                if (nextId && nextId !== contestId) router.push(`/reports/${nextId}`);
+              }}
+            >
+              {allContests.map((c) => {
+                const id = c._id || c.id || '';
+                return (
+                  <option key={id} value={id}>
+                    {c.title}
+                  </option>
+                );
+              })}
+            </Select>
+          </div>
           <Button
             variant="outline"
             size="sm"
@@ -264,18 +296,18 @@ export default function ContestAnalyticsReportPage() {
                     Evaluated score brackets across all test submissions
                   </p>
                 </div>
-                <Badge color="blue">0 - 100 Points Scale</Badge>
+                <Badge color="blue">Percentage of Max Score (%)</Badge>
               </div>
 
               <div className="space-y-3.5 pt-2">
                 {[
-                  { bracket: '81 - 100 pts', key: '81-100', color: 'bg-emerald-500', barBg: 'bg-emerald-100' },
-                  { bracket: '61 - 80 pts', key: '61-80', color: 'bg-[#3760F8]', barBg: 'bg-blue-100' },
-                  { bracket: '41 - 60 pts', key: '41-60', color: 'bg-indigo-500', barBg: 'bg-indigo-100' },
-                  { bracket: '21 - 40 pts', key: '21-40', color: 'bg-amber-500', barBg: 'bg-amber-100' },
-                  { bracket: '0 - 20 pts', key: '0-20', color: 'bg-rose-500', barBg: 'bg-rose-100' },
+                  { bracket: '81 - 100%', key: '81-100%', fallback: '81-100', color: 'bg-emerald-500', barBg: 'bg-emerald-100' },
+                  { bracket: '61 - 80%', key: '61-80%', fallback: '61-80', color: 'bg-[#3760F8]', barBg: 'bg-blue-100' },
+                  { bracket: '41 - 60%', key: '41-60%', fallback: '41-60', color: 'bg-indigo-500', barBg: 'bg-indigo-100' },
+                  { bracket: '21 - 40%', key: '21-40%', fallback: '21-40', color: 'bg-amber-500', barBg: 'bg-amber-100' },
+                  { bracket: '0 - 20%', key: '0-20%', fallback: '0-20', color: 'bg-rose-500', barBg: 'bg-rose-100' },
                 ].map((item) => {
-                  const count = scoreDistribution[item.key] || 0;
+                  const count = scoreDistribution[item.key] ?? scoreDistribution[item.fallback] ?? 0;
                   const pct = Math.round((count / totalEvaluated) * 100);
 
                   return (

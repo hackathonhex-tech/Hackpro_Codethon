@@ -4,7 +4,7 @@ import { successResponse } from '../../utils/response.js';
 export class InvitationsController {
   async getStatus(req, res) {
     const { contestId } = req.params;
-    const result = await invitationsService.getContestParticipantsWithInvitationStatus(contestId);
+    const result = await invitationsService.getContestParticipantsWithInvitationStatus(contestId, req.query);
     return successResponse(res, result);
   }
 
