@@ -104,7 +104,7 @@ export function ContestReportsTab({
           </p>
         </div>
 
-        <div className="flex flex-col items-stretch gap-2.5 shrink-0 w-full md:w-[372px]">
+        <div className="flex flex-col items-stretch gap-2.5 shrink-0 w-full md:w-auto">
           <div className="grid grid-cols-4 bg-slate-100/90 p-1 rounded-[8px] border border-slate-200/80 text-xs font-semibold w-full">
             {(['all', 'High', 'Medium', 'Low'] as const).map((tier) => (
               <button
@@ -148,15 +148,15 @@ export function ContestReportsTab({
             <Button
               variant="outline"
               size="sm"
-              className="flex-1 justify-center whitespace-nowrap"
+              className="whitespace-nowrap shrink-0 w-[96px] justify-center"
               disabled={isFetching}
               onClick={() => {
                 qc.invalidateQueries({ queryKey: ['contest-candidate-reports', contestId] });
                 void refetch({ cancelRefetch: true });
               }}
-              leftIcon={<RefreshCw className={`w-3.5 h-3.5 text-slate-500 ${isFetching ? 'animate-spin text-[#3760F8]' : ''}`} />}
+              leftIcon={<RefreshCw className={`w-3.5 h-3.5 shrink-0 text-slate-500 ${isFetching ? 'animate-spin text-[#3760F8]' : ''}`} />}
             >
-              {isFetching ? 'Refreshing...' : 'Refresh'}
+              Refresh
             </Button>
           </div>
         </div>

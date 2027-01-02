@@ -56,25 +56,27 @@ export function ExportColumnsDropdown({
       <Button
         variant="outline"
         size="sm"
+        className="whitespace-nowrap shrink-0"
         disabled={disabled}
         onClick={() => setOpenFormat((prev) => (prev === 'csv' ? null : 'csv'))}
-        leftIcon={<Download className="w-3.5 h-3.5 text-slate-600" />}
+        leftIcon={<Download className="w-3.5 h-3.5 text-slate-600 shrink-0" />}
       >
-        <span className="inline-flex items-center gap-1">
+        <span className="inline-flex items-center gap-1 whitespace-nowrap">
           Export CSV
-          <ChevronDown className="w-3.5 h-3.5 text-slate-400" />
+          <ChevronDown className="w-3.5 h-3.5 text-slate-400 shrink-0" />
         </span>
       </Button>
 
       <Button
         size="sm"
+        className="whitespace-nowrap shrink-0"
         disabled={disabled}
         onClick={() => setOpenFormat((prev) => (prev === 'xlsx' ? null : 'xlsx'))}
-        leftIcon={<FileSpreadsheet className="w-3.5 h-3.5" />}
+        leftIcon={<FileSpreadsheet className="w-3.5 h-3.5 shrink-0" />}
       >
-        <span className="inline-flex items-center gap-1">
+        <span className="inline-flex items-center gap-1 whitespace-nowrap">
           Export Excel
-          <ChevronDown className="w-3.5 h-3.5 opacity-80" />
+          <ChevronDown className="w-3.5 h-3.5 opacity-80 shrink-0" />
         </span>
       </Button>
 
