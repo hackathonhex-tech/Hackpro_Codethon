@@ -149,9 +149,9 @@ export function QuestionStagesTab() {
         ...(enableVibeCoding
           ? {
               vibeConfig: {
-                maxPromptsPerQuestion: safeInt(form.vibeConfig?.maxPromptsPerQuestion, 8, 1, 30),
-                promptCooldownSeconds: safeInt(form.vibeConfig?.promptCooldownSeconds, 8, 0, 60),
-                debugBugCount: safeInt(form.vibeConfig?.debugBugCount, 2, 1, 5),
+                maxPromptsPerQuestion: safeInt(form.vibeConfig?.maxPromptsPerQuestion, 8, 1, 100),
+                promptCooldownSeconds: safeInt(form.vibeConfig?.promptCooldownSeconds, 8, 0, 300),
+                debugBugCount: safeInt(form.vibeConfig?.debugBugCount, 2, 0, 20),
                 primaryProvider: form.vibeConfig?.primaryProvider || 'auto',
               },
             }
@@ -618,7 +618,7 @@ export function QuestionStagesTab() {
             </div>
           )}
 
-          {/* Vibe Debug Config */}
+          {/* Vibe Coding Config (only shown when Vibe Coding is enabled) */}
           {form.enableVibeCoding && (
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 p-3 rounded-xl bg-purple-50/60 border border-purple-200">
               <div>
@@ -626,12 +626,15 @@ export function QuestionStagesTab() {
                 <input
                   type="number"
                   min={1}
-                  max={30}
+                  max={100}
                   value={form.vibeConfig.maxPromptsPerQuestion}
                   onChange={(e) =>
                     setForm((p) => ({
                       ...p,
-                      vibeConfig: { ...p.vibeConfig, maxPromptsPerQuestion: Number(e.target.value) || 8 },
+                      vibeConfig: {
+                        ...p.vibeConfig,
+                        maxPromptsPerQuestion: e.target.value === '' ? 1 : Math.min(100, Math.max(1, Number(e.target.value) || 1)),
+                      },
                     }))
                   }
                   className="w-full px-2.5 py-1.5 text-xs rounded-lg border border-purple-200 bg-white"
@@ -642,12 +645,15 @@ export function QuestionStagesTab() {
                 <input
                   type="number"
                   min={0}
-                  max={60}
+                  max={300}
                   value={form.vibeConfig.promptCooldownSeconds}
                   onChange={(e) =>
                     setForm((p) => ({
                       ...p,
-                      vibeConfig: { ...p.vibeConfig, promptCooldownSeconds: Number(e.target.value) || 0 },
+                      vibeConfig: {
+                        ...p.vibeConfig,
+                        promptCooldownSeconds: e.target.value === '' ? 0 : Math.min(300, Math.max(0, Number(e.target.value) || 0)),
+                      },
                     }))
                   }
                   className="w-full px-2.5 py-1.5 text-xs rounded-lg border border-purple-200 bg-white"

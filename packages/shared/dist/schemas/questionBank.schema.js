@@ -4,9 +4,9 @@ export const stagePassingCriteriaSchema = z.object({
     minPassValue: z.number().min(0, 'Pass threshold cannot be negative').default(0),
 });
 export const stageVibeConfigSchema = z.object({
-    maxPromptsPerQuestion: z.number().int().min(1).max(30).default(8),
-    promptCooldownSeconds: z.number().int().min(0).max(60).default(8),
-    debugBugCount: z.number().int().min(1).max(5).default(2),
+    maxPromptsPerQuestion: z.number().int().min(1).max(100).default(8),
+    promptCooldownSeconds: z.number().int().min(0).max(300).default(8),
+    debugBugCount: z.number().int().min(0).max(20).default(2),
     primaryProvider: z.enum(['auto', 'openai', 'gemini', 'groq']).default('auto'),
 });
 export const questionBankStageSchema = z.object({
