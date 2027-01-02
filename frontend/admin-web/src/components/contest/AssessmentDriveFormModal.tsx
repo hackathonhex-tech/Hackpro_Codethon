@@ -810,7 +810,14 @@ export function AssessmentDriveFormModal({
             variant="outline"
             size="sm"
             onClick={() => onSubmit(true)}
-            disabled={loading || !form.title.trim() || (!form.questionBankId.trim() && !form.questionBankCode.trim())}
+            disabled={
+              loading ||
+              !form.title.trim() ||
+              (!form.questionBankId.trim() &&
+                !form.questionBankCode.trim() &&
+                !form.questionStageId?.trim() &&
+                !form.questionStageCode?.trim())
+            }
             leftIcon={<Save className="w-3.5 h-3.5" />}
           >
             Save Draft
@@ -822,7 +829,13 @@ export function AssessmentDriveFormModal({
             <Button
               size="sm"
               loading={loading}
-              disabled={!form.title.trim() || (!form.questionBankId.trim() && !form.questionBankCode.trim())}
+              disabled={
+                !form.title.trim() ||
+                (!form.questionBankId.trim() &&
+                  !form.questionBankCode.trim() &&
+                  !form.questionStageId?.trim() &&
+                  !form.questionStageCode?.trim())
+              }
               onClick={() => onSubmit(false)}
               leftIcon={<Plus className="w-3.5 h-3.5" />}
             >
