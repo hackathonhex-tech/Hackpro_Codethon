@@ -2,7 +2,16 @@ import { ApiError } from '../utils/ApiError.js';
 
 export const validateBody = (schema) => (req, res, next) => {
   try {
+    const rawBody = req.body && typeof req.body === 'object' ? req.body : {};
+    const preservedCompanyId = rawBody.companyId;
+    const preservedCompanyName = rawBody.companyName;
     const parsed = schema.parse(req.body);
+    if (preservedCompanyId !== undefined && parsed && typeof parsed === 'object' && !('companyId' in parsed)) {
+      parsed.companyId = preservedCompanyId;
+    }
+    if (preservedCompanyName !== undefined && parsed && typeof parsed === 'object' && !('companyName' in parsed)) {
+      parsed.companyName = preservedCompanyName;
+    }
     req.body = parsed;
     next();
   } catch (err) {
