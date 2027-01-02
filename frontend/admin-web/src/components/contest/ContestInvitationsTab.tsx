@@ -269,7 +269,7 @@ export function ContestInvitationsTab({
       </div>
 
       {/* Table */}
-      <div className="bg-white rounded-[10px] border border-[#E0E1F5] overflow-hidden">
+      <div className="bg-white rounded-[10px] border border-slate-200/80 shadow-[0_2px_12px_-2px_rgba(15,23,42,0.04)] overflow-hidden">
         {isLoading ? (
           <div className="p-10 flex justify-center">
             <Spinner />
@@ -280,10 +280,10 @@ export function ContestInvitationsTab({
           </div>
         ) : (
           <div className="overflow-x-auto">
-            <table className="w-full text-xs">
-              <thead className="bg-[#F7F8FC] border-b border-[#E0E1F5] text-[11px] font-semibold uppercase tracking-wider text-slate-500">
-                <tr>
-                  <th className="p-3 w-10 text-left">
+            <table className="w-full text-xs divide-y divide-slate-200/80">
+              <thead className="bg-[#F8FAFC] text-[11px] font-semibold uppercase tracking-[0.06em] text-slate-500">
+                <tr className="divide-x divide-slate-100">
+                  <th className="px-4 py-3.5 w-10 text-left">
                     <button
                       type="button"
                       onClick={() =>
@@ -300,14 +300,14 @@ export function ContestInvitationsTab({
                       )}
                     </button>
                   </th>
-                  <th className="p-3 text-left">Candidate &amp; Unique ID</th>
-                  <th className="p-3 text-left">Email</th>
-                  <th className="p-3 text-left">Batch Code</th>
-                  <th className="p-3 text-left">Status</th>
-                  <th className="p-3 text-right">Action</th>
+                  <th className="px-5 py-3.5 text-left">Candidate &amp; Unique ID</th>
+                  <th className="px-5 py-3.5 text-left">Email</th>
+                  <th className="px-5 py-3.5 text-left">Batch Code</th>
+                  <th className="px-5 py-3.5 text-left">Status</th>
+                  <th className="px-5 py-3.5 text-right">Action</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-[#EEF0FA]">
+              <tbody className="divide-y divide-slate-100 bg-white">
                 {filtered.map((r: any) => {
                   const rid = getRowId(r);
                   const checked = selectedIds.includes(rid);
@@ -315,8 +315,8 @@ export function ContestInvitationsTab({
                   const isDelivered = rowStatus === 'delivered';
                   const isFailed = rowStatus === 'failed';
                   return (
-                    <tr key={rid} className="hover:bg-[#FAFBFD]">
-                      <td className="p-3">
+                    <tr key={rid} className="divide-x divide-slate-100 hover:bg-[#F8FAFC]/80 transition-colors">
+                      <td className="px-4 py-3.5">
                         <button type="button" onClick={() => toggleRow(rid)} className="cursor-pointer">
                           {checked ? (
                             <CheckSquare className="w-4 h-4 text-[#3760F8]" />
@@ -325,30 +325,30 @@ export function ContestInvitationsTab({
                           )}
                         </button>
                       </td>
-                      <td className="p-3">
+                      <td className="px-5 py-3.5">
                         <div className="font-semibold text-slate-900">{r.name || 'Candidate'}</div>
-                        <div className="text-[11px] text-slate-500 font-mono">{r.rollNumber || r.uniqueId || '—'}</div>
+                        <div className="text-[11px] text-slate-500 font-poppins tabular-nums">{r.rollNumber || r.uniqueId || '—'}</div>
                       </td>
-                      <td className="p-3 text-slate-700">{r.email}</td>
-                      <td className="p-3">
-                        <span className="px-2 py-0.5 rounded bg-[#EEF2FF] text-[#3760F8] font-semibold text-[11px]">
+                      <td className="px-5 py-3.5 text-slate-700">{r.email}</td>
+                      <td className="px-5 py-3.5">
+                        <span className="px-2.5 py-1 rounded-[8px] bg-[#EEF2FF]/90 text-[#3760F8] font-semibold text-[11px] tabular-nums">
                           {r.batchCode || batchCode || '—'}
                         </span>
                       </td>
-                      <td className="p-3">
+                      <td className="px-5 py-3.5">
                         <span
-                          className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-semibold ${
+                          className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-[8px] text-[11px] font-semibold ${
                             isDelivered
-                              ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
+                              ? 'bg-emerald-50/80 text-emerald-700'
                               : isFailed
-                              ? 'bg-rose-50 text-rose-700 border border-rose-200'
-                              : 'bg-amber-50 text-amber-700 border border-amber-200'
+                              ? 'bg-rose-50/80 text-rose-600'
+                              : 'bg-amber-50/80 text-amber-700'
                           }`}
                         >
                           {isDelivered ? 'Sent' : isFailed ? 'Failed' : 'Pending'}
                         </span>
                       </td>
-                      <td className="p-3 text-right">
+                      <td className="px-5 py-3.5 text-right">
                         <Button
                           size="sm"
                           variant="outline"

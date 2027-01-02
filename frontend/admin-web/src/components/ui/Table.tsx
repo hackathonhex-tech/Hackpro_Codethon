@@ -26,15 +26,15 @@ export function Table<T>({
 }: TableProps<T>) {
   if (loading) {
     return (
-      <div className="overflow-hidden rounded-[10px] border border-[#E0E1F5] bg-white shadow-[0_4px_16px_-2px_rgba(15,23,42,0.06),0_1px_4px_0_rgba(15,23,42,0.04)] font-poppins">
+      <div className="overflow-hidden rounded-[10px] border border-slate-200/80 bg-white shadow-[0_2px_12px_-2px_rgba(15,23,42,0.04)] font-poppins">
         <div className="overflow-x-auto">
-          <table className="min-w-full divide-y divide-[#E0E1F5]">
-            <thead className="bg-[#F7F8FC]">
-              <tr>
+          <table className="min-w-full divide-y divide-slate-200/80">
+            <thead className="bg-[#F8FAFC]">
+              <tr className="divide-x divide-slate-100">
                 {columns.map((c) => (
                   <th
                     key={c.key}
-                    className={`px-5 py-3.5 text-left text-[11px] font-semibold text-slate-500 uppercase tracking-wider ${
+                    className={`px-5 py-3.5 text-left text-[11px] font-semibold text-slate-500 uppercase tracking-[0.06em] ${
                       c.className || ''
                     }`}
                   >
@@ -45,11 +45,11 @@ export function Table<T>({
             </thead>
             <tbody className="divide-y divide-slate-100 bg-white">
               {Array.from({ length: 7 }, (_, rIdx) => (
-                <tr key={rIdx} className="animate-pulse">
+                <tr key={rIdx} className="animate-pulse divide-x divide-slate-100">
                   {columns.map((c, cIdx) => (
                     <td key={c.key} className="px-5 py-4">
                       <div
-                        className="h-4 bg-slate-200/80 rounded-md"
+                        className="h-4 bg-slate-200/70 rounded-[6px]"
                         style={{
                           width: cIdx === 0 ? '70%' : cIdx === columns.length - 1 ? '40%' : '55%',
                         }}
@@ -66,15 +66,15 @@ export function Table<T>({
   }
 
   return (
-    <div className="overflow-hidden rounded-[10px] border border-[#E0E1F5] bg-white shadow-[0_4px_16px_-2px_rgba(15,23,42,0.06),0_1px_4px_0_rgba(15,23,42,0.04)] font-poppins">
+    <div className="overflow-hidden rounded-[10px] border border-slate-200/80 bg-white shadow-[0_2px_12px_-2px_rgba(15,23,42,0.04)] font-poppins">
       <div className="overflow-x-auto">
-        <table className="min-w-full divide-y divide-[#E0E1F5]">
-          <thead className="bg-[#F7F8FC] backdrop-blur-xs">
-            <tr>
+        <table className="min-w-full divide-y divide-slate-200/80">
+          <thead className="bg-[#F8FAFC]">
+            <tr className="divide-x divide-slate-100">
               {columns.map((c) => (
                 <th
                   key={c.key}
-                  className={`px-5 py-3.5 text-left text-[11px] font-semibold text-slate-500 uppercase tracking-wider ${
+                  className={`px-5 py-3.5 text-left text-[11px] font-semibold text-slate-500 uppercase tracking-[0.06em] ${
                     c.className || ''
                   }`}
                 >
@@ -94,8 +94,8 @@ export function Table<T>({
               data.map((row) => (
                 <tr
                   key={rowKey(row)}
-                  className={`transition-colors ${
-                    rowClassName ? rowClassName(row) : 'hover:bg-[#F7F8FC]/70'
+                  className={`divide-x divide-slate-100 transition-colors ${
+                    rowClassName ? rowClassName(row) : 'hover:bg-[#F8FAFC]/80'
                   }`}
                 >
                   {columns.map((c) => (

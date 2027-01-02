@@ -349,12 +349,12 @@ export default function AssessmentDrivesPage() {
             </Link>
             <div className="flex items-center gap-1.5 flex-wrap">
               {c.batchCode && (
-                <span className="text-[10.5px] font-medium px-2 py-0.5 rounded-[5px] bg-[#F4F6FF] text-[#3760F8] border border-[#D7E0FF] font-poppins tabular-nums">
+                <span className="text-[10.5px] font-semibold px-2 py-0.5 rounded-[6px] bg-[#EEF2FF]/90 text-[#3760F8] font-poppins tabular-nums">
                   {c.batchCode}
                 </span>
               )}
               {c.questionBankCode && (
-                <span className="text-[10.5px] font-medium px-2 py-0.5 rounded-[5px] bg-slate-100 text-slate-700 border border-slate-200 font-poppins tabular-nums">
+                <span className="text-[10.5px] font-semibold px-2 py-0.5 rounded-[6px] bg-slate-100/90 text-slate-600 font-poppins tabular-nums">
                   QB: {c.questionBankCode}
                 </span>
               )}
