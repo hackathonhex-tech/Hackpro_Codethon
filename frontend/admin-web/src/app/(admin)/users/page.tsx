@@ -49,7 +49,7 @@ export default function UsersPage() {
 
   const { data: rolesData, isLoading: rolesLoading } = useQuery({
     queryKey: ['roles'],
-    queryFn: rolesApi.list,
+    queryFn: () => rolesApi.list(),
   });
   const roles: Role[] = (rolesData as { data?: Role[] })?.data || (Array.isArray(rolesData) ? rolesData : []);
 

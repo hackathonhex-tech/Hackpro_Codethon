@@ -244,10 +244,14 @@ export class AuthService {
     // Resolve user's permissions
     let permissions = [];
     let roleName = user.roleName || user.role;
+    let roleCompanyId = user.companyId || null;
+    let roleCompanyName = user.companyName || null;
     if (user.role === SYSTEM_ROLES.SUPER_ADMIN) {
       const superRole = await roleRepository.findById(SYSTEM_ROLES.SUPER_ADMIN);
       permissions = superRole?.permissions || [];
       roleName = 'Super Admin';
+      roleCompanyId = null;
+      roleCompanyName = null;
     } else {
       const roleKey = user.roleId || user.role;
       let role = await roleRepository.findById(roleKey);
@@ -261,6 +265,10 @@ export class AuthService {
       if (role) {
         permissions = role.permissions || [];
         roleName = role.name;
+        if (!roleCompanyId && role.companyId) {
+          roleCompanyId = role.companyId;
+          roleCompanyName = role.companyName || null;
+        }
       }
     }
 
@@ -275,6 +283,8 @@ export class AuthService {
       roleId: isSuper ? SYSTEM_ROLES.SUPER_ADMIN : (user.roleId || user.role),
       roleName: isSuper ? 'Super Admin' : roleName,
       isSuperAdmin: isSuper,
+      companyId: isSuper ? null : roleCompanyId,
+      companyName: isSuper ? null : roleCompanyName,
       permissions: isSuper ? ALL_PERMISSIONS : permissions,
       contestScope: user.contestScope || [],
       batchCode: matchedBatchContest?.batchCode || user.batchCode || null,

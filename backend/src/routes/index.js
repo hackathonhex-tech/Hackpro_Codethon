@@ -25,6 +25,7 @@ import questionBanksRoutes from '../modules/question-banks/questionBanks.routes.
 import questionStagesRoutes from '../modules/question-stages/questionStages.routes.js';
 import emailTemplatesRoutes from '../modules/email-templates/emailTemplates.routes.js';
 import sebRoutes from '../modules/seb/seb.routes.js';
+import companiesRoutes from '../modules/companies/companies.routes.js';
 
 const router = Router();
 
@@ -55,5 +56,6 @@ router.use('/question-stages', questionStagesRoutes);
 router.use('/email-templates', emailTemplatesRoutes);
 router.use('/invitations/templates', emailTemplatesRoutes);
 router.use('/seb', sebRoutes);
+router.use('/companies', companiesRoutes);
 
 export default router;

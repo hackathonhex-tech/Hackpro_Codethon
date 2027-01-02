@@ -3,7 +3,12 @@ import { successResponse } from '../../utils/response.js';
 
 export class RolesController {
   async getAll(req, res) {
-    const roles = await rolesService.getAllRoles();
+    const isSuperAdmin = Boolean(req.user?.isSuperAdmin || req.user?.role === 'super_admin');
+    const roles = await rolesService.getAllRoles({
+      companyId: req.query.companyId,
+      isSuperAdmin,
+      userCompanyId: req.user?.companyId || null,
+    });
     return successResponse(res, roles);
   }
 
@@ -13,7 +18,7 @@ export class RolesController {
   }
 
   async create(req, res) {
-    const role = await rolesService.createRole(req.body);
+    const role = await rolesService.createRole(req.body, req.user);
     return successResponse(res, role, 201);
   }
 

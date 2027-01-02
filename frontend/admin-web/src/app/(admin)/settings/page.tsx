@@ -40,7 +40,7 @@ export default function AdminSettingsPage() {
 
   const { data: rolesData } = useQuery({
     queryKey: ['roles'],
-    queryFn: rolesApi.list,
+    queryFn: () => rolesApi.list(),
   });
 
   const staffRoles: RoleOption[] = useMemo(() => {

@@ -4,10 +4,14 @@ import { getPagination } from '../../utils/pagination.js';
 
 export class UsersController {
   async getAll(req, res) {
+    const isSuperAdmin = Boolean(req.user?.isSuperAdmin || req.user?.role === 'super_admin');
     const { page, limit, skip } = getPagination({ limit: 1000, ...req.query });
     const all = await usersService.getAllUsers({
       role: req.query.role,
       search: req.query.search,
+      companyId: isSuperAdmin ? req.query.companyId : req.user?.companyId,
+      isSuperAdmin,
+      userCompanyId: req.user?.companyId || null,
       includeStudents: req.query.includeStudents === 'true',
     });
     const items = all.slice(skip, skip + limit);
@@ -29,7 +33,13 @@ export class UsersController {
   }
 
   async create(req, res) {
-    const user = await usersService.createUser(req.body);
+    const isSuperAdmin = Boolean(req.user?.isSuperAdmin || req.user?.role === 'super_admin');
+    const payload = { ...req.body };
+    if (!isSuperAdmin && req.user?.companyId) {
+      payload.companyId = req.user.companyId;
+      payload.companyName = req.user.companyName || null;
+    }
+    const user = await usersService.createUser(payload);
     return successResponse(res, user, 201);
   }
 

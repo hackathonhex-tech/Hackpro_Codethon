@@ -32,6 +32,13 @@ export class UsersService {
           String(u.roleName || '').toLowerCase() !== 'student'
       );
     }
+    if (options.companyId === 'global') {
+      users = users.filter((u) => !u.companyId);
+    } else if (options.companyId) {
+      users = users.filter((u) => String(u.companyId || '') === String(options.companyId));
+    } else if (!options.isSuperAdmin && options.userCompanyId) {
+      users = users.filter((u) => String(u.companyId || '') === String(options.userCompanyId));
+    }
     if (options.search) {
       const q = options.search.toLowerCase();
       users = users.filter((u) => u.name.toLowerCase().includes(q) || u.email.toLowerCase().includes(q));
@@ -67,6 +74,9 @@ export class UsersService {
 
     const hashedPassword = await hashPassword(data.password);
 
+    const companyId = data.companyId || role.companyId || null;
+    const companyName = data.companyName || role.companyName || null;
+
     if (existing) {
       // If user already exists (e.g. from candidate roster or previous registration), update their staff credentials & role
       const updated = await userRepository.update(existing.id, {
@@ -75,6 +85,8 @@ export class UsersService {
         role: role.id === SYSTEM_ROLES.SUPER_ADMIN ? SYSTEM_ROLES.SUPER_ADMIN : (role.id === SYSTEM_ROLES.ADMIN ? SYSTEM_ROLES.ADMIN : 'sub_role'),
         roleId: role.id,
         roleName: role.name,
+        companyId: role.id === SYSTEM_ROLES.SUPER_ADMIN ? null : companyId,
+        companyName: role.id === SYSTEM_ROLES.SUPER_ADMIN ? null : companyName,
         contestScope: data.contestScope || existing.contestScope || [],
         isActive: true,
       });
@@ -88,6 +100,8 @@ export class UsersService {
       role: role.id === SYSTEM_ROLES.SUPER_ADMIN ? SYSTEM_ROLES.SUPER_ADMIN : (role.id === SYSTEM_ROLES.ADMIN ? SYSTEM_ROLES.ADMIN : 'sub_role'),
       roleId: role.id,
       roleName: role.name,
+      companyId: role.id === SYSTEM_ROLES.SUPER_ADMIN ? null : companyId,
+      companyName: role.id === SYSTEM_ROLES.SUPER_ADMIN ? null : companyName,
       contestScope: data.contestScope || [],
       isActive: data.isActive !== undefined ? data.isActive : true,
     });

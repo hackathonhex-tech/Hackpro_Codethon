@@ -40,6 +40,13 @@ export class ContestsService {
     } else if (query.mode === 'contest') {
       list = list.filter((c) => !c.mode || c.mode === 'contest');
     }
+    if (query.companyId === 'global') {
+      list = list.filter((c) => !c.companyId);
+    } else if (query.companyId) {
+      list = list.filter((c) => String(c.companyId || '') === String(query.companyId));
+    } else if (!query.isSuperAdmin && query.userCompanyId) {
+      list = list.filter((c) => String(c.companyId || '') === String(query.userCompanyId));
+    }
     if (query.search) {
       const q = query.search.toLowerCase();
       list = list.filter((c) => c.title.toLowerCase().includes(q) || (c.description && c.description.toLowerCase().includes(q)));

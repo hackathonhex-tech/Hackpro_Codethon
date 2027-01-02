@@ -15,7 +15,7 @@ export const adminAuthApi = {
 };
 
 export const contestsApi = {
-  list: async (params?: { status?: string; page?: number; limit?: number; search?: string; mode?: 'contest' | 'assessment_drive' }) => {
+  list: async (params?: { status?: string; page?: number; limit?: number; search?: string; mode?: 'contest' | 'assessment_drive'; companyId?: string }) => {
     const res = await apiClient.get('/contests', { params });
     return res.data;
   },
@@ -434,9 +434,27 @@ export const usersApi = {
   },
 };
 
-export const rolesApi = {
+export const companiesApi = {
   list: async () => {
-    const res = await apiClient.get('/roles');
+    const res = await apiClient.get('/companies');
+    return res.data.data;
+  },
+  create: async (data: { name: string; description?: string }) => {
+    const res = await apiClient.post('/companies', data);
+    return res.data.data;
+  },
+  update: async (id: string, data: { name?: string; description?: string; isActive?: boolean }) => {
+    const res = await apiClient.patch(`/companies/${id}`, data);
+    return res.data.data;
+  },
+  delete: async (id: string) => {
+    await apiClient.delete(`/companies/${id}`);
+  },
+};
+
+export const rolesApi = {
+  list: async (params?: { companyId?: string }) => {
+    const res = await apiClient.get('/roles', { params });
     return res.data.data;
   },
   getPermissions: async () => {
