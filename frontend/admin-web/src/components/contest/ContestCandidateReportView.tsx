@@ -414,17 +414,17 @@ export function ContestCandidateReportView({
               <button
                 type="button"
                 onClick={() => setConfirmDeleteOpen(true)}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-[8px] bg-rose-50/80 hover:bg-rose-100/80 text-rose-600 text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap"
+                className="h-9 px-3.5 rounded-[8px] bg-rose-50/80 hover:bg-rose-100/80 text-rose-600 text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap inline-flex items-center gap-1.5"
               >
-                <Trash2 className="w-3.5 h-3.5" />
+                <Trash2 className="w-3.5 h-3.5 shrink-0" />
                 Delete Report
               </button>
               <Button
                 onClick={handlePrintPdf}
                 size="sm"
-                className="bg-[#3760F8] hover:bg-[#2a4fd6] text-white text-xs font-semibold px-3.5 py-1.5 rounded-[8px] shadow-xs inline-flex items-center gap-1.5 cursor-pointer shrink-0 whitespace-nowrap"
+                className="h-9 px-3.5 bg-[#3760F8] hover:bg-[#2a4fd6] text-white text-xs font-semibold rounded-[8px] shadow-xs inline-flex items-center gap-1.5 cursor-pointer shrink-0 whitespace-nowrap"
               >
-                <Printer className="w-3.5 h-3.5" />
+                <Printer className="w-3.5 h-3.5 shrink-0" />
                 Print / Download PDF
               </Button>
             </div>
