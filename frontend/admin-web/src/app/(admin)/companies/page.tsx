@@ -170,7 +170,7 @@ export default function CompaniesPage() {
         <div>
           <h1 className="text-2xl font-bold text-slate-900 tracking-tight">Companies</h1>
           <p className="text-xs text-slate-500 mt-1">
-            Create and manage isolated client organizations (e.g. Dataxscape, Codethon, Demo) for roles, staff, and assessments
+            Create and manage isolated client organizations (e.g. Acme Corp, Demo Org) for roles, staff, and assessments
           </p>
         </div>
         {isSuperAdmin() && (
@@ -204,7 +204,7 @@ export default function CompaniesPage() {
         data={companies}
         loading={isLoading}
         rowKey={(c) => String(c.id || c._id || c.name)}
-        emptyMessage="No companies created yet. Click Create Company to add Dataxscape, Codethon, or Demo."
+        emptyMessage="No companies created yet. Click Create Company to add your first organization."
       />
 
       {/* Create Modal */}
@@ -218,7 +218,7 @@ export default function CompaniesPage() {
           )}
           <Input
             label="Company Name *"
-            placeholder="e.g. Dataxscape"
+            placeholder="e.g. Acme Corp"
             value={form.name}
             onChange={(e) => setForm((f) => ({ ...f, name: e.target.value }))}
             required

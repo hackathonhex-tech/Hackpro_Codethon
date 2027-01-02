@@ -565,7 +565,7 @@ export default function RolesPage() {
             <p className="text-xs font-bold text-slate-800">Create New Company</p>
             <Input
               label="Company Name *"
-              placeholder="e.g. Dataxscape, Codethon, Demo"
+              placeholder="e.g. Acme Corp"
               value={companyForm.name}
               onChange={(e) => setCompanyForm((f) => ({ ...f, name: e.target.value }))}
             />
@@ -592,7 +592,7 @@ export default function RolesPage() {
             <p className="text-xs font-bold text-slate-700">Existing Companies ({companies.length})</p>
             {companies.length === 0 ? (
               <p className="text-xs text-slate-400 py-4 text-center border border-dashed border-slate-200 rounded-[8px]">
-                No companies created yet. Add Dataxscape, Codethon, or Demo above.
+                No companies created yet. Add your first organization above.
               </p>
             ) : (
               <div className="divide-y divide-slate-100 border border-slate-200 rounded-[8px] overflow-hidden max-h-60 overflow-y-auto bg-white">

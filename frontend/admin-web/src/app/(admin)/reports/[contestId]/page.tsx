@@ -25,7 +25,17 @@ import {
   FileText,
 } from 'lucide-react';
 import { exportSubmissionsPdf } from '@/lib/exportPdf';
-import { exportSubmissionsExcel } from '@/lib/exportExcel';
+import { ExportColumnsDropdown } from '@/components/ui/ExportColumnsDropdown';
+import * as XLSX from 'xlsx';
+
+const ANALYTICS_EXPORT_COLUMNS = [
+  { key: 'Rank', label: 'Rank', group: 'Candidate' },
+  { key: 'Candidate Name', label: 'Candidate Name', group: 'Candidate' },
+  { key: 'Roll Number', label: 'Roll Number', group: 'Candidate' },
+  { key: 'Aggregate Score', label: 'Aggregate Score (pts)', group: 'Performance' },
+  { key: 'Time Taken', label: 'Time Taken (mins)', group: 'Performance' },
+  { key: 'Status', label: 'Status', group: 'Performance' },
+];
 
 export default function ContestAnalyticsReportPage() {
   const { contestId } = useParams<{ contestId: string }>();
@@ -124,88 +134,116 @@ export default function ContestAnalyticsReportPage() {
 
   const totalEvaluated = Math.max(1, stats.submitted || stats.started || 1);
 
+  const handleCustomExport = (format: 'csv' | 'xlsx', selectedKeys: string[]) => {
+    const defaultKeys = ANALYTICS_EXPORT_COLUMNS.map((c) => c.key);
+    const activeKeys =
+      selectedKeys && selectedKeys.length > 0
+        ? defaultKeys.filter((k) => selectedKeys.includes(k))
+        : defaultKeys;
+
+    const fullRows = topPerformers.map((p, idx) => ({
+      Rank: p.rank || idx + 1,
+      'Candidate Name': p.name || p.userId || 'Candidate',
+      'Roll Number': p.rollNumber || '—',
+      'Aggregate Score': p.score ?? 0,
+      'Time Taken': p.timeTakenMinutes ?? '—',
+      Status: 'Submitted & Evaluated',
+    }));
+
+    const rows = fullRows.map((full) => {
+      const out: Record<string, any> = {};
+      for (const k of activeKeys) out[k] = (full as Record<string, any>)[k];
+      return out;
+    });
+
+    if (format === 'csv') {
+      const esc = (v: any) => `"${String(v ?? '').replace(/"/g, '""')}"`;
+      const csv = [
+        activeKeys.map(esc).join(','),
+        ...rows.map((r) => activeKeys.map((k) => esc(r[k])).join(',')),
+      ].join('\n');
+      const blob = new Blob([`\uFEFF${csv}`], { type: 'text/csv;charset=utf-8;' });
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.setAttribute('href', url);
+      link.setAttribute('download', `Assessment_Report_${contestId}.csv`);
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+      URL.revokeObjectURL(url);
+      return;
+    }
+
+    const ws = XLSX.utils.json_to_sheet(rows, { header: activeKeys });
+    ws['!cols'] = activeKeys.map((k) => ({ wch: k === 'Candidate Name' ? 24 : k === 'Status' ? 22 : 16 }));
+    const wb = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(wb, ws, 'Standings');
+    XLSX.writeFile(wb, `Assessment_Report_${contestId}_${Date.now()}.xlsx`);
+  };
+
   return (
-    <div className="p-6 sm:p-8 space-y-8 max-w-7xl mx-auto print:p-0 print:m-0">
-      {/* Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-slate-200/80 pb-6 print:border-none">
-        <div className="flex items-center gap-3">
-          <Link
-            href="/contests"
-            className="flex items-center gap-1.5 text-xs font-semibold text-[#3760F8] hover:text-[#254EDB] px-3 py-1.5 rounded-[8px] bg-[#EEF2FF] hover:bg-[#E0E7FF] transition-colors print:hidden"
-          >
-            <ArrowLeft className="w-3.5 h-3.5" />
-            <span>Contests</span>
-          </Link>
-          <div>
-            <div className="flex items-center gap-2">
-              <h1 className="text-2xl font-bold text-slate-900 tracking-tight">
-                Assessment Analytics & Report
-              </h1>
-              <Badge color="blue" dot>
-                Live Metrics
-              </Badge>
-            </div>
-            <p className="text-xs text-slate-500 mt-0.5">
-              {contest?.title || 'HACKPRO National Assessment'} &bull; Comprehensive candidate
-              evaluation and cohort performance data
+    <div className="p-6 sm:p-8 space-y-6 max-w-7xl mx-auto print:p-0 print:m-0">
+      {/* Unified Two-Row Header */}
+      <div className="space-y-2.5 border-b border-slate-200/80 pb-5 print:border-none">
+        <Link
+          href={(contest as any)?.mode === 'assessment_drive' ? `/assessment-drives/${contestId}` : '/contests'}
+          className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-600 hover:text-[#3760F8] transition-colors print:hidden"
+        >
+          <ArrowLeft className="w-3.5 h-3.5" />
+          <span>{(contest as any)?.mode === 'assessment_drive' ? 'Back to Assessment Drive' : 'Back to Contests'}</span>
+        </Link>
+
+        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+          <div className="min-w-0">
+            <h1 className="text-2xl font-bold text-slate-900 tracking-tight leading-tight">
+              Assessment Analytics &amp; Report
+            </h1>
+            <p className="text-xs text-slate-500 mt-1">
+              {contest?.title || 'HACKPRO Assessment'} &bull; Comprehensive candidate evaluation and cohort performance data
             </p>
           </div>
-        </div>
 
-        <div className="flex items-center gap-2.5 flex-wrap print:hidden">
-          <div className="w-60">
-            <Select
-              aria-label="Switch event report"
-              selectSize="sm"
-              value={contestId}
-              onChange={(e) => {
-                const nextId = e.target.value;
-                if (nextId && nextId !== contestId) router.push(`/reports/${nextId}`);
-              }}
+          <div className="flex items-center gap-2 shrink-0 flex-wrap print:hidden">
+            <div className="w-56">
+              <Select
+                aria-label="Switch event report"
+                selectSize="sm"
+                value={contestId}
+                onChange={(e) => {
+                  const nextId = e.target.value;
+                  if (nextId && nextId !== contestId) router.push(`/reports/${nextId}`);
+                }}
+              >
+                {allContests.map((c) => {
+                  const id = c._id || c.id || '';
+                  return (
+                    <option key={id} value={id}>
+                      {c.title}
+                    </option>
+                  );
+                })}
+              </Select>
+            </div>
+            <ExportColumnsDropdown
+              columns={ANALYTICS_EXPORT_COLUMNS}
+              disabled={topPerformers.length === 0}
+              onExport={handleCustomExport}
+            />
+            <Button
+              variant="outline"
+              size="sm"
+              className="whitespace-nowrap"
+              onClick={() =>
+                exportSubmissionsPdf({
+                  contestTitle: contest?.title || 'Contest Report',
+                  submissions: topPerformers,
+                })
+              }
+              leftIcon={<FileText className="w-3.5 h-3.5 text-[#3760F8]" />}
             >
-              {allContests.map((c) => {
-                const id = c._id || c.id || '';
-                return (
-                  <option key={id} value={id}>
-                    {c.title}
-                  </option>
-                );
-              })}
-            </Select>
+              Direct PDF
+            </Button>
           </div>
-          <Button
-            variant="outline"
-            size="sm"
-            onClick={handleExportCsv}
-            leftIcon={<Download className="w-3.5 h-3.5 text-slate-500" />}
-          >
-            Direct CSV
-          </Button>
-          <Button
-            variant="outline"
-            size="sm"
-            onClick={() =>
-              exportSubmissionsExcel({
-                contestTitle: contest?.title || 'Contest Report',
-                submissions: topPerformers,
-              })
-            }
-            leftIcon={<FileSpreadsheet className="w-3.5 h-3.5 text-emerald-600" />}
-          >
-            Direct Excel
-          </Button>
-          <Button
-            size="sm"
-            onClick={() =>
-              exportSubmissionsPdf({
-                contestTitle: contest?.title || 'Contest Report',
-                submissions: topPerformers,
-              })
-            }
-            leftIcon={<FileText className="w-3.5 h-3.5 text-white" />}
-          >
-            Direct PDF
-          </Button>
         </div>
       </div>
 
@@ -389,79 +427,99 @@ export default function ContestAnalyticsReportPage() {
             </div>
           </div>
 
-          {/* Top Performers Table */}
-          <div className="bg-white rounded-[10px] border border-[#E0E1F5] shadow-[0_4px_16px_-2px_rgba(15,23,42,0.06),0_1px_4px_0_rgba(15,23,42,0.04)] overflow-hidden">
-            <div className="p-5 border-b border-slate-100 flex items-center justify-between">
+          {/* Top Performers Table (Polished Reference Layout) */}
+          <div className="bg-white rounded-[12px] border border-[#E0E1F5] shadow-[0_4px_16px_-2px_rgba(15,23,42,0.06),0_1px_4px_0_rgba(15,23,42,0.04)] overflow-hidden">
+            <div className="px-6 py-4 border-b border-slate-100 flex items-center justify-between gap-3">
               <div>
-                <h3 className="text-sm font-bold text-slate-900 tracking-tight flex items-center gap-2">
-                  <Award className="w-4 h-4 text-amber-500" />
-                  <span>Assessment Standings & Candidate Performance</span>
+                <h3 className="text-sm font-bold text-slate-900 tracking-tight">
+                  Assessment Standings &amp; Candidate Performance
                 </h3>
                 <p className="text-xs text-slate-500 mt-0.5">
-                  Rankings based on rubric evaluation and completion metrics
+                  Rankings based on evaluation score and completion time
                 </p>
               </div>
+              <span className="text-xs font-semibold text-slate-600 bg-[#F7F8FC] border border-[#E0E1F5] px-2.5 py-1 rounded-full tabular-nums shrink-0">
+                {topPerformers.length} Ranked
+              </span>
             </div>
 
             {topPerformers.length === 0 ? (
-              <div className="p-8 text-center text-xs text-slate-400">
+              <div className="p-10 text-center text-xs text-slate-400">
                 No candidate submissions recorded yet for this contest.
               </div>
             ) : (
-              <table className="min-w-full divide-y divide-slate-100">
-                <thead className="bg-[#F7F8FC]/80">
-                  <tr>
-                    {['Rank', 'Candidate', 'Roll No.', 'Aggregate Score', 'Time Taken', 'Status'].map(
-                      (h) => (
-                        <th
-                          key={h}
-                          className="px-5 py-3.5 text-left text-[11px] font-semibold text-slate-500 uppercase tracking-wider"
-                        >
-                          {h}
-                        </th>
-                      )
-                    )}
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-slate-100 bg-white">
-                  {topPerformers.map((p, idx) => (
-                    <tr key={p.userId || idx} className="hover:bg-[#F7F8FC]/70 transition-colors">
-                      <td className="px-5 py-3.5 text-xs">
-                        <span
-                          className={`inline-flex items-center justify-center w-6 h-6 rounded-full font-bold text-[11px] ${
-                            idx === 0
-                              ? 'bg-amber-100 text-amber-800'
-                              : idx === 1
-                              ? 'bg-slate-100 text-slate-700'
-                              : idx === 2
-                              ? 'bg-amber-50 text-amber-700'
-                              : 'text-slate-500'
-                          }`}
-                        >
-                          {p.rank || idx + 1}
-                        </span>
-                      </td>
-                      <td className="px-5 py-3.5 text-xs font-semibold text-slate-900">
-                        {p.name || p.userId}
-                      </td>
-                      <td className="px-5 py-3.5 text-xs font-poppins tabular-nums text-slate-600">
-                        {p.rollNumber || '—'}
-                      </td>
-                      <td className="px-5 py-3.5 text-xs font-bold text-[#3760F8]">
-                        {p.score ?? 0} pts
-                      </td>
-                      <td className="px-5 py-3.5 text-xs text-slate-500 font-poppins tabular-nums">
-                        {p.timeTakenMinutes !== undefined ? `${p.timeTakenMinutes}m` : '—'}
-                      </td>
-                      <td className="px-5 py-3.5 text-xs">
-                        <Badge color="green" dot>
-                          Submitted & Evaluated
-                        </Badge>
-                      </td>
+              <div className="overflow-x-auto">
+                <table className="min-w-full divide-y divide-slate-200/80">
+                  <thead className="bg-[#F7F8FC]">
+                    <tr className="divide-x divide-slate-200/60">
+                      <th className="px-4 py-3.5 text-center text-[11px] font-semibold text-slate-500 uppercase tracking-wider w-16">
+                        #
+                      </th>
+                      <th className="px-5 py-3.5 text-left text-[11px] font-semibold text-slate-500 uppercase tracking-wider">
+                        Candidate
+                      </th>
+                      <th className="px-5 py-3.5 text-center text-[11px] font-semibold text-slate-500 uppercase tracking-wider w-36">
+                        Score
+                      </th>
+                      <th className="px-5 py-3.5 text-center text-[11px] font-semibold text-slate-500 uppercase tracking-wider w-32">
+                        Time Taken
+                      </th>
+                      <th className="px-5 py-3.5 text-center text-[11px] font-semibold text-slate-500 uppercase tracking-wider w-48">
+                        Status
+                      </th>
                     </tr>
-                  ))}
-                </tbody>
-              </table>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100 bg-white">
+                    {topPerformers.map((p, idx) => (
+                      <tr key={p.userId || idx} className="divide-x divide-slate-100 hover:bg-[#F7F8FC]/70 transition-colors">
+                        <td className="px-4 py-4 text-center text-xs">
+                          <span
+                            className={`inline-flex items-center justify-center w-7 h-7 rounded-full font-bold text-xs tabular-nums ${
+                              idx === 0
+                                ? 'bg-amber-100 text-amber-800'
+                                : idx === 1
+                                ? 'bg-slate-200 text-slate-700'
+                                : idx === 2
+                                ? 'bg-orange-100 text-orange-800'
+                                : 'text-slate-600'
+                            }`}
+                          >
+                            {p.rank || idx + 1}
+                          </span>
+                        </td>
+                        <td className="px-5 py-4">
+                          <div className="flex items-center gap-3">
+                            <div className="w-9 h-9 rounded-full bg-[#EEF2FF] text-[#3760F8] font-bold text-xs flex items-center justify-center shrink-0 ring-2 ring-[#E0E7FF]">
+                              {String(p.name || 'C')[0]?.toUpperCase()}
+                            </div>
+                            <div className="min-w-0">
+                              <p className="text-sm font-semibold text-slate-900 truncate leading-tight">
+                                {p.name || p.userId}
+                              </p>
+                              <p className="text-[11px] font-poppins tabular-nums text-slate-500">
+                                ID: {p.rollNumber || '—'}
+                              </p>
+                            </div>
+                          </div>
+                        </td>
+                        <td className="px-5 py-4 text-center text-sm font-bold text-slate-900 tabular-nums">
+                          {p.score ?? 0}{' '}
+                          <span className="text-[11px] font-medium text-slate-400">pts</span>
+                        </td>
+                        <td className="px-5 py-4 text-center text-xs text-slate-600 font-poppins tabular-nums">
+                          {p.timeTakenMinutes !== undefined ? `${p.timeTakenMinutes}m` : '—'}
+                        </td>
+                        <td className="px-5 py-4 text-center text-xs">
+                          <span className="inline-flex items-center gap-1.5 text-slate-700 font-medium whitespace-nowrap">
+                            <CheckCircle2 className="w-3.5 h-3.5 text-emerald-500 shrink-0" />
+                            <span>Submitted &amp; Evaluated</span>
+                          </span>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
             )}
           </div>
         </div>
