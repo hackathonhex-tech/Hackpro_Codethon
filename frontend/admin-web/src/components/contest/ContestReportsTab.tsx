@@ -96,17 +96,16 @@ export function ContestReportsTab({
       {/* Header Toolbar */}
       <div className="bg-white p-5 rounded-[10px] border border-[#E0E1F5] shadow-[0_4px_16px_-2px_rgba(15,23,42,0.06),0_1px_4px_0_rgba(15,23,42,0.04)] flex flex-col md:flex-row md:items-center justify-between gap-4">
         <div>
-          <h2 className="text-lg font-bold text-slate-900 tracking-tight flex items-center gap-2">
-            <FileBarChart2 className="w-5 h-5 text-[#3760F8]" />
-            <span>Candidate Assessment &amp; AI Proctoring Reports</span>
+          <h2 className="text-lg font-bold text-slate-900 tracking-tight">
+            Candidate Assessment &amp; AI Proctoring Reports
           </h2>
-          <p className="text-xs text-slate-500 mt-0.5">
+          <p className="text-xs text-slate-500 mt-1">
             Preview High / Medium / Low proctoring flags and captured frames, or open a full downloadable PDF report for any candidate.
           </p>
         </div>
 
-        <div className="flex flex-col items-start md:items-end gap-2.5 shrink-0">
-          <div className="flex items-center bg-slate-100/90 p-1 rounded-[8px] border border-slate-200/80 text-xs font-semibold">
+        <div className="flex flex-col items-stretch gap-2.5 shrink-0 w-full md:w-[372px]">
+          <div className="grid grid-cols-4 bg-slate-100/90 p-1 rounded-[8px] border border-slate-200/80 text-xs font-semibold w-full">
             {(['all', 'High', 'Medium', 'Low'] as const).map((tier) => (
               <button
                 key={tier}
@@ -115,18 +114,18 @@ export function ContestReportsTab({
                   setRiskFilter(tier);
                   setPage(1);
                 }}
-                className={`px-3 py-1 rounded-[6px] transition-all cursor-pointer whitespace-nowrap ${
+                className={`px-2 py-1 rounded-[6px] transition-all cursor-pointer whitespace-nowrap text-center ${
                   riskFilter === tier
                     ? 'bg-white text-[#3760F8] shadow-2xs'
                     : 'text-slate-600 hover:text-slate-900'
                 }`}
               >
-                {tier === 'all' ? `All (${totalCandidates})` : `${tier} Risk`}
+                {tier === 'all' ? `All (${totalCandidates})` : tier === 'Medium' ? 'Medium' : tier === 'High' ? 'High' : 'Low'}
               </button>
             ))}
           </div>
 
-          <div className="flex items-center justify-end gap-2 flex-wrap">
+          <div className="flex items-center justify-between gap-2 w-full">
             <ExportColumnsDropdown
               columns={CANDIDATE_REPORT_EXPORT_COLUMNS}
               disabled={totalFiltered === 0}
@@ -149,6 +148,7 @@ export function ContestReportsTab({
             <Button
               variant="outline"
               size="sm"
+              className="flex-1 justify-center whitespace-nowrap"
               disabled={isFetching}
               onClick={() => {
                 qc.invalidateQueries({ queryKey: ['contest-candidate-reports', contestId] });
