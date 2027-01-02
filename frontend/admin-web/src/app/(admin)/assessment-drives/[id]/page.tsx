@@ -5,6 +5,7 @@ import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import Link from 'next/link';
 import { contestsApi, questionBanksApi } from '@/lib/api';
 import { getErrorMessage } from '@/lib/apiClient';
+import { useAdminAuthStore } from '@/store/adminAuthStore';
 import { Button } from '@/components/ui/Button';
 import { Badge } from '@/components/ui/Badge';
 import { ContestAssignmentsTab } from '@/components/contest/ContestAssignmentsTab';
@@ -37,6 +38,7 @@ export default function AssessmentDriveHubPage() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const qc = useQueryClient();
+  const { hasPermission } = useAdminAuthStore();
 
   const rawTab = searchParams.get('tab') || 'assignments';
   const activeTab = ['assignments', 'invitations', 'attendance', 'reports'].includes(rawTab)
@@ -282,11 +284,13 @@ export default function AssessmentDriveHubPage() {
                 </Button>
               </a>
             )}
-            <Link href={`/reports/${contestId}`}>
-              <Button variant="outline" size="sm" className="whitespace-nowrap" leftIcon={<BarChart3 className="w-3.5 h-3.5 text-slate-500" />}>
-                Analytics Report
-              </Button>
-            </Link>
+            {hasPermission('reports.view') && (
+              <Link href={`/reports/${contestId}`}>
+                <Button variant="outline" size="sm" className="whitespace-nowrap" leftIcon={<BarChart3 className="w-3.5 h-3.5 text-slate-500" />}>
+                  Analytics Report
+                </Button>
+              </Link>
+            )}
           </div>
         </div>
       </div>
