@@ -830,40 +830,51 @@ export default function ContestDetailPage() {
         </Link>
 
         <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
-          <div className="min-w-0">
-            <div className="flex items-center gap-2.5 flex-wrap">
-              <h1 className="text-2xl font-bold text-slate-900 tracking-tight leading-tight">
-                {contest?.title || 'Contest Management'}
-              </h1>
-              {contest?.isTurnedOff ? (
-                <Badge color="red">TURNED OFF</Badge>
-              ) : (
-                contest?.status && <Badge color="blue">{contest.status.toUpperCase()}</Badge>
-              )}
+          <div className="min-w-0 space-y-1">
+            <h1 className="text-2xl font-bold text-slate-900 tracking-tight leading-tight">
+              {contest?.title || 'Contest Management'}
+            </h1>
+            <div className="flex items-center gap-2.5 flex-wrap text-xs text-slate-500">
               {contest?.batchCode && (
-                <span className="text-xs font-bold font-poppins tabular-nums px-2.5 py-0.5 rounded-md bg-[#EEF2FF] text-[#3760F8] border border-[#C7D2FE]">
-                  Batch: {contest.batchCode}
+                <span className="font-poppins tabular-nums">
+                  Batch: <strong className="font-semibold text-[#3760F8]">{contest.batchCode}</strong>
                 </span>
               )}
+              {contest?.batchCode && <span className="text-slate-300">&bull;</span>}
+              <span>Centralized Hub &bull; Sections, Assignments, Attendance &amp; Rankings</span>
             </div>
-            <p className="text-xs text-slate-500 mt-1">Centralized Hub &bull; Sections, Assignments, Attendance &amp; Rankings</p>
           </div>
 
-          <div className="flex items-center gap-2 shrink-0 flex-wrap">
-            <Button
-              variant={contest?.isTurnedOff ? 'primary' : 'outline'}
-              size="sm"
-              className={
-                contest?.isTurnedOff
-                  ? 'bg-emerald-600 hover:bg-emerald-700 text-white font-semibold whitespace-nowrap'
-                  : 'text-amber-700 hover:bg-amber-50 border-amber-300 font-semibold whitespace-nowrap'
-              }
+          <div className="flex items-center gap-2.5 shrink-0 flex-wrap">
+            {/* Sleek Live / Closed Toggle Switch */}
+            <button
+              type="button"
+              role="switch"
+              aria-checked={!contest?.isTurnedOff}
+              disabled={toggleContestMutation.isPending}
               onClick={() => toggleContestMutation.mutate(!contest?.isTurnedOff)}
-              loading={toggleContestMutation.isPending}
-              leftIcon={contest?.isTurnedOff ? <Power className="w-3.5 h-3.5" /> : <PowerOff className="w-3.5 h-3.5" />}
+              className="inline-flex items-center gap-2 px-2.5 py-1.5 rounded-[8px] bg-white border border-[#E0E1F5] hover:border-[#C7D2FE] transition-all cursor-pointer disabled:opacity-60"
+              title={contest?.isTurnedOff ? 'Turn Contest ON' : 'Turn Contest OFF'}
             >
-              {contest?.isTurnedOff ? 'Turn Contest ON' : 'Turn Contest OFF'}
-            </Button>
+              <span
+                className={`relative inline-flex h-5 w-9 shrink-0 rounded-full transition-colors duration-200 ${
+                  !contest?.isTurnedOff ? 'bg-emerald-500' : 'bg-slate-300'
+                }`}
+              >
+                <span
+                  className={`inline-block h-4 w-4 transform rounded-full bg-white shadow transition-transform duration-200 mt-0.5 ${
+                    !contest?.isTurnedOff ? 'translate-x-4' : 'translate-x-0.5'
+                  }`}
+                />
+              </span>
+              <span
+                className={`text-xs font-semibold px-2 py-0.5 rounded-[6px] ${
+                  !contest?.isTurnedOff ? 'bg-emerald-50 text-emerald-700' : 'bg-slate-100 text-slate-600'
+                }`}
+              >
+                {!contest?.isTurnedOff ? 'Live' : 'Closed'}
+              </span>
+            </button>
             <Button
               variant="outline"
               size="sm"

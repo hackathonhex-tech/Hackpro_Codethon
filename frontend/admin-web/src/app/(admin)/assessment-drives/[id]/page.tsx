@@ -207,52 +207,65 @@ export default function AssessmentDriveHubPage() {
         </Link>
 
         <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
-          <div className="min-w-0">
-            <div className="flex items-center gap-2.5 flex-wrap">
+          <div className="min-w-0 space-y-1">
+            <div className="flex items-center gap-3 flex-wrap">
               <h1 className="text-2xl font-bold text-slate-900 tracking-tight leading-tight">
                 {drive?.title || 'Assessment Management'}
               </h1>
-              <Badge color={isOff ? 'red' : computedStatus === 'live' ? 'green' : 'blue'}>
-                {isOff ? 'OFFLINE (OFF)' : computedStatus === 'live' ? 'LIVE (ON)' : String(computedStatus).toUpperCase()}
-              </Badge>
-              {drive?.batchCode && (
-                <span className="text-xs font-bold font-poppins tabular-nums px-2.5 py-0.5 rounded-md bg-[#EEF2FF] text-[#3760F8] border border-[#C7D2FE]">
-                  Batch: {drive.batchCode}
-                </span>
-              )}
-              {drive?.questionBankCode && (
-                <span className="text-xs font-bold font-poppins tabular-nums px-2.5 py-0.5 rounded-md bg-emerald-50 text-emerald-700 border border-emerald-200 inline-flex items-center gap-1">
-                  <Layers className="w-3.5 h-3.5" />
-                  QB: {drive.questionBankCode}
-                </span>
-              )}
               {drive?.sebConfig?.enabled && (
-                <span className="text-xs font-bold px-2.5 py-0.5 rounded-md bg-[#EEF2FF] text-[#3760F8] border border-indigo-200 inline-flex items-center gap-1">
-                  <Lock className="w-3.5 h-3.5" />
+                <span className="text-xs font-semibold px-2.5 py-0.5 rounded-md bg-[#EEF2FF] text-[#3760F8] border border-indigo-200 inline-flex items-center gap-1">
+                  <Lock className="w-3 h-3" />
                   SEB Locked
                 </span>
               )}
             </div>
-            <p className="text-xs text-slate-500 mt-1">
-              Centralized Hub &bull; Assignments, Invitations, Attendance &amp; Unified Candidate Reports
-            </p>
+            <div className="flex items-center gap-2.5 flex-wrap text-xs text-slate-500">
+              {drive?.batchCode && (
+                <span className="font-poppins tabular-nums">
+                  Batch: <strong className="font-semibold text-[#3760F8]">{drive.batchCode}</strong>
+                </span>
+              )}
+              {drive?.batchCode && drive?.questionBankCode && <span className="text-slate-300">&bull;</span>}
+              {drive?.questionBankCode && (
+                <span className="font-poppins tabular-nums">
+                  QB: <strong className="font-semibold text-emerald-700">{drive.questionBankCode}</strong>
+                </span>
+              )}
+              {(drive?.batchCode || drive?.questionBankCode) && <span className="text-slate-300">&bull;</span>}
+              <span>Centralized Hub &bull; Assignments, Invitations, Attendance &amp; Unified Candidate Reports</span>
+            </div>
           </div>
 
-          <div className="flex items-center gap-2 shrink-0 flex-wrap">
-            <Button
-              variant={isOff ? 'primary' : 'outline'}
-              size="sm"
-              className={
-                isOff
-                  ? 'bg-emerald-600 hover:bg-emerald-700 text-white font-semibold whitespace-nowrap'
-                  : 'text-rose-700 hover:bg-rose-50 border-rose-300 font-semibold whitespace-nowrap'
-              }
+          <div className="flex items-center gap-2.5 shrink-0 flex-wrap">
+            {/* Sleek Live / Closed Toggle Switch */}
+            <button
+              type="button"
+              role="switch"
+              aria-checked={!isOff}
+              disabled={toggleMutation.isPending}
               onClick={() => toggleMutation.mutate(!isOff)}
-              loading={toggleMutation.isPending}
-              leftIcon={isOff ? <Power className="w-3.5 h-3.5" /> : <PowerOff className="w-3.5 h-3.5" />}
+              className="inline-flex items-center gap-2 px-2.5 py-1.5 rounded-[8px] bg-white border border-[#E0E1F5] hover:border-[#C7D2FE] transition-all cursor-pointer disabled:opacity-60"
+              title={isOff ? 'Turn Assessment ON' : 'Turn Assessment OFF'}
             >
-              {isOff ? 'Turn Assessment ON' : 'Turn Assessment OFF'}
-            </Button>
+              <span
+                className={`relative inline-flex h-5 w-9 shrink-0 rounded-full transition-colors duration-200 ${
+                  !isOff ? 'bg-emerald-500' : 'bg-slate-300'
+                }`}
+              >
+                <span
+                  className={`inline-block h-4 w-4 transform rounded-full bg-white shadow transition-transform duration-200 mt-0.5 ${
+                    !isOff ? 'translate-x-4' : 'translate-x-0.5'
+                  }`}
+                />
+              </span>
+              <span
+                className={`text-xs font-semibold px-2 py-0.5 rounded-[6px] ${
+                  !isOff ? 'bg-emerald-50 text-emerald-700' : 'bg-slate-100 text-slate-600'
+                }`}
+              >
+                {!isOff ? 'Live' : 'Closed'}
+              </span>
+            </button>
             <Button
               variant="outline"
               size="sm"

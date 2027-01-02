@@ -100,6 +100,42 @@
     scrollbar-color: #CBD5E1 transparent;
   }
 
+  .sidebar-scroll {
+    scrollbar-width: thin;
+    scrollbar-color: transparent transparent;
+  }
+
+  .sidebar-scroll:hover {
+    scrollbar-color: #D7DCF2 transparent;
+  }
+
+  .sidebar-scroll::-webkit-scrollbar {
+    width: 4px;
+  }
+
+  .sidebar-scroll::-webkit-scrollbar-button {
+    display: none;
+    height: 0;
+  }
+
+  .sidebar-scroll::-webkit-scrollbar-track {
+    background: transparent;
+  }
+
+  .sidebar-scroll::-webkit-scrollbar-thumb {
+    background: transparent;
+    border-radius: 9999px;
+  }
+
+  .sidebar-scroll:hover::-webkit-scrollbar-thumb {
+    background: #D7DCF2;
+  }
+
+  .sidebar-scroll::-webkit-scrollbar-thumb:hover {
+    background: #94A3B8;
+  }
+  }
+
   .print-avoid-break {
     break-inside: avoid;
     page-break-inside: avoid;
