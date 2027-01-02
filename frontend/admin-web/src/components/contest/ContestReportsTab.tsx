@@ -105,8 +105,8 @@ export function ContestReportsTab({
           </p>
         </div>
 
-        <div className="flex items-center gap-2.5 flex-wrap">
-          <div className="flex items-center bg-slate-100 p-1 rounded-[8px] border border-slate-200 text-xs font-bold">
+        <div className="flex flex-col items-start md:items-end gap-2.5 shrink-0">
+          <div className="flex items-center bg-slate-100/90 p-1 rounded-[8px] border border-slate-200/80 text-xs font-semibold">
             {(['all', 'High', 'Medium', 'Low'] as const).map((tier) => (
               <button
                 key={tier}
@@ -115,7 +115,7 @@ export function ContestReportsTab({
                   setRiskFilter(tier);
                   setPage(1);
                 }}
-                className={`px-3 py-1 rounded-lg transition-all cursor-pointer ${
+                className={`px-3 py-1 rounded-[6px] transition-all cursor-pointer whitespace-nowrap ${
                   riskFilter === tier
                     ? 'bg-white text-[#3760F8] shadow-2xs'
                     : 'text-slate-600 hover:text-slate-900'
@@ -126,37 +126,39 @@ export function ContestReportsTab({
             ))}
           </div>
 
-          <ExportColumnsDropdown
-            columns={CANDIDATE_REPORT_EXPORT_COLUMNS}
-            disabled={totalFiltered === 0}
-            onExport={async (format, selectedKeys) => {
-              const fullRes: any = await proctoringApi.getContestReports(contestId, {
-                risk: riskFilter !== 'all' ? riskFilter : undefined,
-                search: search.trim() || undefined,
-                includeMedia: false,
-              });
-              const allMatching = Array.isArray(fullRes?.reports) ? fullRes.reports : filtered;
-              exportCandidateReports({
-                contestTitle: (data as any)?.contestTitle || driveMeta?.title || 'Assessment Report',
-                batchCode: driveMeta?.batchCode || '—',
-                reports: allMatching,
-                format,
-                selectedColumns: selectedKeys,
-              });
-            }}
-          />
-          <Button
-            variant="outline"
-            size="sm"
-            disabled={isFetching}
-            onClick={() => {
-              qc.invalidateQueries({ queryKey: ['contest-candidate-reports', contestId] });
-              void refetch({ cancelRefetch: true });
-            }}
-            leftIcon={<RefreshCw className={`w-3.5 h-3.5 text-slate-500 ${isFetching ? 'animate-spin text-[#3760F8]' : ''}`} />}
-          >
-            {isFetching ? 'Refreshing...' : 'Refresh'}
-          </Button>
+          <div className="flex items-center justify-end gap-2 flex-wrap">
+            <ExportColumnsDropdown
+              columns={CANDIDATE_REPORT_EXPORT_COLUMNS}
+              disabled={totalFiltered === 0}
+              onExport={async (format, selectedKeys) => {
+                const fullRes: any = await proctoringApi.getContestReports(contestId, {
+                  risk: riskFilter !== 'all' ? riskFilter : undefined,
+                  search: search.trim() || undefined,
+                  includeMedia: false,
+                });
+                const allMatching = Array.isArray(fullRes?.reports) ? fullRes.reports : filtered;
+                exportCandidateReports({
+                  contestTitle: (data as any)?.contestTitle || driveMeta?.title || 'Assessment Report',
+                  batchCode: driveMeta?.batchCode || '—',
+                  reports: allMatching,
+                  format,
+                  selectedColumns: selectedKeys,
+                });
+              }}
+            />
+            <Button
+              variant="outline"
+              size="sm"
+              disabled={isFetching}
+              onClick={() => {
+                qc.invalidateQueries({ queryKey: ['contest-candidate-reports', contestId] });
+                void refetch({ cancelRefetch: true });
+              }}
+              leftIcon={<RefreshCw className={`w-3.5 h-3.5 text-slate-500 ${isFetching ? 'animate-spin text-[#3760F8]' : ''}`} />}
+            >
+              {isFetching ? 'Refreshing...' : 'Refresh'}
+            </Button>
+          </div>
         </div>
       </div>
 
@@ -284,7 +286,7 @@ export function ContestReportsTab({
 
                       {/* Score */}
                       <td className="px-5 py-4 text-center">
-                        <div className="space-y-0.5">
+                        <div className="flex flex-col items-center space-y-1">
                           <p className="text-sm font-bold font-poppins tabular-nums text-slate-900">
                             {row.totalScore}{' '}
                             <span className="text-[11px] font-medium text-slate-400">
@@ -294,6 +296,30 @@ export function ContestReportsTab({
                           <p className="text-[11px] font-semibold text-[#3760F8] tabular-nums">
                             {row.overallPct}%
                           </p>
+                          {row.isChained && Array.isArray(row.stageProgress) && row.stageProgress.length > 0 && (
+                            <div
+                              className="flex items-center gap-1 w-full max-w-[116px] pt-0.5"
+                              aria-label="Round progression status"
+                            >
+                              {row.stageProgress.map((st: any) => {
+                                const isPassed = st.status === 'passed';
+                                const isFailed = st.status === 'failed';
+                                return (
+                                  <span
+                                    key={st.stageOrder}
+                                    title={`${st.label}: ${isPassed ? 'Cleared' : isFailed ? 'Not Cleared' : 'Pending'}`}
+                                    className={`h-2.5 flex-1 rounded-[3px] border transition-colors ${
+                                      isPassed
+                                        ? 'bg-emerald-500 border-emerald-600/80'
+                                        : isFailed
+                                        ? 'bg-rose-500 border-rose-600/80'
+                                        : 'bg-slate-200 border-slate-300'
+                                    }`}
+                                  />
+                                );
+                              })}
+                            </div>
+                          )}
                           <p className="text-[10px] text-slate-400 font-poppins tabular-nums whitespace-nowrap">
                             M:{row.mcqScore ?? 0} &middot; F:{row.fillBlankScore ?? 0} &middot; C:{row.codingScore ?? 0}
                           </p>
@@ -372,7 +398,7 @@ export function ContestReportsTab({
                         )}
                       </td>
 
-                      {/* Action (Compact Square Icon Buttons matching reference) */}
+                      {/* Action (Ultra-soft Icon Buttons) */}
                       <td className="px-4 py-4">
                         <div className="flex items-center justify-center gap-2">
                           <button
@@ -380,18 +406,18 @@ export function ContestReportsTab({
                             onClick={() => openReport(row.attemptId)}
                             title="View Full Candidate Report"
                             aria-label="View Full Candidate Report"
-                            className="w-8 h-8 rounded-[8px] border border-[#C7D2FE] bg-[#EEF2FF]/70 hover:bg-[#3760F8] text-[#3760F8] hover:text-white flex items-center justify-center transition-colors cursor-pointer"
+                            className="w-8 h-8 rounded-[9px] bg-[#EEF2FF]/70 hover:bg-[#E0E7FF] text-[#3760F8]/85 hover:text-[#3760F8] flex items-center justify-center transition-all cursor-pointer"
                           >
-                            <Eye className="w-4 h-4" />
+                            <Eye className="w-4 h-4 stroke-[1.8]" />
                           </button>
                           <button
                             type="button"
                             onClick={() => setDeleteTarget(row)}
                             title="Delete Candidate Report & Reset Attempt"
                             aria-label="Delete Candidate Report"
-                            className="w-8 h-8 rounded-[8px] border border-rose-200 bg-rose-50/70 hover:bg-rose-600 text-rose-600 hover:text-white flex items-center justify-center transition-colors cursor-pointer"
+                            className="w-8 h-8 rounded-[9px] bg-rose-50/70 hover:bg-rose-100/80 text-rose-500/85 hover:text-rose-600 flex items-center justify-center transition-all cursor-pointer"
                           >
-                            <Trash2 className="w-3.5 h-3.5" />
+                            <Trash2 className="w-3.5 h-3.5 stroke-[1.8]" />
                           </button>
                         </div>
                       </td>

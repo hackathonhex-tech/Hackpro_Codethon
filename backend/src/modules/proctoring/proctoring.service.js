@@ -377,6 +377,15 @@ export class ProctoringService {
       return true;
     });
 
+    // Build ordered chained stages metadata (empty for non-chained assessments)
+    const isChained =
+      contest.assessmentMode === 'chained' &&
+      Array.isArray(contest.stages) &&
+      contest.stages.length > 0;
+    const orderedStages = isChained
+      ? [...contest.stages].sort((a, b) => Number(a.stageOrder || 0) - Number(b.stageOrder || 0))
+      : [];
+
     // Phase 1: Lightweight metadata + proctor summary (ZERO R2 signing!)
     const lightweightRows = activeReportAttempts.map((att) => {
       const aid = String(att.id || att._id);
@@ -387,6 +396,26 @@ export class ProctoringService {
       const totalScore = Number(att.totalScore ?? att.finalScore ?? 0);
       const maxScore = Number(att.maxScore ?? att.metrics?.totalMarksPossible ?? fallbackMax) || 100;
       const overallPct = maxScore > 0 ? Math.min(100, Math.round((totalScore / maxScore) * 100)) : 0;
+
+      const stageResultsArr = Array.isArray(att.stageResults) ? att.stageResults : [];
+      const isSubmitted = att.status === 'submitted' || att.status === 'graded';
+      const stageProgress = isChained
+        ? orderedStages.map((st, idx) => {
+            const orderNum = Number(st.stageOrder ?? idx + 1);
+            const matched = stageResultsArr.find((r) => Number(r.stageOrder) === orderNum);
+            let status = 'pending';
+            if (matched) {
+              status = matched.qualified ? 'passed' : 'failed';
+            } else if (isSubmitted) {
+              status = 'failed';
+            }
+            return {
+              stageOrder: orderNum,
+              label: st.title || st.stageName || st.questionStageCode || `Round ${orderNum}`,
+              status,
+            };
+          })
+        : [];
 
       return {
         att,
@@ -418,6 +447,8 @@ export class ProctoringService {
           mcqScore: Number(att.mcqScore || 0),
           fillBlankScore: Number(att.fillBlankScore || 0),
           codingScore: Number(att.codingScore || 0),
+          isChained,
+          stageProgress,
           baselineFaceUrl: null,
           violationScale: proctorSummary.violationScale,
           violationRating: proctorSummary.violationRating,
@@ -525,6 +556,8 @@ export class ProctoringService {
     return {
       contestId,
       contestTitle: contest.title,
+      isChained,
+      totalStages: orderedStages.length,
       totalCandidates: lightweightRows.length,
       riskCounts,
       pagination,
