@@ -3,6 +3,8 @@
 import { useState, useMemo } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { questionStagesApi, questionsApi } from '@/lib/api';
+import { getErrorMessage } from '@/lib/apiClient';
+import { toast } from '@/store/toastStore';
 import { Button } from '@/components/ui/Button';
 import { Modal } from '@/components/ui/Modal';
 import {
@@ -78,7 +80,6 @@ export function QuestionStagesTab() {
   const [search, setSearch] = useState('');
   const [modalOpen, setModalOpen] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
-  const [notice, setNotice] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
   const [form, setForm] = useState<StageFormState>(EMPTY_FORM);
   const [pickerSearch, setPickerSearch] = useState('');
   const [activePickerType, setActivePickerType] = useState<QType>('mcq');
@@ -95,46 +96,90 @@ export function QuestionStagesTab() {
 
   const saveMutation = useMutation({
     mutationFn: async () => {
+      const enableMcq = Boolean(form.enableMcq || form.mcqQuestionIds.length > 0);
+      const enableFillBlank = Boolean(form.enableFillBlank || form.fillBlankQuestionIds.length > 0);
+      const enableCoding = Boolean(form.enableCoding || form.codingQuestionIds.length > 0);
+      const enableVibeCoding = Boolean(form.enableVibeCoding || form.vibeCodingQuestionIds.length > 0);
+
+      const safeInt = (val: unknown, fallback: number, min = 0, max = 9999) => {
+        const n = Math.round(Number(val));
+        if (!Number.isFinite(n)) return fallback;
+        return Math.min(max, Math.max(min, n));
+      };
+
+      const stageCode = form.stageCode.trim().toUpperCase();
+      const name = form.name.trim();
+      if (stageCode.length < 2) throw new Error('Stage code must be at least 2 characters.');
+      if (name.length < 2) throw new Error('Stage name must be at least 2 characters.');
+      if (
+        form.mcqQuestionIds.length === 0 &&
+        form.fillBlankQuestionIds.length === 0 &&
+        form.codingQuestionIds.length === 0 &&
+        form.vibeCodingQuestionIds.length === 0
+      ) {
+        throw new Error('Select at least one question for this stage before saving.');
+      }
+
       const payload = {
-        ...form,
-        stageCode: form.stageCode.trim().toUpperCase(),
-        name: form.name.trim(),
-        mcqQuestionsPerParticipant: form.enableMcq
-          ? Math.max(1, form.mcqQuestionsPerParticipant || form.mcqQuestionIds.length)
+        stageCode,
+        name,
+        description: (form.description || '').trim(),
+        durationMinutes: safeInt(form.durationMinutes, 30, 1, 1440),
+        nextStageWaitSeconds: safeInt(form.nextStageWaitSeconds, 30, 0, 3600),
+        enableMcq,
+        mcqQuestionIds: form.mcqQuestionIds,
+        mcqQuestionsPerParticipant: enableMcq
+          ? safeInt(form.mcqQuestionsPerParticipant || form.mcqQuestionIds.length, 1, 1)
           : 0,
-        fillBlankQuestionsPerParticipant: form.enableFillBlank
-          ? Math.max(1, form.fillBlankQuestionsPerParticipant || form.fillBlankQuestionIds.length)
+        enableFillBlank,
+        fillBlankQuestionIds: form.fillBlankQuestionIds,
+        fillBlankQuestionsPerParticipant: enableFillBlank
+          ? safeInt(form.fillBlankQuestionsPerParticipant || form.fillBlankQuestionIds.length, 1, 1)
           : 0,
-        questionsPerParticipant: form.enableCoding
-          ? Math.max(1, form.questionsPerParticipant || form.codingQuestionIds.length)
+        enableCoding,
+        codingQuestionIds: form.codingQuestionIds,
+        questionsPerParticipant: enableCoding
+          ? safeInt(form.questionsPerParticipant || form.codingQuestionIds.length, 1, 1)
           : 0,
-        vibeCodingQuestionsPerParticipant: form.enableVibeCoding
-          ? Math.max(1, form.vibeCodingQuestionsPerParticipant || form.vibeCodingQuestionIds.length)
+        enableVibeCoding,
+        vibeCodingQuestionIds: form.vibeCodingQuestionIds,
+        vibeCodingQuestionsPerParticipant: enableVibeCoding
+          ? safeInt(form.vibeCodingQuestionsPerParticipant || form.vibeCodingQuestionIds.length, 1, 1)
           : 0,
+        ...(enableVibeCoding
+          ? {
+              vibeConfig: {
+                maxPromptsPerQuestion: safeInt(form.vibeConfig?.maxPromptsPerQuestion, 8, 1, 30),
+                promptCooldownSeconds: safeInt(form.vibeConfig?.promptCooldownSeconds, 8, 0, 60),
+                debugBugCount: safeInt(form.vibeConfig?.debugBugCount, 2, 1, 5),
+                primaryProvider: form.vibeConfig?.primaryProvider || 'auto',
+              },
+            }
+          : {}),
       };
       if (editingId) return questionStagesApi.update(editingId, payload);
       return questionStagesApi.create(payload);
     },
     onSuccess: () => {
-      setNotice({ type: 'ok', text: editingId ? 'Question stage updated.' : 'Question stage created.' });
+      toast.success(editingId ? 'Question stage updated.' : 'Question stage created.', editingId ? 'Updated' : 'Created');
       qc.invalidateQueries({ queryKey: ['question-stages'] });
       setModalOpen(false);
       setEditingId(null);
       setForm(EMPTY_FORM);
     },
     onError: (err: any) => {
-      setNotice({ type: 'err', text: err?.response?.data?.error?.message || err?.message || 'Failed to save stage.' });
+      toast.error(getErrorMessage(err, 'Failed to save stage.'));
     },
   });
 
   const deleteMutation = useMutation({
     mutationFn: (id: string) => questionStagesApi.delete(id),
     onSuccess: () => {
-      setNotice({ type: 'ok', text: 'Question stage deleted.' });
+      toast.success('Question stage deleted.', 'Deleted');
       qc.invalidateQueries({ queryKey: ['question-stages'] });
     },
     onError: (err: any) => {
-      setNotice({ type: 'err', text: err?.response?.data?.error?.message || 'Failed to delete stage.' });
+      toast.error(getErrorMessage(err, 'Failed to delete stage.'));
     },
   });
 
@@ -264,20 +309,6 @@ export function QuestionStagesTab() {
 
   return (
     <div className="space-y-4">
-      {notice && (
-        <div
-          className={`flex items-center justify-between px-4 py-2.5 rounded-xl border text-xs font-semibold ${
-            notice.type === 'ok'
-              ? 'bg-emerald-50 border-emerald-200 text-emerald-700'
-              : 'bg-rose-50 border-rose-200 text-rose-700'
-          }`}
-        >
-          <span>{notice.text}</span>
-          <button type="button" onClick={() => setNotice(null)} className="underline ml-3 cursor-pointer">
-            Dismiss
-          </button>
-        </div>
-      )}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-white border border-slate-200 rounded-xl p-4">
         <div className="relative flex-1 max-w-md">
           <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
