@@ -143,8 +143,9 @@ function QuestionBankContent() {
   const [bankPickerSearch, setBankPickerSearch] = useState({ mcq: '', fill_blank: '', coding: '' });
   const [addQTargetStageOrder, setAddQTargetStageOrder] = useState<number | null>(null);
 
-  // Add Question Directly to Question Bank Modal
+  // Add / Edit Question Directly in Question Bank Modal
   const [addQModalOpen, setAddQModalOpen] = useState(false);
+  const [editingQuestionId, setEditingQuestionId] = useState<string | null>(null);
   const [addQAutoSelectInPool, setAddQAutoSelectInPool] = useState(false);
   const [addQError, setAddQError] = useState<string | null>(null);
   const [qType, setQType] = useState<'mcq' | 'fill_blank' | 'coding' | 'vibe_coding'>('fill_blank');
@@ -192,6 +193,7 @@ function QuestionBankContent() {
     const resolvedType =
       preferredType || (typeFilter === 'all' ? 'fill_blank' : typeFilter);
     setQType(resolvedType);
+    setEditingQuestionId(null);
     setAddQAutoSelectInPool(autoSelectInPool);
     setAddQTargetStageOrder(targetStageOrder);
     setAddQError(null);
@@ -230,6 +232,88 @@ function QuestionBankContent() {
     setAddQModalOpen(true);
   };
 
+  const openEditQuestionModal = (q: any) => {
+    const id = getQId(q);
+    if (!id) return;
+    const rawType = String(q.type || 'mcq').toLowerCase();
+    const resolvedType: 'mcq' | 'fill_blank' | 'coding' | 'vibe_coding' =
+      rawType === 'vibe_coding'
+        ? 'vibe_coding'
+        : rawType === 'coding'
+        ? 'coding'
+        : rawType === 'fill_blank'
+        ? 'fill_blank'
+        : 'mcq';
+    setEditingQuestionId(id);
+    setAddQAutoSelectInPool(false);
+    setAddQTargetStageOrder(null);
+    setAddQError(null);
+    setQType(resolvedType);
+    setQCommon({
+      questionCode: q.questionCode || '',
+      title: q.title || '',
+      statement: q.statement || '',
+      marks: Number(q.marks) || (resolvedType === 'coding' || resolvedType === 'vibe_coding' ? 50 : 10),
+      negativeMarks: Number(q.negativeMarks) || 0,
+    });
+    setQMcqImageUrl(q.promptImageUrl || '');
+    setQMcqMultiSelect(Boolean(q.isMultiSelect));
+    if (Array.isArray(q.mcqOptions) && q.mcqOptions.length > 0) {
+      setQMcqOpts(
+        q.mcqOptions.map((opt: any) => ({
+          text: String(opt?.text || ''),
+          isCorrect: Boolean(opt?.isCorrect),
+        }))
+      );
+    } else {
+      setQMcqOpts([
+        { text: '', isCorrect: true },
+        { text: '', isCorrect: false },
+        { text: '', isCorrect: false },
+        { text: '', isCorrect: false },
+      ]);
+    }
+    const accepted = Array.isArray(q.fillBlankConfig?.acceptedAnswers)
+      ? q.fillBlankConfig.acceptedAnswers
+      : [];
+    const hasMultiLine = accepted.some((a: string) => String(a || '').includes('\n'));
+    setQFillCfg({
+      promptImageUrl: q.fillBlankConfig?.promptImageUrl || '',
+      acceptedAnswersText: accepted.join('\n'),
+      multiLineAnswer: hasMultiLine,
+      caseSensitive: Boolean(q.fillBlankConfig?.caseSensitive),
+      placeholder: q.fillBlankConfig?.placeholder || 'Type the exact expected output or answer...',
+    });
+    const rawTcs = Array.isArray(q.codingConfig?.testCases) ? q.codingConfig.testCases : [];
+    setQCodingCfg({
+      inputFormat: q.codingConfig?.inputFormat || '',
+      outputFormat: q.codingConfig?.outputFormat || '',
+      constraints: q.codingConfig?.constraints || '',
+      runCooldownSeconds: Number(q.codingConfig?.runCooldownSeconds) || 0,
+      testCases:
+        rawTcs.length > 0
+          ? rawTcs.map((tc: any) => ({
+              input: String(tc?.input || ''),
+              output: String(tc?.expectedOutput ?? tc?.output ?? ''),
+              isHidden: Boolean(tc?.isHidden),
+            }))
+          : [
+              { input: '', output: '', isHidden: false },
+              { input: '', output: '', isHidden: true },
+            ],
+    });
+    setQVivaCfg({
+      enabled: q.vivaConfig?.enabled !== false,
+      prompt: q.vivaConfig?.prompt || 'Explain your approach, logic, time complexity, and edge cases handled.',
+      keywordsText: Array.isArray(q.vivaConfig?.keywords) ? q.vivaConfig.keywords.join(', ') : '',
+      maxDurationSeconds: Number(q.vivaConfig?.maxDurationSeconds) || 90,
+      codeWeightPercent: Number(q.vivaConfig?.codeWeightPercent) ?? 70,
+      vivaWeightPercent: Number(q.vivaConfig?.vivaWeightPercent) ?? 30,
+      useSemanticAi: q.vivaConfig?.useSemanticAi !== false,
+    });
+    setAddQModalOpen(true);
+  };
+
   const createBankQuestionMutation = useMutation({
     mutationFn: async () => {
       setAddQError(null);
@@ -256,7 +340,7 @@ function QuestionBankContent() {
         if (!qMcqMultiSelect && correctCount > 1) {
           throw new Error('Single Choice questions can only have 1 correct answer.');
         }
-        return questionsApi.create({
+        const payload = {
           contestId: 'global_bank',
           sectionId: '',
           ...(qCommon.questionCode.trim() ? { questionCode: qCommon.questionCode.trim().toUpperCase() } : {}),
@@ -266,9 +350,12 @@ function QuestionBankContent() {
           marks: Number(qCommon.marks) || 10,
           negativeMarks: Number(qCommon.negativeMarks) || 0,
           isMultiSelect: qMcqMultiSelect,
-          ...(qMcqImageUrl.trim() ? { promptImageUrl: qMcqImageUrl.trim() } : {}),
+          promptImageUrl: qMcqImageUrl.trim(),
           mcqOptions,
-        });
+        };
+        return editingQuestionId
+          ? questionsApi.update(editingQuestionId, payload)
+          : questionsApi.create(payload);
       }
 
       if (qType === 'fill_blank') {
@@ -292,7 +379,7 @@ function QuestionBankContent() {
               : 'Enter at least one accepted answer (one per line).'
           );
         }
-        return questionsApi.create({
+        const payload = {
           contestId: 'global_bank',
           sectionId: '',
           ...(qCommon.questionCode.trim() ? { questionCode: qCommon.questionCode.trim().toUpperCase() } : {}),
@@ -308,7 +395,10 @@ function QuestionBankContent() {
             trimWhitespace: true,
             placeholder: qFillCfg.placeholder.trim() || 'Type the exact expected output or answer...',
           },
-        });
+        };
+        return editingQuestionId
+          ? questionsApi.update(editingQuestionId, payload)
+          : questionsApi.create(payload);
       }
 
       const testCases = qCodingCfg.testCases
@@ -322,7 +412,7 @@ function QuestionBankContent() {
       if (testCases.length === 0) {
         throw new Error('Provide at least 1 coding test case.');
       }
-      return questionsApi.create({
+      const payload = {
         contestId: 'global_bank',
         sectionId: '',
         ...(qCommon.questionCode.trim() ? { questionCode: qCommon.questionCode.trim().toUpperCase() } : {}),
@@ -354,7 +444,10 @@ function QuestionBankContent() {
               },
             }
           : {}),
-      });
+      };
+      return editingQuestionId
+        ? questionsApi.update(editingQuestionId, payload)
+        : questionsApi.create(payload);
     },
     onSuccess: (created: any) => {
       const newId = String(created?.id || created?._id || '');
@@ -408,13 +501,21 @@ function QuestionBankContent() {
           };
         });
       }
+      const wasEditing = Boolean(editingQuestionId);
       setAddQModalOpen(false);
-      setSuccessMsg(`Question "${created?.title || qCommon.title}" added to Question Bank.`);
+      setEditingQuestionId(null);
+      setSuccessMsg(
+        wasEditing
+          ? `Question "${created?.title || qCommon.title}" updated.`
+          : `Question "${created?.title || qCommon.title}" added to Question Bank.`
+      );
       qc.invalidateQueries({ queryKey: ['question-bank'] });
       qc.invalidateQueries({ queryKey: ['question-bank-library'] });
+      qc.invalidateQueries({ queryKey: ['question-stages'] });
+      qc.invalidateQueries({ queryKey: ['question-banks'] });
     },
     onError: (err: any) => {
-      setAddQError(getErrorMessage(err, 'Failed to create question'));
+      setAddQError(getErrorMessage(err, editingQuestionId ? 'Failed to update question' : 'Failed to create question'));
     },
   });
 
@@ -1229,6 +1330,16 @@ function QuestionBankContent() {
                     leftIcon={<Eye className="w-3.5 h-3.5" />}
                   >
                     Preview
+                  </Button>
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    className="text-xs h-8 px-2.5 text-[#3760F8] hover:bg-[#EEF2FF]"
+                    onClick={() => openEditQuestionModal(q)}
+                    leftIcon={<Edit2 className="w-3.5 h-3.5" />}
+                    title="Edit question and answers"
+                  >
+                    Edit
                   </Button>
                   <Button
                     size="sm"
@@ -2282,8 +2393,11 @@ function QuestionBankContent() {
       {/* Add Question Directly to Question Bank Modal */}
       <Modal
         open={addQModalOpen}
-        onClose={() => setAddQModalOpen(false)}
-        title="Add Question to Question Bank"
+        onClose={() => {
+          setAddQModalOpen(false);
+          setEditingQuestionId(null);
+        }}
+        title={editingQuestionId ? 'Edit Question & Answers' : 'Add Question to Question Bank'}
         size="xl"
       >
         <div className="space-y-4">
@@ -2779,7 +2893,7 @@ function QuestionBankContent() {
               loading={createBankQuestionMutation.isPending}
               onClick={() => createBankQuestionMutation.mutate()}
             >
-              Save Question to Bank
+              {editingQuestionId ? 'Save Changes' : 'Save Question to Bank'}
             </Button>
           </div>
         </div>
