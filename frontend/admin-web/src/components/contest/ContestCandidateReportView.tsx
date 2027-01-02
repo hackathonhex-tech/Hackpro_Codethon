@@ -1076,8 +1076,7 @@ export function ContestCandidateReportView({
       >
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
-            <h2 className="text-base print:text-sm font-extrabold text-slate-900 flex items-center gap-2">
-              <Camera className="w-4 h-4 text-[#3760F8]" />
+            <h2 className="text-base print:text-sm font-extrabold text-slate-900">
               Webcam Snapshots &amp; 30s Pre/Post-Violation Video Gallery ({timeline.length})
             </h2>
             <p className="text-xs text-slate-500">
@@ -1117,17 +1116,17 @@ export function ContestCandidateReportView({
         </div>
 
         {/* Legend Strip */}
-        <div className="flex flex-wrap items-center gap-3 text-[11px] font-bold">
-          <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-300">
-            <span className="w-2.5 h-2.5 rounded-full bg-emerald-500" />
+        <div className="flex flex-wrap items-center gap-2 text-[11px] font-semibold">
+          <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-[8px] bg-emerald-50/80 text-emerald-700">
+            <span className="w-2 h-2 rounded-full bg-emerald-500" />
             Verified Compliant Frame (Correct)
           </span>
-          <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-rose-50 text-rose-700 border border-rose-300">
-            <span className="w-2.5 h-2.5 rounded-full bg-rose-500" />
+          <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-[8px] bg-rose-50/80 text-rose-600">
+            <span className="w-2 h-2 rounded-full bg-rose-500" />
             High Severity Violation
           </span>
-          <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-amber-50 text-amber-800 border border-amber-300">
-            <span className="w-2.5 h-2.5 rounded-full bg-amber-500" />
+          <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-[8px] bg-amber-50/80 text-amber-700">
+            <span className="w-2 h-2 rounded-full bg-amber-500" />
             Medium / Low Violation
           </span>
         </div>
@@ -1142,15 +1141,15 @@ export function ContestCandidateReportView({
               const isClean = ev?.severity === 'clean' || ev?.type === 'periodic_check' || ev?.isViolation === false;
               const sev = String(ev?.severity || 'low').toLowerCase();
               const cardBorder = isClean
-                ? 'border-2 border-emerald-500 bg-emerald-50/35 hover:shadow-emerald-100'
+                ? 'border border-emerald-200/90 bg-emerald-50/20 hover:border-emerald-300'
                 : sev === 'high'
-                  ? 'border-2 border-rose-500 bg-rose-50/45 hover:shadow-rose-100'
-                  : 'border-2 border-amber-500 bg-amber-50/45 hover:shadow-amber-100';
+                  ? 'border border-rose-200/90 bg-rose-50/25 hover:border-rose-300'
+                  : 'border border-amber-200/90 bg-amber-50/25 hover:border-amber-300';
               const badgeClass = isClean
-                ? 'bg-emerald-100 text-emerald-800 border-emerald-300'
+                ? 'bg-emerald-50/90 text-emerald-700'
                 : sev === 'high'
-                  ? 'bg-rose-100 text-rose-800 border-rose-300'
-                  : 'bg-amber-100 text-amber-900 border-amber-300';
+                  ? 'bg-rose-50/90 text-rose-600'
+                  : 'bg-amber-50/90 text-amber-700';
               const badgeText = isClean
                 ? 'Verified'
                 : sev === 'high'
@@ -1205,7 +1204,7 @@ export function ContestCandidateReportView({
                   <div className="p-2.5 print:p-1.5 space-y-1 flex-1 flex flex-col justify-between bg-white/85">
                     <div className="flex items-center justify-between gap-1">
                       <span
-                        className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[9px] font-extrabold border ${badgeClass}`}
+                        className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-[6px] text-[9px] font-semibold ${badgeClass}`}
                       >
                         {badgeText}
                       </span>
@@ -1230,8 +1229,7 @@ export function ContestCandidateReportView({
         className="scroll-mt-24 bg-white rounded-[10px] border border-[#E0E1F5] shadow-[0_4px_16px_-2px_rgba(15,23,42,0.06),0_1px_4px_0_rgba(15,23,42,0.04)] p-6 print:p-4 space-y-4 print:space-y-3 print:shadow-none print:rounded-[8px]"
       >
         <div>
-          <h2 className="text-base print:text-sm font-extrabold text-slate-900 flex items-center gap-2">
-            <FileText className="w-4 h-4 text-[#3760F8]" />
+          <h2 className="text-base print:text-sm font-extrabold text-slate-900">
             Competency Result Breakdown
           </h2>
           <p className="text-xs text-slate-500">
@@ -1261,7 +1259,11 @@ export function ContestCandidateReportView({
                     )}
                   </div>
                   <span
-                    className={`px-2.5 py-0.5 rounded-full text-[11px] font-extrabold border shrink-0 ${style.badge}`}
+                    className="px-2.5 py-1 rounded-[8px] text-[11px] font-semibold shrink-0"
+                    style={{
+                      color: style.hex,
+                      backgroundColor: `${style.hex}16`,
+                    }}
                   >
                     {band}
                   </span>
@@ -1327,8 +1329,7 @@ export function ContestCandidateReportView({
         id="report-about"
         className="scroll-mt-24 bg-white rounded-[10px] border border-[#E0E1F5] shadow-[0_4px_16px_-2px_rgba(15,23,42,0.06),0_1px_4px_0_rgba(15,23,42,0.04)] p-6 print:p-4 space-y-3 print:shadow-none print:rounded-[8px] print-avoid-break"
       >
-        <h2 className="text-base print:text-sm font-extrabold text-slate-900 flex items-center gap-2">
-          <Info className="w-4 h-4 text-[#3760F8]" />
+        <h2 className="text-base print:text-sm font-extrabold text-slate-900">
           About This Report &amp; Scoring Methodology
         </h2>
         <div className="grid grid-cols-1 sm:grid-cols-2 print:grid-cols-2 gap-4 print:gap-3 text-xs text-slate-600 leading-relaxed">
@@ -1391,10 +1392,10 @@ export function ContestCandidateReportView({
                   <div className="px-5 py-3.5 border-b border-slate-100 flex items-center justify-between gap-3">
                     <div className="flex flex-wrap items-center gap-2">
                       <span
-                        className={`px-2.5 py-0.5 rounded-full text-[11px] font-extrabold border ${
+                        className={`px-3 py-1 rounded-[8px] text-[11px] font-semibold ${
                           isClean
-                            ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
-                            : 'bg-rose-50 text-rose-700 border-rose-200'
+                            ? 'bg-emerald-50/80 text-emerald-700'
+                            : 'bg-rose-50/80 text-rose-600'
                         }`}
                       >
                         {isClean ? 'Verified Compliant' : `Violation (${String(selectedEvidence?.severity || 'medium').toUpperCase()})`}
