@@ -62,52 +62,98 @@ export function exportSubmissionsExcel({
   XLSX.writeFile(workbook, `Submissions_${sanitize(contestTitle)}_${Date.now()}.xlsx`);
 }
 
+export const ATTENDANCE_EXPORT_COLUMNS = [
+  { key: 'S.No', label: 'S.No', group: 'Basic' },
+  { key: 'Unique ID', label: 'Unique ID', group: 'Basic' },
+  { key: 'Candidate Name', label: 'Candidate Name', group: 'Basic' },
+  { key: 'Email Address', label: 'Email Address', group: 'Basic' },
+  { key: 'Department', label: 'Department', group: 'Organization' },
+  { key: 'Team Allocation', label: 'Team Allocation', group: 'Organization' },
+  { key: 'Contest Title', label: 'Contest Title', group: 'Assessment' },
+  { key: 'Batch Code', label: 'Batch Code', group: 'Assessment' },
+  { key: 'Attendance Status', label: 'Attendance Status', group: 'Status & Time' },
+  { key: 'Login Check-in', label: 'Login Check-in', group: 'Status & Time' },
+  { key: 'Final Turn-in', label: 'Final Turn-in', group: 'Status & Time' },
+];
+
 export function exportAttendanceExcel({
   contestTitle = 'Assessment Contest',
   batchCode = '—',
   records = [],
+  format = 'xlsx',
+  selectedColumns,
 }: {
   contestTitle?: string;
   batchCode?: string;
   records: any[];
+  format?: 'csv' | 'xlsx';
+  selectedColumns?: string[];
 }) {
-  const rows = records.map((r, index) => {
-    const formatT = (t?: string | null) => {
-      if (!t) return '—';
-      try {
-        const d = new Date(t);
-        return isNaN(d.getTime()) ? '—' : d.toLocaleString([], { dateStyle: 'short', timeStyle: 'short' });
-      } catch {
-        return '—';
-      }
-    };
+  const formatT = (t?: string | null) => {
+    if (!t) return '—';
+    try {
+      const d = new Date(t);
+      return isNaN(d.getTime()) ? '—' : d.toLocaleString([], { dateStyle: 'short', timeStyle: 'short' });
+    } catch {
+      return '—';
+    }
+  };
 
-    return {
-      'S.No': index + 1,
-      'Unique ID': (r.rollNumber && r.rollNumber !== 'null' ? r.rollNumber : '—').replace(/^EMP/i, ''),
-      'Candidate Name': r.name || r.participantName || r.userName || 'Candidate',
-      'Email Address': r.email || '—',
-      'Department': r.department || '—',
-      'Team Allocation': r.teamName || 'Individual',
-      'Contest Title': contestTitle,
-      'Batch Code': batchCode,
-      'Attendance Status':
-        r.status === 'completed' || r.status === 'present' ? 'Present' : 'Absent',
-    };
+  const fullRows = records.map((r, index) => ({
+    'S.No': index + 1,
+    'Unique ID': (r.rollNumber && r.rollNumber !== 'null' ? r.rollNumber : '—').replace(/^EMP/i, ''),
+    'Candidate Name': r.name || r.participantName || r.userName || 'Candidate',
+    'Email Address': r.email || '—',
+    'Department': r.department || '—',
+    'Team Allocation': r.teamName || 'Individual',
+    'Contest Title': contestTitle,
+    'Batch Code': batchCode,
+    'Attendance Status':
+      r.status === 'completed'
+        ? 'Submitted'
+        : r.status === 'present'
+          ? 'Present'
+          : 'Absent',
+    'Login Check-in': formatT(r.startedAt || r.testStartTimestamp || r.loginTimestamp),
+    'Final Turn-in': formatT(r.submittedAt || r.submitTimestamp),
+  }));
+
+  const defaultKeys = ATTENDANCE_EXPORT_COLUMNS.map((c) => c.key);
+  const activeKeys =
+    Array.isArray(selectedColumns) && selectedColumns.length > 0
+      ? defaultKeys.filter((k) => selectedColumns.includes(k))
+      : defaultKeys;
+
+  const rows = fullRows.map((full) => {
+    const out: Record<string, any> = {};
+    for (const k of activeKeys) {
+      out[k] = (full as Record<string, any>)[k];
+    }
+    return out;
   });
 
-  const worksheet = XLSX.utils.json_to_sheet(rows);
-  worksheet['!cols'] = [
-    { wch: 6 },
-    { wch: 16 },
-    { wch: 24 },
-    { wch: 28 },
-    { wch: 20 },
-    { wch: 20 },
-    { wch: 28 },
-    { wch: 14 },
-    { wch: 18 },
-  ];
+  if (format === 'csv') {
+    const escapeCell = (v: any) => `"${String(v ?? '').replace(/"/g, '""')}"`;
+    const csv = [
+      activeKeys.map(escapeCell).join(','),
+      ...rows.map((row) => activeKeys.map((k) => escapeCell(row[k])).join(',')),
+    ].join('\n');
+    const blob = new Blob([`\uFEFF${csv}`], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `Attendance_${sanitize(contestTitle)}_${Date.now()}.csv`;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    URL.revokeObjectURL(url);
+    return;
+  }
+
+  const worksheet = XLSX.utils.json_to_sheet(rows, { header: activeKeys });
+  worksheet['!cols'] = activeKeys.map((k) => ({
+    wch: k === 'Email Address' || k === 'Contest Title' ? 28 : k === 'Candidate Name' ? 24 : k === 'S.No' ? 6 : 18,
+  }));
 
   const workbook = XLSX.utils.book_new();
   XLSX.utils.book_append_sheet(workbook, worksheet, 'Attendance');

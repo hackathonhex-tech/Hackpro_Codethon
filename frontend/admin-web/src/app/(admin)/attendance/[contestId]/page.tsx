@@ -15,7 +15,8 @@ import { Pagination } from '@/components/ui/Pagination';
 import Link from 'next/link';
 import { ArrowLeft, Download, UserCheck, Users, CheckCircle2, Clock, UserX, Search, Printer, FileText, FileSpreadsheet } from 'lucide-react';
 import { exportAttendancePdf } from '@/lib/exportPdf';
-import { exportAttendanceExcel } from '@/lib/exportExcel';
+import { exportAttendanceExcel, ATTENDANCE_EXPORT_COLUMNS } from '@/lib/exportExcel';
+import { ExportColumnsDropdown } from '@/components/ui/ExportColumnsDropdown';
 
 interface AttendanceRecord {
   _id: string;
@@ -287,55 +288,68 @@ export default function AttendancePage() {
         </div>
       </div>
 
-      {/* Top Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 print:hidden">
-        <div className="flex items-center gap-3">
-          <Link
-            href={`/contests/${contestId}?tab=attendance`}
-            className="flex items-center gap-1.5 text-xs font-semibold text-[#3760F8] hover:text-[#254EDB] px-3 py-1.5 rounded-[8px] bg-[#EEF2FF] hover:bg-[#E0E7FF] transition-colors"
-          >
-            <ArrowLeft className="w-3.5 h-3.5" />
-            <span>Contest Management</span>
-          </Link>
-          <div>
-            <h1 className="text-2xl font-bold text-slate-900 tracking-tight">Attendance Roster</h1>
-            <p className="text-xs text-slate-500 mt-0.5">
+      {/* Unified Two-Row Header */}
+      <div className="space-y-2.5 print:hidden">
+        <Link
+          href={`/contests/${contestId}?tab=attendance`}
+          className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-600 hover:text-[#3760F8] transition-colors"
+        >
+          <ArrowLeft className="w-3.5 h-3.5" />
+          <span>Back to Contest Management</span>
+        </Link>
+
+        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+          <div className="min-w-0">
+            <h1 className="text-2xl font-bold text-slate-900 tracking-tight leading-tight">
+              Attendance Roster
+            </h1>
+            <p className="text-xs text-slate-500 mt-1">
               {contest?.title || 'Assessment Contest'} &bull; Real-time participant check-ins and session telemetry
             </p>
           </div>
-        </div>
 
-        <div className="flex items-center gap-2 flex-wrap">
-          <Button
-            variant="outline"
-            size="sm"
-            onClick={() =>
-              exportAttendanceExcel({
-                contestTitle: contest?.title || (records[0] as any)?.contestTitle || 'Assessment Contest',
-                batchCode: (contest as any)?.batchCode || (records[0] as any)?.batchCode || '—',
-                records,
-              })
-            }
-            leftIcon={<FileSpreadsheet className="w-3.5 h-3.5 text-emerald-600" />}
-          >
-            Direct Excel
-          </Button>
+          <div className="flex items-center gap-2 shrink-0 flex-wrap">
+            <ExportColumnsDropdown
+              columns={ATTENDANCE_EXPORT_COLUMNS}
+              disabled={stats.total === 0}
+              onExport={async (format, selectedKeys) => {
+                const fullRes: any = await attendanceApi.getByContest(contestId, {
+                  status: statusFilter || undefined,
+                  search: search.trim() || undefined,
+                });
+                const allRecords = Array.isArray(fullRes?.records) ? fullRes.records : records;
+                exportAttendanceExcel({
+                  contestTitle: contest?.title || (allRecords[0] as any)?.contestTitle || 'Assessment Contest',
+                  batchCode: (contest as any)?.batchCode || (allRecords[0] as any)?.batchCode || '—',
+                  records: allRecords,
+                  format,
+                  selectedColumns: selectedKeys,
+                });
+              }}
+            />
 
-          <Button
-            variant="primary"
-            size="sm"
-            onClick={() =>
-              exportAttendancePdf({
-                contestTitle: contest?.title || (records[0] as any)?.contestTitle || 'Assessment Contest',
-                batchCode: (contest as any)?.batchCode || (records[0] as any)?.batchCode || '—',
-                stats,
-                records,
-              })
-            }
-            leftIcon={<FileText className="w-3.5 h-3.5" />}
-          >
-            Direct PDF
-          </Button>
+            <Button
+              variant="outline"
+              size="sm"
+              className="whitespace-nowrap"
+              onClick={async () => {
+                const fullRes: any = await attendanceApi.getByContest(contestId, {
+                  status: statusFilter || undefined,
+                  search: search.trim() || undefined,
+                });
+                const allRecords = Array.isArray(fullRes?.records) ? fullRes.records : records;
+                exportAttendancePdf({
+                  contestTitle: contest?.title || (allRecords[0] as any)?.contestTitle || 'Assessment Contest',
+                  batchCode: (contest as any)?.batchCode || (allRecords[0] as any)?.batchCode || '—',
+                  stats,
+                  records: allRecords,
+                });
+              }}
+              leftIcon={<FileText className="w-3.5 h-3.5 text-[#3760F8]" />}
+            >
+              Direct PDF
+            </Button>
+          </div>
         </div>
       </div>
 
