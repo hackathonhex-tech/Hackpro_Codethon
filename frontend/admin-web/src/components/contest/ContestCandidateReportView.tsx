@@ -52,27 +52,27 @@ const BAND_STYLES: Record<
   },
   Good: {
     badge: 'bg-blue-50 text-blue-700 border-blue-200',
-    bar: 'bg-[#3760F8]',
-    text: 'text-[#3760F8]',
-    hex: '#3760F8',
+    bar: 'bg-blue-600',
+    text: 'text-blue-700',
+    hex: '#2563eb',
   },
   Average: {
-    badge: 'bg-indigo-50 text-indigo-700 border-indigo-200',
-    bar: 'bg-indigo-500',
+    badge: 'bg-indigo-50/80 text-indigo-700',
+    bar: 'bg-indigo-600',
     text: 'text-indigo-700',
-    hex: '#6366f1',
+    hex: '#4f46e5',
   },
   Marginal: {
-    badge: 'bg-amber-50 text-amber-700 border-amber-200',
-    bar: 'bg-amber-500',
+    badge: 'bg-amber-50/80 text-amber-700',
+    bar: 'bg-amber-600',
     text: 'text-amber-700',
-    hex: '#f59e0b',
+    hex: '#d97706',
   },
   Low: {
-    badge: 'bg-rose-50 text-rose-700 border-rose-200',
-    bar: 'bg-rose-500',
+    badge: 'bg-rose-50/80 text-rose-700',
+    bar: 'bg-rose-600',
     text: 'text-rose-700',
-    hex: '#ef4444',
+    hex: '#dc2626',
   },
 };
 
@@ -81,22 +81,22 @@ const RISK_STYLES: Record<
   { badge: string; border: string; text: string; hex: string }
 > = {
   High: {
-    badge: 'bg-rose-50 text-rose-700 border-rose-200',
-    border: 'border-rose-200',
+    badge: 'bg-rose-50/80 text-rose-700',
+    border: 'border-rose-200/80',
     text: 'text-rose-700',
-    hex: '#ef4444',
+    hex: '#dc2626',
   },
   Medium: {
-    badge: 'bg-amber-50 text-amber-700 border-amber-200',
-    border: 'border-amber-200',
+    badge: 'bg-amber-50/80 text-amber-700',
+    border: 'border-amber-200/80',
     text: 'text-amber-700',
-    hex: '#f59e0b',
+    hex: '#d97706',
   },
   Low: {
-    badge: 'bg-emerald-50 text-emerald-700 border-emerald-200',
-    border: 'border-emerald-200',
+    badge: 'bg-emerald-50/80 text-emerald-700',
+    border: 'border-emerald-200/80',
     text: 'text-emerald-700',
-    hex: '#10b981',
+    hex: '#059669',
   },
 };
 
@@ -445,7 +445,7 @@ export function ContestCandidateReportView({
   const avatarUrl = resolveMediaUrl(candidate?.baselineFaceUrl);
 
   return (
-    <div className="space-y-5 print:space-y-3 pb-16 print:pb-0">
+    <div className="space-y-6 print:space-y-4 pb-16 print:pb-0 text-slate-800 antialiased">
       {/* Top Sticky Action & Section Jump Bar (hidden in PDF/print) */}
       <div className="sticky top-0 z-30 -mt-4 pt-4 pb-1 bg-[#F7F8FC]/95 backdrop-blur-md print:hidden">
         <div className="bg-white rounded-[10px] border border-[#E0E1F5] shadow-[0_4px_14px_-2px_rgba(15,23,42,0.05)] overflow-hidden">
@@ -653,21 +653,21 @@ export function ContestCandidateReportView({
       {/* SECTION 1: Overall Result & Competency Snapshot */}
       <section
         id="report-snapshot"
-        className="scroll-mt-24 bg-white rounded-[10px] border border-[#E0E1F5] shadow-[0_4px_16px_-2px_rgba(15,23,42,0.06),0_1px_4px_0_rgba(15,23,42,0.04)] p-6 print:p-4 space-y-5 print:space-y-3.5 print:shadow-none print:rounded-[8px] print-avoid-break"
+        className="scroll-mt-24 bg-white rounded-[10px] border border-slate-200/80 shadow-[0_2px_12px_-2px_rgba(15,23,42,0.04)] p-6 sm:p-7 print:p-4 space-y-6 print:space-y-4 print:shadow-none print:rounded-[8px] print-avoid-break"
       >
-        <div className="rounded-[8px] bg-[#F7F8FC] border border-slate-200/80 p-4 print:p-3 flex flex-col sm:flex-row print:flex-row sm:items-center print:items-center justify-between gap-3">
-          <div>
-            <div className="text-[11px] font-extrabold uppercase tracking-wider text-[#3760F8]">
+        <div className="rounded-[8px] bg-[#F8FAFC] border border-slate-200/70 px-5 py-4 print:p-3 flex flex-col sm:flex-row print:flex-row sm:items-center print:items-center justify-between gap-3">
+          <div className="space-y-1">
+            <div className="text-[10.5px] font-semibold uppercase tracking-[0.06em] text-slate-500">
               Candidate&apos;s Overall Result
             </div>
-            <p className="text-sm print:text-xs font-medium text-slate-700 mt-1">
+            <p className="text-[13.5px] print:text-xs font-medium text-slate-800 leading-relaxed">
               {overall?.summaryText ||
                 `${candidate?.name || 'Candidate'} scored ${overall?.percentage ?? 0}% (${overall?.totalScore ?? 0}/${overall?.maxScore ?? 0}) (${overallBand} proficiency band).`}
             </p>
           </div>
           <div className="flex items-center gap-2 shrink-0">
             <span
-              className="text-sm font-extrabold"
+              className="text-sm font-semibold tabular-nums"
               style={{ color: overallBandStyle.hex }}
             >
               {overallBand} ({overall?.percentage ?? 0}%)
@@ -676,25 +676,25 @@ export function ContestCandidateReportView({
         </div>
 
         <div>
-          <div className="flex flex-wrap items-center justify-between gap-2 mb-3 print:mb-2">
+          <div className="flex flex-wrap items-end justify-between gap-2 mb-4 print:mb-2">
             <div>
-              <h2 className="text-base print:text-sm font-extrabold text-slate-900">
+              <h2 className="text-[15px] print:text-sm font-semibold tracking-[-0.01em] text-slate-900">
                 Competency Snapshot
               </h2>
-              <p className="text-xs text-slate-500">
+              <p className="text-[12.5px] text-slate-500 mt-0.5 leading-relaxed">
                 Section-wise &amp; coding program scores mapped to HACKPRO proficiency bands
               </p>
             </div>
-            <div className="flex items-center gap-2 text-[10px] font-bold text-slate-500 uppercase tracking-wider">
-              <span className="text-rose-600">Low</span>
-              <span>•</span>
-              <span className="text-amber-600">Marginal</span>
-              <span>•</span>
-              <span className="text-indigo-600">Average</span>
-              <span>•</span>
-              <span className="text-[#3760F8]">Good</span>
-              <span>•</span>
-              <span className="text-emerald-600">Outstanding</span>
+            <div className="flex items-center gap-2 text-[10px] font-semibold text-slate-400 uppercase tracking-[0.05em]">
+              <span className="text-rose-700/85">Low</span>
+              <span>&middot;</span>
+              <span className="text-amber-700/85">Marginal</span>
+              <span>&middot;</span>
+              <span className="text-indigo-700/85">Average</span>
+              <span>&middot;</span>
+              <span className="text-blue-700/85">Good</span>
+              <span>&middot;</span>
+              <span className="text-emerald-700/85">Outstanding</span>
             </div>
           </div>
 
@@ -761,14 +761,14 @@ export function ContestCandidateReportView({
       {/* SECTION 1B: Spoken Self-Explanation (Viva) Recordings, Transcripts & Keyword Scoring */}
       <section
         id="report-viva"
-        className="scroll-mt-24 bg-white rounded-[10px] border border-[#E0E1F5] shadow-[0_4px_16px_-2px_rgba(15,23,42,0.06),0_1px_4px_0_rgba(15,23,42,0.04)] p-6 print:p-4 space-y-4 print:shadow-none print:rounded-[8px] print-avoid-break"
+        className="scroll-mt-24 bg-white rounded-[10px] border border-slate-200/80 shadow-[0_2px_12px_-2px_rgba(15,23,42,0.04)] p-6 sm:p-7 print:p-4 space-y-5 print:shadow-none print:rounded-[8px] print-avoid-break"
       >
-        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-3">
+        <div className="flex flex-wrap items-start justify-between gap-2 border-b border-slate-100 pb-4">
           <div>
-            <h2 className="text-base print:text-sm font-extrabold text-slate-900">
+            <h2 className="text-[15px] print:text-sm font-semibold tracking-[-0.01em] text-slate-900">
               Code Self-Explanation (Viva) Evaluation
             </h2>
-            <p className="text-xs text-slate-500 mt-0.5">
+            <p className="text-[12.5px] text-slate-500 mt-0.5 leading-relaxed">
               Recorded single-take video, speech-to-text transcript, matched keywords, and assigned explanation marks.
             </p>
           </div>
@@ -903,14 +903,14 @@ export function ContestCandidateReportView({
       {/* SECTION 2: AI Proctor Eye Telemetry */}
       <section
         id="report-proctoring"
-        className="scroll-mt-24 bg-white rounded-[10px] border border-[#E0E1F5] shadow-[0_4px_16px_-2px_rgba(15,23,42,0.06),0_1px_4px_0_rgba(15,23,42,0.04)] p-6 print:p-4 space-y-5 print:space-y-3.5 print:shadow-none print:rounded-[8px] print-avoid-break"
+        className="scroll-mt-24 bg-white rounded-[10px] border border-slate-200/80 shadow-[0_2px_12px_-2px_rgba(15,23,42,0.04)] p-6 sm:p-7 print:p-4 space-y-6 print:space-y-4 print:shadow-none print:rounded-[8px] print-avoid-break"
       >
-        <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="flex flex-wrap items-start justify-between gap-3">
           <div>
-            <h2 className="text-base print:text-sm font-extrabold text-slate-900">
+            <h2 className="text-[15px] print:text-sm font-semibold tracking-[-0.01em] text-slate-900">
               AI Proctor Eye &amp; Integrity Telemetry
             </h2>
-            <p className="text-xs text-slate-500">
+            <p className="text-[12.5px] text-slate-500 mt-0.5 leading-relaxed">
               Real-time webcam gaze/face verification, environment noise, object checks, and browser focus enforcement
             </p>
           </div>
@@ -1072,15 +1072,15 @@ export function ContestCandidateReportView({
       {/* SECTION 2B: Captured Random Clean Frames (Green) + Violated Frames & 30s Before/After Videos */}
       <section
         id="report-timeline"
-        className="scroll-mt-24 bg-white rounded-[10px] border border-[#E0E1F5] shadow-[0_4px_16px_-2px_rgba(15,23,42,0.06),0_1px_4px_0_rgba(15,23,42,0.04)] p-6 print:p-4 space-y-4 print:space-y-3 print:shadow-none print:rounded-[8px]"
+        className="scroll-mt-24 bg-white rounded-[10px] border border-slate-200/80 shadow-[0_2px_12px_-2px_rgba(15,23,42,0.04)] p-6 sm:p-7 print:p-4 space-y-5 print:space-y-3 print:shadow-none print:rounded-[8px]"
       >
-        <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="flex flex-wrap items-start justify-between gap-3">
           <div>
-            <h2 className="text-base print:text-sm font-extrabold text-slate-900">
+            <h2 className="text-[15px] print:text-sm font-semibold tracking-[-0.01em] text-slate-900">
               Webcam Snapshots &amp; 30s Pre/Post-Violation Video Gallery ({timeline.length})
             </h2>
-            <p className="text-xs text-slate-500">
-              Combines up to 30 randomly sampled clean checks (<strong className="text-emerald-700">Green</strong>) and all flagged violations (<strong className="text-rose-700">Red / Amber</strong>) with 30s before &amp; 30s after clips.
+            <p className="text-[12.5px] text-slate-500 mt-0.5 leading-relaxed">
+              Combines up to 30 randomly sampled clean checks (<strong className="font-semibold text-emerald-700">Green</strong>) and all flagged violations (<strong className="font-semibold text-rose-700">Red / Amber</strong>) with 30s before &amp; 30s after clips.
             </p>
           </div>
 
@@ -1226,13 +1226,13 @@ export function ContestCandidateReportView({
       {/* SECTION 3: Competency Result Breakdown */}
       <section
         id="report-competency"
-        className="scroll-mt-24 bg-white rounded-[10px] border border-[#E0E1F5] shadow-[0_4px_16px_-2px_rgba(15,23,42,0.06),0_1px_4px_0_rgba(15,23,42,0.04)] p-6 print:p-4 space-y-4 print:space-y-3 print:shadow-none print:rounded-[8px]"
+        className="scroll-mt-24 bg-white rounded-[10px] border border-slate-200/80 shadow-[0_2px_12px_-2px_rgba(15,23,42,0.04)] p-6 sm:p-7 print:p-4 space-y-5 print:space-y-3 print:shadow-none print:rounded-[8px]"
       >
         <div>
-          <h2 className="text-base print:text-sm font-extrabold text-slate-900">
+          <h2 className="text-[15px] print:text-sm font-semibold tracking-[-0.01em] text-slate-900">
             Competency Result Breakdown
           </h2>
-          <p className="text-xs text-slate-500">
+          <p className="text-[12.5px] text-slate-500 mt-0.5 leading-relaxed">
             Detailed question attempt counts, test case pass metrics, and evaluation verdicts per section
           </p>
         </div>
@@ -1327,14 +1327,14 @@ export function ContestCandidateReportView({
       {/* SECTION 4: About Report & Methodology */}
       <section
         id="report-about"
-        className="scroll-mt-24 bg-white rounded-[10px] border border-[#E0E1F5] shadow-[0_4px_16px_-2px_rgba(15,23,42,0.06),0_1px_4px_0_rgba(15,23,42,0.04)] p-6 print:p-4 space-y-3 print:shadow-none print:rounded-[8px] print-avoid-break"
+        className="scroll-mt-24 bg-white rounded-[10px] border border-slate-200/80 shadow-[0_2px_12px_-2px_rgba(15,23,42,0.04)] p-6 sm:p-7 print:p-4 space-y-4 print:shadow-none print:rounded-[8px] print-avoid-break"
       >
-        <h2 className="text-base print:text-sm font-extrabold text-slate-900">
+        <h2 className="text-[15px] print:text-sm font-semibold tracking-[-0.01em] text-slate-900">
           About This Report &amp; Scoring Methodology
         </h2>
-        <div className="grid grid-cols-1 sm:grid-cols-2 print:grid-cols-2 gap-4 print:gap-3 text-xs text-slate-600 leading-relaxed">
-          <div className="rounded-[8px] bg-[#F7F8FC] border border-slate-200/70 p-3.5 print:p-2.5 space-y-1">
-            <div className="font-extrabold text-slate-800">Proficiency Band Classification</div>
+        <div className="grid grid-cols-1 sm:grid-cols-2 print:grid-cols-2 gap-4 print:gap-3 text-[12.5px] text-slate-600 leading-relaxed">
+          <div className="rounded-[8px] bg-[#F8FAFC] border border-slate-200/70 p-4 print:p-2.5 space-y-1.5">
+            <div className="text-xs font-semibold text-slate-800">Proficiency Band Classification</div>
             <p>
               Scores combine auto-graded MCQs, output-based Fill in the Blanks, and sandboxed coding test cases:
               <span className="font-semibold text-emerald-700"> Outstanding (85–100%)</span>,{' '}
