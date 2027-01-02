@@ -1006,7 +1006,7 @@ export default function ContestsPage() {
 
   const { data, isLoading } = useQuery({
     queryKey: ['contests', search, page, limit],
-    queryFn: () => contestsApi.list({ search: search || undefined, page, limit }),
+    queryFn: () => contestsApi.list({ mode: 'contest', search: search || undefined, page, limit }),
   });
   const contests: Contest[] = (data as { data?: Contest[] })?.data || [];
   const pagination = (data as { pagination?: { page: number; totalPages: number; total: number; limit: number } })?.pagination;

@@ -333,6 +333,7 @@ export default function AttemptPage() {
   const [showCustomInput, setShowCustomInput] = useState(false);
   const [activeConsoleTab, setActiveConsoleTab] = useState<'testcases' | 'result'>('testcases');
   const [selectedCaseIdx, setSelectedCaseIdx] = useState<number>(0);
+  const [hiddenCasesExpanded, setHiddenCasesExpanded] = useState<boolean>(false);
 
   // Fullscreen & Proctoring State
   const [isFullscreen, setIsFullscreen] = useState(false);
@@ -3587,7 +3588,7 @@ export default function AttemptPage() {
                           >
                             <div className="bg-[#F7F8FC] px-4 py-2.5 border-b border-[#E0E1F5] flex items-center justify-between text-xs">
                               <span className="font-semibold text-[#1A1B24] font-poppins tabular-nums">
-                                Sample Case {idx}
+                                Sample Case {idx + 1}
                               </span>
                               <span className="text-[11px] font-poppins font-medium text-emerald-700 bg-emerald-50 px-2.5 py-0.5 rounded-[6px] border border-emerald-200/80 shadow-[0_1px_3px_rgba(16,185,129,0.08)]">
                                 Public Testcase
@@ -3598,7 +3599,7 @@ export default function AttemptPage() {
                               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
                                 <div>
                                   <span className="font-poppins font-semibold text-[11px] text-slate-500 uppercase tracking-wider block mb-1.5">
-                                    Sample Input {idx}
+                                    Sample Input {idx + 1}
                                   </span>
                                   <pre className="p-3.5 bg-[#F7F8FC] text-[#1A1B24] border border-[#E0E1F5] rounded-[8px] overflow-x-auto whitespace-pre-wrap text-[13px] font-poppins tabular-nums leading-relaxed min-h-[76px] shadow-[inset_0_1px_2px_rgba(15,23,42,0.03)]">
                                     {tc.input}
@@ -3607,7 +3608,7 @@ export default function AttemptPage() {
 
                                 <div>
                                   <span className="font-poppins font-semibold text-[11px] text-[#385DF5] uppercase tracking-wider block mb-1.5">
-                                    Sample Output {idx}
+                                    Sample Output {idx + 1}
                                   </span>
                                   <pre className="p-3.5 bg-[#EEF2FF]/75 text-[#1E3A8A] border border-[#C7D4FC] rounded-[8px] overflow-x-auto whitespace-pre-wrap text-[13px] font-poppins font-semibold tabular-nums leading-relaxed min-h-[76px] shadow-[inset_0_1px_2px_rgba(56,93,245,0.05)]">
                                     {tc.expectedOutput || (tc as any).output}
@@ -4277,7 +4278,7 @@ export default function AttemptPage() {
                                 : 'bg-slate-800/80 text-slate-300 hover:bg-slate-700 border border-slate-700/60'
                             }`}
                           >
-                            Case {idx}
+                            Case {idx + 1}
                           </button>
                         ))}
 
@@ -4437,7 +4438,7 @@ export default function AttemptPage() {
                                         : 'bg-slate-800 text-slate-300 hover:bg-slate-700'
                                     }`}
                                   >
-                                    <span>Case {cIdx}</span>
+                                    <span>Case {cIdx + 1}</span>
                                     {c.passed ? (
                                       <Check className="w-3 h-3 text-emerald-300 stroke-[3]" />
                                     ) : (
@@ -4511,76 +4512,150 @@ export default function AttemptPage() {
                                 </div>
                               </div>
 
-                              {/* Test Cases Sub-tabs for submission */}
-                              {submitCodeResult.cases && submitCodeResult.cases.length > 0 && (
-                                <div className="space-y-2">
-                                  <div className="flex items-center gap-1.5 overflow-x-auto pb-1">
-                                    {submitCodeResult.cases.map((c, cIdx) => (
-                                      <button
-                                        key={cIdx}
-                                        type="button"
-                                        onClick={() => setSelectedCaseIdx(cIdx)}
-                                        className={`px-2.5 py-1 rounded-lg text-[11px] font-bold flex items-center gap-1.5 transition-all cursor-pointer ${
-                                          selectedCaseIdx === cIdx
-                                            ? 'bg-[#3760F8] text-white shadow-xs'
-                                            : 'bg-slate-800 text-slate-300 hover:bg-slate-700'
-                                        }`}
-                                      >
-                                        <span>Case {cIdx}</span>
-                                        {c.passed ? (
-                                          <Check className="w-3 h-3 text-emerald-300 stroke-[3]" />
-                                        ) : (
-                                          <X className="w-3 h-3 text-rose-300 stroke-[3]" />
-                                        )}
-                                      </button>
-                                    ))}
-                                  </div>
+                              {/* Public vs Hidden Test Cases (Separated) */}
+                              {submitCodeResult.cases && submitCodeResult.cases.length > 0 && (() => {
+                                const publicCases = submitCodeResult.cases.filter((c) => !c.isHidden);
+                                const hiddenCases = submitCodeResult.cases.filter((c) => c.isHidden);
+                                const hiddenPassed = hiddenCases.filter((c) => c.passed).length;
+                                const hiddenFailed = hiddenCases.length - hiddenPassed;
+                                const safePublicIdx = Math.min(selectedCaseIdx, Math.max(0, publicCases.length - 1));
+                                const activePublicCase = publicCases[safePublicIdx];
 
-                                  {submitCodeResult.cases[selectedCaseIdx] && (
-                                    <div className="p-3 bg-[#161B22] rounded-xl border border-slate-700/80 space-y-2 text-xs font-poppins">
-                                      <div className="flex items-center justify-between text-[11px]">
-                                        <span className="font-semibold text-slate-300">
-                                          {submitCodeResult.cases[selectedCaseIdx].isHidden ? 'Hidden Test Case' : 'Sample Test Case'}
-                                        </span>
-                                        <span className={`font-semibold ${submitCodeResult.cases[selectedCaseIdx].passed ? 'text-emerald-400' : 'text-rose-400'}`}>
-                                          {submitCodeResult.cases[selectedCaseIdx].passed ? 'Passed ✓' : submitCodeResult.cases[selectedCaseIdx].verdict === 'RUNTIME_ERROR' ? 'Runtime Error ✗' : 'Failed ✗'}
-                                        </span>
-                                      </div>
+                                return (
+                                  <div className="space-y-3">
+                                    {/* Public Test Cases (1-indexed tabs + I/O breakdown) */}
+                                    {publicCases.length > 0 && (
+                                      <div className="space-y-2">
+                                        <div className="flex items-center gap-1.5 overflow-x-auto pb-1">
+                                          {publicCases.map((c, cIdx) => (
+                                            <button
+                                              key={cIdx}
+                                              type="button"
+                                              onClick={() => setSelectedCaseIdx(cIdx)}
+                                              className={`px-2.5 py-1 rounded-lg text-[11px] font-bold flex items-center gap-1.5 transition-all cursor-pointer ${
+                                                safePublicIdx === cIdx
+                                                  ? 'bg-[#3760F8] text-white shadow-xs'
+                                                  : 'bg-slate-800 text-slate-300 hover:bg-slate-700'
+                                              }`}
+                                            >
+                                              <span>Case {cIdx + 1}</span>
+                                              {c.passed ? (
+                                                <Check className="w-3 h-3 text-emerald-300 stroke-[3]" />
+                                              ) : (
+                                                <X className="w-3 h-3 text-rose-300 stroke-[3]" />
+                                              )}
+                                            </button>
+                                          ))}
+                                        </div>
 
-                                      {!submitCodeResult.cases[selectedCaseIdx].isHidden ? (
-                                        <div className="space-y-2 pt-1">
-                                          <div className="grid grid-cols-1 md:grid-cols-3 gap-2.5">
-                                            <div>
-                                              <span className="font-poppins font-semibold text-[10px] text-slate-400 uppercase tracking-wider block mb-1">Compiler Input:</span>
-                                              <pre className="p-2.5 bg-[#0D1117] text-slate-200 rounded-lg text-xs whitespace-pre-wrap font-poppins tabular-nums h-24 overflow-y-auto border border-slate-700/80">{submitCodeResult.cases[selectedCaseIdx].input || '(Empty)'}</pre>
+                                        {activePublicCase && (
+                                          <div className="p-3 bg-[#161B22] rounded-xl border border-slate-700/80 space-y-2 text-xs font-poppins">
+                                            <div className="flex items-center justify-between text-[11px]">
+                                              <span className="font-semibold text-slate-300">
+                                                Sample Test Case {safePublicIdx + 1}
+                                              </span>
+                                              <span className={`font-semibold ${activePublicCase.passed ? 'text-emerald-400' : 'text-rose-400'}`}>
+                                                {activePublicCase.passed ? 'Passed ✓' : activePublicCase.verdict === 'RUNTIME_ERROR' ? 'Runtime Error ✗' : 'Failed ✗'}
+                                              </span>
                                             </div>
-                                            <div>
-                                              <span className="font-poppins font-semibold text-[10px] text-slate-400 uppercase tracking-wider block mb-1">Your Output:</span>
-                                              <pre className={`p-2.5 bg-[#0D1117] rounded-lg text-xs whitespace-pre-wrap font-poppins tabular-nums h-24 overflow-y-auto border border-slate-700/80 ${submitCodeResult.cases[selectedCaseIdx].passed ? 'text-emerald-400' : 'text-rose-400'}`}>
-                                                {submitCodeResult.cases[selectedCaseIdx].actualOutput || '(No output produced)'}
-                                              </pre>
-                                            </div>
-                                            <div>
-                                              <span className="font-poppins font-semibold text-[10px] text-slate-400 uppercase tracking-wider block mb-1">Expected Output:</span>
-                                              <pre className="p-2.5 bg-[#0D1117] text-emerald-400 rounded-lg text-xs whitespace-pre-wrap font-semibold font-poppins tabular-nums h-24 overflow-y-auto border border-slate-700/80">{submitCodeResult.cases[selectedCaseIdx].expectedOutput || '(Empty)'}</pre>
+                                            <div className="space-y-2 pt-1">
+                                              <div className="grid grid-cols-1 md:grid-cols-3 gap-2.5">
+                                                <div>
+                                                  <span className="font-poppins font-semibold text-[10px] text-slate-400 uppercase tracking-wider block mb-1">Compiler Input:</span>
+                                                  <pre className="p-2.5 bg-[#0D1117] text-slate-200 rounded-lg text-xs whitespace-pre-wrap font-poppins tabular-nums h-24 overflow-y-auto border border-slate-700/80">{activePublicCase.input || '(Empty)'}</pre>
+                                                </div>
+                                                <div>
+                                                  <span className="font-poppins font-semibold text-[10px] text-slate-400 uppercase tracking-wider block mb-1">Your Output:</span>
+                                                  <pre className={`p-2.5 bg-[#0D1117] rounded-lg text-xs whitespace-pre-wrap font-poppins tabular-nums h-24 overflow-y-auto border border-slate-700/80 ${activePublicCase.passed ? 'text-emerald-400' : 'text-rose-400'}`}>
+                                                    {activePublicCase.actualOutput || '(No output produced)'}
+                                                  </pre>
+                                                </div>
+                                                <div>
+                                                  <span className="font-poppins font-semibold text-[10px] text-slate-400 uppercase tracking-wider block mb-1">Expected Output:</span>
+                                                  <pre className="p-2.5 bg-[#0D1117] text-emerald-400 rounded-lg text-xs whitespace-pre-wrap font-semibold font-poppins tabular-nums h-24 overflow-y-auto border border-slate-700/80">{activePublicCase.expectedOutput || '(Empty)'}</pre>
+                                                </div>
+                                              </div>
+                                              {activePublicCase.stderr && (
+                                                <div>
+                                                  <span className="font-sans font-bold text-[10px] text-rose-400 uppercase tracking-wider block mb-1">Standard Error (Runtime Exception Traceback):</span>
+                                                  <pre className="p-2.5 bg-rose-950/40 text-rose-300 rounded-lg text-[11px] whitespace-pre-wrap border border-rose-900/60 font-mono max-h-32 overflow-y-auto">{activePublicCase.stderr}</pre>
+                                                </div>
+                                              )}
                                             </div>
                                           </div>
-                                          {submitCodeResult.cases[selectedCaseIdx].stderr && (
-                                            <div>
-                                              <span className="font-sans font-bold text-[10px] text-rose-400 uppercase tracking-wider block mb-1">Standard Error (Runtime Exception Traceback):</span>
-                                              <pre className="p-2.5 bg-rose-950/40 text-rose-300 rounded-lg text-[11px] whitespace-pre-wrap border border-rose-900/60 font-mono max-h-32 overflow-y-auto">{submitCodeResult.cases[selectedCaseIdx].stderr}</pre>
-                                            </div>
-                                          )}
-                                        </div>
-                                      ) : (
-                                        <div className="p-3 bg-slate-900/80 rounded-lg text-slate-400 font-sans text-xs">
-                                          Hidden test cases are evaluated securely on the server to prevent test case tampering.
-                                        </div>
-                                      )}
-                                    </div>
-                                  )}
-                                </div>
-                              )}
+                                        )}
+                                      </div>
+                                    )}
+
+                                    {/* Hidden Test Cases (Separate collapsible drop-up summary) */}
+                                    {hiddenCases.length > 0 && (
+                                      <div className="rounded-xl border border-slate-700/80 bg-[#161B22] overflow-hidden text-xs font-poppins">
+                                        {hiddenCasesExpanded && (
+                                          <div className="divide-y divide-slate-800/80 border-b border-slate-700/80 max-h-48 overflow-y-auto">
+                                            {hiddenCases.map((hc, hIdx) => (
+                                              <div
+                                                key={hIdx}
+                                                className="px-3.5 py-2 flex items-center justify-between gap-2 text-[11.5px]"
+                                              >
+                                                <div className="flex items-center gap-2 text-slate-200 font-medium">
+                                                  <Lock className="w-3 h-3 text-slate-500 shrink-0" />
+                                                  <span>Hidden Test Case {hIdx + 1}</span>
+                                                </div>
+                                                <span
+                                                  className={`inline-flex items-center gap-1 font-semibold ${
+                                                    hc.passed ? 'text-emerald-400' : 'text-rose-400'
+                                                  }`}
+                                                >
+                                                  {hc.passed ? (
+                                                    <>
+                                                      <Check className="w-3 h-3 stroke-[3]" />
+                                                      Passed
+                                                    </>
+                                                  ) : (
+                                                    <>
+                                                      <X className="w-3 h-3 stroke-[3]" />
+                                                      {hc.verdict === 'RUNTIME_ERROR' ? 'Runtime Error' : 'Failed'}
+                                                    </>
+                                                  )}
+                                                </span>
+                                              </div>
+                                            ))}
+                                          </div>
+                                        )}
+
+                                        <button
+                                          type="button"
+                                          onClick={() => setHiddenCasesExpanded((prev) => !prev)}
+                                          className="w-full px-3.5 py-2.5 flex items-center justify-between gap-3 hover:bg-slate-800/60 transition-colors cursor-pointer"
+                                        >
+                                          <div className="flex items-center gap-2 min-w-0">
+                                            <Lock className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+                                            <span className="font-semibold text-slate-200 text-xs">
+                                              Hidden Test Cases
+                                            </span>
+                                            <span className="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-emerald-950/70 border border-emerald-800/60 text-emerald-300 tabular-nums">
+                                              {hiddenPassed} Passed
+                                            </span>
+                                            {hiddenFailed > 0 && (
+                                              <span className="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-rose-950/70 border border-rose-800/60 text-rose-300 tabular-nums">
+                                                {hiddenFailed} Failed
+                                              </span>
+                                            )}
+                                          </div>
+                                          <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-slate-400 shrink-0">
+                                            <span>{hiddenCasesExpanded ? 'Hide' : 'Details'}</span>
+                                            {hiddenCasesExpanded ? (
+                                              <ChevronDown className="w-3.5 h-3.5" />
+                                            ) : (
+                                              <ChevronUp className="w-3.5 h-3.5" />
+                                            )}
+                                          </span>
+                                        </button>
+                                      </div>
+                                    )}
+                                  </div>
+                                );
+                              })()}
                             </div>
                           )}
 
@@ -4607,23 +4682,8 @@ export default function AttemptPage() {
 
       {/* ===================== BOTTOM NAVIGATION ACTION BAR ===================== */}
       <footer className="sticky bottom-0 z-30 bg-white border-t border-[#E0E1F5] px-4 sm:px-6 py-2.5 flex items-center justify-between gap-2 sm:gap-3 shrink-0 shadow-[0_-2px_10px_rgba(15,23,42,0.04)] font-poppins">
-        {/* Left: Review Action */}
-        <div className="flex items-center gap-2">
-          <button
-            type="button"
-            onClick={handleToggleReview}
-            className={`px-2.5 sm:px-3 py-1.5 rounded-[6px] text-xs font-medium border transition-all flex items-center gap-1.5 cursor-pointer ${
-              markedForReview.has(qId)
-                ? 'bg-purple-600 text-white border-purple-600'
-                : 'bg-[#F7F8FC] text-slate-700 hover:bg-[#EEF2FF] border-[#E0E1F5]'
-            }`}
-          >
-            <Bookmark className="w-3.5 h-3.5 shrink-0" />
-            <span className="hidden xs:inline">
-              {markedForReview.has(qId) ? 'Marked' : 'Re-visit'}
-            </span>
-          </button>
-        </div>
+        {/* Left: Spacer (single Re-visit button is in the Question header) */}
+        <div className="flex items-center gap-2" />
 
         {/* Right: Candidate Email + Previous / Skip / Save & Next */}
         <div className="flex items-center gap-2.5">

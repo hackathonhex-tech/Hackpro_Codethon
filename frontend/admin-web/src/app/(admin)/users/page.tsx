@@ -47,6 +47,7 @@ export default function UsersPage() {
   const [selectedCompanyId, setSelectedCompanyId] = useState<string>('');
   const [selectedRole, setSelectedRole] = useState<string>('all');
   const [showCreate, setShowCreate] = useState(false);
+  const [editUser, setEditUser] = useState<User | null>(null);
   const [deleteId, setDeleteId] = useState<string | null>(null);
   const [form, setForm] = useState({ name: '', email: '', password: '', roleId: '', companyId: '' });
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
@@ -161,6 +162,44 @@ export default function UsersPage() {
     onSuccess: () => qc.invalidateQueries({ queryKey: ['users'] }),
   });
 
+  const updateMutation = useMutation({
+    mutationFn: async () => {
+      if (!editUser) return null;
+      setErrorMsg(null);
+      const targetCompanyId = form.companyId || '';
+      const matchedComp = companies.find((c) => String(c.id || c._id) === String(targetCompanyId));
+      const targetRole = form.roleId || editUser.roleId || 'admin';
+      return usersApi.update(String(editUser._id || editUser.id), {
+        name: form.name.trim() || editUser.name,
+        role: targetRole,
+        roleId: targetRole,
+        companyId: targetCompanyId || null,
+        companyName: matchedComp?.name || null,
+      });
+    },
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ['users'] });
+      setEditUser(null);
+      setSuccessMsg('Staff member updated successfully');
+      setTimeout(() => setSuccessMsg(null), 4000);
+    },
+    onError: (err: any) => {
+      setErrorMsg(getErrorMessage(err, 'Failed to update staff member'));
+    },
+  });
+
+  const openEdit = (u: User) => {
+    setErrorMsg(null);
+    setEditUser(u);
+    setForm({
+      name: u.name || '',
+      email: u.email || '',
+      password: '',
+      roleId: u.roleId || u.role || '',
+      companyId: u.companyId || '',
+    });
+  };
+
   const deleteMutation = useMutation({
     mutationFn: (id: string) => usersApi.delete(id),
     onSuccess: () => {
@@ -253,8 +292,14 @@ export default function UsersPage() {
         return (
           <div className="flex items-center gap-3">
             <button
+              onClick={() => openEdit(u)}
+              className="text-xs font-semibold text-[#3760F8] hover:underline cursor-pointer"
+            >
+              Edit
+            </button>
+            <button
               onClick={() => toggleActiveMutation.mutate({ id: u._id || u.id!, isActive: !u.isActive })}
-              className={`text-xs font-semibold hover:underline ${
+              className={`text-xs font-semibold hover:underline cursor-pointer ${
                 u.isActive !== false ? 'text-amber-600' : 'text-emerald-600'
               }`}
             >
@@ -262,7 +307,7 @@ export default function UsersPage() {
             </button>
             <button
               onClick={() => setDeleteId(u._id || u.id!)}
-              className="text-xs font-semibold text-rose-600 hover:text-rose-700 hover:underline flex items-center gap-1"
+              className="text-xs font-semibold text-rose-600 hover:text-rose-700 hover:underline flex items-center gap-1 cursor-pointer"
             >
               Delete
             </button>
@@ -459,6 +504,67 @@ export default function UsersPage() {
               disabled={!form.name.trim() || !form.email.trim() || !form.password.trim()}
             >
               Add Staff
+            </Button>
+          </div>
+        </div>
+      </Modal>
+
+      {/* Edit Staff Modal */}
+      <Modal open={!!editUser} onClose={() => setEditUser(null)} title="Edit Staff Member">
+        <div className="space-y-4">
+          {errorMsg && (
+            <div className="flex items-center gap-2.5 p-3 rounded-[8px] bg-rose-50 border border-rose-200 text-rose-700 text-xs font-medium">
+              <AlertCircle className="w-4 h-4 shrink-0" />
+              <span>{errorMsg}</span>
+            </div>
+          )}
+          <Input
+            label="Full Name *"
+            value={form.name}
+            onChange={(e) => setForm((f) => ({ ...f, name: e.target.value }))}
+            required
+          />
+          {isSuperAdmin() && (
+            <Select
+              label="Company"
+              value={form.companyId}
+              onChange={(e) => setForm((f) => ({ ...f, companyId: e.target.value }))}
+            >
+              <option value="">Global (Shared / All Companies)</option>
+              {companies.map((c) => {
+                const cid = String(c.id || c._id || '');
+                return (
+                  <option key={cid} value={cid}>
+                    {c.name}
+                  </option>
+                );
+              })}
+            </Select>
+          )}
+          <Select
+            label="Administrative Role"
+            value={form.roleId}
+            onChange={(e) => setForm((f) => ({ ...f, roleId: e.target.value }))}
+          >
+            {roles
+              .filter((r) => r.id !== 'student' && r.name.toLowerCase() !== 'student')
+              .map((r) => (
+                <option key={r._id || r.id} value={r._id || r.id}>
+                  {r.name}
+                </option>
+              ))}
+          </Select>
+          <div className="flex gap-2.5 justify-end pt-2">
+            <Button variant="outline" size="sm" onClick={() => setEditUser(null)}>
+              Cancel
+            </Button>
+            <Button
+              size="sm"
+              onClick={() => updateMutation.mutate()}
+              loading={updateMutation.isPending}
+              disabled={!form.name.trim()}
+            >
+              Save Changes
             </Button>
           </div>
         </div>

@@ -277,20 +277,8 @@ export default function ResultsPage() {
                 ? 'Assessment Submission'
                 : 'Assessment Evaluation'}
             </h1>
-            {contestInfo?.title && (
-              <p className="text-xs text-slate-500 font-normal truncate max-w-xs sm:max-w-md">
-                {contestInfo.title}
-              </p>
-            )}
           </div>
         </div>
-        <Badge color={rawAttempt.status === 'graded' || rawAttempt.status === 'submitted' ? 'green' : 'primary'} dot>
-          {contestInfo?.mode === 'assessment_drive' || !showTotalPointsEarned
-            ? 'Submitted'
-            : rawAttempt.status === 'graded'
-              ? 'Graded & Verified'
-              : 'Submitted'}
-        </Badge>
       </header>
 
       <main className="max-w-3xl mx-auto px-4 py-8 sm:py-10 space-y-5">
