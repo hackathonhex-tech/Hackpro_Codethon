@@ -24,7 +24,7 @@ export function ToastContainer() {
 
   return (
     <div
-      className="fixed top-5 right-5 z-[9999] flex flex-col gap-2.5 w-[340px] max-w-[calc(100vw-2.5rem)] pointer-events-none print:hidden"
+      className="fixed top-4 right-4 left-4 sm:left-auto sm:w-[320px] max-w-[calc(100vw-2rem)] z-[9999] flex flex-col gap-2.5 pointer-events-none print:hidden"
       aria-live="polite"
       aria-atomic="false"
     >
@@ -33,7 +33,7 @@ export function ToastContainer() {
           key={t.id}
           type="button"
           onClick={() => dismiss(t.id)}
-          className="pointer-events-auto group relative flex items-start justify-between gap-3 w-full text-left bg-white rounded-[10px] border border-slate-200/80 shadow-[0_12px_32px_-8px_rgba(15,23,42,0.16)] pl-4 pr-4 py-3.5 overflow-hidden transition-all duration-200 hover:shadow-[0_16px_36px_-8px_rgba(15,23,42,0.2)] cursor-pointer animate-in fade-in slide-in-from-right-4"
+          className="toast-slide-in pointer-events-auto group relative flex items-start justify-between gap-3 w-full text-left bg-white rounded-[10px] border border-slate-200/80 shadow-[0_12px_32px_-8px_rgba(15,23,42,0.16)] pl-4 pr-4 py-3.5 overflow-hidden transition-shadow duration-200 hover:shadow-[0_16px_36px_-8px_rgba(15,23,42,0.2)] cursor-pointer"
         >
           {/* Left Priority Accent Bar (no profile icon, matching clean minimal card) */}
           <span

@@ -376,15 +376,20 @@ export function evaluateStageOutcome({ stage, questions = [], answers = [], subm
       mcqMaxScore += qMarks;
       mcqTotal += 1;
       const ans = answers.find((a) => String(a.questionId) === qid);
-      const selected = ans?.selectedOptions || [];
-      const correctOptionIds = (q.mcqOptions || []).filter((o) => o.isCorrect).map((o) => o.id);
+      const selected = Array.from(new Set((ans?.selectedOptions || []).map(String)));
+      const correctOptionIds = (q.mcqOptions || []).filter((o) => o.isCorrect).map((o) => String(o.id));
+      const isMulti = Boolean(q.isMultiSelect) && correctOptionIds.length > 1;
+      const correctPicked = selected.filter((id) => correctOptionIds.includes(id)).length;
       const isCorrect =
         selected.length > 0 &&
         selected.length === correctOptionIds.length &&
-        selected.every((id) => correctOptionIds.includes(id));
+        correctPicked === correctOptionIds.length;
       if (isCorrect) {
         mcqCorrect += 1;
         mcqScore += qMarks;
+      } else if (isMulti && correctPicked > 0) {
+        const partial = Math.round(((correctPicked / correctOptionIds.length) * qMarks) * 100) / 100;
+        mcqScore += partial;
       } else if (selected.length > 0 && q.negativeMarks) {
         mcqScore -= Number(q.negativeMarks);
       }

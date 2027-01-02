@@ -2659,18 +2659,30 @@ function QuestionBankContent() {
           {(qType === 'coding' || qType === 'vibe_coding') && (
             <div className="space-y-3 bg-[#F7F8FC] p-4 rounded-[10px] border border-slate-200">
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <Input
-                  label="Input Format"
-                  placeholder="e.g. Two space-separated integers"
-                  value={qCodingCfg.inputFormat}
-                  onChange={(e) => setQCodingCfg((p) => ({ ...p, inputFormat: e.target.value }))}
-                />
-                <Input
-                  label="Output Format"
-                  placeholder="e.g. Single integer"
-                  value={qCodingCfg.outputFormat}
-                  onChange={(e) => setQCodingCfg((p) => ({ ...p, outputFormat: e.target.value }))}
-                />
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700 mb-1">
+                    Input Format
+                  </label>
+                  <textarea
+                    rows={4}
+                    placeholder={'The first line contains an integer N.\nThe second line contains N space-separated integers.'}
+                    value={qCodingCfg.inputFormat}
+                    onChange={(e) => setQCodingCfg((p) => ({ ...p, inputFormat: e.target.value }))}
+                    className="w-full px-3 py-2 rounded-[8px] border border-slate-200 bg-white text-xs text-slate-800 leading-relaxed focus:outline-none focus:ring-2 focus:ring-[#3760F8]/30 resize-y"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700 mb-1">
+                    Output Format
+                  </label>
+                  <textarea
+                    rows={4}
+                    placeholder={'Print the result on a new line.\nFormat each metric as shown in the example.'}
+                    value={qCodingCfg.outputFormat}
+                    onChange={(e) => setQCodingCfg((p) => ({ ...p, outputFormat: e.target.value }))}
+                    className="w-full px-3 py-2 rounded-[8px] border border-slate-200 bg-white text-xs text-slate-800 leading-relaxed focus:outline-none focus:ring-2 focus:ring-[#3760F8]/30 resize-y"
+                  />
+                </div>
               </div>
 
               {/* Per-Question Compiler Run Cooldown (supports 0s = OFF) */}
