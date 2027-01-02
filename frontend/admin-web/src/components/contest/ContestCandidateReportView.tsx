@@ -471,111 +471,113 @@ export function ContestCandidateReportView({
         </div>
 
         <div className="p-6 print:p-4 flex flex-col lg:flex-row print:flex-row items-start lg:items-center print:items-center justify-between gap-5 print:gap-3">
-          {/* Left: Candidate Photo + Identity Metadata */}
-          <div className="flex items-start gap-4 print:gap-3 min-w-0 flex-1">
-            <div className="flex flex-col items-center gap-1.5 shrink-0">
+          {/* Left: Candidate Photo + Identity Metadata + Flush-Left Verified Poses */}
+          <div className="flex flex-col gap-3 min-w-0 flex-1">
+            <div className="flex items-start gap-4 print:gap-3 min-w-0">
               {avatarUrl ? (
                 <img
                   src={avatarUrl}
                   alt={candidate?.name || 'Candidate'}
-                  className="w-24 h-24 print:w-16 print:h-16 rounded-[8px] object-cover border border-slate-200 shadow-xs"
+                  className="w-20 h-20 print:w-16 print:h-16 rounded-[8px] object-cover border border-slate-200 shadow-xs shrink-0"
                 />
               ) : (
-                <div className="w-24 h-24 print:w-16 print:h-16 rounded-[8px] bg-slate-100 border border-slate-200 flex items-center justify-center text-slate-400">
+                <div className="w-20 h-20 print:w-16 print:h-16 rounded-[8px] bg-slate-100 border border-slate-200 flex items-center justify-center text-slate-400 shrink-0">
                   <User className="w-8 h-8" />
                 </div>
               )}
 
-              {(candidate?.verificationPoses?.left || candidate?.verificationPoses?.right) && (
-                <div className="flex items-center gap-1">
-                  {[
-                    { label: 'Front', url: candidate?.verificationPoses?.front || avatarUrl },
-                    { label: 'Left', url: candidate?.verificationPoses?.left },
-                    { label: 'Right', url: candidate?.verificationPoses?.right },
-                  ]
-                    .filter((p) => Boolean(p.url))
-                    .map((p) => (
-                      <button
-                        key={p.label}
-                        type="button"
-                        title={`View ${p.label} verification pose`}
-                        onClick={() =>
-                          setSelectedEvidence({
-                            label: `Pre-Exam Face Verification (${p.label})`,
-                            severity: 'clean',
-                            timestamp: candidate?.startedAt,
-                            evidenceUrl: p.url,
-                            details: { reason: `Candidate ${p.label.toLowerCase()} face pose verified before starting assessment.` },
-                          })
-                        }
-                        className="group relative rounded overflow-hidden border border-slate-200 hover:border-[#3760F8] cursor-pointer transition-colors"
-                      >
-                        <img
-                          src={p.url}
-                          alt={p.label}
-                          className="w-7 h-7 object-cover block"
-                        />
-                        <span className="sr-only">{p.label}</span>
-                      </button>
-                    ))}
+              <div className="min-w-0 flex-1">
+                <div className="flex flex-wrap items-center gap-2 mb-1 text-xs">
+                  <span className="font-semibold text-slate-500 uppercase tracking-wide">
+                    {contest?.title || 'Assessment Contest'}
+                  </span>
+                  <span className="text-slate-300">&bull;</span>
+                  <span
+                    className={`font-semibold ${
+                      riskRating === 'Low'
+                        ? 'text-emerald-600'
+                        : riskRating === 'Medium'
+                        ? 'text-amber-600'
+                        : 'text-rose-600'
+                    }`}
+                  >
+                    Proctoring: {riskRating === 'Low' ? 'Clean / Low Risk' : `${riskRating} Risk`}
+                  </span>
                 </div>
-              )}
+
+                <h1 className="text-xl print:text-lg font-extrabold text-slate-900 tracking-tight truncate">
+                  {candidate?.name || 'Unnamed Candidate'}
+                </h1>
+
+                <div className="mt-1 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-slate-600">
+                  {candidate?.rollNumber && (
+                    <span>
+                      <strong className="text-slate-800">ID:</strong> {candidate.rollNumber}
+                    </span>
+                  )}
+                  {candidate?.email && (
+                    <span>
+                      <strong className="text-slate-800">Email:</strong> {candidate.email}
+                    </span>
+                  )}
+                </div>
+
+                <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-[11px] text-slate-500">
+                  <span className="inline-flex items-center gap-1">
+                    <Clock className="w-3.5 h-3.5 text-slate-400" />
+                    Time Taken: <strong className="text-slate-700">{formatDuration(candidate?.completionTimeSeconds)}</strong>
+                  </span>
+                  <span>
+                    Assessed: <strong className="text-slate-700">{formatDateTime(candidate?.submittedAt || candidate?.startedAt)}</strong>
+                  </span>
+                  <span className="inline-flex items-center gap-1">
+                    <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600" />
+                    Clean Checks: <strong className="text-emerald-700">{cleanItems.length}</strong>
+                  </span>
+                  <span className="inline-flex items-center gap-1">
+                    <AlertTriangle className="w-3.5 h-3.5 text-slate-400" />
+                    Flags: <strong className="text-slate-700">{severityCounts.total || 0}</strong>
+                  </span>
+                </div>
+              </div>
             </div>
 
-            <div className="min-w-0 flex-1">
-              <div className="flex flex-wrap items-center gap-2 mb-1 text-xs">
-                <span className="font-semibold text-slate-500 uppercase tracking-wide">
-                  {contest?.title || 'Assessment Contest'}
+            {(candidate?.verificationPoses?.left || candidate?.verificationPoses?.right) && (
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 mr-1">
+                  Verified Poses:
                 </span>
-                <span className="text-slate-300">&bull;</span>
-                <span
-                  className={`font-semibold ${
-                    riskRating === 'Low'
-                      ? 'text-emerald-600'
-                      : riskRating === 'Medium'
-                      ? 'text-amber-600'
-                      : 'text-rose-600'
-                  }`}
-                >
-                  Proctoring: {riskRating === 'Low' ? 'Clean / Low Risk' : `${riskRating} Risk`}
-                </span>
+                {[
+                  { label: 'Front', url: candidate?.verificationPoses?.front || avatarUrl },
+                  { label: 'Left', url: candidate?.verificationPoses?.left },
+                  { label: 'Right', url: candidate?.verificationPoses?.right },
+                ]
+                  .filter((p) => Boolean(p.url))
+                  .map((p) => (
+                    <button
+                      key={p.label}
+                      type="button"
+                      onClick={() =>
+                        setSelectedEvidence({
+                          label: `Pre-Exam Face Verification (${p.label})`,
+                          severity: 'clean',
+                          timestamp: candidate?.startedAt,
+                          evidenceUrl: p.url,
+                          details: { reason: `Candidate ${p.label.toLowerCase()} face pose verified before starting assessment.` },
+                        })
+                      }
+                      className="inline-flex items-center gap-1.5 pl-1 pr-2.5 py-1 rounded-full bg-[#F7F8FC] hover:bg-slate-100 border border-slate-200/80 text-[11px] font-semibold text-slate-700 cursor-pointer transition-colors"
+                    >
+                      <img
+                        src={p.url}
+                        alt={p.label}
+                        className="w-6 h-6 rounded-full object-cover border border-slate-200"
+                      />
+                      <span>{p.label}</span>
+                    </button>
+                  ))}
               </div>
-
-              <h1 className="text-xl print:text-lg font-extrabold text-slate-900 tracking-tight truncate">
-                {candidate?.name || 'Unnamed Candidate'}
-              </h1>
-
-              <div className="mt-1 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-slate-600">
-                {candidate?.rollNumber && (
-                  <span>
-                    <strong className="text-slate-800">ID:</strong> {candidate.rollNumber}
-                  </span>
-                )}
-                {candidate?.email && (
-                  <span>
-                    <strong className="text-slate-800">Email:</strong> {candidate.email}
-                  </span>
-                )}
-              </div>
-
-              <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-[11px] text-slate-500">
-                <span className="inline-flex items-center gap-1">
-                  <Clock className="w-3.5 h-3.5 text-slate-400" />
-                  Time Taken: <strong className="text-slate-700">{formatDuration(candidate?.completionTimeSeconds)}</strong>
-                </span>
-                <span>
-                  Assessed: <strong className="text-slate-700">{formatDateTime(candidate?.submittedAt || candidate?.startedAt)}</strong>
-                </span>
-                <span className="inline-flex items-center gap-1">
-                  <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600" />
-                  Clean Checks: <strong className="text-emerald-700">{cleanItems.length}</strong>
-                </span>
-                <span className="inline-flex items-center gap-1">
-                  <AlertTriangle className="w-3.5 h-3.5 text-slate-400" />
-                  Flags: <strong className="text-slate-700">{severityCounts.total || 0}</strong>
-                </span>
-              </div>
-            </div>
+            )}
           </div>
 
           {/* Right: Dual Independent Meters (Assessment Score + Proctoring Integrity) */}
