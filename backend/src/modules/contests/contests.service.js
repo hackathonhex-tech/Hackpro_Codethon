@@ -115,9 +115,13 @@ export class ContestsService {
     }
 
     const isChainedBank = bank?.assessmentMode === 'chained' && Array.isArray(bank?.stages) && bank.stages.length > 0;
-    const chainedDurationMinutes = isChainedBank
+    const bankStagesDurationMinutes = Array.isArray(bank?.stages) && bank.stages.length > 0
       ? bank.stages.reduce((sum, s) => sum + (Math.max(1, Number(s.durationMinutes) || 30)), 0)
-      : Number(data.durationMinutes) || 60;
+      : Number(bank?.totalDurationMinutes) || Number(bank?.durationMinutes) || 0;
+    const resolvedDurationMinutes =
+      bankStagesDurationMinutes > 0
+        ? bankStagesDurationMinutes
+        : Number(data.durationMinutes) || 60;
 
     const enableMcq = bank ? Boolean(bank.enableMcq) : data.enableMcq === true;
     const mcqIds = bank ? bank.mcqQuestionIds || [] : [];
@@ -177,7 +181,7 @@ export class ContestsService {
       feedbackEnabled: mode === 'assessment_drive' ? false : Boolean(data.feedbackEnabled),
       assessmentMode: isChainedBank ? 'chained' : (data.assessmentMode || 'standard'),
       stages: isChainedBank ? bank.stages : (data.stages || []),
-      durationMinutes: isChainedBank ? chainedDurationMinutes : data.durationMinutes,
+      durationMinutes: resolvedDurationMinutes,
       rubricId: resolvedRubricId,
       questionBankId: bank ? String(bank.id || bank._id) : data.questionBankId || undefined,
       questionBankCode: bank ? bank.code : data.questionBankCode || undefined,

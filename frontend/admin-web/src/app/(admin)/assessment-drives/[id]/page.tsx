@@ -215,7 +215,7 @@ export default function AssessmentDriveHubPage() {
                 {drive?.title || 'Assessment Management'}
               </h1>
               {drive?.sebConfig?.enabled && (
-                <span className="text-xs font-semibold px-2.5 py-0.5 rounded-md bg-[#EEF2FF] text-[#3760F8] border border-indigo-200 inline-flex items-center gap-1">
+                <span className="text-xs font-semibold px-2.5 py-1 rounded-[8px] bg-[#EEF2FF]/90 text-[#3760F8] inline-flex items-center gap-1">
                   <Lock className="w-3 h-3" />
                   SEB Locked
                 </span>
@@ -246,8 +246,8 @@ export default function AssessmentDriveHubPage() {
               aria-checked={!isOff}
               disabled={toggleMutation.isPending}
               onClick={() => toggleMutation.mutate(!isOff)}
-              className="inline-flex items-center gap-2 px-2.5 py-1.5 rounded-[8px] bg-white border border-[#E0E1F5] hover:border-[#C7D2FE] transition-all cursor-pointer disabled:opacity-60"
-              title={isOff ? 'Turn Assessment ON' : 'Turn Assessment OFF'}
+              className="inline-flex items-center gap-2 px-2.5 py-1.5 rounded-[8px] bg-white border border-[#E0E1F5] hover:border-[#C7D2FE] transition-all cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed"
+              title={toggleMutation.isPending ? 'Updating status...' : isOff ? 'Turn Assessment ON' : 'Turn Assessment OFF'}
             >
               <span
                 className={`relative inline-flex h-5 w-9 shrink-0 rounded-full transition-colors duration-200 ${
@@ -261,11 +261,15 @@ export default function AssessmentDriveHubPage() {
                 />
               </span>
               <span
-                className={`text-xs font-semibold px-2 py-0.5 rounded-[6px] ${
-                  !isOff ? 'bg-emerald-50 text-emerald-700' : 'bg-slate-100 text-slate-600'
+                className={`text-xs font-semibold px-2 py-0.5 rounded-[8px] ${
+                  toggleMutation.isPending
+                    ? 'bg-slate-100/90 text-slate-500'
+                    : !isOff
+                    ? 'bg-emerald-50/80 text-emerald-700'
+                    : 'bg-rose-50/80 text-rose-600'
                 }`}
               >
-                {!isOff ? 'Live' : 'Closed'}
+                {toggleMutation.isPending ? 'Updating...' : !isOff ? 'Live' : 'Closed'}
               </span>
             </button>
             <Button

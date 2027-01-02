@@ -319,7 +319,7 @@ export function ContestLeaderboardTab({ contestId }: { contestId: string }) {
                             {entry.totalScore} Marks
                           </td>
                           <td className="px-5 py-3.5 text-xs">
-                            <span className="inline-flex items-center gap-1.5 font-poppins tabular-nums text-slate-700 font-semibold bg-[#F7F8FC] border border-slate-200 px-2 py-0.5 rounded-md">
+                            <span className="inline-flex items-center gap-1.5 font-poppins tabular-nums text-slate-700 font-semibold bg-slate-100/80 px-2.5 py-1 rounded-[8px]">
                               <Clock className="w-3 h-3 text-slate-400" />
                               {entry.formattedTimeTaken || '—'}
                             </span>

@@ -296,7 +296,7 @@ export function ContestQuestionAssignModal({
                         </span>
                       )}
                       {assigned && (
-                        <span className="inline-flex items-center gap-1 text-[10px] font-semibold text-emerald-700 bg-emerald-50 border border-emerald-200 px-1.5 py-0.5 rounded">
+                        <span className="inline-flex items-center gap-1 text-[10px] font-semibold text-emerald-700 bg-emerald-50/80 px-2 py-0.5 rounded-[6px]">
                           <CheckCircle2 className="w-3 h-3" /> Already Assigned
                         </span>
                       )}

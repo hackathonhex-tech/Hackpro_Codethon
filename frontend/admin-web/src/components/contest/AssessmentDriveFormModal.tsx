@@ -272,22 +272,31 @@ export function AssessmentDriveFormModal({
               )}
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <Input
-                  label={
-                    selectedBank?.assessmentMode === 'chained'
-                      ? 'Total Duration Across Stages (Auto) *'
-                      : 'Duration (Minutes) *'
-                  }
-                  type="number"
-                  min={5}
-                  disabled={selectedBank?.assessmentMode === 'chained'}
-                  value={String(
-                    selectedBank?.assessmentMode === 'chained' && selectedBank?.totalDurationMinutes
-                      ? selectedBank.totalDurationMinutes
-                      : form.durationMinutes
-                  )}
-                  onChange={(e) => setForm((f) => ({ ...f, durationMinutes: Math.max(5, Number(e.target.value) || 60) }))}
-                />
+                {(() => {
+                  const derivedBankMins =
+                    selectedBank &&
+                    ((Array.isArray(selectedBank.stages) && selectedBank.stages.length > 0
+                      ? selectedBank.stages.reduce((sum: number, s: any) => sum + Math.max(1, Number(s.durationMinutes) || 30), 0)
+                      : 0) ||
+                      Number(selectedBank.totalDurationMinutes) ||
+                      Number(selectedBank.durationMinutes) ||
+                      0);
+                  const hasStageDuration = Boolean(derivedBankMins && derivedBankMins > 0);
+                  return (
+                    <Input
+                      label={
+                        hasStageDuration
+                          ? 'Duration (Auto from Stage)'
+                          : 'Duration (Minutes) *'
+                      }
+                      type="number"
+                      min={5}
+                      disabled={hasStageDuration}
+                      value={String(hasStageDuration ? derivedBankMins : form.durationMinutes)}
+                      onChange={(e) => setForm((f) => ({ ...f, durationMinutes: Math.max(5, Number(e.target.value) || 60) }))}
+                    />
+                  );
+                })()}
 
                 <div>
                   <div className="flex items-center justify-between mb-1">
@@ -302,13 +311,19 @@ export function AssessmentDriveFormModal({
                     value={form.questionBankId}
                     onChange={(e) => {
                       const picked = questionBanks.find((b: any) => String(b.id || b._id) === e.target.value);
+                      const pickedMins = picked
+                        ? (Array.isArray(picked.stages) && picked.stages.length > 0
+                            ? picked.stages.reduce((sum: number, s: any) => sum + Math.max(1, Number(s.durationMinutes) || 30), 0)
+                            : 0) ||
+                          Number(picked.totalDurationMinutes) ||
+                          Number(picked.durationMinutes) ||
+                          0
+                        : 0;
                       setForm((f) => ({
                         ...f,
                         questionBankId: e.target.value,
                         questionBankCode: picked?.code || '',
-                        ...(picked?.assessmentMode === 'chained' && picked?.totalDurationMinutes
-                          ? { durationMinutes: Number(picked.totalDurationMinutes) }
-                          : {}),
+                        ...(pickedMins > 0 ? { durationMinutes: pickedMins } : {}),
                       }));
                     }}
                     className={`min-h-[42px] ${
@@ -423,10 +438,10 @@ export function AssessmentDriveFormModal({
                         Require Safe Exam Browser (SEB)
                       </span>
                       <span
-                        className={`px-2 py-0.5 rounded-full text-[10px] font-extrabold border ${
+                        className={`px-2.5 py-0.5 rounded-[8px] text-[10px] font-semibold ${
                           form.sebEnabled
-                            ? 'bg-[#EEF2FF] text-[#3760F8] border-indigo-300'
-                            : 'bg-white text-slate-500 border-slate-200'
+                            ? 'bg-[#EEF2FF]/90 text-[#3760F8]'
+                            : 'bg-slate-100/90 text-slate-500'
                         }`}
                       >
                         {form.sebEnabled ? 'SEB ON' : 'SEB OFF'}
@@ -557,10 +572,10 @@ export function AssessmentDriveFormModal({
                           <span>Enable AI Image &amp; Webcam Proctoring</span>
                         </label>
                         <span
-                          className={`px-2.5 py-0.5 rounded-full text-[10px] font-extrabold border ${
+                          className={`px-2.5 py-0.5 rounded-[8px] text-[10px] font-semibold ${
                             form.enableWebcam
-                              ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
-                              : 'bg-slate-100 text-slate-500 border-slate-200'
+                              ? 'bg-emerald-50/80 text-emerald-700'
+                              : 'bg-slate-100/90 text-slate-500'
                           }`}
                         >
                           {form.enableWebcam ? 'Image Proctor ON' : 'Image Proctor OFF'}
@@ -651,10 +666,10 @@ export function AssessmentDriveFormModal({
                               Header Warning Only (Unlimited &amp; No Auto-Submit)
                             </span>
                             <span
-                              className={`px-2 py-0.5 rounded-full text-[10px] font-extrabold border ${
+                              className={`px-2.5 py-0.5 rounded-[8px] text-[10px] font-semibold ${
                                 form.headerWarningOnly
-                                  ? 'bg-amber-100 text-amber-800 border-amber-300'
-                                  : 'bg-white text-slate-500 border-slate-200'
+                                  ? 'bg-amber-50/90 text-amber-700'
+                                  : 'bg-slate-100/90 text-slate-500'
                               }`}
                             >
                               {form.headerWarningOnly ? 'ON' : 'OFF'}

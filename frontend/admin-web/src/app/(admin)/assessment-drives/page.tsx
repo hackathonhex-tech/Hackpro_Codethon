@@ -422,17 +422,20 @@ export default function AssessmentDrivesPage() {
       header: 'Session',
       render: (c: AssessmentDrive) => {
         const isOff = Boolean(c.isTurnedOff) || (c.activationMode === 'manual' && (c.computedStatus || c.status) !== 'live');
+        const isToggling = toggleMutation.isPending && toggleMutation.variables?.id === c._id;
         return (
           <div className="flex items-center gap-2">
             <button
               type="button"
               role="switch"
               aria-checked={!isOff}
+              aria-busy={isToggling}
+              disabled={isToggling}
               aria-label={`Toggle ${c.title} ${isOff ? 'ON' : 'OFF'}`}
               onClick={() => toggleMutation.mutate({ id: c._id, isTurnedOff: !isOff })}
-              className={`relative inline-flex h-5 w-9 shrink-0 rounded-full border-2 border-transparent transition-colors cursor-pointer ${
-                !isOff ? 'bg-emerald-500' : 'bg-slate-300'
-              }`}
+              className={`relative inline-flex h-5 w-9 shrink-0 rounded-full border-2 border-transparent transition-colors ${
+                isToggling ? 'opacity-50 cursor-not-allowed' : 'cursor-pointer'
+              } ${!isOff ? 'bg-emerald-500' : 'bg-slate-300'}`}
             >
               <span
                 className={`pointer-events-none inline-block h-4 w-4 rounded-full bg-white shadow transform transition-transform ${
@@ -441,13 +444,15 @@ export default function AssessmentDrivesPage() {
               />
             </button>
             <span
-              className={`text-[11px] font-semibold px-2 py-0.5 rounded-[5px] ${
-                !isOff
-                  ? 'bg-emerald-50 text-emerald-700'
-                  : 'bg-rose-50 text-rose-600'
+              className={`text-[11px] font-semibold px-2.5 py-0.5 rounded-[8px] ${
+                isToggling
+                  ? 'bg-slate-100 text-slate-500'
+                  : !isOff
+                  ? 'bg-emerald-50/80 text-emerald-700'
+                  : 'bg-rose-50/80 text-rose-600'
               }`}
             >
-              {!isOff ? 'Live' : 'Closed'}
+              {isToggling ? 'Updating...' : !isOff ? 'Live' : 'Closed'}
             </span>
           </div>
         );
