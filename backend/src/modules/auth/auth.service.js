@@ -19,8 +19,20 @@ export class AuthService {
     const cleanBatch = String(batchCode || '').trim();
 
     const allContests = await contestRepository.find({});
-    const matchedBatchContest = cleanBatch
-      ? allContests.find((c) => c.batchCode && c.batchCode.trim().toLowerCase() === cleanBatch.toLowerCase())
+    const matchedBatchContests = cleanBatch
+      ? allContests.filter((c) => c.batchCode && c.batchCode.trim().toLowerCase() === cleanBatch.toLowerCase())
+      : [];
+    // Prefer live / active contests first when multiple share the same batchCode
+    matchedBatchContests.sort((a, b) => {
+      const aLive = a.isTurnedOff ? 0 : 1;
+      const bLive = b.isTurnedOff ? 0 : 1;
+      if (aLive !== bLive) return bLive - aLive;
+      const aDrive = a.mode === 'assessment_drive' ? 1 : 0;
+      const bDrive = b.mode === 'assessment_drive' ? 1 : 0;
+      return bDrive - aDrive;
+    });
+    let matchedBatchContest = cleanBatch
+      ? matchedBatchContests[0] || null
       : allContests.find(
           (c) =>
             c.mode !== 'assessment_drive' &&
@@ -94,35 +106,48 @@ export class AuthService {
         throw ApiError.unauthorized('Invalid email/roll number or password', 'INVALID_CREDENTIALS');
       }
       if (!isStaffAccount) {
-        if (!matchedBatchContest) {
+        if (matchedBatchContests.length === 0) {
           throw ApiError.unauthorized(
             'Invalid Batch Code. Enter the batch code announced for your assessment.',
             'INVALID_BATCH_CODE'
           );
         }
-        const contestIdStr = String(matchedBatchContest.id || matchedBatchContest._id);
-        const assigned = await assignmentsService.isUserEnrolled(contestIdStr, {
-          userId: user.id,
-          email: user.email,
-        });
-        if (!assigned) {
-          if (matchedBatchContest.mode === 'assessment_drive') {
-            throw ApiError.forbidden(
-              'You are not enrolled in this assessment or your access has been removed.',
-              'NOT_ENROLLED'
-            );
-          }
-          const p = (await participantRepository.findById(user.id)) || (user.email ? await participantRepository.findByEmail(user.email) : null);
-          const hasContestId = p && Array.isArray(p.contestIds) && p.contestIds.map(String).includes(contestIdStr);
-          if (!hasContestId) {
-            throw ApiError.forbidden('You are not enrolled in the assessment matching this batch code.', 'NOT_ENROLLED');
-          }
-          await assignmentRepository.create({
-            contestId: matchedBatchContest.id || matchedBatchContest._id,
-            participantId: user.id,
-            assignedAt: new Date().toISOString(),
+        const p =
+          (await participantRepository.findById(user.id)) ||
+          (user.email ? await participantRepository.findByEmail(user.email) : null);
+        const participantContestIds = new Set(
+          p && Array.isArray(p.contestIds) ? p.contestIds.map(String) : []
+        );
+
+        let enrolledContest = null;
+        for (const candidateContest of matchedBatchContests) {
+          const contestIdStr = String(candidateContest.id || candidateContest._id);
+          const assigned = await assignmentsService.isUserEnrolled(contestIdStr, {
+            userId: user.id,
+            email: user.email,
           });
+          if (assigned) {
+            enrolledContest = candidateContest;
+            break;
+          }
+          if (participantContestIds.has(contestIdStr)) {
+            await assignmentRepository.create({
+              contestId: candidateContest.id || candidateContest._id,
+              participantId: user.id,
+              assignedAt: new Date().toISOString(),
+            });
+            enrolledContest = candidateContest;
+            break;
+          }
         }
+
+        if (!enrolledContest) {
+          throw ApiError.forbidden(
+            'You are not enrolled in any assessment matching this batch code or your access has been removed.',
+            'NOT_ENROLLED'
+          );
+        }
+        matchedBatchContest = enrolledContest;
       }
     } else if (matchedBatchContest && !isStaffAccount) {
       isMatch = true;
