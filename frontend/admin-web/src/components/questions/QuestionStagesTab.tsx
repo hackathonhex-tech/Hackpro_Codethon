@@ -129,22 +129,22 @@ export function QuestionStagesTab() {
         enableMcq,
         mcqQuestionIds: form.mcqQuestionIds,
         mcqQuestionsPerParticipant: enableMcq
-          ? safeInt(form.mcqQuestionsPerParticipant || form.mcqQuestionIds.length, 1, 1)
+          ? form.mcqQuestionIds.length
           : 0,
         enableFillBlank,
         fillBlankQuestionIds: form.fillBlankQuestionIds,
         fillBlankQuestionsPerParticipant: enableFillBlank
-          ? safeInt(form.fillBlankQuestionsPerParticipant || form.fillBlankQuestionIds.length, 1, 1)
+          ? form.fillBlankQuestionIds.length
           : 0,
         enableCoding,
         codingQuestionIds: form.codingQuestionIds,
         questionsPerParticipant: enableCoding
-          ? safeInt(form.questionsPerParticipant || form.codingQuestionIds.length, 1, 1)
+          ? form.codingQuestionIds.length
           : 0,
         enableVibeCoding,
         vibeCodingQuestionIds: form.vibeCodingQuestionIds,
         vibeCodingQuestionsPerParticipant: enableVibeCoding
-          ? safeInt(form.vibeCodingQuestionsPerParticipant || form.vibeCodingQuestionIds.length, 1, 1)
+          ? form.vibeCodingQuestionIds.length
           : 0,
         ...(enableVibeCoding
           ? {
