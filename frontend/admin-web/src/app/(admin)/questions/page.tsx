@@ -544,11 +544,18 @@ function QuestionBankContent() {
         ...(sourceContestFilter !== 'all' ? { contestId: sourceContestFilter } : {}),
       }),
   });
-  const allQuestions: BankQuestion[] = Array.isArray(questionsRaw) ? questionsRaw : [];
+  const rawQuestionsList: BankQuestion[] = Array.isArray(questionsRaw) ? questionsRaw : [];
+  // When viewing "All Contests", exclude cloned contest copies so questions don't appear duplicated
+  const allQuestions: BankQuestion[] =
+    sourceContestFilter === 'all'
+      ? rawQuestionsList.filter(
+          (q: any) => !q.sourceQuestionId || String(q.contestId || '') === 'global_bank'
+        )
+      : rawQuestionsList;
 
   const { data: allLibraryRaw } = useQuery({
     queryKey: ['question-bank-library'],
-    queryFn: () => questionsApi.listAll(),
+    queryFn: () => questionsApi.listAll({ contestId: 'global_bank' }),
   });
   const libraryQuestions: BankQuestion[] = Array.isArray(allLibraryRaw) ? allLibraryRaw : allQuestions;
 

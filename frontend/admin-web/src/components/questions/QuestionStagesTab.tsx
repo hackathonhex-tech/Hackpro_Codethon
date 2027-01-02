@@ -618,9 +618,13 @@ export function QuestionStagesTab() {
             </div>
           )}
 
-          {/* Vibe Coding Config (only shown when Vibe Coding is enabled) */}
-          {form.enableVibeCoding && (
-            <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 p-3 rounded-xl bg-purple-50/60 border border-purple-200">
+          {/* Vibe Coding AI Config — shown ONLY on the Vibe Coding tab, never on normal Coding */}
+          {form.enableVibeCoding && activePickerType === 'vibe_coding' && (
+            <div className="space-y-2 p-3 rounded-xl bg-purple-50/60 border border-purple-200">
+              <div className="text-[11px] font-semibold text-purple-800">
+                Vibe Coding AI Settings (applies only to Vibe Coding questions &mdash; not normal Coding)
+              </div>
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
               <div>
                 <label className="block text-[11px] font-semibold text-purple-800 mb-1">Max AI Prompts</label>
                 <input
@@ -663,13 +667,16 @@ export function QuestionStagesTab() {
                 <label className="block text-[11px] font-semibold text-purple-800 mb-1">Debug Bugs</label>
                 <input
                   type="number"
-                  min={1}
-                  max={5}
+                  min={0}
+                  max={20}
                   value={form.vibeConfig.debugBugCount}
                   onChange={(e) =>
                     setForm((p) => ({
                       ...p,
-                      vibeConfig: { ...p.vibeConfig, debugBugCount: Number(e.target.value) || 2 },
+                      vibeConfig: {
+                        ...p.vibeConfig,
+                        debugBugCount: e.target.value === '' ? 0 : Math.min(20, Math.max(0, Number(e.target.value) || 0)),
+                      },
                     }))
                   }
                   className="w-full px-2.5 py-1.5 text-xs rounded-lg border border-purple-200 bg-white"
@@ -692,6 +699,7 @@ export function QuestionStagesTab() {
                   <option value="gemini">Gemini</option>
                   <option value="groq">Groq</option>
                 </select>
+              </div>
               </div>
             </div>
           )}

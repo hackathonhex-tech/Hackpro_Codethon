@@ -70,9 +70,9 @@ async function normalizeStagesPayload(rawStages = []) {
       ...(rawStageType === 'vibe_debug'
         ? {
             vibeConfig: {
-              maxPromptsPerQuestion: Math.min(30, Math.max(1, Number(rawVibe?.maxPromptsPerQuestion) || 8)),
-              promptCooldownSeconds: Math.min(60, Math.max(0, Number(rawVibe?.promptCooldownSeconds ?? 8))),
-              debugBugCount: Math.min(5, Math.max(1, Number(rawVibe?.debugBugCount) || 2)),
+              maxPromptsPerQuestion: Math.min(100, Math.max(1, Number(rawVibe?.maxPromptsPerQuestion) || 8)),
+              promptCooldownSeconds: Math.min(300, Math.max(0, Number(rawVibe?.promptCooldownSeconds ?? 8))),
+              debugBugCount: Math.min(20, Math.max(0, Number(rawVibe?.debugBugCount) || 2)),
               primaryProvider,
             },
           }

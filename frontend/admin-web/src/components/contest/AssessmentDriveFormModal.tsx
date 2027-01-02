@@ -438,15 +438,25 @@ export function AssessmentDriveFormModal({
                           <span className="font-semibold text-slate-800 flex items-center gap-1.5 flex-wrap">
                             <span>{st.stageOrder}. {st.title} ({st.durationMinutes}m)</span>
                             {st.stageType === 'vibe_debug' && (
-                              <span className="px-1.5 py-0.5 rounded bg-violet-100 text-violet-700 border border-violet-200 text-[10px] font-bold">
+                              <span className="px-2 py-0.5 rounded-[6px] bg-violet-50/90 text-violet-700 text-[10px] font-semibold">
                                 Vibe &amp; Debug
                               </span>
                             )}
                           </span>
                           <span className="text-slate-600 font-poppins tabular-nums">
-                            {st.enableMcq ? `MCQ ${st.mcqQuestionsPerParticipant}` : ''}
-                            {st.enableFillBlank ? `${st.enableMcq ? ' • ' : ''}Fill ${st.fillBlankQuestionsPerParticipant}` : ''}
-                            {st.enableCoding ? `${st.enableMcq || st.enableFillBlank ? ' • ' : ''}Coding ${st.questionsPerParticipant}` : ''}
+                            {(() => {
+                              const vibeCount = st.enableVibeCoding
+                                ? Number(st.vibeCodingQuestionsPerParticipant) || (Array.isArray(st.vibeCodingQuestionIds) ? st.vibeCodingQuestionIds.length : 0)
+                                : 0;
+                              const totalCoding = st.enableCoding ? Number(st.questionsPerParticipant) || 0 : 0;
+                              const normalCoding = Math.max(0, totalCoding - vibeCount);
+                              const parts: string[] = [];
+                              if (st.enableMcq) parts.push(`MCQ ${st.mcqQuestionsPerParticipant}`);
+                              if (st.enableFillBlank) parts.push(`Fill ${st.fillBlankQuestionsPerParticipant}`);
+                              if (normalCoding > 0) parts.push(`Coding ${normalCoding}`);
+                              if (vibeCount > 0) parts.push(`Vibe ${vibeCount}`);
+                              return parts.join(' • ');
+                            })()}
                             {' • '}
                             <strong className="text-[#3760F8]">
                               Pass &ge; {st.passingCriteria?.minPassValue ?? 0}{' '}

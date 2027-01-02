@@ -1749,9 +1749,9 @@ export class AttemptsService {
     return {
       stage: activeStage,
       vibeConfig: {
-        maxPromptsPerQuestion: Math.min(30, Math.max(1, Number(rawCfg.maxPromptsPerQuestion) || 8)),
-        promptCooldownSeconds: Math.min(60, Math.max(0, Number(rawCfg.promptCooldownSeconds ?? 8))),
-        debugBugCount: Math.min(5, Math.max(1, Number(rawCfg.debugBugCount) || 2)),
+        maxPromptsPerQuestion: Math.min(100, Math.max(1, Number(rawCfg.maxPromptsPerQuestion) || 8)),
+        promptCooldownSeconds: Math.min(300, Math.max(0, Number(rawCfg.promptCooldownSeconds ?? 8))),
+        debugBugCount: Math.min(20, Math.max(0, Number(rawCfg.debugBugCount) || 2)),
         primaryProvider: ['auto', 'openai', 'gemini', 'groq'].includes(rawCfg.primaryProvider)
           ? rawCfg.primaryProvider
           : 'auto',
