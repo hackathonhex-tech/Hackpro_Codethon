@@ -1,7 +1,7 @@
 'use client';
 import { useState, useMemo } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
-import { usersApi, rolesApi } from '@/lib/api';
+import { usersApi, rolesApi, companiesApi } from '@/lib/api';
 import { getErrorMessage } from '@/lib/apiClient';
 import { Table } from '@/components/ui/Table';
 import { Button } from '@/components/ui/Button';
@@ -11,7 +11,13 @@ import { Modal } from '@/components/ui/Modal';
 import { Badge } from '@/components/ui/Badge';
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
 import { useAdminAuthStore } from '@/store/adminAuthStore';
-import { Plus, UserCog, Trash2, Shield, Lock, AlertCircle, Users, CheckCircle2 } from 'lucide-react';
+import { Plus, UserCog, Trash2, Shield, Lock, AlertCircle, Users, CheckCircle2, Building2 } from 'lucide-react';
+
+interface Company {
+  _id?: string;
+  id?: string;
+  name: string;
+}
 
 interface User {
   _id: string;
@@ -21,6 +27,8 @@ interface User {
   role?: string;
   roleId?: string;
   roleName?: string;
+  companyId?: string | null;
+  companyName?: string | null;
   isActive?: boolean;
 }
 
@@ -28,28 +36,39 @@ interface Role {
   _id: string;
   id?: string;
   name: string;
+  companyId?: string | null;
+  companyName?: string | null;
 }
 
 export default function UsersPage() {
   const qc = useQueryClient();
-  const { user: currentUser } = useAdminAuthStore();
+  const { user: currentUser, isSuperAdmin } = useAdminAuthStore();
 
+  const [selectedCompanyId, setSelectedCompanyId] = useState<string>('');
   const [selectedRole, setSelectedRole] = useState<string>('all');
   const [showCreate, setShowCreate] = useState(false);
   const [deleteId, setDeleteId] = useState<string | null>(null);
-  const [form, setForm] = useState({ name: '', email: '', password: '', roleId: '' });
+  const [form, setForm] = useState({ name: '', email: '', password: '', roleId: '', companyId: '' });
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [successMsg, setSuccessMsg] = useState<string | null>(null);
 
+  const { data: companiesData } = useQuery({
+    queryKey: ['companies'],
+    queryFn: companiesApi.list,
+  });
+  const companies: Company[] = Array.isArray(companiesData)
+    ? companiesData
+    : (companiesData as any)?.data || [];
+
   const { data: usersData, isLoading: usersLoading } = useQuery({
-    queryKey: ['users'],
-    queryFn: () => usersApi.list(),
+    queryKey: ['users', selectedCompanyId],
+    queryFn: () => usersApi.list(selectedCompanyId ? { companyId: selectedCompanyId } : undefined),
   });
   const users: User[] = (usersData as { data?: User[] })?.data || (Array.isArray(usersData) ? usersData : []);
 
   const { data: rolesData, isLoading: rolesLoading } = useQuery({
-    queryKey: ['roles'],
-    queryFn: () => rolesApi.list(),
+    queryKey: ['roles', selectedCompanyId],
+    queryFn: () => rolesApi.list(selectedCompanyId ? { companyId: selectedCompanyId } : undefined),
   });
   const roles: Role[] = (rolesData as { data?: Role[] })?.data || (Array.isArray(rolesData) ? rolesData : []);
 
@@ -112,18 +131,23 @@ export default function UsersPage() {
     mutationFn: async () => {
       setErrorMsg(null);
       const targetRole = form.roleId || 'admin';
+      const chosenRole = roles.find((r) => String(r._id || r.id) === String(targetRole));
+      const targetCompanyId = form.companyId || chosenRole?.companyId || (selectedCompanyId && selectedCompanyId !== 'global' ? selectedCompanyId : '');
+      const matchedComp = companies.find((c) => String(c.id || c._id) === String(targetCompanyId));
       return usersApi.create({
         name: form.name.trim(),
         email: form.email.trim(),
         password: form.password.trim(),
         role: targetRole,
         roleId: targetRole,
+        companyId: targetCompanyId || null,
+        companyName: matchedComp?.name || chosenRole?.companyName || null,
       });
     },
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ['users'] });
       setShowCreate(false);
-      setForm({ name: '', email: '', password: '', roleId: '' });
+      setForm({ name: '', email: '', password: '', roleId: '', companyId: selectedCompanyId && selectedCompanyId !== 'global' ? selectedCompanyId : '' });
       setSuccessMsg('Staff member registered successfully');
       setTimeout(() => setSuccessMsg(null), 4000);
     },
@@ -154,7 +178,13 @@ export default function UsersPage() {
 
   const openCreate = () => {
     setErrorMsg(null);
-    setForm({ name: '', email: '', password: '', roleId: '' });
+    setForm({
+      name: '',
+      email: '',
+      password: '',
+      roleId: '',
+      companyId: selectedCompanyId && selectedCompanyId !== 'global' ? selectedCompanyId : '',
+    });
     setShowCreate(true);
   };
 
@@ -180,6 +210,20 @@ export default function UsersPage() {
           </Badge>
         );
       },
+    },
+    {
+      key: 'company',
+      header: 'Company',
+      render: (u: User) => (
+        <span className={`inline-flex items-center gap-1.5 text-xs font-semibold px-2.5 py-0.5 rounded-md border ${
+          u.companyName
+            ? 'bg-[#EEF2FF] text-[#3760F8] border-[#C7D2FE]'
+            : 'bg-slate-50 text-slate-600 border-slate-200'
+        }`}>
+          <Building2 className="w-3 h-3 shrink-0" />
+          <span>{u.companyName || 'Global (All)'}</span>
+        </span>
+      ),
     },
     {
       key: 'status',
@@ -264,6 +308,47 @@ export default function UsersPage() {
         </div>
       )}
 
+      {/* Active Company Selector Bar */}
+      <div className="bg-white rounded-[10px] border border-[#E0E1F5] p-4 shadow-[0_4px_16px_-2px_rgba(15,23,42,0.05)] flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div className="flex items-center gap-2.5">
+          <div className="w-8 h-8 rounded-[8px] bg-[#EEF2FF] text-[#3760F8] flex items-center justify-center shrink-0">
+            <Building2 className="w-4 h-4" />
+          </div>
+          <div>
+            <p className="text-xs font-bold text-slate-900">Active Company Scope</p>
+            <p className="text-[11px] text-slate-500">
+              {selectedCompanyId === 'global'
+                ? 'Viewing global staff accounts'
+                : selectedCompanyId
+                ? `Showing staff strictly inside ${companies.find((c) => String(c.id || c._id) === selectedCompanyId)?.name || 'selected company'}`
+                : 'Super Admin view: showing staff across all companies'}
+            </p>
+          </div>
+        </div>
+        <div className="w-full sm:w-72">
+          <Select
+            aria-label="Filter staff by company"
+            selectSize="sm"
+            value={selectedCompanyId}
+            onChange={(e) => {
+              setSelectedCompanyId(e.target.value);
+              setSelectedRole('all');
+            }}
+          >
+            <option value="">All Companies</option>
+            <option value="global">Global (All Access)</option>
+            {companies.map((c) => {
+              const cid = String(c.id || c._id || '');
+              return (
+                <option key={cid} value={cid}>
+                  {c.name}
+                </option>
+              );
+            })}
+          </Select>
+        </div>
+      </div>
+
       {/* Role Filter Tabs */}
       <div className="flex items-center gap-2 overflow-x-auto pb-1 scrollbar-none">
         {roleTabs.map((tab) => {
@@ -332,6 +417,23 @@ export default function UsersPage() {
             placeholder="At least 6 characters"
             required
           />
+          {isSuperAdmin() && (
+            <Select
+              label="Company"
+              value={form.companyId}
+              onChange={(e) => setForm((f) => ({ ...f, companyId: e.target.value }))}
+            >
+              <option value="">Global (Shared / All Companies)</option>
+              {companies.map((c) => {
+                const cid = String(c.id || c._id || '');
+                return (
+                  <option key={cid} value={cid}>
+                    {c.name}
+                  </option>
+                );
+              })}
+            </Select>
+          )}
           <Select
             label="Administrative Role"
             value={form.roleId}

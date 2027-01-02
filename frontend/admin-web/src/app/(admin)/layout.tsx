@@ -30,6 +30,7 @@ import {
   UploadCloud,
   Settings,
   MessageSquareText,
+  Building2,
 } from 'lucide-react';
 
 interface NavItem {
@@ -54,6 +55,7 @@ const NAV_ITEMS: NavItem[] = [
   { href: '/rubrics', label: 'Rubrics', icon: ClipboardCheck, permission: 'rubrics.view' },
   { href: '/reports', label: 'Reports & Analytics', icon: BarChart3, permission: 'reports.view' },
   { href: '/feedback', label: 'Feedback', icon: MessageSquareText, permission: 'contests.view' },
+  { href: '/companies', label: 'Companies', icon: Building2, superAdminOnly: true },
   { href: '/users', label: 'Staff Users', icon: UserCog, superAdminOnly: true },
   { href: '/roles', label: 'Access Roles', icon: ShieldCheck, superAdminOnly: true },
   { href: '/temp-uploads', label: 'Temp File Hub', icon: UploadCloud, permission: 'temp_uploads.view', requiresTempUploadFeature: true },
@@ -61,6 +63,7 @@ const NAV_ITEMS: NavItem[] = [
 ];
 
 const ROUTE_RULES: { prefix: string; permission?: string; superAdminOnly?: boolean }[] = [
+  { prefix: '/companies', superAdminOnly: true },
   { prefix: '/users', superAdminOnly: true },
   { prefix: '/roles', superAdminOnly: true },
   { prefix: '/temp-uploads', permission: 'temp_uploads.view' },
